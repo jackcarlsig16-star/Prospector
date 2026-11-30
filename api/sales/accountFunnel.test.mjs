@@ -207,7 +207,8 @@ test('T3: typed, observed and model never share a label; nothing is modelled unt
 test('no constant percentage and no seeded likelihood anywhere in the feature', () => {
   const files = ['api/sales/accountFunnel.js', 'api/sales/funnelTiers.js', 'api/sales/accountFunnelRoutes.js', 'api/sales/outreachRecords.js', 'supabase/migrations/20261202_audience_funnel_v1_stage1.sql',
     'api/sales/funnelGaps.js', 'api/sales/teamEmails/funnelEmail.js', 'supabase/migrations/20261203_audience_funnel_v1_stage2.sql',
-    'src/components/salesAnalytics/goals/funnel/FunnelView.js', 'src/components/salesAnalytics/goals/funnel/FunnelGaps.js', 'src/components/salesAnalytics/goals/funnel/FunnelTiers.js', 'src/components/salesAnalytics/goals/funnel/funnelText.js', 'src/constants/funnelWords.js'];
+    'src/components/salesAnalytics/goals/funnel/FunnelView.js', 'src/components/salesAnalytics/goals/funnel/FunnelGaps.js', 'src/components/salesAnalytics/goals/funnel/FunnelTiers.js', 'src/components/salesAnalytics/goals/funnel/funnelText.js', 'src/constants/funnelWords.js',
+    'src/components/salesAnalytics/goals/funnel/FunnelFlow.js', 'src/components/salesAnalytics/goals/funnel/FunnelDrill.js', 'supabase/migrations/20261204_audience_funnel_v1_polish.sql'];
   for (const f of files) {
     // a layout width (CSS or a table cell's) is not a likelihood
     const text = fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/width(?:: '|=\\?")\d+%/g, '');
@@ -479,4 +480,85 @@ test('T7: the Brief says where a company stands in the funnel once we have reach
   assert.equal(reads, 2);
   assert.equal(a.rollup.approached, 6);
   forgetFunnel();
+});
+
+// ---- the polish: evidence, checks (A-3, A-6), clients outside (A12), the estimate (A-1, A-2), settings ----
+import { saveCheck, saveModelSettings, loadModelSettings, audienceEstimate, POLISH_PENDING_ERROR, RANGE_RULES } from './accountFunnelRoutes.js';
+import { undoFlow, FLOW_KINDS } from './flowEvents.js';
+import { MEETING_LINE, CHECK_VERDICTS } from './accountFunnel.js';
+
+test('audit: each step carries its evidence; a check is one Activity line; "not a meeting" leaves the company out of that count only, and Undo puts it back', async () => {
+  const sb = fakeSupabase({ ...seed(), sales_flow_events: [], sales_settings: [], business_members: [{ business_id: B, user_id: U, role: 'owner', email: null, created_at: '2026-09-01T00:00:00Z' }], profiles: [{ id: U, email: null, display_name: 'Ana Owner' }] });
+  const before = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  const broker = named(before.companies, 'Broker Co'), echo = named(before.companies, 'Echo'), beta = named(before.companies, 'Beta Co'), acme = named(before.companies, 'Acme');
+  assert.deepEqual(broker.evidence.meeting, [{ source: 'logged', day: '2026-11-10', line: MEETING_LINE.logged }]);
+  assert.deepEqual(echo.evidence.meeting.map(e => e.source), ['calendar', 'stage'], 'the weaker reason sorts after the stronger');
+  assert.equal(echo.evidence.meeting[1].line, 'Stage is Meeting or later; no dated meeting found');
+  assert.deepEqual(beta.evidence.replied, { day: '2026-11-06', kind: 'follow_up_question' });
+  assert.deepEqual([beta.evidence.identified.day, acme.evidence.visited.day], ['2026-11-07', '2026-11-03']);
+  assert.deepEqual(before.rollup.overlaps, { identified_returned: 0, meeting_visited: 0, replied_visited: 1 });
+  assert.equal(/@/.test(JSON.stringify(before)) || JSON.stringify(before).includes('Pat Example'), false);
+  assert.ok(FLOW_KINDS.includes('funnel_check'));
+  assert.deepEqual(CHECK_VERDICTS.not_meeting, ['meeting']);
+
+  assert.equal((await saveCheck(sb, { businessId: B, userId: U, body: { type: 'partner', id: G2, step: 'replied', verdict: 'not_meeting' } })).status, 400, 'a verdict must fit its step');
+  assert.equal((await saveCheck(sb, { businessId: B, userId: U, body: { type: 'name', id: G2, step: 'meeting', verdict: 'looks_right' } })).status, 400);
+  assert.equal((await saveCheck(sb, { businessId: B, userId: U, body: { type: 'partner', id: id(999), step: 'meeting', verdict: 'looks_right' } })).status, 404);
+  const good = await saveCheck(sb, { businessId: B, userId: U, body: { type: 'employer', id: O3, step: 'meeting', verdict: 'looks_right' }, now: new Date(NOW) });
+  assert.equal(good.status, 201);
+  const not = await saveCheck(sb, { businessId: B, userId: U, body: { type: 'partner', id: G2, step: 'meeting', verdict: 'not_meeting' }, now: new Date(NOW + 1000) });
+  assert.deepEqual(sb.db.sales_flow_events.map(e => [e.record_type, e.kind, e.meta.step, e.meta.verdict, e.text]), [['employer', 'funnel_check', 'meeting', 'looks_right', 'Funnel check · Meeting: looks right'], ['partner', 'funnel_check', 'meeting', 'not_meeting', 'Funnel check · Meeting: not a meeting']]);
+  const after = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  const step = b => b.rollup.steps.find(s => s.key === 'meeting');
+  assert.deepEqual([step(before).n, step(after).n, step(after).checked, after.rollup.excluded.meeting], [2, 1, 1, 1]);
+  const out = named(after.companies, 'Broker Co');
+  assert.deepEqual([out.meeting, out.meeting_found, out.checks.meeting.verdict, after.checkers[out.checks.meeting.by]], [false, true, 'not_meeting', 'Ana']);
+  assert.equal(sb.db.sales_partner_events.length, seed().sales_partner_events.length, 'the touch itself is never changed');
+  const undone = await undoFlow(sb, { businessId: B, eventId: not.body.event.id, byUser: U, now: new Date(NOW + 5000) });
+  assert.equal(undone.status, 200);
+  assert.equal(step((await loadAccountFunnel(sb, B, { now: NOW })).body).n, 2, 'Undo is a reversing event; the company counts again');
+  // before the migration the table refuses the kind
+  const refusing = { ...sb, from: tb => (tb === 'sales_flow_events' ? { ...sb.from(tb), insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: '23514', message: 'new row violates check constraint "sales_flow_events_kind_check"' } }) }) }) } : sb.from(tb)) };
+  const pending = await saveCheck(refusing, { businessId: B, userId: U, body: { type: 'employer', id: O3, step: 'meeting', verdict: 'looks_right' } });
+  assert.deepEqual([pending.status, pending.body.error], [503, POLISH_PENDING_ERROR]);
+});
+
+test('clients: a tracked client no approached company answers to is beside the funnel, never in it; the investor email counts it and names it only by the switch', async () => {
+  const s = seed();
+  s.sales_opportunities.push(b({ id: id(5), organization: 'Referral Co', apollo_account_id: null, domain: 'referral.test', stage: 'contract', client_status: 'signed', employees: null, employees_source: null, archived_at: null, source_kind: 'partner_referral', source_partner_id: null }));
+  const sb = fakeSupabase({ ...s, sales_flow_events: [], sales_settings: [{ business_id: B, funnel_range_rule: 'none', funnel_investor_estimate: false, funnel_investor_name_clients: false }], sales_client_files: [] });
+  const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.deepEqual(body.outside_clients.map(c => [c.name, c.employees]), [['Referral Co', null]]);
+  assert.equal(named(body.companies, 'Referral Co'), undefined);
+  assert.equal(body.rollup.steps.find(x => x.key === 'client').n, 1, 'Echo, approached and a client, is the one inside');
+  const inv = buildFunnelEmail(body, { version: 'investor' }), int = buildFunnelEmail(body, { version: 'internal' });
+  assert.ok(inv.text.includes('Client: 1 of 6 · + 1 client outside this funnel\n') && !inv.text.includes('Referral Co'));
+  assert.ok(int.text.includes('+ 1 client outside this funnel (Referral Co)'));
+  assert.equal((await saveModelSettings(sb, { businessId: B, body: { investor_name_clients: true } })).body.model_settings.investor_name_clients, true);
+  assert.ok(buildFunnelEmail((await loadAccountFunnel(sb, B, { now: NOW })).body, { version: 'investor' }).text.includes('(Referral Co)'));
+});
+
+test('the estimate: none until an owner picks a rule; quartiles of the known sizes beside the counted floor, never added to it; off in the investor version unless switched on', async () => {
+  const sb = fakeSupabase({ ...seed(), sales_flow_events: [], sales_settings: [{ business_id: B, funnel_range_rule: 'none', funnel_investor_estimate: false, funnel_investor_name_clients: false }], sales_client_files: [] });
+  assert.deepEqual(RANGE_RULES, ['none', 'quartiles', 'apollo_bands']);
+  const none = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.equal(none.rollup.estimate, null);
+  assert.equal(/estimate ·/.test(buildFunnelEmail(none, { version: 'internal' }).text), false);
+  assert.equal((await saveModelSettings(sb, { businessId: B, body: { range_rule: 'halves' } })).status, 400);
+  assert.equal((await saveModelSettings(sb, { businessId: B, body: { investor_estimate: 'yes' } })).status, 400);
+  assert.equal((await saveModelSettings(sb, { businessId: B, body: { range_rule: 'quartiles' } })).status, 200);
+  const q = (await loadAccountFunnel(sb, B, { now: NOW })).body, e = q.rollup.estimate;
+  // known employer sizes 200, 1000, 46000 (Echo, Acme, MetLife); two of unknown size (Beta Co, Zeta Corp)
+  assert.deepEqual([e.floor, e.known, e.unknown, e.each.low, e.each.high, e.low, e.high], [47200, 3, 2, 200, 1000, 47600, 49200]);
+  assert.equal(q.rollup.audience.sum, 47200, 'the counted audience is unchanged');
+  assert.equal(e.label, 'estimate · quartiles of the known sizes');
+  assert.ok(buildFunnelEmail(q, { version: 'internal' }).text.includes('estimate · quartiles of the known sizes: 47,600 to 49,200 with the 2 employers of unknown size.'));
+  assert.equal(/estimate ·/.test(buildFunnelEmail(q, { version: 'investor' }).text), false);
+  await saveModelSettings(sb, { businessId: B, body: { investor_estimate: true } });
+  assert.ok(/estimate ·/.test(buildFunnelEmail((await loadAccountFunnel(sb, B, { now: NOW })).body, { version: 'investor' }).text));
+  assert.equal(audienceEstimate(q.companies, 'apollo_bands').unavailable, 'No Apollo size band is stored for the companies of unknown size');
+  // before the migration: none, off, and a write says so
+  const pend = { ...sb, from: tb => (tb === 'sales_settings' ? { ...sb.from(tb), select: cols => (/funnel_range_rule/.test(cols) ? { eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '42703', message: 'column sales_settings.funnel_range_rule does not exist' } }) }) } : sb.from(tb).select(cols)) } : sb.from(tb)) };
+  assert.deepEqual(await loadModelSettings(pend, B), { range_rule: 'none', investor_estimate: false, investor_name_clients: false, pending: true });
+  assert.deepEqual((await saveModelSettings(pend, { businessId: B, body: { range_rule: 'quartiles' } })).status, 503);
 });

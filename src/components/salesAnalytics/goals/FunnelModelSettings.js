@@ -8,6 +8,9 @@ import { num, ruleText, observedText } from './funnel/funnelText';
 // and TYPES its likelihood; nothing here suggests a number. A tier with no typed likelihood shows none, anywhere. The
 // observed rate (clients of the companies that reached the tier) is printed beside it with its base. Everyone else
 // reads. No rule on distinct visitors is offered (the stored counts are a running total).
+// The audience estimate (rulings A-1, A-2): the counted audience is always the number; an estimate range is shown beside
+// it only once an owner picks its rule here, and in the investor version only with its own switch. A-4: the investor
+// version names a client only with its switch. All three ship off.
 const small = { fontSize: 13, color: SA.muted };
 const th = { ...SA_TYPE.label, color: SA.muted, fontWeight: 500, textAlign: 'left', padding: '6px 8px', borderBottom: `1px solid ${SA.border}` };
 const td = { fontSize: 13, color: SA.text, padding: '8px', borderBottom: `1px solid ${SA.border}`, verticalAlign: 'middle' };
@@ -73,6 +76,8 @@ export default function FunnelModelSettings({ businessId, isOwner }) {
   const addShapes = () => run(async () => { for (const t of data.suggested_tiers) await goalsApi.saveFunnelTier(businessId, { tier: t.tier, rule: t.rule, sort: t.sort }); }, 'Added the suggested shapes. No likelihood is typed yet.');
   const draftRule = () => { const kind = kindOf(draft.field); return { all: [{ field: draft.field, op: kind === 'flag' ? 'is' : 'gte', value: kind === 'flag' ? draft.value !== 'no' : Number(draft.value) }] }; };
   const draftOk = draft.name.trim() && (kindOf(draft.field) === 'flag' || /^\d+$/.test(String(draft.value).trim()));
+  const setting = (body, done) => run(() => goalsApi.saveFunnelSettings(businessId, body), done);
+  const ms = data.model_settings;
   const add = () => run(async () => { await goalsApi.saveFunnelTier(businessId, { tier: draft.name.trim(), rule: draftRule(), sort: rows.reduce((m, r) => Math.max(m, r.sort), 0) + 1 }); setDraft(d => ({ ...d, name: '' })); }, `Added ${draft.name.trim()}.`);
 
   return (
@@ -99,6 +104,27 @@ export default function FunnelModelSettings({ businessId, isOwner }) {
           </table>
         </div>
       )}
+      <div data-funnel-model-settings style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
+        <b style={{ fontSize: 14, fontWeight: 600, color: SA.text }}>Audience estimate</b>
+        <span style={small}>The counted audience is always the number shown. An estimate for the employers of unknown size can sit beside it, in amber, labelled with its rule; it is never added into a count. {ms.pending ? 'Not set up yet: its migration has not run.' : ''}</span>
+        {isOwner ? (
+          <>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: SA.text, flexWrap: 'wrap' }}>
+              Rule
+              <select aria-label="Audience estimate rule" value={ms.range_rule} disabled={busy || ms.pending} onChange={e => setting({ range_rule: e.target.value }, 'Estimate rule saved.')} style={field}>
+                {ms.rules.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
+              {data.rollup.estimate?.unavailable && <span style={small}>{data.rollup.estimate.unavailable}.</span>}
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: SA.text }}>
+              <input type="checkbox" checked={ms.investor_estimate} disabled={busy || ms.pending} onChange={e => setting({ investor_estimate: e.target.checked }, 'Saved.')} /> Show the audience estimate in the investor version
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: SA.text }}>
+              <input type="checkbox" checked={ms.investor_name_clients} disabled={busy || ms.pending} onChange={e => setting({ investor_name_clients: e.target.checked }, 'Saved.')} /> Name clients in the investor version
+            </label>
+          </>
+        ) : <span data-funnel-model-settings-read style={small}>Rule: {ms.rules.find(r => r.id === ms.range_rule)?.label} · estimate in the investor version: {ms.investor_estimate ? 'on' : 'off'} · clients named in the investor version: {ms.investor_name_clients ? 'on' : 'off'}</span>}
+      </div>
       {isOwner && (
         <form data-funnel-model-add onSubmit={e => { e.preventDefault(); if (draftOk) add(); }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
           <input aria-label="New tier name" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="New tier name" maxLength={60} style={{ ...field, flex: '1 1 180px', minWidth: 0 }} />

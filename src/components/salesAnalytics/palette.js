@@ -142,3 +142,7 @@ export const SOURCE_THEME_CSS = `
     #sales-analytics-root { ${SOURCE_ORDER.map(k => `${sourceVar(k)}: ${SOURCE_VALUES[k][1]};`).join(' ')} }
   }
 `;
+
+// audience-funnel-v1 D13 / D44 - the account funnel's two series on dark: the employer audience and the partner reach.
+// Grey says "did not go further"; amber (SA.warn) is kept for gaps; red (SA.bad) for a client with no employee count.
+export const FUNNEL_COLORS = { employer: '#7089F0', partner: '#23B09F', rest: '#5B6470' };

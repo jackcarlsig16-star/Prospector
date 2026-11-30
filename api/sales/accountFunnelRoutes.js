@@ -5,8 +5,11 @@ import { laDateString } from './laDate.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { loadTouchRows } from './touches.js';
 import { FUNNEL_SINCE, VISITS_SINCE } from './funnelMath.js';
-import { accountFunnel, cohortOf, funnelRollup, STEP_WORD, PARTIAL_HISTORY_NOTE, INCONSISTENT_NOTE, VISITORS_REVIEW, VISITORS_REVIEW_NOTE } from './accountFunnel.js';
+import { accountFunnel, cohortOf, funnelRollup, STEP_KEYS, CHECK_VERDICTS, STEP_WORD, PARTIAL_HISTORY_NOTE, INCONSISTENT_NOTE, VISITORS_REVIEW, VISITORS_REVIEW_NOTE } from './accountFunnel.js';
 import { funnelGaps, GAP_WORD } from './funnelGaps.js';
+import { logFlow } from './flowEvents.js';
+import { listClients } from './clients.js';
+import { loadMembers } from './teamEmails/send.js';
 import { buildFunnelEmail, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
 import { validateRule, usesPending, tierOf, tierTable, SUGGESTED_TIERS, RULE_FIELDS, PENDING_FIELDS, MIN_OBSERVED_BASE, TIER_NAME_MAX, TIER_NOTE_MAX, VISITORS_PENDING } from './funnelTiers.js';
 
@@ -23,7 +26,7 @@ const TIER_COLS = 'id, tier, rule, likelihood_pct, enabled, sort, note, set_by, 
 
 export async function loadAccountFunnelRows(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
-  const [touch, opportunities, targets, partners, visits, runs, people, calEvents, replies] = await Promise.all([
+  const [touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks] = await Promise.all([
     loadTouchRows(supabase, businessId),
     all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, employees, employees_source, archived_at'),
     all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category'),
@@ -32,16 +35,48 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
     all('microsoft_events', 'id, graph_id, ical_uid, external_domains, start_at, is_cancelled'),
-    all('sales_email_messages', 'apollo_message_id, contact_id, reply_class', q => q.eq('replied', true), 'apollo_message_id'),
+    all('sales_email_messages', 'apollo_message_id, contact_id, reply_class, replied_at, replied_seen_at', q => q.eq('replied', true), 'apollo_message_id'),
+    all('sales_flow_events', 'id, record_type, record_id, meta, by_user, at, undone_at', q => q.eq('kind', 'funnel_check')),
   ]);
-  return { ...touch, opportunities, targets, partners, visits, runs, people, calEvents, replies };
+  return { ...touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks };
+}
+
+// Settings › Funnel model beside the tiers (design rulings A-1, A-2, A-4): the rule the audience estimate uses (none
+// until an owner picks one) and the investor version's two switches, both OFF. The columns arrive with
+// supabase/migrations/20261204_audience_funnel_v1_polish.sql; until it has run they read as none / off and say pending.
+export const RANGE_RULES = ['none', 'quartiles', 'apollo_bands'];
+export const RANGE_WORD = { none: 'No estimate', quartiles: 'Quartiles of the known sizes', apollo_bands: 'Apollo size bands' };
+export const POLISH_PENDING_ERROR = 'Run supabase/migrations/20261204_audience_funnel_v1_polish.sql first (the funnel checks and model settings are not set up)';
+const MODEL_COLS = 'funnel_range_rule, funnel_investor_estimate, funnel_investor_name_clients';
+const missing = e => ['42703', 'PGRST204'].includes(e?.code) || /funnel_range_rule|funnel_investor/.test(String(e?.message || ''));
+export async function loadModelSettings(supabase, businessId) {
+  const r = await supabase.from('sales_settings').select(MODEL_COLS).eq('business_id', businessId).maybeSingle();
+  if (r.error && missing(r.error)) return { range_rule: 'none', investor_estimate: false, investor_name_clients: false, pending: true };
+  const row = must(r) || {};
+  return { range_rule: row.funnel_range_rule || 'none', investor_estimate: !!row.funnel_investor_estimate, investor_name_clients: !!row.funnel_investor_name_clients };
+}
+
+// A-1 / A-22: the counted sum is the floor and stays THE number. The estimate is a model beside it - each employer of
+// unknown size is given the lower and the upper quartile of the cohort's known sizes - labelled with its rule, never
+// added into a count. 'apollo_bands' has nothing to read: no size band is stored for a company whose size is unknown.
+const quartile = (sorted, q) => sorted[Math.floor((sorted.length - 1) * q)];
+export function audienceEstimate(companies, rule) {
+  if (rule === 'none') return null;
+  const mine = companies.filter(c => c.type !== 'partner');
+  const known = mine.filter(c => c.employees).map(c => c.employees).sort((a, b) => a - b), unknown = mine.length - known.length;
+  if (rule === 'apollo_bands') return { rule, label: `estimate · ${RANGE_WORD[rule]}`, unavailable: 'No Apollo size band is stored for the companies of unknown size' };
+  if (!known.length || !unknown) return { rule, label: `estimate · ${RANGE_WORD[rule]}`, unavailable: known.length ? 'Every size is known' : 'No size is known yet' };
+  const floor = known.reduce((s, n) => s + n, 0), low = quartile(known, 1 / 4), high = quartile(known, 3 / 4);
+  return { rule, label: `estimate · ${RANGE_WORD[rule].toLowerCase()}`, floor, low: floor + unknown * low, high: floor + unknown * high, unknown, known: known.length, each: { low, high },
+    words: `Each of the ${unknown.toLocaleString('en-US')} employers of unknown size is given the lower to the upper quartile of the ${known.length.toLocaleString('en-US')} known sizes (${low.toLocaleString('en-US')} to ${high.toLocaleString('en-US')} employees). It narrows every time a size is filled in and is never added into the counted audience.` };
 }
 
 export const loadTiers = async (supabase, businessId) => must(await supabase.from('sales_funnel_tiers').select(TIER_COLS).eq('business_id', businessId).order('sort').order('tier'));
 
 export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', now = Date.now() } = {}) {
-  const [rows, tiers, last] = await Promise.all([
-    loadAccountFunnelRows(supabase, businessId), loadTiers(supabase, businessId),
+  const [rows, tiers, model, members, clientList, last] = await Promise.all([
+    loadAccountFunnelRows(supabase, businessId), loadTiers(supabase, businessId), loadModelSettings(supabase, businessId),
+    loadMembers(supabase, businessId).catch(() => []), listClients(supabase, { businessId }),
     supabase.from('sales_funnel_snapshots').select('taken_on, json').eq('business_id', businessId).eq('cohort', SNAPSHOT_COHORT).order('taken_on', { ascending: false }).limit(1).then(must),
   ]);
   const everyone = accountFunnel(rows);
@@ -52,12 +87,19 @@ export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', 
   const { visitors, ...rollup } = funnelRollup(companies);
   const table = tierTable(companies, tiers);
   const tierOut = { ...table, rows: table.rows.filter(r => !r.pending) };
+  // A12: a tracked client that no approached company answers to came another way; it is shown beside the funnel, never in it.
+  const inFunnel = new Set(everyone.flatMap(c => c.aliases));
+  const outside = (clientList.status === 200 ? clientList.body.clients : []).filter(c => !inFunnel.has(`employer:${c.id}`))
+    .map(c => ({ id: c.id, name: c.name, status: c.status_label || c.client_status, eligible_lives: c.eligible_now ?? c.covered_lives ?? null, launch_date: c.launch_date || null, referred_by: c.referred_by?.name || null, owner: c.owner || null, employees: rows.opportunities.find(o => o.id === c.id)?.employees ?? null }));
+  rollup.estimate = audienceEstimate(companies, model.range_rule);
   const company = ({ aliases, distinct_visitors, ...c }) => { const t = tierOf(c, tiers); return { ...c, tier: t?.tier || null, tier_likelihood_pct: t?.likelihood_pct == null ? null : Number(t.likelihood_pct) }; };
   return reply(200, {
     today: laDateString(new Date(now)), cohort, cohorts: [...new Set(everyone.map(c => c.cohort_month))].sort(), since: FUNNEL_SINCE, visits_since: VISITS_SINCE,
     rollup, tiers: tierOut, suggested_tiers: tiers.length ? [] : SUGGESTED_TIERS.filter(t => !usesPending(t.rule)),
     companies: companies.map(company),
     gaps: funnelGaps(rows, companies, everyone), gap_words: GAP_WORD,
+    outside_clients: outside, model_settings: { ...model, rules: RANGE_RULES.map(id => ({ id, label: RANGE_WORD[id] })) },
+    checkers: Object.fromEntries(members.map(m => [m.userId, m.firstName || 'A member'])), check_verdicts: CHECK_VERDICTS,
     step_words: STEP_WORD, rule_fields: Object.fromEntries(Object.entries(RULE_FIELDS).filter(([f]) => !PENDING_FIELDS.includes(f))), min_observed_base: MIN_OBSERVED_BASE,
     wording: { partial_history: PARTIAL_HISTORY_NOTE, inconsistent: INCONSISTENT_NOTE, visitors_pending: VISITORS_PENDING, visitors_review: VISITORS_REVIEW, visitors_review_note: VISITORS_REVIEW_NOTE },
     last_snapshot: last[0] ? { taken_on: last[0].taken_on, rollup: last[0].json?.rollup || null } : null,
@@ -84,6 +126,40 @@ export async function funnelEmailPreview(supabase, businessId, { cohort = 'all',
   if (!FUNNEL_VERSIONS.includes(version)) return reply(400, { error: `version must be ${FUNNEL_VERSIONS.join(' or ')}` });
   const r = await loadAccountFunnel(supabase, businessId, { cohort, now });
   return r.status === 200 ? reply(200, buildFunnelEmail(r.body, { version })) : r;
+}
+
+// POST goals/account-funnel/check { type, id, step, verdict } (Member+): one sales_flow_events row of kind funnel_check on
+// the record. It changes no column - the funnel read leaves the company out of that step while a 'not_…' verdict stands.
+// Undo = POST goals/flow/:id/undo (the flow log's own, inside its window); a later check replaces an earlier one.
+const CHECK_TEXT = { looks_right: 'looks right', not_meeting: 'not a meeting', not_reply: 'not a reply' };
+export async function saveCheck(supabase, { businessId, userId, body = {}, now = new Date() }) {
+  const { type, id, step, verdict } = body;
+  if (!['employer', 'target', 'partner'].includes(type) || !UUID.test(String(id || ''))) return reply(400, { error: 'type and id must name a record' });
+  if (!STEP_KEYS.includes(step) || !(CHECK_VERDICTS[verdict] || []).includes(step)) return reply(400, { error: `verdict must be one of ${Object.keys(CHECK_VERDICTS).join(', ')} and fit the step` });
+  const table = { employer: 'sales_opportunities', target: 'sales_targets', partner: 'sales_goals' }[type];
+  const rec = must(await supabase.from(table).select('id').eq('business_id', businessId).eq('id', id).maybeSingle());
+  if (!rec) return reply(404, { error: 'That record is not in this workspace' });
+  try {
+    const ev = await logFlow(supabase, { businessId, recordType: type, recordId: id, kind: 'funnel_check', text: `Funnel check · ${STEP_WORD[step]}: ${CHECK_TEXT[verdict]}`, meta: { step, verdict }, byUser: userId, now });
+    forgetFunnel(businessId);
+    return reply(201, { event: { id: ev.id, at: ev.at }, step, verdict });
+  } catch (e) {
+    if (/sales_flow_events_kind_check|violates check constraint/.test(e.message)) return reply(503, { error: POLISH_PENDING_ERROR, migration_pending: true });
+    return reply(e.status || 500, { error: e.message });
+  }
+}
+
+// PATCH goals/account-funnel/settings { range_rule?, investor_estimate?, investor_name_clients? } (Owner).
+export async function saveModelSettings(supabase, { businessId, body = {} }) {
+  const keys = Object.keys(body), allowed = ['range_rule', 'investor_estimate', 'investor_name_clients'];
+  if (!keys.length || keys.some(k => !allowed.includes(k))) return reply(400, { error: `send ${allowed.join(', ')}` });
+  if ('range_rule' in body && !RANGE_RULES.includes(body.range_rule)) return reply(400, { error: `range_rule must be one of ${RANGE_RULES.join(', ')}` });
+  for (const k of allowed.slice(1)) if (k in body && typeof body[k] !== 'boolean') return reply(400, { error: `${k} must be true or false` });
+  if ((await loadModelSettings(supabase, businessId)).pending) return reply(503, { error: POLISH_PENDING_ERROR, migration_pending: true });
+  const row = { business_id: businessId, ...('range_rule' in body ? { funnel_range_rule: body.range_rule } : {}), ...('investor_estimate' in body ? { funnel_investor_estimate: body.investor_estimate } : {}), ...('investor_name_clients' in body ? { funnel_investor_name_clients: body.investor_name_clients } : {}) };
+  must(await supabase.from('sales_settings').upsert(row, { onConflict: 'business_id' }).select('business_id'));
+  forgetFunnel(businessId);
+  return reply(200, { model_settings: await loadModelSettings(supabase, businessId) });
 }
 
 // POST goals/account-funnel/tiers { id?, tier, rule, likelihood_pct?, enabled?, sort?, note? } (Owner).
@@ -138,6 +214,16 @@ export async function accountFunnelRoute(req, res) {
 export async function funnelEmailPreviewRoute(req, res) {
   if (!hasRole(req, req.params.businessId, 'member')) return send(res, reply(403, { error: 'Members only' }));
   try { send(res, await funnelEmailPreview(getSupabase(), req.params.businessId, { cohort: req.query.cohort ? String(req.query.cohort) : 'all', version: req.query.version ? String(req.query.version) : 'internal' })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+}
+export async function saveCheckRoute(req, res) {
+  if (!hasRole(req, req.params.businessId, 'member')) return send(res, reply(403, { error: 'Members only' }));
+  try { send(res, await saveCheck(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+}
+export async function saveModelSettingsRoute(req, res) {
+  if (!ownerOnly(req, res)) return;
+  try { send(res, await saveModelSettings(getSupabase(), { businessId: req.params.businessId, body: req.body || {} })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function saveTierRoute(req, res) {

@@ -76,6 +76,10 @@ export const goalsApi = {
   accountFunnel: (id, cohort) => call(id, `/account-funnel?${q({ cohort })}`),
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
   deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),
+  // the polish: a member's check of one company in one step (Undo = flowUndo below), and the owner's model settings
+  funnelCheck: (id, body) => call(id, '/account-funnel/check', { method: 'POST', body }),
+  funnelUndoCheck: (id, eventId) => call(id, `/flow/${eventId}/undo`, { method: 'POST', body: {} }),
+  saveFunnelSettings: (id, body) => call(id, '/account-funnel/settings', { method: 'PATCH', body }).then(d => d.model_settings),
   funnelEmailPreview: (id, { version, cohort } = {}) => call(id, `/account-funnel/email?${q({ version, cohort })}`),
   calls: (id, params = {}) => call(id, `/calls?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
   setCallRecord: (id, noteId, record) => call(id, `/call-notes/${noteId}/record`, { method: 'PUT', body: record ? { type: record.type, id: record.id } : { type: null } }),

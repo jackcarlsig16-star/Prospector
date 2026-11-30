@@ -4,6 +4,7 @@ import { HEAT } from './heatScore.js';
 import { laDateString } from './laDate.js';
 import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
+import { cleanText } from './scrubText.js';
 import { EMPLOYER, UNCLASSIFIED, categoryWords } from '../../src/constants/funnelWords.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
@@ -21,6 +22,10 @@ import { EMPLOYER, UNCLASSIFIED, categoryWords } from '../../src/constants/funne
 //    and is never summed - null when no consistent row exists.
 // A1 (transcript rulings): every company carries a constituency derived from stored fields only - an employer record is
 //    'Employer'; a partner record, or a target that carries one, is its stored category; anything else is 'Unclassified'.
+// Audit (design rulings A-3, A-6): every step a company counts in carries its evidence (a source word, a day, one plain
+//    line - never a person). A member's check is a sales_flow_events row of kind funnel_check on the record: 'looks_right'
+//    marks the company-step checked; 'not_meeting' / 'not_reply' takes that company out of that step in this read only -
+//    the touch itself is never changed. The latest check that is not undone stands.
 // T2 (Q4): the employer audience = Σ employees of approached companies that are not partners; partners are a separate
 //    line, "Partner reach (channel)", never added to it. Every sum carries how many companies it left out as unknown.
 export const INCONSISTENT_NOTE = 'stores more visitors than visits - counted as a visit, left out of visitor counts';
@@ -30,6 +35,9 @@ export const VISITORS_REVIEW = 'Distinct visitors under review';
 export const VISITORS_REVIEW_NOTE = 'The stored visitor count is a running total since a company’s first visit, not people in a week. Until that is fixed the funnel reads visit weeks and identified people.';
 export const PARTIAL_HISTORY_NOTE = `Touch history before ${new Date(`${FUNNEL_SINCE}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} is partial: only emails that were opened, clicked or answered were kept.`;
 export const STEP_KEYS = ['visited', 'returned', 'identified', 'replied', 'meeting', 'client'];
+export const CHECK_VERDICTS = { looks_right: STEP_KEYS, not_meeting: ['meeting'], not_reply: ['replied'] };
+export const MEETING_LINE = { calendar: 'An external calendar meeting with an attendee at the record’s domain', logged: 'A meeting touch logged by the team', stage: 'Stage is Meeting or later; no dated meeting found' };
+const SOURCE_RANK = { calendar: 0, logged: 1, stage: 2 };
 export const STEP_WORD = { approached: 'Companies approached', visited: 'Visited after we reached out', returned: 'Came back (2+ weeks)', identified: 'A person identified on the site', replied: 'Replied', meeting: 'Meeting', client: 'Client' };
 const TYPE_RANK = { employer: 0, target: 1, partner: 2, name: 3 };
 const laDay = iso => (iso ? laDateString(new Date(iso)) : null);
@@ -42,7 +50,7 @@ const idOf = key => key.slice(key.indexOf(':') + 1);
 // reach_employees, company_domain) } + visits, runs, people, calEvents, replies [{ apollo_message_id, contact_id,
 // reply_class }]. -> [company] sorted by name.
 export function accountFunnel(rows) {
-  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], visits = [], runs = [], people = [], replies = [] } = rows;
+  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], visits = [], runs = [], people = [], replies = [], checks = [] } = rows;
   const oppById = new Map(opportunities.map(o => [o.id, o])), targetById = new Map(targets.map(t => [t.id, t])), partnerById = new Map(partners.map(g => [g.id, g]));
   const { companyOf, keyOf } = companyJoin(rows);
   const canon = key => { const t = typeOf(key) === 'target' && targetById.get(idOf(key)); return t?.employer_id && oppById.has(t.employer_id) ? `employer:${t.employer_id}` : key; };
@@ -90,12 +98,20 @@ export function accountFunnel(rows) {
     if (!peopleBy.has(key)) peopleBy.set(key, []);
     peopleBy.get(key).push(laDay(p.created_at));
   }
-  const repliedAny = new Set(), repliedCounted = new Set();
+  const repliedAny = new Set(), repliedCounted = new Set(), replyOf = new Map();
   for (const m of replies) {
     const key = sentKey.has(m.apollo_message_id) ? sentKey.get(m.apollo_message_id) : (() => { const c = companyOf({ account_id: null, contact_id: m.contact_id }); return c ? canon(keyOf(c)) : null; })();
     if (!key) continue;
     repliedAny.add(key);
-    if (!HEAT.excludedReplyClasses.includes(m.reply_class)) repliedCounted.add(key);
+    if (HEAT.excludedReplyClasses.includes(m.reply_class)) continue;
+    repliedCounted.add(key);
+    const day = laDay(m.replied_at || m.replied_seen_at);
+    if (!replyOf.has(key) || String(day) > String(replyOf.get(key).day)) replyOf.set(key, { day, kind: m.reply_class || null });
+  }
+  const checkBy = new Map();
+  for (const e of [...checks].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
+    if (e.undone_at || !e.meta?.step) continue;
+    checkBy.set(`${canon(`${e.record_type}:${e.record_id}`)}|${e.meta.step}`, { id: e.id, verdict: e.meta.verdict, by: e.by_user || null, at: e.at });
   }
 
   const out = [];
@@ -116,6 +132,14 @@ export function accountFunnel(rows) {
     const partner = lead.type === 'partner';
     const sources = [...new Set([...meetings.filter(m => m.source !== 'calendar' || laDay(m.at) >= first).map(m => m.source), ...(members.some(m => m.ours.some(t => t.kind === 'meeting')) ? ['logged'] : [])])];
     const stageRec = members.find(m => m.type === 'employer')?.rec || null;
+    const meetingEvidence = [...new Map([
+      ...meetings.filter(m => m.source !== 'calendar' || laDay(m.at) >= first).map(m => ({ source: m.source, day: laDay(m.at), line: MEETING_LINE[m.source] })),
+      ...members.flatMap(m => m.ours.filter(t => t.kind === 'meeting').map(t => ({ source: 'logged', day: laDay(t.at), line: t.what ? `${MEETING_LINE.logged}: ${cleanText(String(t.what), 80)}` : MEETING_LINE.logged }))),
+    ].map(e => [`${e.source}|${e.day}`, e])).values()].sort((a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || String(a.day).localeCompare(String(b.day)));
+    const reply = [...aliases].map(a => replyOf.get(a)).filter(Boolean).sort((a, b) => String(b.day).localeCompare(String(a.day)))[0] || null;
+    const identifiedDays = [...aliases].flatMap(a => peopleBy.get(a) || []).filter(d => d >= first).sort();
+    const stepChecks = Object.fromEntries(STEP_KEYS.map(step => [step, [...aliases].map(a => checkBy.get(`${a}|${step}`)).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null]).filter(([, c]) => c));
+    const meetingFound = sources.length > 0, repliedFound = [...aliases].some(a => repliedCounted.has(a));
     const constituency = stageRec ? EMPLOYER : members.map(m => categoryWords(m.type === 'partner' ? m.rec?.category : m.type === 'target' ? m.rec?.suggested_category : null)).find(Boolean) || UNCLASSIFIED;
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
@@ -130,8 +154,10 @@ export function accountFunnel(rows) {
       inconsistent: after.some(r => r.inconsistent), inbound_before: vr.some(r => r.day < first),
       last_visit: vr.map(r => r.last_visit || r.day).sort().pop() || null,
       people_identified: [...aliases].flatMap(a => peopleBy.get(a) || []).filter(d => d >= first).length,
-      replied: [...aliases].some(a => repliedCounted.has(a)), replied_any: [...aliases].some(a => repliedAny.has(a)),
-      meeting: sources.length > 0, meeting_sources: sources,
+      replied: repliedFound && stepChecks.replied?.verdict !== 'not_reply', replied_found: repliedFound, replied_any: [...aliases].some(a => repliedAny.has(a)),
+      meeting: meetingFound && stepChecks.meeting?.verdict !== 'not_meeting', meeting_found: meetingFound, meeting_sources: sources,
+      evidence: { visited: after.length ? { day: after.map(r => r.day).sort()[0] } : null, identified: identifiedDays.length ? { day: identifiedDays[0] } : null, replied: reply, meeting: meetingEvidence },
+      checks: stepChecks,
       stage: stageRec?.stage || null, client: !!stageRec?.client_status, client_status: stageRec?.client_status || null,
     });
   }
@@ -158,7 +184,7 @@ function steps(list) {
   let previous = list;
   return STEP_KEYS.map(key => {
     const hit = list.filter(STEP_TEST[key]);
-    const step = { key, label: STEP_WORD[key], n: hit.length, of_previous: part(previous.filter(STEP_TEST[key]).length, previous.length), of_approached: part(hit.length, list.length), audience: audience(hit), partner_reach: reach(hit) };
+    const step = { key, label: STEP_WORD[key], n: hit.length, checked: hit.filter(c => c.checks?.[key]?.verdict === 'looks_right').length, of_previous: part(previous.filter(STEP_TEST[key]).length, previous.length), of_approached: part(hit.length, list.length), audience: audience(hit), partner_reach: reach(hit) };
     previous = hit;
     return step;
   });
@@ -184,7 +210,10 @@ export function funnelRollup(companies) {
     },
     inbound_before: { companies: companies.filter(c => c.inbound_before).length, also_after: companies.filter(c => c.inbound_before && c.visited_after_touch).length, only_before: companies.filter(c => c.inbound_before && !c.visited_after_touch).length },
     replied_any: companies.filter(c => c.replied_any).length,
-    meeting_sources: Object.fromEntries(['calendar', 'logged', 'stage'].map(s => [s, companies.filter(c => c.meeting_sources.includes(s)).length])),
+    // Counted, never inferred: the companies that stand in both steps.
+    overlaps: { identified_returned: companies.filter(c => c.people_identified > 0 && c.returned).length, meeting_visited: companies.filter(c => c.meeting && c.visited_after_touch).length, replied_visited: companies.filter(c => c.replied && c.visited_after_touch).length },
+    excluded: { meeting: companies.filter(c => c.meeting_found && !c.meeting).length, replied: companies.filter(c => c.replied_found && !c.replied).length },
+    meeting_sources: Object.fromEntries(['calendar', 'logged', 'stage'].map(s => [s, companies.filter(c => c.meeting && c.meeting_sources.includes(s)).length])),
     gaps: {
       audience_unknown: companies.filter(c => c.type !== 'partner' && !c.employees).length, partner_reach_unknown: companies.filter(c => c.type === 'partner' && !c.partner_reach).length,
       no_record: companies.filter(c => c.type === 'name').length, touch_name_only: companies.filter(c => !c.touch_by_id).length,

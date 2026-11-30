@@ -57,7 +57,14 @@ export function buildFunnelEmail(body, { version = 'internal' } = {}) {
     { big: num(visited.n), label: visited.label, line: `${of(visited.n, N)} · ${audienceWords(visited.audience)}`, sum: visited.audience.sum, drop: `${num(visited.n - returned.n)} visited in one week only` },
     { big: num(returned.n), label: returned.label, line: `${of(R.returned_of_visited.n, R.returned_of_visited.d, 'the ')} · ${audienceWords(returned.audience)}`, sum: returned.audience.sum, drop: null },
   ];
-  const also = ['identified', 'replied', 'meeting', 'client'].map(step).map(s => ({ label: s.label, n: s.n, line: s.n ? audienceWords(s.audience) : '' }));
+  // A12 / A-4 / A-5: a client won outside outreach is a count beside the Client tile, never inside the funnel; it is
+  // named only in the internal version, or in the investor one when the owner's switch says so.
+  const outside = body.outside_clients || [], ms = body.model_settings || {};
+  const outsideLine = outside.length ? `+ ${plural(outside.length, 'client')} outside this funnel${!investor || ms.investor_name_clients ? ` (${outside.map(c => c.name).join(', ')})` : ''}` : '';
+  const also = ['identified', 'replied', 'meeting', 'client'].map(step).map(s => ({ label: s.label, n: s.n, line: s.key === 'client' ? outsideLine : s.n ? audienceWords(s.audience) : '' }));
+  // A-1: the counted floor is the number; the estimate is a labelled line beside it, internal only unless switched on.
+  const est = R.estimate && !R.estimate.unavailable && (!investor || ms.investor_estimate) ? R.estimate : null;
+  const estLine = est ? `${est.label}: ${num(est.low)} to ${num(est.high)} with the ${num(est.unknown)} employers of unknown size. A model, never added into the ${num(R.audience.sum)} counted.` : null;
   const reach = R.partner_reach;
   const partnerHead = `${plural(reach.companies, 'partner')} · reach ${num(reach.sum)} · known for ${num(reach.known)}`;
   const partnerSteps = `Visited after ${num(visited.partner_reach.sum)} · came back ${num(returned.partner_reach.sum)} · meeting ${num(step('meeting').partner_reach.sum)}`;
@@ -100,6 +107,7 @@ ${f.drop ? `<div style="font:12px ${SANS};color:${DARK.faint};margin-top:8px">�
     body: `${h('The funnel')}
 ${p('Bar length = employees at those companies.')}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${flow.map(bar).join('\n')}</table>
+${estLine ? `<div style="font:12.5px ${SANS};color:#F2B544;line-height:1.55;margin-top:8px">${esc(estLine)}</div>` : ''}
 ${h(`Also happened, on the same ${num(N)} (not sub-steps)`)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;margin:10px -4px 0"><tr>${also.map(alsoCell).join('')}</tr></table>
 ${h('Partner reach (channel)')}
@@ -127,7 +135,7 @@ ${investor ? `<div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px"
   const line = (cols, widths) => cols.map((c, i) => (i < cols.length - 1 ? String(c).padEnd(widths[i]) : c)).join(' ').trimEnd();
   const text = [
     title, sub, '',
-    'THE FUNNEL', ...flow.flatMap(f => [`${f.big}  ${f.label} · ${f.line}`, ...(f.drop ? [`   ↓ ${f.drop}`] : [])]), '',
+    'THE FUNNEL', ...flow.flatMap(f => [`${f.big}  ${f.label} · ${f.line}`, ...(f.drop ? [`   ↓ ${f.drop}`] : [])]), ...(estLine ? [estLine] : []), '',
     `ALSO HAPPENED, ON THE SAME ${num(N)} (NOT SUB-STEPS)`, ...also.map(a => `${a.label}: ${num(a.n)} of ${num(N)}${a.line ? ` · ${a.line}` : ''}`), '',
     'PARTNER REACH (CHANNEL)', `A separate line, never added to the employer audience. ${partnerHead}.`, partnerSteps, ...(snapLine ? [snapLine] : []), '',
     'BY MONTH OF FIRST TOUCH', line(['Month', 'Appr.', 'Audience', 'Visited', 'Back', 'Ident.', 'Replied', 'Mtg', 'Client'], [10, 6, 30, 8, 5, 7, 8, 4]), ...monthRows.map(r => line(r, [10, 6, 30, 8, 5, 7, 8, 4])), '',

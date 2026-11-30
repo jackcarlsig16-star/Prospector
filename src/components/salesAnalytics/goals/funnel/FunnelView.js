@@ -12,6 +12,10 @@ import { sortRows } from '../../../../ui/DataTable';
 import { exportWidgetCsv } from '../../exportCsv';
 import FunnelTiers from './FunnelTiers';
 import FunnelGaps from './FunnelGaps';
+import FunnelFlow, { AlsoHappened } from './FunnelFlow';
+import FunnelDrill, { ClientCard } from './FunnelDrill';
+import ToggleRow from '../../../../ui/ToggleRow';
+import { FUNNEL_COLORS } from '../../palette';
 import { num, share, md, monthWord, plural, TYPE_WORD, stageWord, audienceOf, audienceText, stepAudience, rowAudience, cohortLabel, CHIPS, ACCOUNT_CSV, ROLLUP_CSV, rollupRows, copyText } from './funnelText';
 
 // audience-funnel-v1 T4 - Dashboard › Funnel: the account funnel for one cohort over GET goals/account-funnel (the one
@@ -20,7 +24,11 @@ import { num, share, md, monthWord, plural, TYPE_WORD, stageWord, audienceOf, au
 // unknown. Constituency (transcript ruling A1) is derived on the server from stored fields; its chips narrow the tiles,
 // the steps and the accounts together. AUDIT visitor-counts-reconcile R5 / A2: no distinct-visitor number or chip exists
 // here - visit weeks and identified people stand in, and the page says "Distinct visitors under review". Once a
-// likelihood is typed the headline adds the expected audience, labelled as the model (A3). A Viewer reads; members act on gaps; the owner edits
+// likelihood is typed the headline adds the expected audience, labelled as the model (A3).
+// The polish (design D31-D46, audit A1-A22): the flow picture leads on desktop, the bar rows follow as the table view
+// (a count beside its base, the share in grey after it, never "of the step before"), every count opens the companies
+// behind it for checking, the counted audience is the floor with an amber estimate beside it only once an owner picks
+// a rule, and a client won outside outreach is shown beside the funnel, never inside it unless the toggle says so. A Viewer reads; members act on gaps; the owner edits
 // tiers in Settings › Funnel model.
 const MODES = [{ id: 'all', label: 'All' }, { id: 'month', label: 'By month' }, { id: 'range', label: 'Range' }];
 const SHOWN = 100;
@@ -63,7 +71,14 @@ function Tile({ value, label, sub }) {
     </div>
   );
 }
-const Bar = ({ p }) => <span aria-hidden="true" style={{ display: 'block', height: 4, borderRadius: 2, background: SA.track, marginTop: 6 }}><span style={{ display: 'block', height: 4, borderRadius: 2, background: SA.accent, width: `${p && p.d ? Math.max(1, Math.round(100 * p.n / p.d)) : 0}%` }} /></span>;
+// D3 / D4: the number carries the row; the bar is support, on its own stated scale, never under 2 px when above zero.
+const Bar = ({ n, d, color = SA.soft }) => <span aria-hidden="true" style={{ display: 'block', height: 6, borderRadius: 3, background: SA.track, marginTop: 6 }}><span style={{ display: 'block', height: 6, borderRadius: 3, background: color, width: d && n ? `max(2px, ${(100 * n / d).toFixed(2)}%)` : 0 }} /></span>;
+const Count = ({ n, of, onOpen, label }) => (
+  <span style={{ ...numStyle, whiteSpace: 'nowrap' }}>
+    {onOpen && n > 0 ? <button type="button" className="ui-link" style={{ fontSize: 15, fontWeight: 600 }} aria-label={`${label}: see the ${num(n)}`} onClick={onOpen}>{num(n)}</button> : <b style={{ fontSize: 15, fontWeight: 600 }}>{num(n)}</b>}
+    <span style={{ color: SA.soft }}> of {num(of)}</span> <span style={{ color: SA.muted }}>{share({ n, d: of })}</span>
+  </span>
+);
 
 export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId }) {
   const narrow = useMediaQuery('(max-width: 720px)');
@@ -79,6 +94,8 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
   const [showAll, setShowAll] = useState(false);
   const [copied, setCopied] = useState('');
   const [group, setGroup] = useState('');
+  const [drill, setDrill] = useState(null);
+  const [withOutside, setWithOutside] = useState(false);
 
   const cohort = mode === 'month' && month ? month : mode === 'range' && applied ? `${applied.from}_${applied.to}` : 'all';
   const load = useCallback(() => goalsApi.accountFunnel(businessId, cohort).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId, cohort]);
@@ -110,6 +127,11 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
   const step = key => R.steps.find(s => s.key === key);
   const inGroup = data ? data.companies.filter(c => !group || c.constituency === group) : [];
   const model = data?.tiers.model;
+  const outside = data?.outside_clients || [];
+  const clientsMissing = outside.filter(c => !c.employees).length;
+  // D26 / A18: the kinds with something missing, a client with no employee count among them.
+  const gapKinds = data ? Object.values(data.gaps.counts).filter(n => n > 0).length + (clientsMissing ? 1 : 0) : 0;
+  const est = R?.estimate && !group ? R.estimate : null;
   const snap = data?.last_snapshot?.rollup && data.cohort === 'all' ? data.last_snapshot : null;
   const rows = showAll ? shown : shown.slice(0, SHOWN);
 
@@ -131,6 +153,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
         )}
         {data && (
           <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', marginLeft: narrow ? 0 : 'auto' }}>
+            <Button size="sm" data-funnel-gaps-button style={{ borderColor: gapKinds ? SA.warn : undefined }} onClick={() => document.querySelector('[data-funnel-gaps]')?.scrollIntoView({ block: 'start' })}>Gaps {num(gapKinds)}</Button>
             <Button size="sm" variant="tertiary" onClick={() => exportWidgetCsv('account_funnel_accounts', data.companies, ACCOUNT_CSV)}>Export accounts CSV</Button>
             <Button size="sm" variant="tertiary" onClick={() => exportWidgetCsv('account_funnel_rollup', rollupRows(all, data.step_words), ROLLUP_CSV)}>Export roll-up CSV</Button>
             <Button size="sm" variant="tertiary" onClick={copy}>Copy for Claude</Button>
@@ -146,29 +169,46 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
             <ToggleChip pressed={!group} count={all.approached} onClick={() => setGroup('')}>All constituencies</ToggleChip>
             {all.constituencies.map(c => <ToggleChip key={c.constituency} pressed={group === c.constituency} count={c.approached} onClick={() => setGroup(g => (g === c.constituency ? '' : c.constituency))}>{c.constituency}</ToggleChip>)}
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div data-funnel-headline style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Tile value={num(R.approached)} label={data.step_words.approached} sub={`${num(R.people_emailed)} people emailed`} />
-            <Tile value={num(R.audience.sum)} label="Employer audience" sub={`employees at ${num(R.audience.known)} of ${num(R.audience.companies)} employers · ${num(R.audience.unknown)} unknown`} />
+            <div data-funnel-tile="Employer audience" style={{ flex: '2 1 320px', minWidth: 0, background: SA.inset, border: `1px solid ${SA.border}`, borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em', color: SA.text, ...numStyle }}>{num(R.audience.sum)} <span style={{ fontSize: 13, fontWeight: 400, color: SA.soft }}>known · the floor</span></span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: SA.text }}>Employer audience approached</span>
+              <span style={{ fontSize: 12, color: SA.muted }}>employees at {num(R.audience.known)} of {num(R.audience.companies)} employers · <span style={{ color: R.audience.unknown ? SA.warn : SA.muted }}>{num(R.audience.unknown)} unknown</span></span>
+              {est && (est.unavailable
+                ? <span data-funnel-estimate style={{ fontSize: 12, color: SA.muted }}><span style={{ color: SA.warn }}>{est.label}</span> · not shown: {est.unavailable}.</span>
+                : <>
+                  <span data-funnel-estimate style={{ fontSize: 13, color: SA.soft, ...numStyle }}>{num(est.low)} to {num(est.high)} likely, with the {num(est.unknown)} unknown · <span style={{ color: SA.warn }}>{est.label}</span></span>
+                  <span aria-hidden="true" style={{ position: 'relative', display: 'block', height: 10, marginTop: 4, background: SA.track, borderRadius: 3 }}>
+                    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(100 * est.floor / est.high).toFixed(2)}%`, background: FUNNEL_COLORS.employer, borderRadius: 3 }} />
+                    <span style={{ position: 'absolute', top: 2, bottom: 2, left: `${(100 * est.low / est.high).toFixed(2)}%`, right: 0, background: SA.warn, opacity: 0.35 }} />
+                    <span style={{ position: 'absolute', top: -2, bottom: -2, left: `${(100 * est.low / est.high).toFixed(2)}%`, width: 2, background: SA.warn }} /><span style={{ position: 'absolute', top: -2, bottom: -2, right: 0, width: 2, background: SA.warn }} />
+                  </span>
+                  <span style={{ fontSize: 12, color: SA.muted }}>The solid bar is counted. The range is a model: {est.words}</span>
+                </>)}
+            </div>
             {model && !group && <Tile value={num(model.audience)} label="Expected audience won" sub={`${model.label} · beside approached ${num(all.audience.sum)}, visited ${num(step('visited').audience.sum)}, came back ${num(step('returned').audience.sum)}${model.audience_unknown ? ` · ${num(model.audience_unknown)} unknown left out` : ''}`} />}
-            <Tile value={num(step('visited').n)} label={step('visited').label} sub={`${share(step('visited').of_approached)} of approached`} />
-            <Tile value={num(step('returned').n)} label={step('returned').label} sub={`${num(R.returned_of_visited.n)} of ${num(R.returned_of_visited.d)} that visited`} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: SA.soft }}>
-            <span data-funnel-partner-reach>Partner reach (channel), kept apart from the employer audience: <b style={{ ...numStyle, color: SA.text }}>{num(R.partner_reach.sum)}</b> over {num(R.partner_reach.known)} of {plural(R.partner_reach.companies, 'partner')} · {num(R.partner_reach.unknown)} unknown</span>
             {snap && !group && <span data-funnel-snapshot>vs the {md(snap.taken_on)} snapshot: approached {num(snap.rollup.approached)} → {num(R.approached)} · employer audience {num(snap.rollup.audience.sum)} → {num(R.audience.sum)}</span>}
-            {R.partial_history && <span style={{ color: SA.muted }}>{R.partial_history.note}</span>}
+            {!snap && !group && <span style={{ color: SA.muted }}>No snapshot to compare with yet.</span>}
           </div>
 
+          {!narrow && <FunnelFlow R={R} estimate={est} onOpen={k => setDrill(d => (d === k ? null : k))} />}
+          <AlsoHappened R={R} outside={group ? [] : outside} includeOutside={withOutside} open={drill} onOpen={setDrill} />
+          {outside.length > 0 && !group && <ToggleRow label="Include clients won outside outreach" help="Off: the Client count is clients among the approached companies only. On: clients that came another way are added to the Client tile, labelled. The email never includes them." checked={withOutside} onChange={setWithOutside} />}
+          {drill === 'client' && <ClientCard businessId={businessId} data={data} canEdit={canEdit} narrow={narrow} onChanged={load} />}
+          {drill && drill !== 'client' && <FunnelDrill businessId={businessId} data={data} step={drill} companies={inGroup} canEdit={canEdit} narrow={narrow} onChanged={load} />}
+
           <div data-funnel-steps style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-            <h3 style={h3Style}>Steps{group ? ` · ${group}` : ''}</h3>
+            <h3 style={h3Style}>{narrow ? 'Steps' : 'Table view'}{group ? ` · ${group}` : ''}</h3>
             {narrow ? (
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {R.steps.map(s => (
                   <li key={s.key} data-step={s.key} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
-                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ fontWeight: 600, color: SA.text }}>{s.label}</b><span style={numStyle}>{num(s.n)} · {share(s.of_approached)}</span></span>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ fontWeight: 600, color: SA.text }}>{s.label}</b><Count n={s.n} of={R.approached} label={s.label} onOpen={() => setDrill(s.key)} /></span>
                     <span style={{ color: SA.soft }}>employer audience {stepAudience(s.audience)}</span>
-                    <span style={{ color: SA.muted }}>partner reach {audienceText(s.partner_reach)}</span>
-                    <Bar p={s.of_approached} />
+                    <Bar n={s.audience.sum} d={R.audience.sum} color={FUNNEL_COLORS.employer} />
                   </li>
                 ))}
               </ul>
@@ -176,35 +216,55 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>
-                    <th scope="col" style={th}>Step</th><th scope="col" style={{ ...th, ...right }}>Companies</th><th scope="col" style={{ ...th, ...right }}>Of the step before</th><th scope="col" style={{ ...th, ...right }}>Of approached</th>
-                    <th scope="col" style={{ ...th, ...right }}>Employer audience</th><th scope="col" style={{ ...th, ...right }}>Partner reach</th>
+                    <th scope="col" style={th}>Step</th><th scope="col" style={th}>Companies · bar scale {num(R.approached)}</th><th scope="col" style={th}>Employer audience (employees) · bar scale {num(R.audience.sum)}</th>
                   </tr></thead>
                   <tbody>
                     <tr data-step="approached">
-                      <td style={{ ...td, fontWeight: 600 }}>{data.step_words.approached}</td><td style={{ ...td, ...right }}>{num(R.approached)}</td><td style={{ ...td, ...right, color: SA.muted }}>—</td><td style={{ ...td, ...right, color: SA.muted }}>—</td>
-                      <td style={{ ...td, ...right }}>{audienceText(R.audience)}</td><td style={{ ...td, ...right, color: SA.soft }}>{audienceText(R.partner_reach)}</td>
+                      <td style={{ ...td, fontWeight: 600, minWidth: 220 }}>Approached</td>
+                      <td style={{ ...td, minWidth: 260 }}><b style={{ fontSize: 15, fontWeight: 600, ...numStyle }}>{num(R.approached)}</b><Bar n={R.approached} d={R.approached} /></td>
+                      <td style={td}><span style={numStyle}><b style={{ fontSize: 15, fontWeight: 600 }}>{num(R.audience.sum)}</b> <span style={{ color: SA.soft }}>over {num(R.audience.known)} companies</span>{R.audience.unknown > 0 && <span style={{ color: SA.warn }}> · ⚠ {num(R.audience.unknown)} of {num(R.audience.companies)} unknown</span>}</span><Bar n={R.audience.sum} d={R.audience.sum} color={FUNNEL_COLORS.employer} /></td>
                     </tr>
                     {R.steps.map(s => (
                       <tr key={s.key} data-step={s.key}>
-                        <td style={{ ...td, fontWeight: 600, minWidth: 220 }}>{s.label}<Bar p={s.of_approached} /></td>
-                        <td style={{ ...td, ...right }}>{num(s.n)}</td>
-                        <td style={{ ...td, ...right, color: SA.soft }} title={`${num(s.of_previous.n)} of ${num(s.of_previous.d)}`}>{share(s.of_previous)}</td>
-                        <td style={{ ...td, ...right, color: SA.soft }} title={`${num(s.of_approached.n)} of ${num(s.of_approached.d)}`}>{share(s.of_approached)}</td>
-                        <td style={{ ...td, ...right }}>{stepAudience(s.audience)}</td>
-                        <td style={{ ...td, ...right, color: SA.soft }}>{audienceText(s.partner_reach)}</td>
+                        <td style={{ ...td, fontWeight: 600 }}>{s.label}{s.checked > 0 && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: SA.good }}>{num(s.checked)} checked</span>}</td>
+                        <td style={td}><Count n={s.n} of={R.approached} label={s.label} onOpen={() => setDrill(s.key)} /><Bar n={s.n} d={R.approached} /></td>
+                        <td style={td}><span style={numStyle}>{s.audience.unknown > 0 && s.audience.known * 2 >= s.audience.companies ? <><b style={{ fontWeight: 600 }}>{num(s.audience.sum)}</b><span style={{ color: SA.warn }}> · ⚠ {num(s.audience.unknown)} unknown</span></> : <span style={{ fontWeight: s.audience.companies && s.audience.known * 2 >= s.audience.companies ? 600 : 400, color: s.audience.companies && s.audience.known * 2 < s.audience.companies ? SA.warn : SA.text }}>{stepAudience(s.audience)}</span>}</span><Bar n={s.audience.sum} d={R.audience.sum} color={FUNNEL_COLORS.employer} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+            <span style={{ fontSize: 12, color: SA.muted }}>
+              Every count is companies out of the {num(R.approached)} approached. Came back is {num(R.returned_of_visited.n)} of the {num(R.returned_of_visited.d)} that visited; the other steps are counted on the same companies, not nested.
+              {!group && ` Of the ${num(step('returned').n)} that came back, ${num(all.overlaps.identified_returned)} had a person identified; ${num(all.overlaps.meeting_visited)} of the ${num(step('meeting').n)} with a meeting and ${num(all.overlaps.replied_visited)} of the ${num(step('replied').n)} that replied also visited.`}
+            </span>
+          </div>
+
+          <div data-funnel-partner-reach style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, border: `1px dashed ${SA.border}`, borderRadius: 10, padding: narrow ? 12 : 16 }}>
+            <span style={{ fontSize: 13, color: SA.soft }}><b style={{ color: SA.text, fontWeight: 600 }}>Partner reach (channel)</b> · a separate line, never added to the employer audience · {plural(R.partner_reach.companies, 'partner')} approached · bar scale {num(R.partner_reach.sum)}</span>
+            {[['Approached', R.partner_reach], ...R.steps.filter(s => s.partner_reach.companies > 0).map(s => [s.label, s.partner_reach])].map(([label, a], i) => (
+              <div key={label} data-partner-row={label} style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : 'minmax(0, 2fr) minmax(0, 5fr)', gap: narrow ? 2 : 12, fontSize: 13, alignItems: 'center' }}>
+                <span style={{ fontWeight: 600 }}>{label}</span>
+                <span><span style={numStyle}><b style={{ fontWeight: 600 }}>{num(a.sum)}</b> <span style={{ color: SA.soft }}>· {i ? `${num(a.companies)} of ${plural(R.partner_reach.companies, 'partner')}` : `over ${num(a.known)} partners`}</span>{a.unknown > 0 && <span style={{ color: SA.warn }}> · ⚠ {num(a.unknown)} unknown</span>}</span><Bar n={a.sum} d={R.partner_reach.sum} color={FUNNEL_COLORS.partner} /></span>
+              </div>
+            ))}
+            <span style={{ fontSize: 12, color: SA.muted }}>Steps no partner reached are left out here.</span>
+          </div>
+
+          <div data-funnel-missing style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+            <h3 style={h3Style}>What is missing</h3>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {Object.entries(data.gaps.counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} data-missing={k} style={{ fontSize: 12, color: SA.text, border: `1px dashed ${SA.warn}`, borderRadius: 999, padding: '2px 10px', ...numStyle }}><b style={{ fontWeight: 600 }}>{num(n)}</b> {data.gap_words[k].toLowerCase()}</span>)}
+              {clientsMissing > 0 && <span data-missing="client" style={{ fontSize: 12, color: SA.bad, border: `1px solid ${SA.bad}`, borderRadius: 999, padding: '2px 10px' }}>{plural(clientsMissing, 'client')} with no employee count</span>}
+            </div>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: SA.muted }}>
               <StatusPill status="warn">{data.wording.visitors_review}</StatusPill>
               <span data-funnel-visitors-review>{data.wording.visitors_review_note}</span>
             </span>
             <span style={{ fontSize: 12, color: SA.muted }}>
-              A step counts every approached company that reached it; the steps are not nested, so “of the step before” is the overlap with it.
-              {R.inbound_before.companies > 0 && ` ${plural(R.inbound_before.companies, 'company was', 'companies were')} on the site before we reached out — those earlier visits are not counted here.`}
+              {R.partial_history ? `${R.partial_history.note} ` : ''}
+              {R.inbound_before.companies > 0 && `${plural(R.inbound_before.companies, 'company was', 'companies were')} on the site before we reached out — those earlier visits are in no step.`}
             </span>
           </div>
 

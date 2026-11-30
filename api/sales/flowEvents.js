@@ -9,8 +9,10 @@ import { cleanText } from './scrubText.js';
 // stamps undone_at and adds an 'undo' row. Partner stage / owner moves never go through here (applyPartnerSignal).
 // 'pin' / 'pin_renew' / 'unpin' (top-targets-v1) need 20261114_top_targets_v1_flow_kinds.sql and 'restamp' (data-keys-v1 K10)
 // needs 20261121_data_keys_v1_stage1b_flow_kind.sql, 'call_link' / 'call_unlink' (fathom-notes-v1 F12, written by
-// callLinks.js) 20261124_fathom_notes_v1_stage3b_flow_kind.sql: the table's CHECK lists the kinds.
-export const FLOW_KINDS = ['deprioritize', 'bring_back', 'fit_set', 'assign', 'reply_move', 'meeting_move', 'they_replied', 'pin', 'pin_renew', 'unpin', 'restamp', 'call_link', 'call_unlink', 'undo'];
+// callLinks.js) 20261124_fathom_notes_v1_stage3b_flow_kind.sql, 'funnel_check' (audience-funnel-v1 A-3: a member's check of one
+// company in one funnel step; changes no column, so its Undo only stamps it) 20261204_audience_funnel_v1_polish.sql: the
+// table's CHECK lists the kinds.
+export const FLOW_KINDS = ['deprioritize', 'bring_back', 'fit_set', 'assign', 'reply_move', 'meeting_move', 'they_replied', 'pin', 'pin_renew', 'unpin', 'restamp', 'call_link', 'call_unlink', 'funnel_check', 'undo'];
 export const UNDO_WINDOW_MS = 2 * 60e3; // the client shows 10 s; the slack covers slow networks
 export const AUTO_UNDO_WINDOW_MS = 7 * 864e5; // an automatic move (by_user null) stays undoable for 7 days (F7)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

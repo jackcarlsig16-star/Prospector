@@ -859,6 +859,8 @@ app.get('/api/sales/:businessId/goals/visitors/trend', salesModuleRoute('./api/s
 app.get('/api/sales/:businessId/goals/funnel', salesModuleRoute('./api/sales/funnelRoutes.js', 'funnelRoute', 'goals/funnel'));
 // audience-funnel-v1 Stage 1 - the account funnel (per company, roll-up with the audience, tiers); tier writes are the owner's, checked inside.
 app.get('/api/sales/:businessId/goals/account-funnel', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'accountFunnelRoute', 'goals/account-funnel'));
+app.post('/api/sales/:businessId/goals/account-funnel/check', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveCheckRoute', 'goals/account-funnel/check POST'));
+app.patch('/api/sales/:businessId/goals/account-funnel/settings', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveModelSettingsRoute', 'goals/account-funnel/settings PATCH'));
 app.get('/api/sales/:businessId/goals/account-funnel/email', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'funnelEmailPreviewRoute', 'goals/account-funnel/email'));
 app.post('/api/sales/:businessId/goals/account-funnel/tiers', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveTierRoute', 'goals/account-funnel/tiers POST'));
 app.delete('/api/sales/:businessId/goals/account-funnel/tiers/:id', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'deleteTierRoute', 'goals/account-funnel/tiers DELETE'));
