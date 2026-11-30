@@ -423,3 +423,22 @@ test('W7 Settings: the state carries the switch (OFF) and the weekly count; only
   assert.deepEqual(await weeklyDaysFor(pending, B), []);
   assert.equal(g3.calls.length, 0);
 });
+
+// company-plan-v1 ruling 4: a rate's series carries its numerator and denominator, from the same function as its value.
+test('ruling 4: every paced-or-not flow rate carries numerator and denominator per week and they give its value; a count and a level carry none; the plan can read a year of weeks', async () => {
+  const sb = seed();
+  const { body } = await loadWeekly(sb, B, { weeks: 12, now: NOW });
+  const rates = body.metrics.filter(x => x.unit === 'rate' && x.kind === 'flow');
+  assert.deepEqual(rates.map(x => x.key), ['deliverability', 'human_open_rate', 'email_site_company_rate']);
+  let checked = 0;
+  for (const x of rates) for (const w of x.series) {
+    assert.ok('numerator' in w && 'denominator' in w, `${x.key} ${w.week_start}`);
+    if (w.value == null) continue;
+    assert.ok(w.denominator > 0 && Math.abs(w.numerator / w.denominator - w.value) < 1e-12, `${x.key} ${w.week_start}: ${w.numerator} / ${w.denominator} is not ${w.value}`);
+    checked += 1;
+  }
+  assert.ok(checked >= 3, `only ${checked} weekly rates had a value in the fixture`);
+  for (const x of body.metrics.filter(y => y.unit === 'count' || y.kind === 'stock')) assert.ok(x.series.every(w => !('numerator' in w)), x.key);
+  const year = await loadWeekly(sb, B, { span: 52, now: NOW });
+  assert.deepEqual([year.body.weeks.length, year.body.weeks[51], (await loadWeekly(sb, B, { weeks: 52, now: NOW })).body.weeks.length], [52, MON, 26], 'only the plan’s span passes the Scorecard’s cap');
+});

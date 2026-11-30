@@ -11,7 +11,6 @@ export const audienceWords = (a, unit = 'employees') => (a.companies && a.known 
 // row = { audience, partner_reach }
 export const groupAudienceWords = row => [row.audience.companies ? audienceSum(row.audience, 'employees') : null, row.partner_reach.companies ? audienceSum(row.partner_reach, 'reach') : null].filter(Boolean).join(' + ') || '—';
 
-export const UNCLASSIFIED = 'Unclassified';
-export const EMPLOYER = 'Employer';
-// A stored partner category reads "4. Mid-Market Benefits Brokers"; the constituency is the words.
-export const categoryWords = c => String(c || '').replace(/^\s*\d+\.\s*/, '').trim() || null;
+// company-plan ruling 2: a client is a signed client. The ones not signed yet stand beside the Client count as one
+// labelled number, never added to it - the same words on the tab, the flow tile, the email and the plan.
+export const verbalYesWords = n => (n ? `+ ${num(n)} verbal yes` : '');

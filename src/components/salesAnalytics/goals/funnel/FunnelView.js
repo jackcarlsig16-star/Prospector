@@ -16,6 +16,7 @@ import FunnelFlow, { AlsoHappened } from './FunnelFlow';
 import FunnelDrill, { ClientCard } from './FunnelDrill';
 import ToggleRow from '../../../../ui/ToggleRow';
 import { FUNNEL_COLORS } from '../../palette';
+import { verbalYesWords } from '../../../../constants/funnelWords';
 import { num, share, md, monthWord, plural, TYPE_WORD, stageWord, audienceOf, audienceText, stepAudience, rowAudience, cohortLabel, CHIPS, ACCOUNT_CSV, ROLLUP_CSV, rollupRows, copyText } from './funnelText';
 
 // audience-funnel-v1 T4 - Dashboard › Funnel: the account funnel for one cohort over GET goals/account-funnel (the one
@@ -56,7 +57,7 @@ function Company({ c }) {
   return (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'baseline', flexWrap: 'wrap' }}>
       {c.id ? <button type="button" className="ui-link" style={{ fontSize: 13, textAlign: 'left', fontWeight: 600 }} onClick={() => openRecord(c)}>{c.name}</button> : name}
-      <span style={{ fontSize: 12, color: SA.muted }}>{TYPE_WORD[c.type]}{c.constituency !== TYPE_WORD[c.type] ? ` · ${c.constituency}` : ''}{c.client ? ' · client' : ''}{c.inbound_before ? ' · inbound first' : ''}</span>
+      <span style={{ fontSize: 12, color: SA.muted }}>{TYPE_WORD[c.type]}{c.constituency !== TYPE_WORD[c.type] ? ` · ${c.constituency}` : ''}{c.client ? ' · client' : c.verbal_yes ? ' · verbal yes' : ''}{c.inbound_before ? ' · inbound first' : ''}</span>
     </span>
   );
 }
@@ -94,6 +95,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
   const [showAll, setShowAll] = useState(false);
   const [copied, setCopied] = useState('');
   const [group, setGroup] = useState('');
+  const [kind, setKind] = useState('');
   const [drill, setDrill] = useState(null);
   const [withOutside, setWithOutside] = useState(false);
 
@@ -106,9 +108,9 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
     if (!companies) return [];
     const picked = CHIPS.filter(([id]) => on[id]);
     const needle = q.trim().toLowerCase();
-    const list = companies.filter(c => (!group || c.constituency === group) && picked.every(([, , test]) => test(c)) && (!needle || c.name.toLowerCase().includes(needle)));
+    const list = companies.filter(c => (!group || c.constituency === group) && (!kind || c.kind === kind) && picked.every(([, , test]) => test(c)) && (!needle || c.name.toLowerCase().includes(needle)));
     return sortRows(list, COLS.find(c => c.id === sort.id), sort.dir);
-  }, [companies, on, q, sort, group]);
+  }, [companies, on, q, sort, group, kind]);
 
   const pickMode = id => { setMode(id); if (id === 'month' && !month && data?.cohorts.length) setMonth(data.cohorts[data.cohorts.length - 1]); };
   const rangeOk = range.from && range.to && range.from <= range.to;
@@ -125,9 +127,10 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
   // One constituency's own roll-up when its chip is on; the whole cohort otherwise.
   const R = picked ? { ...all, ...picked, returned_of_visited: { n: picked.steps.find(s => s.key === 'returned').n, d: picked.steps.find(s => s.key === 'visited').n } } : all;
   const step = key => R.steps.find(s => s.key === key);
-  const inGroup = data ? data.companies.filter(c => !group || c.constituency === group) : [];
+  const inGroup = data ? data.companies.filter(c => (!group || c.constituency === group) && (!kind || c.kind === kind)) : [];
   const model = data?.tiers.model;
   const outside = data?.outside_clients || [];
+  const outsideSigned = outside.filter(c => c.signed);
   const clientsMissing = outside.filter(c => !c.employees).length;
   // D26 / A18: the kinds with something missing, a client with no employee count among them.
   const gapKinds = data ? Object.values(data.gaps.counts).filter(n => n > 0).length + (clientsMissing ? 1 : 0) : 0;
@@ -165,8 +168,11 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
       {!data && !error && <span style={{ fontSize: 13, color: SA.muted }}>Loading…</span>}
       {data && (
         <>
-          <div role="group" aria-label="Constituency" data-funnel-constituencies style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <ToggleChip pressed={!group} count={all.approached} onClick={() => setGroup('')}>All constituencies</ToggleChip>
+          <div role="group" aria-label="Kind" data-funnel-kinds style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {all.kinds.map(k => <ToggleChip key={k.kind} pressed={kind === k.kind} count={k.approached} onClick={() => setKind(v => (v === k.kind ? '' : k.kind))}>{k.label}</ToggleChip>)}
+          </div>
+          <div role="group" aria-label="Vertical" data-funnel-constituencies style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <ToggleChip pressed={!group} count={all.approached} onClick={() => setGroup('')}>All verticals</ToggleChip>
             {all.constituencies.map(c => <ToggleChip key={c.constituency} pressed={group === c.constituency} count={c.approached} onClick={() => setGroup(g => (g === c.constituency ? '' : c.constituency))}>{c.constituency}</ToggleChip>)}
           </div>
           <div data-funnel-headline style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -195,8 +201,8 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
           </div>
 
           {!narrow && <FunnelFlow R={R} estimate={est} onOpen={k => setDrill(d => (d === k ? null : k))} />}
-          <AlsoHappened R={R} outside={group ? [] : outside} includeOutside={withOutside} open={drill} onOpen={setDrill} />
-          {outside.length > 0 && !group && <ToggleRow label="Include clients won outside outreach" help="Off: the Client count is clients among the approached companies only. On: clients that came another way are added to the Client tile, labelled. The email never includes them." checked={withOutside} onChange={setWithOutside} />}
+          <AlsoHappened R={R} outside={group ? [] : outsideSigned} verbalWords={group ? verbalYesWords(inGroup.filter(c => c.verbal_yes).length) : data.clients.verbal_words} includeOutside={withOutside} open={drill} onOpen={setDrill} />
+          {outsideSigned.length > 0 && !group && <ToggleRow label="Include clients won outside outreach" help="Off: the Client count is signed clients among the approached companies only. On: signed clients that came another way are added to the Client tile, labelled. The email never includes them." checked={withOutside} onChange={setWithOutside} />}
           {drill === 'client' && <ClientCard businessId={businessId} data={data} canEdit={canEdit} narrow={narrow} onChanged={load} />}
           {drill && drill !== 'client' && <FunnelDrill businessId={businessId} data={data} step={drill} companies={inGroup} canEdit={canEdit} narrow={narrow} onChanged={load} />}
 
@@ -301,7 +307,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
           </div>
 
           <div data-funnel-by-constituency style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-            <h3 style={h3Style}>By constituency</h3>
+            <h3 style={h3Style}>By vertical</h3>
             {narrow ? (
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {all.constituencies.map(c => (
@@ -316,7 +322,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>
-                    <th scope="col" style={th}>Constituency</th><th scope="col" style={{ ...th, ...right }}>Approached</th><th scope="col" style={{ ...th, ...right }}>Audience / reach</th>
+                    <th scope="col" style={th}>Vertical</th><th scope="col" style={{ ...th, ...right }}>Approached</th><th scope="col" style={{ ...th, ...right }}>Audience / reach</th>
                     {all.steps.map(s => <th key={s.key} scope="col" style={{ ...th, ...right }} title={s.label}>{s.key}</th>)}
                   </tr></thead>
                   <tbody>

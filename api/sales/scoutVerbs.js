@@ -571,6 +571,29 @@ const fiveRemove = {
   async undo(sb, ctx, x, h) { ok(await slotPatch(ctx, x.slot, { status: h.status })); },
 };
 
+// company-plan-v1 Q6 - "Counts toward ▸ <goal>" on a to-do: its link becomes the plan line (link_type 'plan_goal'). A
+// to-do holds ONE link, so this replaces a link to a record - the card says so, and Undo puts the old link back. This
+// links a to-do; it never writes a goal.
+const planCount = {
+  id: 'plan_count', label: 'Counts toward a goal', done: 'Linked', pill: false, accepts: ['todos'], lead: /^counts?\b.*\btoward\b/,
+  async plan(sb, ctx, targets, args) {
+    const goal = UUID.test(String(args.goal_id || '')) ? must(await sb.from('sales_plan_goals').select('id, name, measure_kind, archived_at').eq('business_id', ctx.businessId).eq('id', args.goal_id).maybeSingle()) : null;
+    if (!goal || goal.archived_at || !goal.measure_kind) return { cant: { reason: 'Pick the goal on the Plan first - a to-do counts toward one line of it.', nearest: 'plan_count' } };
+    const to = `counts toward ${cleanText(goal.name, 120)}`;
+    const rows = [];
+    for (const t of targets) {
+      const todo = await todoOf(sb, ctx, t);
+      if (!todo || todo.status !== 'open') { rows.push(block(t, GONE)); continue; }
+      const row = { ...base(t, taskTitle(todo)), kind: 'task', from: !todo.link_type ? 'no link' : todo.link_type === 'plan_goal' ? 'another goal' : `linked to ${todo.link_type === 'employer' ? 'an employer' : `a ${todo.link_type}`}`, to };
+      if (todo.link_type === 'plan_goal' && todo.link_id === goal.id) rows.push({ ...row, skipped: 'already counts toward it' });
+      else rows.push({ ...row, ...(todo.link_type && todo.link_type !== 'plan_goal' ? { note: 'replaces its link to the record' } : {}), exec: { todo: todo.id, link: { link_type: 'plan_goal', link_id: goal.id }, before: { link_type: todo.link_type || null, link_id: todo.link_id || null } } });
+    }
+    return { rows };
+  },
+  act: (sb, ctx, x) => todoAct(sb, ctx, x, x.link, 'link', x.before),
+  undo: (sb, ctx, x, h) => todoUndo(sb, ctx, h),
+};
+
 const PACK_ENTITIES = ['people', ...COMPANY_ENTITIES];
 const copy = {
   id: 'copy', label: 'Copy for Claude', lead: /^copy\b|\bfor claude\b/, accepts: PACK_ENTITIES, free: true,
@@ -584,7 +607,7 @@ const copy = {
 };
 
 // Order = which lead wins: "mark ... contacted / not a fit" before "mark ... done"; the narrower assign and add first.
-export const salesVerbs = [assignOwner, assign, notFit, contacted, taskFinish, taskDone, taskDue, taskDrop, workPanel, draft, bundle, snooze, fiveAdd, fiveRemove, replyTodos, addTask, linkNamed, copy];
+export const salesVerbs = [assignOwner, assign, notFit, contacted, taskFinish, taskDone, taskDue, taskDrop, workPanel, draft, bundle, snooze, fiveAdd, fiveRemove, planCount, replyTodos, addTask, linkNamed, copy];
 
 const PACK_TYPE = { ...KIND, people: 'person' };
 export async function salesPack(sb, ctx, { q, records, full = false }) {

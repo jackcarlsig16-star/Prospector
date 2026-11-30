@@ -21,10 +21,10 @@ jest.mock('../goalsApi', () => ({
 const aud = (sum, known, unknown) => ({ sum, companies: known + unknown, known, unknown });
 const part = (n, d) => ({ n, d });
 const co = (name, over = {}) => ({
-  key: `employer:${name}`, type: 'employer', id: `id-${name}`, name, folded: 0, constituency: 'Employer', tier_likelihood_pct: null, first_touch: '2026-11-02', first_touch_kind: 'email', last_touch: '2026-11-10', touches: 3, cohort_month: '2026-11',
+  key: `employer:${name}`, type: 'employer', id: `id-${name}`, name, folded: 0, kind: 'employer', vertical: null, constituency: 'Employer · unclassified', tier_likelihood_pct: null, first_touch: '2026-11-02', first_touch_kind: 'email', last_touch: '2026-11-10', touches: 3, cohort_month: '2026-11',
   partial_history: false, touch_by_id: true, people_emailed: 4, employees: 1000, employees_source: 'apollo', partner_reach: null, visited_after_touch: false, visit_days: 0, visit_weeks: 0, returned: false,
   inconsistent: false, inbound_before: false, last_visit: null, people_identified: 0, replied: false, replied_found: false, replied_any: false, meeting: false, meeting_found: false, meeting_sources: [],
-  evidence: { visited: null, identified: null, replied: null, meeting: [] }, checks: {}, stage: 'contacted', client: false, client_status: null, tier: null, ...over,
+  evidence: { visited: null, identified: null, replied: null, meeting: [] }, checks: {}, stage: 'contacted', client: false, verbal_yes: false, client_status: null, tier: null, ...over,
 });
 const stepRow = (key, label, n, of_prev, audience, reach) => ({ key, label, n, checked: 0, of_previous: of_prev, of_approached: part(n, 4), audience, partner_reach: reach });
 const stepsOf = () => [
@@ -33,16 +33,17 @@ const stepsOf = () => [
   stepRow('identified', 'A person identified on the site', 1, part(0, 1), aud(1000, 1, 0), aud(0, 0, 0)),
   stepRow('replied', 'Replied', 0, part(0, 1), aud(0, 0, 0), aud(0, 0, 0)),
   stepRow('meeting', 'Meeting', 1, part(0, 0), aud(0, 0, 0), aud(5000, 1, 0)),
-  stepRow('client', 'Client', 0, part(0, 1), aud(0, 0, 0), aud(0, 0, 0)),
+  stepRow('client', 'Client (signed)', 0, part(0, 1), aud(0, 0, 0), aud(0, 0, 0)),
 ];
 const body = (over = {}) => ({
   today: '2026-11-30', cohort: 'all', cohorts: ['2026-10', '2026-11'], since: '2026-10-26', visits_since: '2026-10-20',
   rollup: {
     approached: 4, audience: aud(183000, 2, 1), partner_reach: aud(5000, 1, 0), people_emailed: 14, people_identified: 1, steps: stepsOf(),
+    kinds: [{ kind: 'employer', label: 'Employer', approached: 2 }, { kind: 'partner', label: 'Partner', approached: 1 }, { kind: 'other', label: 'Other', approached: 1 }], verbal_yes: 0,
     constituencies: [
-      { constituency: 'Employer', approached: 2, audience: aud(183000, 2, 0), partner_reach: aud(0, 0, 0), people_emailed: 8, people_identified: 1, steps: stepsOf() },
-      { constituency: 'Mid-Market Benefits Brokers', approached: 1, audience: aud(0, 0, 0), partner_reach: aud(5000, 1, 0), people_emailed: 4, people_identified: 0, steps: stepsOf().map(s => ({ ...s, n: s.key === 'meeting' ? 1 : 0 })) },
-      { constituency: 'Unclassified', approached: 1, audience: aud(0, 0, 1), partner_reach: aud(0, 0, 0), people_emailed: 2, people_identified: 0, steps: stepsOf().map(s => ({ ...s, n: 0 })) },
+      { constituency: 'Brokers · consultants', approached: 1, audience: aud(0, 0, 0), partner_reach: aud(5000, 1, 0), people_emailed: 4, people_identified: 0, steps: stepsOf().map(s => ({ ...s, n: s.key === 'meeting' ? 1 : 0 })) },
+      { constituency: 'Employer · unclassified', approached: 2, audience: aud(183000, 2, 0), partner_reach: aud(0, 0, 0), people_emailed: 8, people_identified: 1, steps: stepsOf() },
+      { constituency: 'Other · no record', approached: 1, audience: aud(0, 0, 1), partner_reach: aud(0, 0, 0), people_emailed: 2, people_identified: 0, steps: stepsOf().map(s => ({ ...s, n: 0 })) },
     ],
     months: [{ month: '2026-10', approached: 1, audience: aud(182000, 1, 0), partner_reach: aud(0, 0, 0), steps: stepsOf() }, { month: '2026-11', approached: 3, audience: aud(1000, 1, 1), partner_reach: aud(5000, 1, 0), steps: stepsOf() }],
     returned_of_visited: part(1, 2), overlaps: { identified_returned: 0, meeting_visited: 0, replied_visited: 0 }, excluded: { meeting: 0, replied: 0 }, estimate: null, inbound_before: { companies: 1, also_after: 1, only_before: 0 },
@@ -53,8 +54,8 @@ const body = (over = {}) => ({
   companies: [
     co('Hilton', { employees: 182000, first_touch: '2026-10-21', first_touch_kind: 'call', cohort_month: '2026-10', visited_after_touch: true, visit_days: 15, visit_weeks: 5, returned: true, inconsistent: true, inbound_before: true, evidence: { visited: { day: '2026-10-22' }, identified: null, replied: null, meeting: [] } }),
     co('Acme', { visited_after_touch: true, visit_days: 1, visit_weeks: 1, people_identified: 1 }),
-    co('Zeta Corp', { key: 'name:zeta', type: 'name', id: null, constituency: 'Unclassified', employees: null, employees_source: null, touch_by_id: false, stage: null }),
-    co('Broker Co', { key: 'partner:b', type: 'partner', id: 'id-b', constituency: 'Mid-Market Benefits Brokers', employees: 40, partner_reach: 5000, meeting: true, meeting_found: true, meeting_sources: ['logged'], stage: null, evidence: { visited: null, identified: null, replied: null, meeting: [{ source: 'logged', day: '2026-11-10', line: 'A meeting touch logged by the team' }] } }),
+    co('Zeta Corp', { key: 'name:zeta', type: 'name', id: null, kind: 'other', constituency: 'Other · no record', employees: null, employees_source: null, touch_by_id: false, stage: null }),
+    co('Broker Co', { key: 'partner:b', type: 'partner', id: 'id-b', kind: 'partner', vertical: 'brokers_consultants', constituency: 'Brokers · consultants', employees: 40, partner_reach: 5000, meeting: true, meeting_found: true, meeting_sources: ['logged'], stage: null, evidence: { visited: null, identified: null, replied: null, meeting: [{ source: 'logged', day: '2026-11-10', line: 'A meeting touch logged by the team' }] } }),
   ],
   gaps: {
     since: '2026-10-26', total: 5, email_rows_no_record: 2, visited_untouched_noise: 0,
@@ -67,7 +68,7 @@ const body = (over = {}) => ({
       inconsistent: [],
     },
   },
-  outside_clients: [], checkers: { u1: 'Jack' }, check_verdicts: {},
+  outside_clients: [], clients: { signed: 0, verbal_yes: 0, verbal_yes_outside: 0, signed_outside: 0, verbal_words: '' }, checkers: { u1: 'Jack' }, check_verdicts: {},
   model_settings: { range_rule: 'none', investor_estimate: false, investor_name_clients: false, rules: [{ id: 'none', label: 'No estimate' }, { id: 'quartiles', label: 'Quartiles of the known sizes' }, { id: 'apollo_bands', label: 'Apollo size bands' }] },
   gap_words: { audience_unknown: 'Audience unknown', touch_unknown: 'Touch unknown', visited_untouched: 'Visited, never touched', people_no_company: 'People without a company', inconsistent: 'Inconsistent visits' },
   step_words: { approached: 'Companies approached' }, rule_fields: { visited_after_touch: 'flag', visit_weeks: 'count', stage: 'stage' }, min_observed_base: 20,
@@ -100,7 +101,7 @@ test('the roll-up: employer audience with its unknown count, the partner reach o
   // no distinct-visitor number, chip or rule exists on the page (A2)
   expect(document.body.textContent).not.toMatch(/distinct_visitors|\d\+ visitors/);
   expect(screen.queryByRole('button', { name: /visitors/ })).toBeNull();
-  expect([...document.querySelectorAll('[data-funnel-by-constituency] tr[data-constituency]')].map(r => r.textContent)).toEqual(['Employer2183,000 employees211010', 'Mid-Market Benefits Brokers15,000 reach000010', 'Unclassified10 employees · 1 unknown000000']);
+  expect([...document.querySelectorAll('[data-funnel-by-constituency] tr[data-constituency]')].map(r => r.textContent)).toEqual(['Brokers · consultants15,000 reach000010', 'Employer · unclassified2183,000 employees211010', 'Other · no record10 employees · 1 unknown000000']);
 });
 
 test('the cohort control: a month and a range each re-read the one route', async () => {
@@ -152,16 +153,17 @@ test('constituency: its chips narrow the tiles, the steps and the accounts toget
   view();
   await screen.findByText(/4 companies approached/);
   expect(text('[data-funnel-tile="Expected audience won"]')).toBe('18,300Expected audience wonmodel (typed tiers) · beside approached 183,000, visited 183,000, came back 182,000');
-  const chips = within(screen.getByRole('group', { name: 'Constituency' }));
-  expect(chips.getAllByRole('button').map(b => b.textContent.replace(/\s*(\d+)$/, ' $1'))).toEqual(['All constituencies 4', 'Employer 2', 'Mid-Market Benefits Brokers 1', 'Unclassified 1']);
-  fireEvent.click(chips.getByRole('button', { name: /^Mid-Market Benefits Brokers/ }));
+  const chips = within(screen.getByRole('group', { name: 'Vertical' }));
+  expect(chips.getAllByRole('button').map(b => b.textContent.replace(/\s*(\d+)$/, ' $1'))).toEqual(['All verticals 4', 'Brokers · consultants 1', 'Employer · unclassified 2', 'Other · no record 1']);
+  expect(within(document.querySelector('[data-funnel-kinds]')).getAllByRole('button').map(b => b.textContent.replace(/\s*(\d+)$/, ' $1'))).toEqual(['Employer 2', 'Partner 1', 'Other 1']);
+  fireEvent.click(chips.getByRole('button', { name: /^Brokers · consultants/ }));
   expect(text('[data-funnel-tile="Companies approached"]')).toMatch(/^1Companies approached/);
   expect(document.querySelector('[data-funnel-tile="Expected audience won"]')).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Table view · Mid-Market Benefits Brokers' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Table view · Brokers · consultants' })).toBeTruthy();
   expect([...document.querySelectorAll('[data-funnel-accounts] [data-account]')].map(r => r.dataset.account)).toEqual(['Broker Co']);
-  expect(text('[data-funnel-accounts-count]')).toBe('1 of 4 · Mid-Market Benefits Brokers');
+  expect(text('[data-funnel-accounts-count]')).toBe('1 of 4 · Brokers · consultants');
   expect(text('[data-funnel-count]')).toMatch(/^4 companies approached/);
-  fireEvent.click(chips.getByRole('button', { name: /^All constituencies/ }));
+  fireEvent.click(chips.getByRole('button', { name: /^All verticals/ }));
   expect(document.querySelectorAll('[data-funnel-accounts] [data-account]').length).toBe(4);
 });
 
@@ -225,7 +227,7 @@ test('a Viewer reads everything and gets no gap button; the CSV and Copy for Cla
   expect(exportWidgetCsv.mock.calls[0][0]).toBe('account_funnel_accounts');
   expect(exportWidgetCsv.mock.calls[0][2]).toBe(ACCOUNT_CSV);
   expect(ACCOUNT_CSV.map(c => c.label).join('|')).not.toMatch(/visitor/i);
-  expect(ACCOUNT_CSV.map(c => c.label)).toEqual(expect.arrayContaining(['Constituency', 'Tier likelihood % (typed)', 'Expected audience (model, typed tiers)']));
+  expect(ACCOUNT_CSV.map(c => c.label)).toEqual(expect.arrayContaining(['Kind', 'Vertical', 'Client (signed)', 'Verbal yes', 'Tier likelihood % (typed)', 'Expected audience (model, typed tiers)']));
   expect(ACCOUNT_CSV.find(c => c.label.startsWith('Expected audience')).value({ tier_likelihood_pct: 10, employees: 182000, type: 'employer' })).toBe(18200);
   fireEvent.click(screen.getByRole('button', { name: 'Export roll-up CSV' }));
   expect(exportWidgetCsv.mock.calls[1][1][0]).toEqual(expect.objectContaining({ row: 'Companies approached', n: 4 }));
@@ -235,8 +237,8 @@ test('a Viewer reads everything and gets no gap button; the CSV and Copy for Cla
   expect(copied).toContain('Employer audience: 183,000 employees over 2 employers (1 with unknown headcount left out)');
   expect(copied).toContain('Partner reach (channel, kept apart): 5,000');
   expect(copied).toContain('No tiers typed yet; no likelihood is shown.');
-  expect(copied).toContain('- Hilton · Employer · Employer · audience 182,000');
-  expect(copied).toContain('- Mid-Market Benefits Brokers: approached 1 · 5,000 reach');
+  expect(copied).toContain('- Hilton · Employer · Employer · unclassified · audience 182,000');
+  expect(copied).toContain('- Brokers · consultants: approached 1 · 5,000 reach');
   expect(copied).not.toMatch(/@/);
   expect(copyText(body())).toBe(copied);
 });
@@ -310,19 +312,19 @@ test('audit: a tile opens why each company counts; Looks right and Not a meeting
 test('the client and the estimate: a client outside the funnel sits beside the count, red only when its employee count is missing and typed in the row; the toggle adds it, labelled; the estimate is amber beside the floor only when a rule is picked', async () => {
   goalsApi.editCompanyFields.mockResolvedValue({});
   const est = { rule: 'quartiles', label: 'estimate · quartiles of the known sizes', floor: 183000, low: 184000, high: 365000, unknown: 1, known: 2, each: { low: 1000, high: 182000 }, words: 'Each of the 1 employers of unknown size is given the lower to the upper quartile of the 2 known sizes.' };
-  goalsApi.accountFunnel.mockResolvedValue(body({ outside_clients: [{ id: 'c9', name: 'Referral Co', status: 'Signed', eligible_lives: 420, launch_date: '2026-12-15', referred_by: 'Broker Co', owner: 'Jack', employees: null }], rollup: { ...body().rollup, estimate: est } }));
+  goalsApi.accountFunnel.mockResolvedValue(body({ outside_clients: [{ id: 'c9', name: 'Referral Co', status: 'Signed', eligible_lives: 420, launch_date: '2026-12-15', referred_by: 'Broker Co', owner: 'Jack', employees: null, signed: true }], rollup: { ...body().rollup, estimate: est } }));
   view();
   await screen.findByText(/4 companies approached/);
   expect(text('[data-funnel-estimate]')).toBe('184,000 to 365,000 likely, with the 1 unknown · estimate · quartiles of the known sizes');
   expect(text('[data-funnel-tile="Employer audience"]')).toMatch(/^183,000 known · the floor/);
   expect(text('[data-flow-unknown]')).toContain('estimate · quartiles of the known sizes: 184,000 to 365,000 with them · never added to the 183,000');
   const tile = document.querySelector('[data-also="client"]');
-  expect(tile.textContent).toBe('Client0 of 4 · 0.0%+ 1 client outside this funnelSee the client ▸');
+  expect(tile.textContent).toBe('Client (signed)0 of 4 · 0.0%+ 1 signed client outside this funnelSee the clients ▸');
   expect(text('[data-missing="client"]')).toBe('1 client with no employee count');
   expect(text('[data-funnel-gaps-button]')).toBe('Gaps 5');
   fireEvent.click(tile);
   const card = document.querySelector('[data-funnel-clients]');
-  expect(within(card).getByRole('heading').textContent).toBe('Client · 0 in this funnel · 1 tracked, outside it');
+  expect(within(card).getByRole('heading').textContent).toBe('Client · 0 signed in this funnel · 1 tracked, outside it');
   expect(text('[data-client-missing-chip]')).toBe('1 client with no employee count');
   expect(card.querySelector('[data-client-row="Referral Co"]').textContent).toContain('Referral CoSigned420Dec 15Broker CoJack● Missing');
   fireEvent.change(screen.getByLabelText('Employees at Referral Co'), { target: { value: '900' } });
@@ -330,7 +332,7 @@ test('the client and the estimate: a client outside the funnel sits beside the c
   await waitFor(() => expect(goalsApi.editCompanyFields).toHaveBeenCalledWith('b1', 'employer', 'c9', { employees: 900 }));
   fireEvent.click(screen.getByRole('switch'));
   expect(document.querySelector('[data-also="client"]').textContent).toContain('1 of 4');
-  expect(text('[data-also-outside]')).toBe('includes 1 client won outside outreach');
+  expect(text('[data-also-outside]')).toBe('includes 1 signed client won outside outreach');
 });
 
 test('390: the steps, months, accounts and gaps are cards, not tables', async () => {
@@ -404,4 +406,32 @@ test('Settings › Funnel model: empty shows the suggested shapes with no number
   await waitFor(() => expect(screen.getByLabelText('Name clients in the investor version').disabled).toBe(false));
   fireEvent.click(screen.getByLabelText('Name clients in the investor version'));
   await waitFor(() => expect(goalsApi.saveFunnelSettings).toHaveBeenLastCalledWith('b1', { investor_name_clients: true }));
+});
+
+test('ruling 2: the Client tile counts signed clients; a verbal yes is the labelled line beside it, never added, and a client that is not signed gets no "include" toggle', async () => {
+  goalsApi.accountFunnel.mockResolvedValue(body({
+    outside_clients: [{ id: 'c9', name: 'Referral Co', status: 'Verbal yes', eligible_lives: null, launch_date: null, referred_by: null, owner: 'Jack', employees: 300, signed: false }],
+    clients: { signed: 0, verbal_yes: 1, verbal_yes_outside: 1, signed_outside: 0, verbal_words: '+ 1 verbal yes' },
+  }));
+  view();
+  await waitFor(() => expect(document.querySelector('[data-also="client"]')).toBeTruthy());
+  const tile = document.querySelector('[data-also="client"]');
+  expect(tile.textContent).toBe('Client (signed)0 of 4 · 0.0%+ 1 verbal yesSee the clients ▸');
+  expect(tile.querySelector('[data-also-verbal]').textContent).toBe('+ 1 verbal yes');
+  expect(tile.querySelector('[data-also-outside]')).toBeNull();
+  expect(screen.queryByLabelText('Include clients won outside outreach')).toBeNull();
+  fireEvent.click(tile);
+  expect(within(document.querySelector('[data-funnel-clients]')).getByRole('heading').textContent).toBe('Client · 0 signed in this funnel · 1 verbal yes · 1 tracked, outside it');
+});
+
+test('ruling 3: kind is a second chip row that narrows the accounts beside the vertical chips', async () => {
+  goalsApi.accountFunnel.mockResolvedValue(body());
+  view();
+  await waitFor(() => expect(document.querySelector('[data-funnel-kinds]')).toBeTruthy());
+  const names = () => [...document.querySelectorAll('[data-funnel-accounts] [data-account]')].map(r => r.dataset.account);
+  const all = names();
+  fireEvent.click(within(document.querySelector('[data-funnel-kinds]')).getByRole('button', { name: /^Partner/ }));
+  expect(names()).toEqual(['Broker Co']);
+  fireEvent.click(within(document.querySelector('[data-funnel-kinds]')).getByRole('button', { name: /^Partner/ }));
+  expect(names()).toEqual(all);
 });

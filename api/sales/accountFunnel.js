@@ -5,7 +5,8 @@ import { laDateString } from './laDate.js';
 import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
-import { EMPLOYER, UNCLASSIFIED, categoryWords } from '../../src/constants/funnelWords.js';
+import { CLIENT_STATUSES } from '../../src/constants/clients.js';
+import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel } from '../../src/constants/verticals.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
 // The page, the email, the CSV, Scout and the snapshot all read this - never a second computation.
@@ -20,8 +21,12 @@ import { EMPLOYER, UNCLASSIFIED, categoryWords } from '../../src/constants/funne
 //    weeks after touch. distinct_visitors = the largest stored visitor count across pulls after touch, skipping every
 //    row that stores more visitors than visits: such a row marks the company "inconsistent", still counts as a visit,
 //    and is never summed - null when no consistent row exists.
-// A1 (transcript rulings): every company carries a constituency derived from stored fields only - an employer record is
-//    'Employer'; a partner record, or a target that carries one, is its stored category; anything else is 'Unclassified'.
+// A1 + company-plan rulings 3, 5: every company carries two axes from the one code table (src/constants/verticals.js) -
+//    kind (employer · partner · other, from the record type) and vertical (a typed override, else a partner's category,
+//    else an employer's Apollo industry or cohort text). `constituency` is the chip it stands under: the vertical's words,
+//    or what its kind is called when nothing classifies it. Derived at read time; nothing is stored.
+// company-plan ruling 2: a CLIENT is a signed client (client_status signed, or launched after it). A client that is not
+//    signed yet is `verbal_yes` - a separate, labelled count, never summed into the Client step.
 // Audit (design rulings A-3, A-6): every step a company counts in carries its evidence (a source word, a day, one plain
 //    line - never a person). A member's check is a sales_flow_events row of kind funnel_check on the record: 'looks_right'
 //    marks the company-step checked; 'not_meeting' / 'not_reply' takes that company out of that step in this read only -
@@ -38,10 +43,12 @@ export const STEP_KEYS = ['visited', 'returned', 'identified', 'replied', 'meeti
 export const CHECK_VERDICTS = { looks_right: STEP_KEYS, not_meeting: ['meeting'], not_reply: ['replied'] };
 export const MEETING_LINE = { calendar: 'An external calendar meeting with an attendee at the record’s domain', logged: 'A meeting touch logged by the team', stage: 'Stage is Meeting or later; no dated meeting found' };
 const SOURCE_RANK = { calendar: 0, logged: 1, stage: 2 };
-export const STEP_WORD = { approached: 'Companies approached', visited: 'Visited after we reached out', returned: 'Came back (2+ weeks)', identified: 'A person identified on the site', replied: 'Replied', meeting: 'Meeting', client: 'Client' };
+export const STEP_WORD = { approached: 'Companies approached', visited: 'Visited after we reached out', returned: 'Came back (2+ weeks)', identified: 'A person identified on the site', replied: 'Replied', meeting: 'Meeting', client: 'Client (signed)' };
 const TYPE_RANK = { employer: 0, target: 1, partner: 2, name: 3 };
 const laDay = iso => (iso ? laDateString(new Date(iso)) : null);
 const whole = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
+export const SIGNED_STATUSES = CLIENT_STATUSES.slice(CLIENT_STATUSES.indexOf('signed'));
+export const isSigned = status => SIGNED_STATUSES.includes(status);
 const typeOf = key => key.slice(0, key.indexOf(':'));
 const idOf = key => key.slice(key.indexOf(':') + 1);
 
@@ -140,10 +147,16 @@ export function accountFunnel(rows) {
     const identifiedDays = [...aliases].flatMap(a => peopleBy.get(a) || []).filter(d => d >= first).sort();
     const stepChecks = Object.fromEntries(STEP_KEYS.map(step => [step, [...aliases].map(a => checkBy.get(`${a}|${step}`)).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null]).filter(([, c]) => c));
     const meetingFound = sources.length > 0, repliedFound = [...aliases].some(a => repliedCounted.has(a));
-    const constituency = stageRec ? EMPLOYER : members.map(m => categoryWords(m.type === 'partner' ? m.rec?.category : m.type === 'target' ? m.rec?.suggested_category : null)).find(Boolean) || UNCLASSIFIED;
+    const classed = members.filter(m => m.rec);
+    const kind = kindOf({ type: lead.type, targetKind: lead.rec?.kind, category: lead.rec?.suggested_category });
+    const { vertical, via } = verticalOf({
+      kind, override: classed.map(m => m.rec.vertical).find(Boolean),
+      category: classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null)).find(Boolean),
+      industry: classed.map(m => m.rec.apollo_firmographics?.industry).find(Boolean), cohortText: stageRec?.cohort,
+    });
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
-      constituency,
+      kind, vertical, vertical_via: via, constituency: verticalLabel({ kind, vertical }),
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
       people_emailed: new Set(members.flatMap(m => [...(contactsOf.get(m.key) || [])])).size,
@@ -158,15 +171,17 @@ export function accountFunnel(rows) {
       meeting: meetingFound && stepChecks.meeting?.verdict !== 'not_meeting', meeting_found: meetingFound, meeting_sources: sources,
       evidence: { visited: after.length ? { day: after.map(r => r.day).sort()[0] } : null, identified: identifiedDays.length ? { day: identifiedDays[0] } : null, replied: reply, meeting: meetingEvidence },
       checks: stepChecks,
-      stage: stageRec?.stage || null, client: !!stageRec?.client_status, client_status: stageRec?.client_status || null,
+      stage: stageRec?.stage || null, client: isSigned(stageRec?.client_status), verbal_yes: !!stageRec?.client_status && !isSigned(stageRec.client_status), client_status: stageRec?.client_status || null,
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// cohort: 'all' | 'YYYY-MM' (first-touch month) | '<from>_<to>' (first-touch days). -> the companies, or null for a bad value.
+// cohort: 'all' | 'YYYY' (first-touch year) | 'YYYY-MM' (first-touch month) | '<from>_<to>' (first-touch days). -> the
+// companies, or null for a bad value.
 export function cohortOf(companies, cohort = 'all') {
   if (cohort === 'all') return companies;
+  if (/^\d{4}$/.test(cohort)) return companies.filter(c => c.first_touch.slice(0, 4) === cohort);
   if (/^\d{4}-\d{2}$/.test(cohort)) return companies.filter(c => c.cohort_month === cohort);
   const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(cohort);
   return m && m[1] <= m[2] ? companies.filter(c => c.first_touch >= m[1] && c.first_touch <= m[2]) : null;
@@ -197,11 +212,13 @@ export function funnelRollup(companies) {
     steps: steps(list), people_identified: list.reduce((s, c) => s + c.people_identified, 0),
   });
   const months = [...new Set(companies.map(c => c.cohort_month))].sort().map(month => ({ month, ...one(companies.filter(c => c.cohort_month === month)) }));
-  const constituencies = [...new Set(companies.map(c => c.constituency))].map(constituency => ({ constituency, ...one(companies.filter(c => c.constituency === constituency)) }))
-    .sort((a, b) => (a.constituency === UNCLASSIFIED) - (b.constituency === UNCLASSIFIED) || b.approached - a.approached || a.constituency.localeCompare(b.constituency));
+  const rank = label => { const i = VERTICAL_ORDER.indexOf(label); return i < 0 ? VERTICAL_ORDER.length : i; };
+  const constituencies = [...new Set(companies.map(c => c.constituency))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(constituency => { const list = companies.filter(c => c.constituency === constituency); return { constituency, vertical: list[0].vertical, ...one(list) }; });
+  const kinds = KINDS.map(kind => ({ kind, label: KIND_WORD[kind], approached: companies.filter(c => c.kind === kind).length }));
   const visited = companies.filter(c => c.visited_after_touch);
   return {
-    ...one(companies), months, constituencies,
+    ...one(companies), months, constituencies, kinds, verbal_yes: companies.filter(c => c.verbal_yes).length,
     returned_of_visited: part(companies.filter(c => c.returned).length, visited.length),
     visitors: {
       pending: true, note: INCONSISTENT_NOTE,

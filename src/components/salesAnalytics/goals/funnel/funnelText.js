@@ -44,13 +44,13 @@ export const observedText = r => (!r.observed ? '—' : `${num(r.observed.client
 
 const yes = v => (v ? 'yes' : 'no');
 export const ACCOUNT_CSV = [
-  { label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'Constituency', value: c => c.constituency },
+  { label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'Kind', value: c => c.kind }, { label: 'Vertical', value: c => c.constituency },
   { label: 'First touch', value: c => c.first_touch }, { label: 'First touch kind', value: c => c.first_touch_kind }, { label: 'Touches', value: c => c.touches },
   { label: 'People emailed', value: c => c.people_emailed },
   { label: 'Employees', value: c => c.employees ?? '' }, { label: 'Headcount source', value: c => c.employees_source || '' }, { label: 'Partner reach', value: c => c.partner_reach ?? '' },
   { label: 'Visited after touch', value: c => yes(c.visited_after_touch) }, { label: 'Visit days', value: c => c.visit_days }, { label: 'Visit weeks', value: c => c.visit_weeks },
   { label: 'Returned', value: c => yes(c.returned) }, { label: 'People identified', value: c => c.people_identified },
-  { label: 'Replied', value: c => yes(c.replied) }, { label: 'Meeting', value: c => yes(c.meeting) }, { label: 'Stage', value: c => c.stage || '' }, { label: 'Client', value: c => yes(c.client) },
+  { label: 'Replied', value: c => yes(c.replied) }, { label: 'Meeting', value: c => yes(c.meeting) }, { label: 'Stage', value: c => c.stage || '' }, { label: 'Client (signed)', value: c => yes(c.client) }, { label: 'Verbal yes', value: c => yes(c.verbal_yes) },
   { label: 'Tier', value: c => c.tier || '' }, { label: 'Tier likelihood % (typed)', value: c => c.tier_likelihood_pct ?? '' }, { label: 'Expected audience (model, typed tiers)', value: c => expectedOf(c) ?? '' },
   { label: 'Inbound before outreach', value: c => yes(c.inbound_before) }, { label: 'Last visit', value: c => c.last_visit || '' },
 ];
@@ -84,12 +84,13 @@ export function copyText(d) {
     `Partner reach (channel, kept apart): ${num(R.partner_reach.sum)} over ${num(R.partner_reach.known)} partners (${num(R.partner_reach.unknown)} unknown)`,
     '', '## Steps (companies · share of approached · employer audience)',
     ...R.steps.map(s => `- ${s.label}: ${num(s.n)} · ${share(s.of_approached)} · ${audienceText(s.audience)}`),
+    ...(d.clients.verbal_words ? [`- Beside the Client count, not in it: ${d.clients.verbal_words} (a client is a signed client)`] : []),
     `- Came back, of those that visited: ${num(R.returned_of_visited.n)} of ${num(R.returned_of_visited.d)}`,
     `- On the site before we reached out (not counted above): ${num(R.inbound_before.companies)}`,
     `- ${d.wording.visitors_review}: ${d.wording.visitors_review_note}`,
     '', '## By month of first touch',
     ...R.months.map(m => `- ${m.month}: approached ${num(m.approached)} · audience ${audienceText(m.audience)} · ${m.steps.map(s => `${s.key} ${num(s.n)}`).join(' · ')}`),
-    '', '## By constituency (derived from stored fields; Unclassified = nothing stored says)',
+    '', '## By vertical (a typed override, else the partner category, else the employer’s industry or cohort text; unclassified = nothing stored says)',
     ...R.constituencies.map(c => `- ${c.constituency}: approached ${num(c.approached)} · ${rowAudience(c)} · ${c.steps.map(s => `${s.key} ${num(s.n)}`).join(' · ')}`),
     '', '## Likelihood tiers (typed = an owner’s assumption; observed = clients ÷ companies that reached the tier)',
     ...(d.tiers.rows.length ? d.tiers.rows.map(r => `- ${r.tier} (${ruleText(r.rule)}): ${num(r.companies)} companies · typed ${typedText(r)} · observed ${observedText(r)}`) : ['- No tiers typed yet; no likelihood is shown.']),

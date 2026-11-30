@@ -60,7 +60,9 @@ export function buildFunnelEmail(body, { version = 'internal' } = {}) {
   // A12 / A-4 / A-5: a client won outside outreach is a count beside the Client tile, never inside the funnel; it is
   // named only in the internal version, or in the investor one when the owner's switch says so.
   const outside = body.outside_clients || [], ms = body.model_settings || {};
-  const outsideLine = outside.length ? `+ ${plural(outside.length, 'client')} outside this funnel${!investor || ms.investor_name_clients ? ` (${outside.map(c => c.name).join(', ')})` : ''}` : '';
+  const signedOutside = outside.filter(c => c.signed);
+  // company-plan ruling 2: the Client tile is signed clients; the ones not signed yet are one labelled count beside it.
+  const outsideLine = [body.clients?.verbal_words, signedOutside.length ? `+ ${plural(signedOutside.length, 'signed client')} outside this funnel${!investor || ms.investor_name_clients ? ` (${signedOutside.map(c => c.name).join(', ')})` : ''}` : ''].filter(Boolean).join(' · ');
   const also = ['identified', 'replied', 'meeting', 'client'].map(step).map(s => ({ label: s.label, n: s.n, line: s.key === 'client' ? outsideLine : s.n ? audienceWords(s.audience) : '' }));
   // A-1: the counted floor is the number; the estimate is a labelled line beside it, internal only unless switched on.
   const est = R.estimate && !R.estimate.unavailable && (!investor || ms.investor_estimate) ? R.estimate : null;
@@ -85,6 +87,7 @@ export function buildFunnelEmail(body, { version = 'internal' } = {}) {
     ['Partner reach', 'The people a partner’s clients employ. A different kind of number, shown on its own and never added to the audience.'],
     ['Visited after', `The company was on the site on or after our first touch (visits are tracked from ${md(body.visits_since)}). It says the company visited, not that the person we emailed did.`],
     ['Came back', 'Site visits in two or more separate weeks after the first touch.'],
+    ['Client', 'A signed client. A verbal yes is shown beside the count and never added to it.'],
     ['Likelihood tiers', 'Typed by HomeLover’s owners as assumptions. An observed rate is clients divided by companies that reached the tier, shown with its base.'],
     ['Known limits', [R.partial_history ? `History before ${md(body.since)} is partial for ${plural(R.partial_history.companies, 'company', 'companies')}.` : null, `${body.wording.visitors_review}: no count of distinct visitors is shown.`, R.inbound_before.companies ? `${plural(R.inbound_before.companies, 'company was', 'companies were')} on the site before we reached out; those earlier visits are not counted.` : null].filter(Boolean).join(' ')],
   ];
@@ -115,8 +118,8 @@ ${p(`A separate line, never added to the employer audience.${reach.unknown ? ` $
 ${p(partnerHead, DARK.text)}${p(partnerSteps)}${snapLine ? p(snapLine) : ''}
 ${h('By month of first touch')}
 ${dataTable(['Month', 'Appr.', 'Audience', 'Visited', 'Back', 'Ident.', 'Replied', 'Mtg', 'Client'], [15, 9, 26, 9, 8, 8, 9, 7, 9], cells(monthRows))}
-${consRows.length ? `${h('By constituency')}
-${dataTable(['Constituency', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [30, 9, 29, 9, 8, 7, 8], cells(consRows))}` : ''}
+${consRows.length ? `${h('By vertical')}
+${dataTable(['Vertical', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [30, 9, 29, 9, 8, 7, 8], cells(consRows))}` : ''}
 ${h('Likelihood tiers · typed and observed, never mixed')}
 ${tierRows.length ? dataTable(['Tier', 'Companies now', 'Typed by the owners', 'Observed · clients of reached'], [30, 18, 24, 28], cells(tierRows)) : ''}
 ${p(tierNote)}${expected ? p(expected, DARK.soft) : ''}
@@ -139,7 +142,7 @@ ${investor ? `<div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px"
     `ALSO HAPPENED, ON THE SAME ${num(N)} (NOT SUB-STEPS)`, ...also.map(a => `${a.label}: ${num(a.n)} of ${num(N)}${a.line ? ` · ${a.line}` : ''}`), '',
     'PARTNER REACH (CHANNEL)', `A separate line, never added to the employer audience. ${partnerHead}.`, partnerSteps, ...(snapLine ? [snapLine] : []), '',
     'BY MONTH OF FIRST TOUCH', line(['Month', 'Appr.', 'Audience', 'Visited', 'Back', 'Ident.', 'Replied', 'Mtg', 'Client'], [10, 6, 30, 8, 5, 7, 8, 4]), ...monthRows.map(r => line(r, [10, 6, 30, 8, 5, 7, 8, 4])), '',
-    ...(consRows.length ? ['BY CONSTITUENCY', line(['Constituency', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [38, 6, 50, 8, 5, 4]), ...consRows.map(r => line(r, [38, 6, 50, 8, 5, 4])), ''] : []),
+    ...(consRows.length ? ['BY VERTICAL', line(['Vertical', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [38, 6, 50, 8, 5, 4]), ...consRows.map(r => line(r, [38, 6, 50, 8, 5, 4])), ''] : []),
     'LIKELIHOOD TIERS · TYPED AND OBSERVED, NEVER MIXED', ...tierRows.map(r => `${r[0]}: ${r[1]} companies now · ${r[2]} · observed ${r[3]}`), tierNote, ...(expected ? [expected] : []), '',
     'LARGEST AUDIENCES THAT CAME BACK', ...(top.length ? topRows.map(r => (investor ? `${r[0]} · ${r[1]} employees` : `${r[0]} · ${r[1]} employees · ${r[2]} visit weeks · ${r[3]} identified · ${r[4]}`)) : ['None yet.']), '',
     ...(gapLine ? [gapLine, ''] : []),

@@ -172,7 +172,7 @@ test('G2 + G4: no intent -> the context opens with the standing line and the nea
   assert.ok(content.includes('this week\'s goal 400') && content.includes('due Wed 2026-11-18 (overdue)'), 'the fallback context carries goals and due-by-day');
   assert.match(r.body.summary, /^You have two to-dos due this week/);
   assert.equal(r.body.try.length, 3);
-  assert.deepEqual(r.body.try.slice(0, 2).sort(), ['how are our emails doing this month', 'what do we know about Hilton'], 'the nearest by the words shared, not the fixed first three');
+  assert.deepEqual(r.body.try.slice(0, 2).sort(), ['how are we doing against the plan', 'what do we know about Hilton'], 'the nearest by the words shared, not the fixed first three');
   // pure: overlap first, then the suggest ones, then the list order
   const intents = [{ id: 'a', example: 'my top targets', suggest: true }, { id: 'b', example: 'who visited yesterday', suggest: true }, { id: 'c', example: 'show me my open tasks' }, { id: 'weekly', example: 'how are we pacing this week', title: 'Weekly funnel' }];
   assert.deepEqual(nearExamples('is our pacing fine', intents), ['how are we pacing this week', 'my top targets', 'who visited yesterday']);

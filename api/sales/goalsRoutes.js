@@ -33,7 +33,8 @@ const WAITING_ON_MAX = 120;
 // task-drawer-v1 - what a to-do serves. link_id: a commitment's, partner's,
 // target's or employer's id, a metric key, or a
 // company's Apollo account_id (Goals > Companies).
-export const LINK_TYPES = ['commitment', 'metric', 'partner', 'company', 'target', 'employer', 'todo'];
+// company-plan-v1 Q6: 'plan_goal' = a to-do that counts toward a line of the plan (link_id = the line's id).
+export const LINK_TYPES = ['commitment', 'metric', 'partner', 'company', 'target', 'employer', 'todo', 'plan_goal'];
 // An old tab's payload may still say 'opportunity' (readType counts each one).
 export const aliasLink = body => (body && typeof body.link_type === 'string' ? { ...body, link_type: readType(body.link_type) } : body);
 export const LINKABLE_METRICS = [...SCORECARD_METRICS, ...KPI_METRICS, ...PARTNER_METRICS, ...HERO_METRICS];
@@ -116,6 +117,11 @@ export async function checkLink(supabase, businessId, payload, existing) {
     return data.length ? null : notFound;
   }
   if (!UUID.test(id) || id === existing?.id) return notFound;
+  if (type === 'plan_goal') {
+    const { data, error } = await supabase.from('sales_plan_goals').select('id').eq('business_id', businessId).eq('id', id).is('archived_at', null).not('measure_kind', 'is', null).maybeSingle();
+    if (error) return { status: 500, error: error.message };
+    return data ? null : notFound;
+  }
   if (type === 'target' || type === 'employer') {
     const { data, error } = await supabase.from(type === 'target' ? 'sales_targets' : 'sales_opportunities').select('id').eq('business_id', businessId).eq('id', id).maybeSingle();
     if (error) return { status: 500, error: error.message };

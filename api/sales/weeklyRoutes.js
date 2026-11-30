@@ -7,7 +7,7 @@ import { funnelContext } from './funnelMath.js';
 import { loadPartnerData, peopleFirstTouched } from './partnerMetrics.js';
 import { lastSyncedValue, targetsFor, firstTouchedGoals } from './goalsReportRoutes.js';
 import { loadMembers } from './teamEmails/send.js';
-import { buildWeekly, memberRows, pinsMade, weekList, weeklyWindows, clampWeeks, SYNCED, MANUAL_KEYS, MEMBER_KEYS, UNASSIGNED } from './weeklyMetrics.js';
+import { buildWeekly, memberRows, pinsMade, weekList, weeklyWindows, clampWeeks, YEAR_WEEKS, SYNCED, MANUAL_KEYS, MEMBER_KEYS, UNASSIGNED } from './weeklyMetrics.js';
 
 // weekly-funnel-v1 Stage 1 - GET goals/weekly?weeks=12 (Viewer): every registry row as a weekly series with its goals,
 // this week on pace and last week against its goal - all from stored rows (0 Apollo, 0 Claude, nothing written); and
@@ -21,8 +21,9 @@ export const NOTE_MAX = 140;
 // "all" = the team's whole read plus `rows`: one MEMBER_KEYS set per sending member, the unassigned mailboxes when
 // there are any, and the team - off one load (the Scorecard, the Email page and the Friday email read this one).
 // No mailbox address is in any response - a member is a name, an unmapped mailbox is "Unassigned mailbox".
-export async function loadWeekly(supabase, businessId, { weeks, member = 'team', now = Date.now() } = {}) {
-  const n = clampWeeks(weeks);
+// span (planRoutes only): an exact number of weeks up to YEAR_WEEKS, past the Scorecard's own cap.
+export async function loadWeekly(supabase, businessId, { weeks, member = 'team', now = Date.now(), span = null } = {}) {
+  const n = span ? Math.min(YEAR_WEEKS, Math.max(1, Math.trunc(span))) : clampWeeks(weeks);
   const today = laDateString(new Date(now));
   const list = weekList(today, n), windows = weeklyWindows(today, n), goalWeeks = [...list, addDays(list[list.length - 1], 7)];
   const [rows, counts, partnerData, flow, goals, firstTouched, manualRows, members, synced, ownerRows] = await Promise.all([

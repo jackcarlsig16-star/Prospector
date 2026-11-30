@@ -13,6 +13,8 @@ import { partnerWeekMetrics } from './partnerMetrics.js';
 //   unit       count | rate (a rate is a 0-1 share)
 //   kind       flow (adds up over the week: paced) | stock (a level: never paced) | manual (typed: never paced)
 //   direction  which way is good - it picks the arrow glyph, nothing else
+//   parts      a rate's numerator and denominator over the window (company-plan ruling 4), from the same function that
+//              gives its value - a month's or a quarter's rate is Σ numerator ÷ Σ denominator; a level has none
 // A week before a row's data began is null (the funnel's delivered rows start FUNNEL_SINCE, pins PINS_SINCE).
 export const WEEKS_DEFAULT = 12, WEEKS_MIN = 2, WEEKS_MAX = 26;
 export const PINS_SINCE = '2026-11-09';
@@ -52,8 +54,8 @@ const pinsIn = (ctx, from, to) => {
 const m = (key, name, group, source, unit, kind, value, extra = {}) => ({ key, name, group, source, unit, kind, direction: 'up', goalable: true, goalKey: key, value, ...extra });
 export const METRICS = [
   m('delivered', 'Delivered', 'Outbound', 'Apollo', 'count', 'flow', (c, f, t) => { const p = pulse(c, f, t); return p.rows.length ? p.delivered : null; }, { member: true, hint: 'emails delivered, by send date' }),
-  m('deliverability', 'Deliverability', 'Outbound', 'Apollo', 'rate', 'flow', (c, f, t) => pulse(c, f, t).delivered_rate, { member: true, hint: 'delivered ÷ (delivered + hard bounces + spam blocks)' }),
-  m('human_open_rate', 'Human open rate', 'Outbound', 'Apollo', 'rate', 'flow', (c, f, t) => pulse(c, f, t).human_open_rate, { member: true, hint: 'tracked opens ÷ delivered, bots hidden' }),
+  m('deliverability', 'Deliverability', 'Outbound', 'Apollo', 'rate', 'flow', (c, f, t) => pulse(c, f, t).delivered_rate, { member: true, hint: 'delivered ÷ (delivered + hard bounces + spam blocks)', parts: (c, f, t) => { const p = pulse(c, f, t); return { n: p.delivered, d: p.sent }; } }),
+  m('human_open_rate', 'Human open rate', 'Outbound', 'Apollo', 'rate', 'flow', (c, f, t) => pulse(c, f, t).human_open_rate, { member: true, hint: 'tracked opens ÷ delivered, bots hidden', parts: (c, f, t) => { const p = pulse(c, f, t); return { n: p.human_share == null ? null : p.opened * p.human_share, d: p.delivered }; } }),
   m('human_clicks', 'Human clicks', 'Outbound', 'Apollo', 'count', 'flow', (c, f, t) => funnel(c, f, t)?.human_clicks ?? null, { member: true, hint: 'of emails sent in the week, so far' }),
   m('replies', 'Replies', 'Outbound', 'Apollo', 'count', 'flow', (c, f, t) => funnel(c, f, t)?.replies ?? null, { member: true, hint: 'of emails sent in the week, so far' }),
   m('meetings_set', 'Meetings set', 'Outbound', 'Outlook', 'count', 'flow', (c, f, t) => pulse(c, f, t).meetings, { member: true, hint: 'events with an external domain' }),
@@ -61,7 +63,7 @@ export const METRICS = [
   m('sequences_running', 'Sequences running', 'Outbound', 'Apollo', 'count', 'stock', synced('sequences_running'), { context: true, hint: 'active sequences' }),
   m('companies_visited', 'Companies visited', 'Site', 'Website', 'count', 'flow', (c, f, t) => funnel(c, f, t)?.companies_visited ?? null, { hint: 'emailed and seen on the site in the week' }),
   m('people_identified', 'People identified', 'Site', 'Website', 'count', 'flow', (c, f, t) => funnel(c, f, t)?.people_identified ?? null, { hint: 'emailed and identified on the site in the week' }),
-  m('email_site_company_rate', 'Email → site company rate', 'Site', 'Website', 'rate', 'flow', (c, f, t) => funnel(c, f, t)?.company_rate.rate ?? null, { hint: 'companies visited ÷ companies emailed' }),
+  m('email_site_company_rate', 'Email → site company rate', 'Site', 'Website', 'rate', 'flow', (c, f, t) => funnel(c, f, t)?.company_rate.rate ?? null, { hint: 'companies visited ÷ companies emailed', parts: (c, f, t) => { const r = funnel(c, f, t)?.company_rate; return { n: r?.n ?? null, d: r?.d ?? null }; } }),
   m('people_first_touched', 'People first-touched', 'Pipeline', 'App', 'count', 'flow', (c, f, t) => pulse(c, f, t).first_touched, { goalKey: 'partners_first_touched', hint: 'emailed, called, met or messaged' }),
   m('tier1_touched_pct', 'Tier 1 touched', 'Pipeline', 'App', 'rate', 'stock', (c, f, t) => partner(c, f, t).tier1_touched_pct.value, { hint: 'T1 partners with any touch' }),
   m('partner_meetings', 'Partner meetings', 'Pipeline', 'App', 'count', 'flow', (c, f, t) => partner(c, f, t).partner_meetings.value, { hint: 'moved to Meeting' }),
@@ -77,6 +79,8 @@ export const MEMBER_KEYS = METRICS.filter(x => x.member).map(x => x.key);
 export const GOAL_KEYS = [...new Set(METRICS.filter(x => x.goalable).map(x => x.goalKey))];
 
 // ── Weeks and pace (W4) ─────────────────────────────────────────────────────
+// The plan reads a whole year of weeks off the same series (planRoutes); the Scorecard's own reads stay inside WEEKS_MAX.
+export const YEAR_WEEKS = 54;
 export const clampWeeks = v => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(WEEKS_MAX, Math.max(WEEKS_MIN, n)) : WEEKS_DEFAULT; };
 export const weekList = (today, n = WEEKS_DEFAULT) => { const mon = laMonday(today); return Array.from({ length: n }, (_, i) => addDays(mon, -7 * (n - 1 - i))); };
 export const weekEnded = (weekStart, today) => addDays(weekStart, 6) < today;
@@ -118,7 +122,8 @@ export function buildWeekly(ctx, { today, weeks = WEEKS_DEFAULT, goals = new Map
   // A cleared cell (value null) is empty again: nobody "entered" it.
   const entry = (x, w) => { const r = ctx.manual.get(`${x.key}|${w}`); return r && r.value != null ? { by: names.get(r.entered_by) || 'a member', at: r.entered_at, note: r.note || null } : null; };
   const metrics = METRICS.filter(x => !keys || keys.includes(x.key)).map(x => {
-    const series = list.map(w => ({ week_start: w, value: x.value(ctx, w, w === mon ? today : addDays(w, 6)), ...goalOf(x, w), ...(w === mon ? { current: true } : {}) }));
+    const partsOf = (from, to) => { if (!x.parts) return {}; const p = x.parts(ctx, from, to); return p.n == null || !p.d ? { numerator: null, denominator: null } : { numerator: p.n, denominator: p.d }; };
+    const series = list.map(w => { const to = w === mon ? today : addDays(w, 6); return { week_start: w, value: x.value(ctx, w, to), ...partsOf(w, to), ...goalOf(x, w), ...(w === mon ? { current: true } : {}) }; });
     const cur = series[series.length - 1], prev = series[series.length - 2];
     const at = x.kind === 'manual' ? null : x.value(ctx, same.from, same.to);
     return {

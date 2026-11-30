@@ -8,9 +8,11 @@
 // in sync by hand, or a shared plain-data module under src/. Flagged in the
 // Stage 2 report rather than silently resolved.
 
+import { HOSPITALITY_WORDS } from '../../src/constants/verticals.js';
+
 const COHORT_KEYWORDS = [
   ['Retail', /retail/i],
-  ['Hospitality', /hospitality|hotel|motel/i],
+  ['Hospitality', HOSPITALITY_WORDS],
   ['SaaS', /saas/i],
   ['Car Rental', /car rental/i],
   ['Fitness', /fitness|gym/i],

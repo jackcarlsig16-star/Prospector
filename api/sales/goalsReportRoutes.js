@@ -455,41 +455,44 @@ export async function listTargetsRoute(req, res) {
 }
 
 // PUT /goals/targets { period, period_start, metric_key, goal?, actual? }
-// actual is only accepted for manual metrics (meetings).
-export async function saveTargetRoute(req, res) {
+// actual is only accepted for manual metrics (meetings). saveTarget is the ONE writer of a weekly or monthly goal: the
+// route below and the plan's week split (planRoutes) both go through it.
+export async function saveTarget(supabase, { businessId, userId, body = {}, today = laDateString() }) {
+  const reply = (status, out) => ({ status, body: out });
   const allowed = ['period', 'period_start', 'metric_key', 'goal', 'actual', 'unit'];
-  const unknown = Object.keys(req.body || {}).find(k => !allowed.includes(k));
-  if (unknown) return res.status(400).json({ error: `unknown field: ${unknown}` });
-  const { period, period_start, metric_key } = req.body || {};
-  if (!['week', 'month'].includes(period)) return res.status(400).json({ error: 'bad enum: period must be week|month' });
-  if (period === 'week' ? !isMonday(period_start) : !isFirstOfMonth(period_start)) return res.status(400).json({ error: `period_start must be a ${period === 'week' ? 'Monday' : '1st of a month'} (YYYY-MM-DD)` });
+  const unknown = Object.keys(body).find(k => !allowed.includes(k));
+  if (unknown) return reply(400, { error: `unknown field: ${unknown}` });
+  const { period, period_start, metric_key } = body;
+  if (!['week', 'month'].includes(period)) return reply(400, { error: 'bad enum: period must be week|month' });
+  if (period === 'week' ? !isMonday(period_start) : !isFirstOfMonth(period_start)) return reply(400, { error: `period_start must be a ${period === 'week' ? 'Monday' : '1st of a month'} (YYYY-MM-DD)` });
   const metrics = [...new Set([...SCORECARD_METRICS, ...KPI_METRICS, ...PARTNER_METRICS, ...HERO_METRICS, ...GOAL_KEYS])];
-  if (!metrics.includes(metric_key)) return res.status(400).json({ error: `bad enum: metric_key must be one of ${metrics.join('|')}` });
+  if (!metrics.includes(metric_key)) return reply(400, { error: `bad enum: metric_key must be one of ${metrics.join('|')}` });
   const num = v => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
-  if ('goal' in req.body && !num(req.body.goal)) return res.status(400).json({ error: 'goal must be a number >= 0 or null' });
-  if ('actual' in req.body) {
-    if (!MANUAL_METRICS.includes(metric_key) || period !== 'week') return res.status(400).json({ error: `actual can only be set for ${MANUAL_METRICS.join(', ')} per week - other numbers are computed` });
-    if (!num(req.body.actual)) return res.status(400).json({ error: 'actual must be a number >= 0 or null' });
+  if ('goal' in body && !num(body.goal)) return reply(400, { error: 'goal must be a number >= 0 or null' });
+  if ('actual' in body) {
+    if (!MANUAL_METRICS.includes(metric_key) || period !== 'week') return reply(400, { error: `actual can only be set for ${MANUAL_METRICS.join(', ')} per week - other numbers are computed` });
+    if (!num(body.actual)) return reply(400, { error: 'actual must be a number >= 0 or null' });
   }
-  if (!('goal' in req.body) && !('actual' in req.body)) return res.status(400).json({ error: 'send goal and/or actual' });
-  if ('unit' in req.body && (metric_key !== FIRST_TOUCHED || period !== 'week' || !UNITS.includes(req.body.unit))) {
-    return res.status(400).json({ error: `unit (${UNITS.join('|')}) only applies to the weekly ${FIRST_TOUCHED} goal` });
+  if (!('goal' in body) && !('actual' in body)) return reply(400, { error: 'send goal and/or actual' });
+  if ('unit' in body && (metric_key !== FIRST_TOUCHED || period !== 'week' || !UNITS.includes(body.unit))) {
+    return reply(400, { error: `unit (${UNITS.join('|')}) only applies to the weekly ${FIRST_TOUCHED} goal` });
   }
   // weekly-funnel-v1 W3: a week goal is typed before or during its week, never after it.
-  if (period === 'week' && 'goal' in req.body && weekEnded(period_start, laDateString())) return res.status(409).json({ error: WEEK_ENDED_ERROR, code: 'week_ended' });
-  const supabase = getSupabase();
-  try {
-    if (period === 'week' && await weekIsFinal(supabase, req.params.businessId, period_start)) return res.status(409).json({ error: FINAL_ERROR });
-  } catch (e) { return res.status(500).json({ error: e.message }); }
+  if (period === 'week' && 'goal' in body && weekEnded(period_start, today)) return reply(409, { error: WEEK_ENDED_ERROR, code: 'week_ended' });
+  if (period === 'week' && await weekIsFinal(supabase, businessId, period_start)) return reply(409, { error: FINAL_ERROR });
   const now = new Date().toISOString();
-  const row = { business_id: req.params.businessId, period, period_start, metric_key, updated_by: req.auth.user.id, updated_at: now };
-  if ('goal' in req.body) row.goal = req.body.goal;
-  if ('unit' in req.body) row.unit = req.body.unit;
-  if ('actual' in req.body) Object.assign(row, { actual: req.body.actual, actual_by: req.auth.user.id, actual_at: now });
+  const row = { business_id: businessId, period, period_start, metric_key, updated_by: userId, updated_at: now };
+  if ('goal' in body) row.goal = body.goal;
+  if ('unit' in body) row.unit = body.unit;
+  if ('actual' in body) Object.assign(row, { actual: body.actual, actual_by: userId, actual_at: now });
   const { data, error } = await supabase.from('sales_metric_targets')
     .upsert(row, { onConflict: 'business_id,period,period_start,metric_key' }).select().single();
-  if (error) return res.status(500).json({ error: error.message });
-  res.json({ target: data });
+  if (error) return reply(500, { error: error.message });
+  return reply(200, { target: data });
+}
+export async function saveTargetRoute(req, res) {
+  try { const r = await saveTarget(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} }); res.status(r.status).json(r.body); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 }
 
 // ── Weekly report ───────────────────────────────────────────────────────────

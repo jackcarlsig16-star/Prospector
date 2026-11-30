@@ -858,6 +858,20 @@ app.get('/api/sales/:businessId/goals/visits/report', salesModuleRoute('./api/sa
 app.get('/api/sales/:businessId/goals/visitors/trend', salesModuleRoute('./api/sales/visitTrend.js', 'visitorsTrendRoute', 'goals/visitors/trend'));
 app.get('/api/sales/:businessId/goals/funnel', salesModuleRoute('./api/sales/funnelRoutes.js', 'funnelRoute', 'goals/funnel'));
 // audience-funnel-v1 Stage 1 - the account funnel (per company, roll-up with the audience, tiers); tier writes are the owner's, checked inside.
+// company-plan-v1 Stage 1 - the plan: lines, their events, the split into weekly goals, the typed vertical.
+app.get('/api/sales/:businessId/goals/plan', salesModuleRoute('./api/sales/planRoutes.js', 'planRoute', 'goals/plan'));
+app.post('/api/sales/:businessId/goals/plan', salesModuleRoute('./api/sales/planRoutes.js', 'createGoalRoute', 'goals/plan POST'));
+app.put('/api/sales/:businessId/goals/plan/settings', salesModuleRoute('./api/sales/planRoutes.js', 'saveSettingsRoute', 'goals/plan/settings PUT'));
+app.patch('/api/sales/:businessId/goals/plan/vertical', salesModuleRoute('./api/sales/planRoutes.js', 'setVerticalRoute', 'goals/plan/vertical PATCH'));
+app.post('/api/sales/:businessId/goals/plan/events/:id/undo', salesModuleRoute('./api/sales/planRoutes.js', 'undoEventRoute', 'goals/plan/events/:id/undo POST'));
+app.patch('/api/sales/:businessId/goals/plan/:id', salesModuleRoute('./api/sales/planRoutes.js', 'updateGoalRoute', 'goals/plan/:id PATCH'));
+app.post('/api/sales/:businessId/goals/plan/:id/archive', salesModuleRoute('./api/sales/planRoutes.js', 'archiveGoalRoute', 'goals/plan/:id/archive POST'));
+app.post('/api/sales/:businessId/goals/plan/:id/restore', salesModuleRoute('./api/sales/planRoutes.js', 'restoreGoalRoute', 'goals/plan/:id/restore POST'));
+app.post('/api/sales/:businessId/goals/plan/:id/split', salesModuleRoute('./api/sales/planRoutes.js', 'splitGoalRoute', 'goals/plan/:id/split POST'));
+app.post('/api/sales/:businessId/goals/plan/:id/confirm', salesModuleRoute('./api/sales/planRoutes.js', 'confirmGoalRoute', 'goals/plan/:id/confirm POST'));
+app.post('/api/sales/:businessId/goals/plan/:id/done', salesModuleRoute('./api/sales/planRoutes.js', 'markDoneRoute', 'goals/plan/:id/done POST'));
+app.get('/api/sales/:businessId/goals/plan/:id/events', salesModuleRoute('./api/sales/planRoutes.js', 'listEventsRoute', 'goals/plan/:id/events'));
+app.get('/api/sales/:businessId/goals/plan/:id/todos', salesModuleRoute('./api/sales/planRoutes.js', 'goalTodosRoute', 'goals/plan/:id/todos'));
 app.get('/api/sales/:businessId/goals/account-funnel', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'accountFunnelRoute', 'goals/account-funnel'));
 app.post('/api/sales/:businessId/goals/account-funnel/check', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveCheckRoute', 'goals/account-funnel/check POST'));
 app.patch('/api/sales/:businessId/goals/account-funnel/settings', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveModelSettingsRoute', 'goals/account-funnel/settings PATCH'));

@@ -27,6 +27,7 @@ export const salesReads = {
   listCalls: lazy('./callLinks.js', 'listCalls'),
   recordCallIds: lazy('./callLinks.js', 'recordCallIds'),
   loadAccountFunnel: lazy('./accountFunnelRoutes.js', 'loadAccountFunnel'),
+  loadPlan: lazy('./planRoutes.js', 'loadPlan'),
 };
 const COMPANY_ENTITIES = new Set([null, 'partners', 'employers', 'targets', 'accounts']);
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -286,6 +287,17 @@ export const isAccountFunnel = ask => ACCOUNT_FUNNEL_ASK.test(String(ask.q || ''
 const share = p => (p.d ? `${(100 * p.n / p.d).toFixed(1)} % (${p.n} of ${p.d})` : '—');
 export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${c.visit_weeks} week${c.visit_weeks === 1 ? '' : 's'}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
 
+// company-plan-v1 C6: "how are we doing against the plan", "Cyrus's goals", "what's behind" - the plan route's own rows
+// (every to-date read from the Funnel or the Scorecard there); no number is computed here and no model is asked for one.
+export const PLAN_RULE = "Plan: every 'to date' is read from the Funnel or the Scorecard, never typed. On pace = within the owner's tolerance of the pace line; 'on pace for' is a count to date ÷ the share of the period gone, not a forecast. A rate or a level is never paced.";
+const PLAN_BEHIND = /\bwhat(?:s| is| are)? behind\b|\b(?:goals?|lines?)\b[^.?!]{0,20}\bbehind\b|\bbehind (?:on )?(?:the |our )?plan\b/;
+const PLAN_ALL = /\b(?:against|versus|vs|on) (?:the|our) plan\b|\b(?:company|annual|20\d\d) plan\b/;
+export const planAsk = ask => { const t = plainQ(ask); return PLAN_BEHIND.test(t) ? 'behind' : (ask.member || ask.mine) && /\bgoals\b/.test(t) && !/\bweeks?\b|\btoday\b/.test(t) ? 'member' : PLAN_ALL.test(t) ? 'all' : null; };
+const planNumber = (v, unit) => (v == null ? '—' : unit === 'rate' ? `${(100 * v).toFixed(1)} %` : Math.round(v).toLocaleString('en-US'));
+export const planLine = r => [`${'› '.repeat(r.depth)}${cleanText(r.name, 160)}`, r.measure.tag, r.vertical_word, r.owner ? `owner ${r.owner.name}` : r.level === 'company' ? 'no owner' : null, `${r.period_start} to ${r.period_end}`,
+  r.measure.unit === 'yes_no' ? null : `to date ${planNumber(r.to_date, r.measure.unit)}${r.beside ? ` (${r.beside})` : ''} · goal ${r.target == null ? 'not set' : planNumber(r.target, r.measure.unit)}`,
+  r.on_pace_for != null && r.target != null ? `on pace for ~${planNumber(r.on_pace_for, 'count')}` : null, r.status_word, ...r.allocations.map(a => a.line)].filter(Boolean).join(' · ');
+
 export const salesIntents = [
   { id: 'top_targets', example: 'my top targets', suggest: true, title: 'Top targets', rule: TOP_TARGETS_RULE, match: isTopTargets,
     async run(sb, { businessId, auth, ask, now }) {
@@ -304,6 +316,18 @@ export const salesIntents = [
       const query = { ...(owner ? { owner } : {}), limit };
       const r = await salesReads.topTargets(sb, businessId, query, { now, meId: auth.user.id });
       return { read: `goals/top-targets ${JSON.stringify(query)} · ${r.body.n} of ${r.body.total} · ${r.body.pinned} pinned`, items: r.body.rows.map(topItem) };
+    } },
+  { id: 'plan', example: 'how are we doing against the plan', title: 'Plan', rule: PLAN_RULE, match: ask => !!planAsk(ask) && !ask.company.length,
+    async run(sb, { businessId, auth, ask, now, today }) {
+      const typed = Number(/\b(20\d\d)\b/.exec(String(ask.q || ''))?.[1]) || null, thisYear = Number(String(today || laDateString(new Date(now))).slice(0, 4));
+      let r = await salesReads.loadPlan(sb, businessId, { year: typed || thisYear, now });
+      if (r.status === 200 && !typed && !r.body.goals.length) { const next = await salesReads.loadPlan(sb, businessId, { year: thisYear + 1, now }); if (next.status === 200 && next.body.goals.length) r = next; }
+      if (r.status !== 200) return { read: `goals/plan (${r.status})`, items: [] };
+      const mode = planAsk(ask), who = ask.member?.id || (ask.mine ? auth.user.id : null);
+      const lines = r.body.goals.filter(g => (mode === 'behind' ? g.status === 'behind' : mode === 'member' ? g.owner?.id === who : g.level === 'company' || g.current));
+      const head = { entity: 'plan', id: `plan:${r.body.year}`, title: `${r.body.year} plan`, text: [`${r.body.year} plan as of ${r.body.today}`, r.body.vision ? `vision: ${cleanText(r.body.vision.text, 200)}` : 'no vision line yet', `${r.body.goals.filter(g => !g.parent_id).length} goal lines`,
+        `${r.body.goals.filter(g => g.status === 'behind').length} behind`, `${r.body.goals.filter(g => g.gaps.includes('no_target')).length} with no target`, `${r.body.verticals.unowned} of ${r.body.verticals.of} verticals have no owner`, `on pace = within ${r.body.tolerance.pct} % (tolerance)`].join(' · ') };
+      return { read: `goals/plan?year=${r.body.year} · ${r.body.goals.length} lines · ${lines.length} shown (${mode})`, items: [head, ...lines.slice(0, 40).map(g => ({ entity: 'plan', id: `plan:${g.id}`, title: cleanText(g.name, 160), date: g.period_start, text: planLine(g) }))] };
     } },
   // scout-v3 D9: a named company - or a named PERSON when no company carries the name - is a brief. A pronoun's
   // carried companies ("... my tasks for them") never re-open the brief. brief = the one record, for the brief header.

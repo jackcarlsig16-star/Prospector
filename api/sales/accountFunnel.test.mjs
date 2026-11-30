@@ -346,8 +346,10 @@ test('A1-A3: a constituency from stored fields only; no distinct-visitor number 
   s.sales_targets[0].suggested_category = '12. Membership Orgs & Unions';
   const sb = fakeSupabase(s, { unique: { sales_funnel_tiers: r => `${r.business_id}|${r.tier}` } });
   const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
-  assert.deepEqual(Object.fromEntries(body.companies.map(c => [c.name, c.constituency])), { Acme: 'Employer', 'Beta Co': 'Membership Orgs & Unions', 'Broker Co': 'Mid-Market Benefits Brokers', Echo: 'Employer', MetLife: 'Unclassified', 'Zeta Corp': 'Unclassified' });
-  assert.deepEqual(body.rollup.constituencies.map(c => [c.constituency, c.approached]), [['Employer', 2], ['Membership Orgs & Unions', 1], ['Mid-Market Benefits Brokers', 1], ['Unclassified', 2]], 'Unclassified is counted, visible and last');
+  assert.deepEqual(Object.fromEntries(body.companies.map(c => [c.name, c.constituency])), { Acme: 'Employer · unclassified', 'Beta Co': 'Membership', 'Broker Co': 'Brokers · consultants', Echo: 'Employer · unclassified', MetLife: 'Employer · unclassified', 'Zeta Corp': 'Other · no record' });
+  assert.deepEqual(Object.fromEntries(body.companies.map(c => [c.name, c.kind])), { Acme: 'employer', 'Beta Co': 'partner', 'Broker Co': 'partner', Echo: 'employer', MetLife: 'employer', 'Zeta Corp': 'other' });
+  assert.deepEqual(body.rollup.kinds.map(k => [k.label, k.approached]), [['Employer', 3], ['Partner', 2], ['Other', 1]], 'kind is its own axis and sums to the approached');
+  assert.deepEqual(body.rollup.constituencies.map(c => [c.constituency, c.approached]), [['Brokers · consultants', 1], ['Membership', 1], ['Employer · unclassified', 3], ['Other · no record', 1]], 'the verticals first, then what nothing classifies - counted, visible and last');
   assert.equal(body.rollup.constituencies.reduce((n, c) => n + c.approached, 0), body.rollup.approached);
   assert.equal('visitors' in body.rollup, false);
   assert.equal(body.companies.some(c => 'distinct_visitors' in c), false);
@@ -376,7 +378,7 @@ test('T5: one flow in both versions; the investor version is counts only with Co
     assert.ok(m.text.includes('↓ 4 companies have not been on the site yet') && m.text.includes('↓ 1 visited in one week only'));
     assert.ok(m.text.includes('ALSO HAPPENED, ON THE SAME 6 (NOT SUB-STEPS)') && m.text.includes('Meeting: 2 of 6'));
     assert.ok(m.text.includes('1 partner · reach 5,000 · known for 1'));
-    assert.ok(m.text.includes('BY CONSTITUENCY') && /Unclassified\s+4/.test(m.text));
+    assert.ok(m.text.includes('BY VERTICAL') && /Employer · unclassified\s+\d/.test(m.text));
     assert.ok(m.text.includes('No likelihood tiers are typed yet, so no likelihood and no expected value is shown.'));
     assert.ok(m.text.includes('Distinct visitors under review: no count of distinct visitors is shown.'));
     assert.ok(m.text.includes('History before Oct 26 is partial for 2 companies.'));
@@ -532,8 +534,8 @@ test('clients: a tracked client no approached company answers to is beside the f
   assert.equal(named(body.companies, 'Referral Co'), undefined);
   assert.equal(body.rollup.steps.find(x => x.key === 'client').n, 1, 'Echo, approached and a client, is the one inside');
   const inv = buildFunnelEmail(body, { version: 'investor' }), int = buildFunnelEmail(body, { version: 'internal' });
-  assert.ok(inv.text.includes('Client: 1 of 6 · + 1 client outside this funnel\n') && !inv.text.includes('Referral Co'));
-  assert.ok(int.text.includes('+ 1 client outside this funnel (Referral Co)'));
+  assert.ok(inv.text.includes('Client (signed): 1 of 6 · + 1 signed client outside this funnel\n') && !inv.text.includes('Referral Co'));
+  assert.ok(int.text.includes('+ 1 signed client outside this funnel (Referral Co)'));
   assert.equal((await saveModelSettings(sb, { businessId: B, body: { investor_name_clients: true } })).body.model_settings.investor_name_clients, true);
   assert.ok(buildFunnelEmail((await loadAccountFunnel(sb, B, { now: NOW })).body, { version: 'investor' }).text.includes('(Referral Co)'));
 });
@@ -561,4 +563,57 @@ test('the estimate: none until an owner picks a rule; quartiles of the known siz
   const pend = { ...sb, from: tb => (tb === 'sales_settings' ? { ...sb.from(tb), select: cols => (/funnel_range_rule/.test(cols) ? { eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '42703', message: 'column sales_settings.funnel_range_rule does not exist' } }) }) } : sb.from(tb).select(cols)) } : sb.from(tb)) };
   assert.deepEqual(await loadModelSettings(pend, B), { range_rule: 'none', investor_estimate: false, investor_name_clients: false, pending: true });
   assert.deepEqual((await saveModelSettings(pend, { businessId: B, body: { range_rule: 'quartiles' } })).status, 503);
+});
+
+// ---- company-plan-v1 rulings 2, 3, 5: a client is a signed client; kind and vertical from the one code table ----
+test('ruling 2: the Client step counts signed clients only; a verbal yes is a labelled count beside it - in the funnel or outside it - never summed, on the body and in both emails', async () => {
+  const s = seed();
+  s.sales_opportunities.find(o => o.id === O1).client_status = 'verbal_yes';
+  s.sales_opportunities.find(o => o.id === O3).client_status = 'launched';
+  s.sales_opportunities.push(b({ id: id(5), organization: 'Referral Co', apollo_account_id: null, domain: 'referral.test', stage: 'verbal', client_status: 'agreement_sent', employees: 50, employees_source: 'manual', archived_at: null }));
+  const sb = fakeSupabase({ ...s, sales_flow_events: [], sales_settings: [{ business_id: B, funnel_range_rule: 'none', funnel_investor_estimate: false, funnel_investor_name_clients: false }], sales_client_files: [] });
+  const { body } = await loadAccountFunnel(sb, B, { now: NOW });
+  const by = Object.fromEntries(body.companies.map(c => [c.name, [c.client, c.verbal_yes]]));
+  assert.deepEqual([by.Acme, by.Echo], [[false, true], [true, false]], 'a verbal yes is not a client; a launched client is a signed one');
+  assert.equal(body.rollup.steps.find(x => x.key === 'client').n, 1);
+  assert.deepEqual(body.clients, { signed: 1, verbal_yes: 2, verbal_yes_outside: 1, signed_outside: 0, verbal_words: '+ 2 verbal yes' });
+  for (const version of ['internal', 'investor']) {
+    const m = buildFunnelEmail(body, { version });
+    assert.ok(m.text.includes('Client (signed): 1 of 6 · + 2 verbal yes\n'), `${version}: ${m.text.split('\n').find(l => l.startsWith('Client'))}`);
+    assert.ok(!m.text.includes('outside this funnel'), 'a client that is not signed is not a client outside the funnel');
+  }
+  const none = await loadAccountFunnel(fakeSupabase({ ...seed(), sales_flow_events: [], sales_client_files: [] }), B, { now: NOW });
+  assert.equal(none.body.clients.verbal_words, '', 'no verbal yes, no line');
+});
+
+test('rulings 3 + 5: the override wins, a partner reads its category, an employer reads hospitality from its Apollo industry or its cohort text; the funnel narrows to a vertical and to a first-touch year', async () => {
+  const { kindOf, verticalOf, verticalLabel, VERTICALS, HOSPITALITY_INDUSTRIES } = await import('../../src/constants/verticals.js');
+  assert.deepEqual([kindOf({ type: 'employer' }), kindOf({ type: 'target', targetKind: 'employer' }), kindOf({ type: 'target', targetKind: 'partner' }), kindOf({ type: 'target', category: '7. PEOs' }), kindOf({ type: 'partner' }), kindOf({ type: 'name' })], ['employer', 'employer', 'partner', 'partner', 'partner', 'other']);
+  const cat = c => verticalOf({ kind: 'partner', category: c }).vertical;
+  assert.deepEqual(['1. Enterprise Benefits Consultants', '4. Mid-Market Benefits Brokers', 'PEOs', 'Perk Marketplaces & Benefit Platforms', 'HR / Payroll / HRIS', 'Benefits Admin & Enrollment', 'Financial Wellness & EWA', 'Rental Rewards & Renter Platforms', 'Membership Orgs & Unions', 'Banks & Credit Unions', 'Wealth Managers', 'HR Research'].map(cat),
+    ['brokers_consultants', 'brokers_consultants', 'peo_platforms', 'peo_platforms', 'peo_platforms', 'peo_platforms', 'peo_platforms', 'peo_platforms', 'membership', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', null]);
+  for (const industry of HOSPITALITY_INDUSTRIES) assert.deepEqual(verticalOf({ kind: 'employer', industry: industry.toLowerCase() }), { vertical: 'hospitality', via: 'industry' });
+  assert.deepEqual(verticalOf({ kind: 'employer', cohortText: 'Retail & Hospitality' }), { vertical: 'hospitality', via: 'cohort' });
+  assert.deepEqual(verticalOf({ kind: 'employer', cohortText: 'Government', industry: 'software' }), { vertical: null, via: null }, 'only hospitality has an industry rule today');
+  assert.deepEqual(verticalOf({ kind: 'employer', override: 'real_estate', industry: 'Hotels' }), { vertical: 'real_estate', via: 'typed' }, 'the typed override wins over both');
+  assert.deepEqual(verticalOf({ kind: 'partner', industry: 'Hotels' }), { vertical: null, via: null }, 'a partner is never read by industry');
+  assert.deepEqual([verticalLabel({ kind: 'employer', vertical: null }), verticalLabel({ kind: 'partner', vertical: null }), verticalLabel({ kind: 'other', vertical: null })], ['Employer · unclassified', 'Partner · other', 'Other · no record']);
+
+  const s = seed();
+  s.sales_opportunities.find(o => o.id === O1).apollo_firmographics = { industry: 'hotels' };
+  s.sales_opportunities.find(o => o.id === O3).cohort = 'Hotel';
+  s.sales_targets.find(t => t.id === T3).vertical = 'government';
+  s.sales_targets.find(t => t.id === T1).suggested_category = '9. Membership Orgs & Unions';
+  s.sales_goals.find(g => g.id === G2).category = '4. Mid-Market Benefits Brokers';
+  const sb = fakeSupabase({ ...s, sales_flow_events: [], sales_client_files: [] });
+  const all = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.deepEqual(Object.fromEntries(all.companies.filter(c => c.vertical).map(c => [c.name, [c.vertical, c.vertical_via]])), { Acme: ['hospitality', 'industry'], Echo: ['hospitality', 'cohort'], MetLife: ['government', 'typed'], 'Beta Co': ['membership', 'category'], 'Broker Co': ['brokers_consultants', 'category'] });
+  const hosp = await loadAccountFunnel(sb, B, { now: NOW, vertical: 'hospitality' });
+  assert.deepEqual([hosp.body.companies.map(c => c.name), hosp.body.rollup.approached, hosp.body.vertical], [['Acme', 'Echo'], 2, 'hospitality']);
+  assert.equal((await loadAccountFunnel(sb, B, { now: NOW, vertical: 'retail' })).status, 400);
+  assert.ok(VERTICALS.length === 7);
+  const year = await loadAccountFunnel(sb, B, { now: NOW, cohort: '2026' });
+  assert.equal(year.body.rollup.approached, all.rollup.approached, 'every first touch of the fixture is in 2026');
+  assert.equal((await loadAccountFunnel(sb, B, { now: NOW, cohort: '2027' })).body.rollup.approached, 0);
+  assert.equal(cohortOf(accountFunnel(await loadAccountFunnelRows(sb, B)), '27'), null);
 });

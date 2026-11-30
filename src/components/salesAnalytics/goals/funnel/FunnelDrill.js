@@ -152,7 +152,7 @@ export function ClientCard({ businessId, data, canEdit, narrow, onChanged }) {
   return (
     <section data-funnel-clients aria-label="Clients" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, border: `1px solid ${missing ? SA.bad : SA.border}`, borderRadius: 10, padding: narrow ? 12 : 16 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-        <h3 style={h3Style}>Client · {num(inside.length)} in this funnel{outside.length ? ` · ${num(outside.length)} tracked, outside it` : ''}</h3>
+        <h3 style={h3Style}>Client · {num(inside.length)} signed in this funnel{data.clients.verbal_words ? ` · ${data.clients.verbal_words.replace(/^\+ /, '')}` : ''}{outside.length ? ` · ${num(outside.length)} tracked, outside it` : ''}</h3>
         {missing > 0 && <span data-client-missing-chip style={{ fontSize: 12, color: SA.bad, border: `1px solid ${SA.bad}`, borderRadius: 999, padding: '1px 8px' }}>{plural(missing, 'client')} with no employee count</span>}
       </div>
       {inside.length > 0 && <span style={{ fontSize: 13, color: SA.soft }}>From our outreach: {inside.map(c => c.name).join(' · ')}.</span>}

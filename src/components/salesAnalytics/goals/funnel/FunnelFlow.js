@@ -97,7 +97,8 @@ export default function FunnelFlow({ R, estimate, onOpen }) {
 }
 
 // D42 + A1 / A8 / A12: the four outcomes counted on the same companies. Each tile is a button that opens its list.
-export function AlsoHappened({ R, outside = [], includeOutside = false, open, onOpen }) {
+// company-plan ruling 2: the Client tile counts signed clients; the ones not signed yet are the labelled line beside it.
+export function AlsoHappened({ R, outside = [], verbalWords = '', includeOutside = false, open, onOpen }) {
   const N = R.approached;
   const tiles = ['identified', 'replied', 'meeting', 'client'].map(k => R.steps.find(s => s.key === k));
   return (
@@ -106,15 +107,16 @@ export function AlsoHappened({ R, outside = [], includeOutside = false, open, on
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {tiles.map(s => {
           const client = s.key === 'client', extra = client && includeOutside ? outside.length : 0;
-          const none = !(s.n + (client ? outside.length : 0));
+          const none = !(s.n + (client ? outside.length + (verbalWords ? 1 : 0) : 0));
           return (
             <button key={s.key} type="button" data-also={s.key} aria-expanded={open === s.key} disabled={none} onClick={() => onOpen(open === s.key ? null : s.key)}
               style={{ flex: '1 1 190px', minWidth: 0, textAlign: 'left', background: SA.inset, border: `1px solid ${open === s.key ? SA.accent : SA.border}`, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 2, color: SA.text, cursor: none ? 'default' : 'pointer', font: 'inherit' }}>
               <span style={{ fontSize: 12, color: SA.muted }}>{s.label}</span>
               <span style={{ fontSize: 22, fontWeight: 600, ...numStyle }}>{num(s.n + extra)} <span style={{ fontSize: 13, fontWeight: 400, color: SA.muted }}>of {num(N)} · {share(s.of_approached)}</span></span>
               <span style={{ fontSize: 12, color: SA.soft, minHeight: 16 }}>{[s.audience.companies ? audienceWords(s.audience) : null, s.partner_reach.companies ? `partner reach ${num(s.partner_reach.sum)}` : null, s.checked ? `${num(s.checked)} checked` : null].filter(Boolean).join(' · ')}</span>
-              {client && outside.length > 0 && <span data-also-outside style={{ fontSize: 12, color: outside.some(c => !c.employees) ? SA.bad : SA.soft }}>{includeOutside ? `includes ${plural(outside.length, 'client')} won outside outreach` : `+ ${plural(outside.length, 'client')} outside this funnel`}</span>}
-              {!none && <span style={{ fontSize: 12, color: SA.link }}>{open === s.key ? 'Hide the list' : client && !s.n ? 'See the client ▸' : `See the ${num(s.n)} ▸`}</span>}
+              {client && verbalWords && <span data-also-verbal style={{ fontSize: 12, color: SA.soft }}>{verbalWords}</span>}
+              {client && outside.length > 0 && <span data-also-outside style={{ fontSize: 12, color: outside.some(c => !c.employees) ? SA.bad : SA.soft }}>{includeOutside ? `includes ${plural(outside.length, 'signed client')} won outside outreach` : `+ ${plural(outside.length, 'signed client')} outside this funnel`}</span>}
+              {!none && <span style={{ fontSize: 12, color: SA.link }}>{open === s.key ? 'Hide the list' : client && !s.n ? 'See the clients ▸' : `See the ${num(s.n)} ▸`}</span>}
             </button>
           );
         })}
