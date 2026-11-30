@@ -1,0 +1,209 @@
+Spec: 2026-11-30-1100-audience-funnel-v1.txt · HEAD c702f91 (remote matches)
+audience-funnel-v1 Stage 0 - the first real reading of the account funnel. Nov 30, 2026 (LA).
+With: inbox/2026-11-30-1115-audience-funnel-v1-stage0-rulings.txt (T9 Gaps - one count line per gap kind, below).
+READ-ONLY on prod HomeLover rows: 0 writes, 0 Claude, 0 Apollo. 9,845 rows read in about 2.5 s (declared: under 60 s,
+cap 150 s). Script: scripts/verify/audience-funnel-v1-stage0.mjs (not committed). restored: yes (nothing changed).
+
+HOW EACH NUMBER WAS READ
+- Company + first touch: touches.js touchIndex() over loadTouchRows() (the whole workspace); first touch = the earliest
+  entry in "ours", as an LA day. Opens, clicks, replies and visits are "theirs" and never set it. A promoted target's
+  touches are folded into its employer (5 keys folded). The email -> company join is funnelMath.js companyJoin (K3).
+- Cohort = first touch on or after Oct 26 (FUNNEL_SINCE). Two readings are printed, because "ours" in touches.js is
+  wider than the spec's words: A = any of ours (email, call, meeting, LinkedIn, note, to-do, stage move, marked
+  contacted); B = outreach only (email, call, meeting, LinkedIn). They differ by 3 companies.
+- Employees = the record's employees column (employer, target, partner). A company with no record has none.
+- Visit day = funnelMath's rule (a pull's rows land on its window's last covered day; backfill pulls hidden).
+  Visited after touch = a visit day >= the first-touch day. Returned = visit days in 2+ distinct Mon-Sun LA weeks.
+- Distinct visitors = max unique_visitors_7d across pulls after touch, rows with visitors > visits left out (T1).
+- Replied = a replied message on the company's key (not_interested / unsubscribe out). Meeting = a calendar event
+  carrying the record's domain on/after first touch, OR a logged meeting touch, OR an employer stage at or past
+  'meeting' - no single per-company meeting reader exists today; all three are printed.
+
+WHAT THE NUMBERS SAY (cohort A; B is within 3 companies on every line)
+ 1. 369 companies approached since Oct 26. 316 of them (86 %) have NO record in Prospector - they exist only as an
+    Apollo account name on a delivered email. Only 53 are records (14 employers, 27 targets, 12 partners).
+ 2. Audience: headcount is known for 32 of 369 (8.7 %). Audience sum = 1,527,325 over those 32; 337 companies are
+    excluded as unknown. The sum is carried by a handful of large records, and one company is in it twice (see 7).
+ 3. Visited after touch: 15 (4.1 %). Returned: 9 (2.4 % of approached, 60 % of visited). Identified people: 12 at 10
+    companies. Replied: 0. Meeting: 2. Client: 0.
+ 4. Visitor counts are mostly unusable under the spec's rule: 447 of 1,138 live web_visits rows (39 %) store more
+    visitors than visits, across 135 companies. In the cohort, 11 of the 15 visited companies have such a row and 10
+    are left with no consistent visitor count - so "2+ distinct visitors" reads 1 and "3+" reads 0. Taken as stored
+    instead, both would read 11. The tier shapes that lean on distinct visitors cannot be trusted until AUDIT
+    visitor-counts-reconcile rules.
+ 5. Hilton is NOT in this cohort. Its first touch is Oct 21 (34 emails, 1 call, 1 to-do), five days before the Oct 26
+    line. 109 companies have a first touch before Oct 26 and are outside the cohort, including all 5 companies that
+    ever replied. Hilton as stored: 182,000 employees, 15 visit rows over 5 weeks, max 39 visitors
+    against max 12 visits (12 of its 15 rows are inconsistent).
+ 6. Clients: one employer has client_status set (verbal_yes -> stage verbal); its first touch is before Oct 26 or
+    absent, so the cohort has 0 clients. An observed close rate per tier has no base at all today.
+ 7. One company is two rows: MetLife is both a partner and a target (same first-touch day), 46,000 counted twice.
+ 8. Inbound before outreach: 21 cohort companies had a visit day before our first touch (10 also visited after, 11
+    only before). Kept out of "visited after touch" as the spec says.
+
+(e) HOW A CLIENT IS IDENTIFIED
+ A client is a sales_opportunities (employer) row with client_status set - clients.js:336 lists them with
+ .not('client_status', 'is', null), not archived. Statuses: verbal_yes, agreement_sent, signed, launched
+ (src/constants/clients.js:3). Status drives the stage one way (CLIENT_STAGE: verbal_yes -> verbal, agreement_sent
+ and signed -> contract, launched -> launched). There is no stage called 'client' or 'pilot': STAGE_ORDER
+ (api/sales/pipelineStages.js:7) is target, contacted, responded, meeting, proposal_pilot, verbal, contract,
+ launched. No employer sits at verbal / contract / launched without a client_status (0), so the two agree today.
+
+(f) THE DASHBOARD TAB REGISTRY
+ src/components/salesAnalytics/salesNav.js:13 - SUB_VIEWS.dashboard = overview (Home), analytics (Email), scorecard,
+ sources, calls. A Funnel tab is one more [id, label] pair there, an icon in SUB_VIEW_ICON
+ (SalesAnalyticsTab.js:73), and one render line beside Sources / Calls in goals/GoalsTab.js:244-245. Routes are
+ wired by hand in server.js (goals/funnel is server.js:859 -> api/sales/funnelRoutes.js).
+
+T9 GAPS - one line per kind (cohort A)
+ (a) AUDIENCE unknown - approached companies with no headcount: 337 (a record 21 · no record 316)
+ (b) TOUCH unknown - approached companies whose touch is a name match only: 318 (a record by name 2 · no record
+     316). No dated touch: 0 - the touch reader only keeps dated touches. Delivered email rows since Oct 26: by id
+     129 · name -> a record 8 · name with NO record 966 · no company at all 40 (1,006 of 1,143 match no record).
+ (c) VISITED, NEVER TOUCHED - companies on the site since Oct 26 with no touch of ours: 442 of 475 (matched to a
+     record 185 · no record 257; marked noise 26 · not noise 416)
+ (d) PEOPLE WITHOUT A COMPANY - emailed contacts since Oct 26 whose mail matched no record: 820 of 932 (a company
+     name but no record 781 · no company at all 39)
+ (e) INCONSISTENT VISITS - rows with visitors > visits: 447 rows · 135 companies · 11 in the cohort after touch
+
+QUESTIONS FOR THE PLANNER (Jack + Seif)
+ Q1 The Oct 26 line drops Hilton and 108 others whose outreach began earlier. Cohort = first touch since Oct 26 as
+    written, or every approached company with visits counted only from Oct 20 on (when tracking began)?
+ Q2 First touch = any of ours (A) or outreach only (B)? A note, a to-do or a stage move opens the cohort for 12
+    companies in A.
+ Q3 316 of 369 approached companies have no record, so no headcount, no stage, no tier target. Count them as
+    approached (as here), or is "approached" records only until gap (b)/(d) is worked down?
+ Q4 Are partners part of the audience? 12 partners carry 193,000 of the 1.53 M; a partner's employees are not an
+    employer audience in the same sense.
+ Q5 Distinct visitors: wait for visitor-counts-reconcile, or let tier rules use visit weeks / visit days only for now?
+ Q6 Meeting per company: which of the three signals is the rule (calendar domain · logged meeting touch · stage)?
+ Q7 One company on two records (MetLife, partner + target): fold by name in the roll-up, or fix the records?
+
+LIMITS OF THIS READING
+ - Counts come from one script run against the live tables, not from a route; nothing was compared to the UI.
+ - The visit attribution lines are a copy of funnelMath.js:89-98 inside the script (the per-row visitor numbers are
+   not exposed by funnelContext); Stage 1 must import, not copy.
+ - A company with no record is matched to its visits by normalized name only.
+ - Headcounts are as stored (source: apollo 23 · research 8 · manual 1); none were checked.
+
+RAW OUTPUT (the script, verbatim)
+today 2026-11-30 (LA) · funnel since 2026-10-26 · rows read 9845 in 1.9 s
+read set: delivered 1143 · messages 373 · activity 474 · outlook sent 2769 · partner events 193 · stage moves 9 · to-dos 124 · web_visits 1498 · employers 242 · targets 303 · partners 79
+
+===== COHORT A - first touch = any of OURS (email · call · meeting · LinkedIn · note · to-do · stage · contacted) =====
+(a) companies with a first touch since 2026-10-26
+  companies approached (first touch on or after Oct 26)         369
+      employer                                    14 · employees known   11 · audience 547,529
+      target                                      27 · employees known   16 · audience 786,796
+      partner                                     12 · employees known    5 · audience 193,000
+      no record (name only)                      316 · employees known    0 · audience 0
+  employees known                                                32     8.7 % of approached
+  employees unknown (excluded from the audience sum)            337    91.3 % of approached
+  audience sum (Σ employees, known only)                        1,527,325
+      employees_source: apollo 23 · research 8 · manual 1
+      not in the cohort: first touch before 2026-10-26: 109 · records with no touch of these kinds: 215
+      by first-touch month: 2026-10 57 · 2026-11 312
+      kind of the first touch: email 338 · call 19 · todo 5 · note 4 · stage 3
+(b) of those
+  visited after touch (a visit day >= first touch)               15     4.1 % of approached
+      audience that visited (Σ employees of those)                370,800   · 3 visited companies with unknown headcount
+      cross-check by the row's last_visit >= first touch: 15
+  returned (visit days on 2+ distinct weeks after touch)          9     2.4 % of approached
+      = 60.0 % of visited · audience 149,000
+  2+ distinct visitors (max across pulls after touch)             1     0.3 % of approached
+  3+ distinct visitors                                            0     0.0 % of approached
+  people identified on the site after touch (people)             12
+    companies with 1+ identified person                          10     2.7 % of approached
+  replied (counted: not_interested / unsubscribe out)             0     0.0 % of approached
+    replied, any class                                            0     0.0 % of approached
+  meeting (any of the three signals below)                        2     0.5 % of approached
+      calendar event with the record's domain on/after first touch 0 · a logged meeting touch 1 · employer stage at or past 'meeting' 1
+  client (employer row with client_status set)                    0     0.0 % of approached
+      employer stages in the cohort: target 2 · contacted 7 · proposal_pilot 1 · nurture 4
+(c) flags
+  cohort companies with an inconsistent row after touch          11
+    of those, left with no consistent visitor count              10
+  inbound before outreach (a visit day < first touch)            21     5.7 % of approached
+    of those, also visited after touch                           10
+    of those, only before                                        11
+(d) first-touch coverage
+  with a dated first touch                                      369   100.0 % of approached
+    tied to a record by id (K3 id, or a non-Apollo touch)        51    13.8 % of approached
+    a record, reached by a name match only                        2     0.5 % of approached
+    no record at all (name only)                                316    85.6 % of approached
+
+===== COHORT B - first touch = outreach only (email · call · meeting · LinkedIn) =====
+(a) companies with a first touch since 2026-10-26
+  companies approached (first touch on or after Oct 26)         366
+      employer                                    12 · employees known    9 · audience 490,529
+      target                                      26 · employees known   15 · audience 778,998
+      partner                                     12 · employees known    5 · audience 218,000
+      no record (name only)                      316 · employees known    0 · audience 0
+  employees known                                                29     7.9 % of approached
+  employees unknown (excluded from the audience sum)            337    92.1 % of approached
+  audience sum (Σ employees, known only)                        1,487,527
+      employees_source: apollo 22 · research 6 · manual 1
+      not in the cohort: first touch before 2026-10-26: 101 · records with no touch of these kinds: 226
+      by first-touch month: 2026-10 55 · 2026-11 311
+      kind of the first touch: email 343 · call 23
+(b) of those
+  visited after touch (a visit day >= first touch)               14     3.8 % of approached
+      audience that visited (Σ employees of those)                480,800   · 3 visited companies with unknown headcount
+      cross-check by the row's last_visit >= first touch: 14
+  returned (visit days on 2+ distinct weeks after touch)          7     1.9 % of approached
+      = 50.0 % of visited · audience 138,600
+  2+ distinct visitors (max across pulls after touch)             1     0.3 % of approached
+  3+ distinct visitors                                            0     0.0 % of approached
+  people identified on the site after touch (people)             13
+    companies with 1+ identified person                          11     3.0 % of approached
+  replied (counted: not_interested / unsubscribe out)             0     0.0 % of approached
+    replied, any class                                            0     0.0 % of approached
+  meeting (any of the three signals below)                        2     0.5 % of approached
+      calendar event with the record's domain on/after first touch 0 · a logged meeting touch 1 · employer stage at or past 'meeting' 1
+  client (employer row with client_status set)                    0     0.0 % of approached
+      employer stages in the cohort: target 2 · contacted 5 · proposal_pilot 1 · nurture 4
+(c) flags
+  cohort companies with an inconsistent row after touch          10
+    of those, left with no consistent visitor count               9
+  inbound before outreach (a visit day < first touch)            18     4.9 % of approached
+    of those, also visited after touch                            9
+    of those, only before                                         9
+(d) first-touch coverage
+  with a dated first touch                                      366   100.0 % of approached
+    tied to a record by id (K3 id, or a non-Apollo touch)        48    13.1 % of approached
+    a record, reached by a name match only                        2     0.5 % of approached
+    no record at all (name only)                                316    86.3 % of approached
+
+===== (c) web_visits, the whole table =====
+  live rows 1138 (backfill hidden 360) · inconsistent rows (unique_visitors_7d > visits_7d) 447 · companies with one 135
+
+===== (e) how a client is identified =====
+  employers with client_status set (not archived): 1 · verbal_yes 1
+  status -> stage as stored: verbal_yes->verbal 1
+  employers at stage verbal / contract / launched with NO client_status: 0
+  clients in cohort A 0 · in cohort B 0 · clients whose first touch is before 2026-10-26 or absent 1
+
+===== T9 gaps (cohort A) =====
+  (a) AUDIENCE unknown - approached companies with no headcount: 337 (with a record 21 · no record 316)
+  (b) TOUCH unknown - approached companies whose touch is a name match only: 318 (a record by name 2 · no record 316); no dated touch: 0 (the reader keeps only dated touches)
+      delivered email rows since 2026-10-26: by id 129 · name -> a record 8 · name, NO record 966 · no company at all 40
+  (c) VISITED, NEVER TOUCHED - companies on the site since 2026-10-26 with no touch of ours: 442 of 475 (matched to a record 185 · no record 257; marked noise 26 · not noise 416)
+  (d) PEOPLE WITHOUT A COMPANY - emailed contacts since 2026-10-26 whose mail matched no record: 820 of 932 (a company name, no record 781 · no company at all 39)
+  (e) INCONSISTENT VISITS - rows with visitors > visits: 447 rows · 135 companies · 11 of them in cohort A after touch
+
+===== named rows (cohort A, company names only) =====
+  returned AND 3+ distinct visitors (0): none
+  clients (0): none
+  ten largest audiences that returned: MetLife 46,000 · MetLife 46,000 · Flowserve Corporation 16,000 · Autodesk 15,000 · UFP Industries 13,800 · IXL Learning 5,400 · Mace 5,000 · Life Church 1,800
+  promoted-target touch keys folded into their employer: 5
+
+===== checks =====
+  one company name on 2+ cohort rows: 1 names · 2 rows · audience counted twice 46,000
+      MetLife: partner (first touch 2026-11-09) + target (first touch 2026-11-09)
+  replied messages in the workspace, all time: 5 · that land on a company key 5 · on a cohort-A company 0
+      companies with a reply whose first touch is before 2026-10-26: 5
+  if the inconsistent rows' visitor numbers were taken as stored (NOT the spec's rule): 2+ visitors 11 · 3+ visitors 11
+  Hilton [employer]: first touch 2026-10-21 (email 34 · todo 1 · call 1) · employees 182000 · visit rows 15 (days 2026-10-21..2026-11-29, 5 weeks) · max visitors stored 39 · max visits_7d 12 · inconsistent rows 12
+  web_visits rows named like Hilton: 15 · company keys 1 · matched to a record 15
+
+runtime 2.1 s · writes: 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)
