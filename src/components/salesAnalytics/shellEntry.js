@@ -22,6 +22,7 @@ export const SALES_SHELL = {
   settings: {
     workspace: [
       { id: 'team-emails', label: 'Team emails', icon: 'mail', to: { page: 'sales-analytics', tab: 'settings', view: 'team-emails' } },
+      { id: 'funnel-model', label: 'Funnel model', icon: 'dashboard', to: { page: 'sales-analytics', tab: 'settings', view: 'funnel-model' } },
       { id: 'voice-profile', label: 'Voice profile', icon: 'voice', to: { page: 'voice-profile' } },
     ],
     admin: [

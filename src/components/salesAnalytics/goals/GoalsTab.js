@@ -18,6 +18,8 @@ import TodayList from './today/TodayList';
 import CampaignsView from './campaigns/CampaignsView';
 import SourcesView from './SourcesView';
 import CallsView from './CallsView';
+import FunnelView from './funnel/FunnelView';
+import FunnelModelSettings from './FunnelModelSettings';
 import ClientsView from './ClientsView';
 import TopTargetsView from './topTargets/TopTargetsView';
 import TeamEmailsSettings from './TeamEmailsSettings';
@@ -243,6 +245,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}
+        {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} />}
+        {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'dashboard' && view === 'analytics' && analytics}
         {section === 'dashboard' && view === 'scorecard' && me && <ScorecardView businessId={businessId} isOwner={isOwner} canEdit={canEdit} toolsSlot={toolsSlot} />}
 

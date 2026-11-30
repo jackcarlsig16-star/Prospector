@@ -163,7 +163,7 @@ test('registry: the sales entry is valid (items · feeds · admin pages), applie
   assert.deepEqual(settingsFor(SALES_SHELL, { role: 'owner' }).admin.map(p => p.id), ['team', 'connections', 'recompute', 'send-logs']);
   assert.deepEqual(settingsFor(SALES_SHELL, { role: 'member', isPlatformOwner: true }).admin.map(p => p.id), ['team', 'connections', 'switches', 'recompute', 'send-logs']);
   for (const role of ['admin', 'member', 'viewer']) assert.deepEqual(settingsFor(SALES_SHELL, { role }).admin, [], role);
-  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'viewer' }).workspace.map(p => p.label), ['Team emails', 'Voice profile']);
+  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'viewer' }).workspace.map(p => p.label), ['Team emails', 'Funnel model', 'Voice profile']);
   assert.deepEqual([canAdd({ role: 'viewer' }), canAdd({ role: 'member' }), canAdd({ role: 'viewer', isPlatformOwner: true })], [false, true, true]);
   assert.throws(() => createShellRegistry([{ id: 'x', appliesTo: () => true, items: [{ id: 'a', label: 'A', icon: 'home', to: {} }], home: 'b' }]), /home b is not an item/);
   assert.throws(() => createShellRegistry([{ ...SALES_SHELL, settings: { admin: [{ id: 'p', label: 'P', icon: 'x', to: {}, gate: 'anyone' }] } }]), /gate must be owner or platform/);

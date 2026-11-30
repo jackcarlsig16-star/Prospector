@@ -6,12 +6,13 @@
 // scorecard (Seif's weekly view, its own sub-view again), sources; Sequenced is gone (an old link to it lands on Email,
 // a stored 'sequenced' falls back to Home). Sources (lead-source-v1 B4) = who brought each lead, by partner / rep / office.
 // Calls (fathom-notes-v1 REV 2 F11) = the log of every call note, from Fathom or pasted.
+// Funnel (audience-funnel-v1 T4) = the account funnel: every approached company, its audience, what came back.
 // homelover-team-emails-v1: Settings = workspace settings (owner edits, everyone else reads); Team emails first.
 export const TABS = [['dashboard', 'Dashboard'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
 export const SUB_VIEWS = {
   pipeline: [['top-targets', 'Top targets'], ['companies', 'Companies'], ['clients', 'Clients'], ['priorities', 'Map'], ['people', 'People'], ['partners', 'Partner workflow'], ['campaigns', 'Campaigns']],
-  dashboard: [['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls']],
-  settings: [['team-emails', 'Team emails']],
+  dashboard: [['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel']],
+  settings: [['team-emails', 'Team emails'], ['funnel-model', 'Funnel model']],
 };
 export const DEFAULT_TAB = 'actions';
 export const SALES_NAV = 'prospector:sales-nav';

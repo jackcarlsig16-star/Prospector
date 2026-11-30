@@ -205,9 +205,12 @@ test('T3: typed, observed and model never share a label; nothing is modelled unt
 });
 
 test('no constant percentage and no seeded likelihood anywhere in the feature', () => {
-  const files = ['api/sales/accountFunnel.js', 'api/sales/funnelTiers.js', 'api/sales/accountFunnelRoutes.js', 'api/sales/outreachRecords.js', 'supabase/migrations/20261202_audience_funnel_v1_stage1.sql'];
+  const files = ['api/sales/accountFunnel.js', 'api/sales/funnelTiers.js', 'api/sales/accountFunnelRoutes.js', 'api/sales/outreachRecords.js', 'supabase/migrations/20261202_audience_funnel_v1_stage1.sql',
+    'api/sales/funnelGaps.js', 'api/sales/teamEmails/funnelEmail.js', 'supabase/migrations/20261203_audience_funnel_v1_stage2.sql',
+    'src/components/salesAnalytics/goals/funnel/FunnelView.js', 'src/components/salesAnalytics/goals/funnel/FunnelGaps.js', 'src/components/salesAnalytics/goals/funnel/FunnelTiers.js', 'src/components/salesAnalytics/goals/funnel/funnelText.js', 'src/constants/funnelWords.js'];
   for (const f of files) {
-    const text = fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+    // a layout width (CSS or a table cell's) is not a likelihood
+    const text = fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/width(?:: '|=\\?")\d+%/g, '');
     assert.equal((text.match(/\d+(?:\.\d+)?\s*%/g) || []).length, 0, `${f} holds a literal percentage`);
     assert.equal((text.match(/likelihood(?:_pct)?\s*[:=]\s*\d/gi) || []).length, 0, `${f} seeds a likelihood`);
     assert.equal(/INSERT INTO public\.sales_funnel_tiers/i.test(text), false, `${f} seeds a tier row`);
@@ -220,7 +223,7 @@ test('route: 200 with names only, a bad cohort is a 400, tiers are written by sa
   assert.equal(r.status, 200);
   assert.equal(r.body.rollup.approached, 6);
   assert.deepEqual(r.body.cohorts, ['2026-10', '2026-11']);
-  assert.equal(r.body.suggested_tiers.length, 7);
+  assert.equal(r.body.suggested_tiers.length, 6, 'the distinct-visitor shape is hidden (A2)');
   assert.equal(r.body.last_snapshot, null);
   assert.equal(/@/.test(JSON.stringify(r.body)), false, "no '@' in the body");
   assert.equal(JSON.stringify(r.body).includes('Pat Example'), false, 'no person is named');
@@ -300,4 +303,180 @@ test('T7: Scout reads the account funnel for its four asks and names one company
     assert.equal(calls, 2);
     assert.equal(/@/.test(JSON.stringify([all, one])), false);
   } finally { salesReads.loadAccountFunnel = real; }
+});
+
+// ---- Stage 2: the gaps (T9), the email (T5), the brief line (T7) ----
+import { funnelGaps, GAP_KINDS } from './funnelGaps.js';
+import { buildFunnelEmail, cohortWords, topReturned, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
+import { funnelEmailJob, funnelEmailDaysFor, FUNNEL_EMAIL_JOB } from './teamEmails/jobs.js';
+import { funnelEmailPreview, recentAccountFunnel, forgetFunnel, FUNNEL_MEMO_MS } from './accountFunnelRoutes.js';
+import { loadSettings, KINDS, FUNNEL_PENDING_ERROR } from './teamEmails/send.js';
+import { sendTest, updateTeamEmails, teamEmailState } from './teamEmails/settings.js';
+import { briefLines } from './companyBrief.js';
+import { ORIGIN } from './teamEmails/format.js';
+import { audienceWords } from '../../src/constants/funnelWords.js';
+
+test('T9: the five gap lists come off the one funnel - unknown audience, name-only touch, visited never touched, people with no record, inconsistent visits', async () => {
+  const sb = fakeSupabase(seed());
+  const rows = await loadAccountFunnelRows(sb, B);
+  const everyone = accountFunnel(rows);
+  const g = funnelGaps(rows, everyone);
+  assert.deepEqual(Object.keys(g.lists), GAP_KINDS);
+  assert.deepEqual(g.lists.audience_unknown.map(c => c.name), ['Beta Co', 'Zeta Corp'], 'a partner with a reach and every employer with a headcount are known');
+  assert.deepEqual(g.lists.people_no_company.map(c => [c.name, c.type, c.id]), [['Zeta Corp', 'name', null]]);
+  assert.ok(g.lists.touch_unknown.some(c => c.name === 'Zeta Corp'));
+  assert.deepEqual(g.lists.visited_untouched.map(c => [c.name, c.type, c.id, c.visit_weeks, c.noise]), [['delta', 'employer', O2, 1, false]], 'Delta was on the site and never approached; Acme and Beta were approached');
+  assert.deepEqual(g.lists.inconsistent.map(c => c.name), ['Acme']);
+  assert.equal(g.email_rows_no_record, 2, 'the two Zeta emails land on no record');
+  assert.equal(g.total, GAP_KINDS.reduce((n, k) => n + g.lists[k].length, 0));
+  // a cohort narrows the approached lists, never the visited-never-touched one
+  const oct = funnelGaps(rows, cohortOf(everyone, '2026-10'), everyone);
+  assert.deepEqual(oct.lists.audience_unknown.map(c => c.name), ['Zeta Corp']);
+  assert.equal(oct.lists.visited_untouched.length, 1);
+  const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.equal(body.gaps.total, g.total);
+  assert.equal(body.companies.some(c => 'aliases' in c), false, 'the join keys stay on the server');
+  assert.equal(body.wording.visitors_review, 'Distinct visitors under review');
+});
+
+test('A1-A3: a constituency from stored fields only; no distinct-visitor number or tier leaves the server; a typed tier gives each company its value', async () => {
+  const s = seed();
+  s.sales_goals[1].category = '4. Mid-Market Benefits Brokers';
+  s.sales_targets[0].suggested_category = '12. Membership Orgs & Unions';
+  const sb = fakeSupabase(s, { unique: { sales_funnel_tiers: r => `${r.business_id}|${r.tier}` } });
+  const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.deepEqual(Object.fromEntries(body.companies.map(c => [c.name, c.constituency])), { Acme: 'Employer', 'Beta Co': 'Membership Orgs & Unions', 'Broker Co': 'Mid-Market Benefits Brokers', Echo: 'Employer', MetLife: 'Unclassified', 'Zeta Corp': 'Unclassified' });
+  assert.deepEqual(body.rollup.constituencies.map(c => [c.constituency, c.approached]), [['Employer', 2], ['Membership Orgs & Unions', 1], ['Mid-Market Benefits Brokers', 1], ['Unclassified', 2]], 'Unclassified is counted, visible and last');
+  assert.equal(body.rollup.constituencies.reduce((n, c) => n + c.approached, 0), body.rollup.approached);
+  assert.equal('visitors' in body.rollup, false);
+  assert.equal(body.companies.some(c => 'distinct_visitors' in c), false);
+  assert.equal(/distinct_visitors|two_plus|three_plus/.test(JSON.stringify(body)), false);
+  assert.equal('distinct_visitors' in body.rule_fields, false);
+  const visitors = { all: [{ field: 'distinct_visitors', op: 'gte', value: 3 }] };
+  await saveTier(sb, { businessId: B, userId: U, body: { tier: 'Visitors', rule: visitors, sort: 9 } });
+  await saveTier(sb, { businessId: B, userId: U, body: { tier: 'Warm accounts', rule: { all: [{ field: 'visited_after_touch', op: 'is', value: true }] }, sort: 2, likelihood_pct: body.rollup.approached } });
+  const typed = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.deepEqual(typed.tiers.rows.map(r => r.tier), ['Warm accounts'], 'a tier on distinct visitors is hidden, not shown as off');
+  assert.deepEqual([named(typed.companies, 'Acme').tier, named(typed.companies, 'Acme').tier_likelihood_pct, named(typed.companies, 'Zeta Corp').tier_likelihood_pct], ['Warm accounts', 6, null]);
+  assert.equal(typed.tiers.model.label, MODEL_LABEL);
+});
+
+test('T5: one flow in both versions; the investor version is counts only with Company · Employees - no share, no stage, no link into the app, no gap list', async () => {
+  const sb = fakeSupabase(seed(), { unique: { sales_funnel_tiers: r => `${r.business_id}|${r.tier}` } });
+  const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  assert.deepEqual(FUNNEL_VERSIONS, ['internal', 'investor']);
+  assert.throws(() => buildFunnelEmail(body, { version: 'public' }), /version must be/);
+  for (const version of FUNNEL_VERSIONS) {
+    const m = buildFunnelEmail(body, { version });
+    assert.match(m.subject, /^Account funnel · all accounts — 6 companies approached · /);
+    for (const part of [m.subject, m.html, m.text]) assert.equal(/@/.test(part), false, `${version}: no '@'`);
+    assert.equal(m.text.includes('Pat Example'), false);
+    assert.ok(m.text.includes('counts are companies, each out of the 6 approached'));
+    assert.ok(m.text.includes('↓ 4 companies have not been on the site yet') && m.text.includes('↓ 1 visited in one week only'));
+    assert.ok(m.text.includes('ALSO HAPPENED, ON THE SAME 6 (NOT SUB-STEPS)') && m.text.includes('Meeting: 2 of 6'));
+    assert.ok(m.text.includes('1 partner · reach 5,000 · known for 1'));
+    assert.ok(m.text.includes('BY CONSTITUENCY') && /Unclassified\s+4/.test(m.text));
+    assert.ok(m.text.includes('No likelihood tiers are typed yet, so no likelihood and no expected value is shown.'));
+    assert.ok(m.text.includes('Distinct visitors under review: no count of distinct visitors is shown.'));
+    assert.ok(m.text.includes('History before Oct 26 is partial for 2 companies.'));
+    assert.ok(m.text.includes('It says the company visited, not that the person we emailed did.'));
+  }
+  const inv = buildFunnelEmail(body, { version: 'investor' }), int = buildFunnelEmail(body, { version: 'internal' });
+  assert.equal(inv.html.includes(ORIGIN), false, 'no link into Prospector');
+  assert.equal(/\d\s*%/.test(inv.text), false, 'the investor version prints counts only');
+  assert.ok(inv.text.includes('2 of 6 · ') && int.text.includes('2 of 6 (33.3%) · '), 'a share only beside its base, and only internally');
+  assert.equal(/contacted|first touch \w{3} \d|visit weeks/.test(inv.text), false, 'no stage, no touch date, no weeks on site');
+  assert.ok(inv.text.includes('Acme · 1,000 employees\n'));
+  assert.equal(/Funnel gaps/.test(inv.text), false);
+  assert.ok(int.html.includes(`${ORIGIN}/?tab=dashboard&amp;view=funnel`));
+  assert.ok(/Funnel gaps: audience unknown 2 · /.test(int.text));
+  assert.ok(int.text.includes('Acme · 1,000 employees · 2 visit weeks · 0 identified · contacted · first touch Nov 2'));
+  assert.equal(cohortWords('2026-11'), 'first touched in Nov 2026');
+  assert.equal(cohortWords('2026-11-01_2026-11-15'), 'first touched Nov 1 – Nov 15');
+  // the audience line names how many it is known for when that is under half (design ruling 3)
+  assert.equal(audienceWords({ sum: 950, companies: 5, known: 1, unknown: 4 }), 'audience known for 1 of 5');
+  assert.equal(audienceWords({ sum: 620802, companies: 23, known: 20, unknown: 3 }), '620,802 employees · 3 unknown');
+  assert.ok(inv.text.includes('6  Companies approached · 47,200 employees + 2 size unknown'), 'the headline always prints its sum');
+
+  // a typed tier: labelled typed, the observed rate beside its base, the expected audience labelled as the model
+  const rule = { all: [{ field: 'visited_after_touch', op: 'is', value: true }] };
+  await saveTier(sb, { businessId: B, userId: U, body: { tier: 'Warm accounts', rule, sort: 2, likelihood_pct: body.rollup.approached } });
+  const typed = (await loadAccountFunnel(sb, B, { now: NOW })).body;
+  const t2 = buildFunnelEmail(typed, { version: 'internal' }), i2 = buildFunnelEmail(typed, { version: 'investor' });
+  for (const m of [t2, i2]) {
+    assert.ok(m.text.includes('Warm accounts: 2 companies now · 6% · typed · observed 0 of 2 · too few to rely on'));
+    assert.ok(/Expected audience won: [\d,]+ — model \(typed tiers\)/.test(m.text));
+  }
+  assert.deepEqual(topReturned(typed.companies).map(c => c.name), typed.companies.filter(c => c.returned && c.type !== 'partner' && c.employees).map(c => c.name));
+  assert.equal((await funnelEmailPreview(sb, B, { version: 'investor', now: NOW })).body.version, 'investor');
+  assert.equal((await funnelEmailPreview(sb, B, { version: 'x', now: NOW })).status, 400);
+});
+
+const OWNER_MAIL = ['owner', 'hl.test'].join('@');
+const team = (funnel_on, extra = {}) => fakeSupabase({
+  ...seed(),
+  sales_team_email_settings: [{ business_id: B, sender_user_id: null, visitor_on: true, client_on: true, client_alert_since: '2026-11-01T00:00:00Z', weekend_on: false, funnel_tables: false, weekly_on: false, funnel_on }],
+  sales_team_email_recipients: [{ id: 'r1', business_id: B, address: ['ana', 'hl.test'].join('@'), visitor_email: true, client_alert: true, added_at: '2026-11-04T01:00:00Z', archived_at: null }],
+  business_members: [{ business_id: B, user_id: U, role: 'owner', email: OWNER_MAIL, created_at: '2026-09-01T00:00:00Z' }],
+  profiles: [{ id: U, email: OWNER_MAIL, display_name: 'Ana Owner' }],
+  sales_team_email_sends: [], sales_team_email_changes: [], sales_job_slots: [], visit_pull_runs: [], sales_settings: [], ...extra,
+});
+function graph() {
+  const calls = [];
+  const grant = { scopes: ['Mail.Send'], error: null, account_email: OWNER_MAIL, connected_at: '2026-11-03T00:00:00Z' };
+  return { calls, grantOf: async () => grant, deps: { now: () => NOW, getGrant: async () => grant, accessTokenFor: async () => 'tok', fetch: async (url, init) => { calls.push(Buffer.from(init.body, 'base64').toString('utf8')); return { status: 202, ok: true, json: async () => ({}) }; } } };
+}
+
+test('T5 job: OFF sends nothing; a test goes to the sending mailbox in the version asked for; ON runs on the first of the LA month; before the migration every door says so', async () => {
+  assert.ok(KINDS.includes('funnel'));
+  const off = team(false), g = graph();
+  assert.deepEqual(await funnelEmailJob(off, B, { now: NOW, deps: g.deps }), { status: 'skipped', reason: 'account funnel email is off' });
+  assert.equal(g.calls.length, 0);
+  const t = await sendTest(off, { businessId: B, body: { kind: 'funnel', version: 'investor' }, isOwner: true, deps: g.deps });
+  assert.deepEqual([t.status, t.body.status, t.body.recipients, t.body.version, t.body.approached], [200, 'sent', 1, 'investor', 6]);
+  assert.equal(g.calls.length, 1);
+  assert.deepEqual(off.db.sales_team_email_sends.map(r => [r.kind, r.test, r.recipients, r.status]), [['funnel', true, 1, 'sent']]);
+  assert.equal(/@/.test(JSON.stringify(t.body)), false);
+  assert.equal((await sendTest(off, { businessId: B, body: { kind: 'funnel', version: 'x' }, isOwner: true, deps: g.deps })).status, 400);
+  assert.equal((await sendTest(off, { businessId: B, body: { kind: 'funnel' }, isOwner: false, deps: g.deps })).status, 403);
+  assert.deepEqual(await funnelEmailDaysFor(off, B, Date.parse('2026-12-01T16:00:00Z')), []);
+  const on = team(true), g2 = graph();
+  assert.equal((await funnelEmailDaysFor(on, B, Date.parse('2026-12-01T16:00:00Z'))).length, 7);
+  assert.deepEqual(await funnelEmailDaysFor(on, B, Date.parse('2026-12-02T16:00:00Z')), []);
+  const r = await funnelEmailJob(on, B, { now: NOW, deps: g2.deps });
+  assert.deepEqual([r.status, r.recipients, r.version], ['sent', 1, 'internal']);
+  const job = hlJobs({ runApolloSync: async () => ({}), pull: async () => ({}), deps: {} }).find(j => j.name === FUNNEL_EMAIL_JOB);
+  assert.ok(job && job.at === '07:15' && job.scope === 'team');
+  const state = await teamEmailState(on, B, U, { isOwner: true, grantOf: g2.grantOf, now: NOW });
+  assert.equal(state.body.funnel_on, true);
+  assert.equal((await updateTeamEmails(on, { businessId: B, userId: U, body: { funnel_on: false }, isOwner: true, grantOf: g2.grantOf })).body.funnel_on, false);
+
+  const base = team(false), g3 = graph();
+  const pending = { ...base, from: tb => (tb === 'sales_team_email_settings' ? { ...base.from(tb), select: cols => (/funnel_on/.test(cols) ? { eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '42703', message: 'column sales_team_email_settings.funnel_on does not exist' } }) }) } : base.from(tb).select(cols)) } : base.from(tb)) };
+  const ps = await loadSettings(pending, B);
+  assert.deepEqual([ps.funnel_pending, ps.weekly_pending, ps.weekly_on], [true, undefined, false]);
+  assert.ok(!('funnel_on' in (await teamEmailState(pending, B, U, { isOwner: true, grantOf: g3.grantOf, now: NOW })).body));
+  assert.deepEqual(await funnelEmailJob(pending, B, { now: NOW, deps: g3.deps, test: true }), { status: 'skipped', reason: FUNNEL_PENDING_ERROR });
+  assert.equal((await sendTest(pending, { businessId: B, body: { kind: 'funnel' }, isOwner: true, deps: g3.deps })).status, 503);
+  assert.equal((await updateTeamEmails(pending, { businessId: B, userId: U, body: { funnel_on: true }, isOwner: true, grantOf: g3.grantOf })).status, 503);
+  assert.deepEqual(await funnelEmailDaysFor(pending, B, Date.parse('2026-12-01T16:00:00Z')), []);
+  assert.equal(g3.calls.length, 0);
+});
+
+test('T7: the Brief says where a company stands in the funnel once we have reached out; the memo answers a second read without loading', async () => {
+  const line = f => briefLines({ type: 'employer', name: 'Acme', detail: { funnel: f } }).find(l => l.kind === 'funnel')?.text;
+  assert.equal(line({ first_touch: '2026-11-02', visited_after_touch: true, returned: true, tier: 'Warm accounts' }), 'Funnel: approached Nov 2 · visited after touch · returned · tier Warm accounts');
+  assert.equal(line({ first_touch: '2026-11-02', visited_after_touch: false, returned: false, tier: null }), 'Funnel: approached Nov 2');
+  assert.equal(line(null), undefined);
+  forgetFunnel();
+  const sb = fakeSupabase(seed());
+  let reads = 0;
+  const counting = { ...sb, from: tb => { if (tb === 'sales_funnel_tiers') reads++; return sb.from(tb); } };
+  const a = await recentAccountFunnel(counting, B, { now: NOW });
+  await recentAccountFunnel(counting, B, { now: NOW + 60e3 });
+  assert.equal(reads, 1);
+  await recentAccountFunnel(counting, B, { now: NOW + FUNNEL_MEMO_MS + 1 });
+  assert.equal(reads, 2);
+  assert.equal(a.rollup.approached, 6);
+  forgetFunnel();
 });

@@ -8,11 +8,12 @@ import { laInstant } from './visitorEmail.js';
 // Outlook"): two internal emails, to the owner-edited recipient list only, at the sending mailbox's own domain only.
 // No caller can name an address - sendTeamEmail refuses any option that isn't in ALLOWED; addresses are read here,
 // filtered by domain, capped, and only their COUNT ever leaves this module (logs, rows, replies).
-export const KINDS = ['visitor', 'client', 'weekly'];
+export const KINDS = ['visitor', 'client', 'weekly', 'funnel'];
 export const RECONNECT_NOTE = 'Sending needs the owner\'s Mail.Send grant';
 export const MAX_RECIPIENTS = 25;
 // weekly-funnel-v1 W7: the weekly funnel email goes to the visitor email's list (the same recipients, the same domain rule).
-const FLAG = { visitor: 'visitor_email', client: 'client_alert', weekly: 'visitor_email' };
+// audience-funnel-v1 T5: so does the monthly account funnel email.
+const FLAG = { visitor: 'visitor_email', client: 'client_alert', weekly: 'visitor_email', funnel: 'visitor_email' };
 const ALLOWED = new Set(['kind', 'subject', 'html', 'text', 'slot', 'refId', 'test']);
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const lower = e => String(e || '').trim().toLowerCase();
@@ -27,16 +28,22 @@ export const EMAIL_RE = /^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/
 // lets the send log take kind 'weekly'); until it has run the settings read without it and say so (weekly_pending),
 // the switch reads OFF and a weekly send is refused before anything leaves.
 const SETTINGS_COLS = 'business_id, sender_user_id, visitor_on, client_on, client_alert_since, allowed_domains, weekend_on, updated_at';
-const missingColumn = e => ['42703', 'PGRST204'].includes(e?.code) || /funnel_tables|weekly_on/.test(String(e?.message || ''));
+// audience-funnel-v1 T5: funnel_on arrives with supabase/migrations/20261203_audience_funnel_v1_stage2.sql (the same file
+// lets the send log take kind 'funnel'); until it has run the settings say funnel_pending, the switch reads OFF and an
+// account funnel send is refused before anything leaves.
+const missingColumn = e => ['42703', 'PGRST204'].includes(e?.code) || /funnel_tables|weekly_on|funnel_on/.test(String(e?.message || ''));
+export const FUNNEL_PENDING_ERROR = 'Run supabase/migrations/20261203_audience_funnel_v1_stage2.sql first (the account funnel email is not set up)';
 export const WEEKLY_PENDING_ERROR = 'Run supabase/migrations/20261121_weekly_funnel_v1_stage3.sql first (the weekly funnel email is not set up)';
 export async function loadSettings(supabase, businessId) {
   const read = cols => supabase.from('sales_team_email_settings').select(cols).eq('business_id', businessId).maybeSingle();
+  const full = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on, funnel_on`);
+  if (!full.error || !missingColumn(full.error)) return must(full);
   const r = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on`);
-  if (!r.error || !missingColumn(r.error)) return must(r);
+  if (!r.error || !missingColumn(r.error)) { const row = must(r); return row && { ...row, funnel_pending: true }; }
   const noWeekly = await read(`${SETTINGS_COLS}, funnel_tables`);
-  if (!noWeekly.error || !missingColumn(noWeekly.error)) { const row = must(noWeekly); return row && { ...row, weekly_pending: true }; }
+  if (!noWeekly.error || !missingColumn(noWeekly.error)) { const row = must(noWeekly); return row && { ...row, weekly_pending: true, funnel_pending: true }; }
   const old = must(await read(SETTINGS_COLS));
-  return old && { ...old, funnel_tables_pending: true, weekly_pending: true };
+  return old && { ...old, funnel_tables_pending: true, weekly_pending: true, funnel_pending: true };
 }
 
 // Every member with a user id: { userId, role, email (profile first, else the invite), firstName }.
@@ -123,6 +130,7 @@ export async function sendTeamEmail(supabase, businessId, opts, deps = DEPS) {
   const now = deps.now ? deps.now() : Date.now();
   const [settings, members] = await Promise.all([loadSettings(supabase, businessId), loadMembers(supabase, businessId)]);
   if (kind === 'weekly' && settings?.weekly_pending) throw new Error(WEEKLY_PENDING_ERROR);
+  if (kind === 'funnel' && settings?.funnel_pending) throw new Error(FUNNEL_PENDING_ERROR);
   const sender = senderOf(settings, members);
   let grantAt = null;
   const log = async (status, n, error = null) => {

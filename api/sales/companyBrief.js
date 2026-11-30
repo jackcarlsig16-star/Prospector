@@ -1,4 +1,6 @@
 import { getSupabase } from './goalsShared.js';
+import { normName } from './normName.js';
+import { recentAccountFunnel } from './accountFunnelRoutes.js';
 import { cleanText } from './scrubText.js';
 import { RESEARCH_MARK } from './composeLint.js';
 import { companyDetail } from './companyPanel.js';
@@ -60,6 +62,9 @@ export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourc
   // fathom-notes-v1 F12: the newest call linked to this company.
   const call = (detail.calls || [])[0];
   if (call) push('call', `Last call: ${md(call.call_date)} · ${call.title}${call.status === 'reviewed' ? '' : ' (unreviewed)'}`);
+  // audience-funnel-v1 T7: where the company stands in the account funnel, once we have reached out.
+  const f = detail.funnel;
+  if (f) push('funnel', `Funnel: approached ${md(f.first_touch)}${f.visited_after_touch ? ' · visited after touch' : ''}${f.returned ? ' · returned' : ''}${f.tier ? ` · tier ${f.tier}` : ''}`);
   for (const r of (detail.recent || []).slice(0, TOUCHES_MAX)) push('touch', r.text || r.note || (r.event === 'status' ? `Stage ${r.from_status || '?'} → ${r.to_status || '?'}` : r.event === 'touch' ? `${r.touch_type || 'touch'} ${md(r.at)}` : r.event));
   const next = detail.steps?.next;
   if (next) push('next', `Suggested next step: ${STEP_LABEL[next] || next}`);
@@ -75,6 +80,9 @@ export async function briefParts(supabase, { businessId, type, id, now = Date.no
   const d = await companyDetail(supabase, { businessId, type, id, now: new Date(now) });
   if (d.status !== 200) return { error: d };
   const detail = d.body;
+  const recordName = normName(detail.record?.name || '');
+  detail.funnel = await recentAccountFunnel(supabase, businessId, { now })
+    .then(f => f.companies.find(c => c.type === type && c.id === id) || (recordName && f.companies.find(c => normName(c.name) === recordName)) || null).catch(() => null);
   let score = must(await supabase.from('sales_company_scores').select('*').eq('business_id', businessId).eq('company_type', type).eq('company_id', id).maybeSingle());
   if (!score) {
     const r = await recomputeScores(supabase, { businessId, trigger: 'manual', now, only: { type, id } });

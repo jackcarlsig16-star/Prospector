@@ -4,6 +4,7 @@ import { HEAT } from './heatScore.js';
 import { laDateString } from './laDate.js';
 import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
+import { EMPLOYER, UNCLASSIFIED, categoryWords } from '../../src/constants/funnelWords.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
 // The page, the email, the CSV, Scout and the snapshot all read this - never a second computation.
@@ -18,9 +19,15 @@ import { normName } from './normName.js';
 //    weeks after touch. distinct_visitors = the largest stored visitor count across pulls after touch, skipping every
 //    row that stores more visitors than visits: such a row marks the company "inconsistent", still counts as a visit,
 //    and is never summed - null when no consistent row exists.
+// A1 (transcript rulings): every company carries a constituency derived from stored fields only - an employer record is
+//    'Employer'; a partner record, or a target that carries one, is its stored category; anything else is 'Unclassified'.
 // T2 (Q4): the employer audience = Σ employees of approached companies that are not partners; partners are a separate
 //    line, "Partner reach (channel)", never added to it. Every sum carries how many companies it left out as unknown.
 export const INCONSISTENT_NOTE = 'stores more visitors than visits - counted as a visit, left out of visitor counts';
+// AUDIT visitor-counts-reconcile R5: the stored visitor number is a running total since a company's first visit, on every
+// row, so no distinct-visitor number is shown anywhere; visit weeks and identified people stand in for it.
+export const VISITORS_REVIEW = 'Distinct visitors under review';
+export const VISITORS_REVIEW_NOTE = 'The stored visitor count is a running total since a company’s first visit, not people in a week. Until that is fixed the funnel reads visit weeks and identified people.';
 export const PARTIAL_HISTORY_NOTE = `Touch history before ${new Date(`${FUNNEL_SINCE}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} is partial: only emails that were opened, clicked or answered were kept.`;
 export const STEP_KEYS = ['visited', 'returned', 'identified', 'replied', 'meeting', 'client'];
 export const STEP_WORD = { approached: 'Companies approached', visited: 'Visited after we reached out', returned: 'Came back (2+ weeks)', identified: 'A person identified on the site', replied: 'Replied', meeting: 'Meeting', client: 'Client' };
@@ -109,8 +116,10 @@ export function accountFunnel(rows) {
     const partner = lead.type === 'partner';
     const sources = [...new Set([...meetings.filter(m => m.source !== 'calendar' || laDay(m.at) >= first).map(m => m.source), ...(members.some(m => m.ours.some(t => t.kind === 'meeting')) ? ['logged'] : [])])];
     const stageRec = members.find(m => m.type === 'employer')?.rec || null;
+    const constituency = stageRec ? EMPLOYER : members.map(m => categoryWords(m.type === 'partner' ? m.rec?.category : m.type === 'target' ? m.rec?.suggested_category : null)).find(Boolean) || UNCLASSIFIED;
     out.push({
-      key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1,
+      key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
+      constituency,
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
       people_emailed: new Set(members.flatMap(m => [...(contactsOf.get(m.key) || [])])).size,
@@ -162,9 +171,11 @@ export function funnelRollup(companies) {
     steps: steps(list), people_identified: list.reduce((s, c) => s + c.people_identified, 0),
   });
   const months = [...new Set(companies.map(c => c.cohort_month))].sort().map(month => ({ month, ...one(companies.filter(c => c.cohort_month === month)) }));
+  const constituencies = [...new Set(companies.map(c => c.constituency))].map(constituency => ({ constituency, ...one(companies.filter(c => c.constituency === constituency)) }))
+    .sort((a, b) => (a.constituency === UNCLASSIFIED) - (b.constituency === UNCLASSIFIED) || b.approached - a.approached || a.constituency.localeCompare(b.constituency));
   const visited = companies.filter(c => c.visited_after_touch);
   return {
-    ...one(companies), months,
+    ...one(companies), months, constituencies,
     returned_of_visited: part(companies.filter(c => c.returned).length, visited.length),
     visitors: {
       pending: true, note: INCONSISTENT_NOTE,

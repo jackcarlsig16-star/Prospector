@@ -71,6 +71,12 @@ export const goalsApi = {
   reviewCallNote: (id, noteId) => call(id, `/call-notes/${noteId}/review`),
   acceptCallNote: (id, noteId, body) => call(id, `/call-notes/${noteId}/accept`, { method: 'POST', body }),
   // fathom-notes-v1 REV 2 - the Calls log, and the one record a call is about (record = { type, id } or null).
+  // audience-funnel-v1 - the account funnel (one read: per-company rows, the roll-up, tiers, gaps), the owner's tier
+  // writes, and the email as it would be sent (nothing is sent).
+  accountFunnel: (id, cohort) => call(id, `/account-funnel?${q({ cohort })}`),
+  saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
+  deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),
+  funnelEmailPreview: (id, { version, cohort } = {}) => call(id, `/account-funnel/email?${q({ version, cohort })}`),
   calls: (id, params = {}) => call(id, `/calls?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
   setCallRecord: (id, noteId, record) => call(id, `/call-notes/${noteId}/record`, { method: 'PUT', body: record ? { type: record.type, id: record.id } : { type: null } }),
   // lead-upload-v1 - a pasted lead list: one read, then File (all or nothing).

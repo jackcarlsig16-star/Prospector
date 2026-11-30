@@ -1,0 +1,118 @@
+import { useState, useEffect, useCallback } from 'react';
+import { SA, SA_TYPE } from '../theme';
+import { goalsApi } from './goalsApi';
+import { ErrorNote, Btn, cardStyle, h3Style, inputStyle } from './goalsUi';
+import { num, ruleText, observedText } from './funnel/funnelText';
+
+// audience-funnel-v1 T3 - Sales › Settings › Funnel model: the likelihood tiers. The owner names a tier, picks its rule
+// and TYPES its likelihood; nothing here suggests a number. A tier with no typed likelihood shows none, anywhere. The
+// observed rate (clients of the companies that reached the tier) is printed beside it with its base. Everyone else
+// reads. No rule on distinct visitors is offered (the stored counts are a running total).
+const small = { fontSize: 13, color: SA.muted };
+const th = { ...SA_TYPE.label, color: SA.muted, fontWeight: 500, textAlign: 'left', padding: '6px 8px', borderBottom: `1px solid ${SA.border}` };
+const td = { fontSize: 13, color: SA.text, padding: '8px', borderBottom: `1px solid ${SA.border}`, verticalAlign: 'middle' };
+const field = { ...inputStyle, height: 34, fontSize: 13 };
+
+function TierRow({ row, isOwner, busy, onSave, onDelete }) {
+  const [name, setName] = useState(row.tier);
+  const [pct, setPct] = useState(row.typed.likelihood_pct == null ? '' : String(row.typed.likelihood_pct));
+  const typed = pct.trim() === '' ? null : Number(pct);
+  const valid = name.trim() && (typed == null || (Number.isFinite(typed) && typed >= 0 && typed <= 100));
+  const dirty = name.trim() !== row.tier || typed !== row.typed.likelihood_pct;
+  const body = extra => ({ id: row.id, tier: name.trim(), rule: row.rule, sort: row.sort, note: row.note, likelihood_pct: typed, enabled: row.enabled, ...extra });
+  return (
+    <tr data-tier-row={row.tier}>
+      <td style={td}>{isOwner ? <input aria-label={`Name of tier ${row.tier}`} value={name} onChange={e => setName(e.target.value)} maxLength={60} style={{ ...field, width: '100%', minWidth: 140 }} /> : <b style={{ fontWeight: 600 }}>{row.tier}</b>}</td>
+      <td style={{ ...td, color: SA.soft, overflowWrap: 'anywhere' }}>{ruleText(row.rule)}</td>
+      <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>{num(row.companies)}</td>
+      <td style={td}>
+        {isOwner ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <input aria-label={`Typed likelihood for ${row.tier}, percent`} inputMode="decimal" value={pct} onChange={e => setPct(e.target.value)} placeholder="not typed" style={{ ...field, width: 92 }} />
+            <span style={small}>%</span>
+          </span>
+        ) : <span data-tier-typed style={{ color: row.typed.likelihood_pct == null ? SA.muted : SA.text }}>{row.typed.likelihood_pct == null ? 'not typed' : `${row.typed.likelihood_pct}%`}</span>}
+      </td>
+      <td style={{ ...td, color: SA.soft, fontVariantNumeric: 'tabular-nums' }}>{observedText(row)}</td>
+      <td style={td}>
+        {isOwner ? (
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: SA.text }}>
+              <input type="checkbox" checked={row.enabled} disabled={busy} onChange={e => onSave(body({ enabled: e.target.checked }))} /> On
+            </label>
+            <Btn disabled={busy || !valid || !dirty} style={{ height: 34 }} aria-label={`Save tier ${row.tier}`} onClick={() => onSave(body())}>Save</Btn>
+            <button type="button" className="ui-link" style={{ fontSize: 13 }} disabled={busy} aria-label={`Delete tier ${row.tier}`} onClick={() => onDelete(row)}>Delete</button>
+          </span>
+        ) : <span style={small}>{row.enabled ? 'On' : 'Off'}</span>}
+      </td>
+    </tr>
+  );
+}
+
+export default function FunnelModelSettings({ businessId, isOwner }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [draft, setDraft] = useState({ name: '', field: 'visit_weeks', value: '2' });
+  const load = useCallback(() => goalsApi.accountFunnel(businessId, 'all').then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
+  useEffect(() => { load(); }, [load]);
+
+  if (!data) return error ? <ErrorNote message={error} /> : null;
+  const rows = data.tiers.rows;
+  const fields = Object.entries(data.rule_fields).filter(([, kind]) => kind !== 'stage');
+  const kindOf = f => data.rule_fields[f];
+  const run = async (fn, done) => {
+    setBusy(true); setError(''); setNote('');
+    try { await fn(); await load(); setNote(done); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  const save = body => run(() => goalsApi.saveFunnelTier(businessId, body), `Saved ${body.tier}.`);
+  const remove = row => run(() => goalsApi.deleteFunnelTier(businessId, row.id), `Deleted ${row.tier}.`);
+  const addShapes = () => run(async () => { for (const t of data.suggested_tiers) await goalsApi.saveFunnelTier(businessId, { tier: t.tier, rule: t.rule, sort: t.sort }); }, 'Added the suggested shapes. No likelihood is typed yet.');
+  const draftRule = () => { const kind = kindOf(draft.field); return { all: [{ field: draft.field, op: kind === 'flag' ? 'is' : 'gte', value: kind === 'flag' ? draft.value !== 'no' : Number(draft.value) }] }; };
+  const draftOk = draft.name.trim() && (kindOf(draft.field) === 'flag' || /^\d+$/.test(String(draft.value).trim()));
+  const add = () => run(async () => { await goalsApi.saveFunnelTier(businessId, { tier: draft.name.trim(), rule: draftRule(), sort: rows.reduce((m, r) => Math.max(m, r.sort), 0) + 1 }); setDraft(d => ({ ...d, name: '' })); }, `Added ${draft.name.trim()}.`);
+
+  return (
+    <section data-funnel-model aria-labelledby="h-funnel-model" style={{ ...cardStyle, maxWidth: 980, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div>
+        <h2 id="h-funnel-model" style={h3Style}>Funnel model</h2>
+        <p style={{ ...small, margin: '4px 0 0' }}>
+          Likelihood tiers for the account funnel. A company stands in the highest tier whose rule it matches. The likelihood is typed by the owner and is an assumption; the observed rate is clients ÷ companies that reached the tier, shown with its base (under {num(data.min_observed_base)} it is marked too few to rely on). {isOwner ? '' : 'The workspace owner sets this.'}
+        </p>
+      </div>
+      {error && <ErrorNote message={error} />}
+      {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
+      {rows.length === 0 ? (
+        <div data-funnel-model-empty style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={small}>No tiers yet, so no likelihood is shown anywhere. {isOwner ? 'Start from the suggested rule shapes (names and rules only — you type every likelihood), or add your own below.' : ''}</span>
+          <ul style={{ margin: 0, paddingLeft: 18, ...small }}>{data.suggested_tiers.map(t => <li key={t.tier}>{t.tier} — {ruleText(t.rule)}</li>)}</ul>
+          {isOwner && <span><Btn primary disabled={busy} onClick={addShapes}>Add the suggested shapes</Btn></span>}
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead><tr>{['Tier', 'Rule', 'Companies', 'Typed likelihood', 'Observed (clients of base)', isOwner ? 'On · save' : 'State'].map(h => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map(r => <TierRow key={`${r.id}-${r.tier}-${r.typed.likelihood_pct}-${r.enabled}`} row={r} isOwner={isOwner} busy={busy} onSave={save} onDelete={remove} />)}</tbody>
+          </table>
+        </div>
+      )}
+      {isOwner && (
+        <form data-funnel-model-add onSubmit={e => { e.preventDefault(); if (draftOk) add(); }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
+          <input aria-label="New tier name" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="New tier name" maxLength={60} style={{ ...field, flex: '1 1 180px', minWidth: 0 }} />
+          <select aria-label="New tier rule field" value={draft.field} onChange={e => setDraft(d => ({ ...d, field: e.target.value, value: kindOf(e.target.value) === 'flag' ? 'yes' : '2' }))} style={field}>
+            {fields.map(([f]) => <option key={f} value={f}>{ruleText({ all: [{ field: f, op: 'is', value: true }] })}</option>)}
+          </select>
+          {kindOf(draft.field) === 'flag' ? (
+            <select aria-label="New tier rule value" value={draft.value} onChange={e => setDraft(d => ({ ...d, value: e.target.value }))} style={field}><option value="yes">is true</option><option value="no">is not true</option></select>
+          ) : (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...small }}>at least <input aria-label="New tier rule value" inputMode="numeric" value={draft.value} onChange={e => setDraft(d => ({ ...d, value: e.target.value }))} style={{ ...field, width: 64 }} /></span>
+          )}
+          <Btn disabled={busy || !draftOk} style={{ height: 34 }} type="submit">Add tier</Btn>
+        </form>
+      )}
+    </section>
+  );
+}

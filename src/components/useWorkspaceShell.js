@@ -94,10 +94,10 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
   const settings = useMemo(() => {
     if (!inSettings) return null;
     const s = settingsFor(entry, { role, isPlatformOwner });
-    const here = page === 'voice-profile' ? 'voice-profile' : page === 'connections' ? 'connections' : page === 'admin' ? (s.admin.find(p => p.to.page === 'admin' && p.to.section === adminSection)?.id || null) : (s.workspace.find(p => p.to.tab === 'settings')?.id || null);
+    const here = page === 'voice-profile' ? 'voice-profile' : page === 'connections' ? 'connections' : page === 'admin' ? (s.admin.find(p => p.to.page === 'admin' && p.to.section === adminSection)?.id || null) : ((s.workspace.find(p => p.to.tab === 'settings' && p.to.view === salesNav?.view) || s.workspace.find(p => p.to.tab === 'settings'))?.id || null);
     const picked = settingsPick && [...s.workspace, ...s.admin].find(p => p.id === settingsPick && p.to.page === (onSales ? 'sales-analytics' : page));
     return { groups: [{ label: 'Workspace', items: s.workspace }, { label: 'Admin', tag: 'Owner', items: s.admin }], active: picked ? picked.id : here, onGo: p => { setSettingsPick(p.id); go(p.to); } };
-  }, [inSettings, entry, role, isPlatformOwner, page, adminSection, settingsPick, onSales, go]);
+  }, [inSettings, entry, role, isPlatformOwner, page, adminSection, settingsPick, onSales, go, salesNav]);
 
   // The one field: search is a plain read; an ask is one Scout ask - a short answer stays in the panel (Q7); a list, a
   // card, a draft or a command opens the Scout WINDOW over the page (W1), never the Scout page. On the Scout page the
