@@ -1,0 +1,167 @@
+Spec: 2026-11-30-1300-company-plan-v1.txt · HEAD 95c6635 (remote matches)
+company-plan-v1 Stage 0 - READ-ONLY. Nov 30, 2026 (LA). 0 writes, 0 Claude, 0 Apollo. HomeLover, prod rows.
+Data script: scripts/verify/company-plan-v1-stage0.mjs (declared ~15 reads, < 30 s, cap 120 s; actual 10.8 s).
+NOT ON DISK: claude/design-plan-handoff-2026-11-30.md (P1-P41). The four boards are (specs/design/plan/). Stage 0
+did not need it; Stage 2 does.
+
+OWED TO THE PLANNER (printed once, as asked) - audience-funnel-v1 choices
+Stage 2 (a486d10)
+ 1. Constituency: employer record = Employer; partner = its stored category; a target only when it carries a
+    category; else Unclassified (410 of 466). [superseded by polish ruling G1 - see (f)]
+ 2. Gaps "Fill all" runs the free lookup only (max_lookups 0, no enrich credit).
+ 3. "Link" turns a name-only company into a target; no person-to-company linker route exists.
+ 4. The funnel email goes to the visitor email's list; the scheduled send is the internal version, 1st of the month,
+    7:15 AM PT, switch OFF.
+ 5. A tier on distinct visitors can still be stored but is hidden everywhere.
+ 6. Settings offers the suggested shapes plus a one-condition custom rule (no stage rule from the form).
+ 7. The Brief and Needs attention read the funnel from a 10-minute in-memory copy per workspace.
+Polish (95c6635)
+ 1. 29 numbered deviations (audits/audience-funnel-v1-polish-deviations.txt) - ruled at 2:15 PM.
+ 2. "Apollo size bands" is offered and answers "not shown" (no size band is stored); only quartiles give a range.
+ 3. Month-table cells are not buttons; the Approached node opens no list.
+ 4. Undo on a check uses the Activity log's 2-minute window; after it a new check replaces the old one.
+ 5. A reply with no reply date falls back to the day the reply was seen (2 of 5: Oct 1).
+
+VERDICT ON (a): week goals CAN be written through the existing route -> continued to the Stage 1 migration FILE.
+
+(a) WEEKLY GOALS - sales_metric_targets
+- Table (20261006_sales_goals_v1_rev4_stage3.sql:64): business_id · period ('week'|'month') · period_start (a Monday
+  for a week, the 1st for a month) · metric_key (CHECK list, 33 keys since 20261120_weekly_funnel_v1_stage1.sql) ·
+  goal (numeric >= 0, null) · actual (+ by / at) · unit · updated_by / at. PK (business_id, period, period_start,
+  metric_key). RLS: members SELECT; no write policy since builds-audit FIX-1 (API + service key only).
+  Live: 27 rows on HomeLover (week 22 · month 5).
+- Write: PUT /api/sales/:businessId/goals/targets (server.js:1055 -> goalsReportRoutes.js:459 saveTargetRoute).
+  Body { period, period_start, metric_key, goal?, actual?, unit? }; one upsert on the PK. Client: goalsApi.saveTarget.
+- A week in 2027 for one key: YES - no upper bound on a future Monday.
+- It refuses: a week that has ended (409 week_ended) · a finalized week (409) · a non-Monday · a key outside the
+  allow-list (and the DB CHECK) · a Viewer.
+- FOUR THINGS THE PLAN MUST KNOW
+  1. ANY MEMBER may write a goal (salesGate: non-GET = member). Owner-only is the Scorecard UI's rule
+     (ScorecardView.js:156), not the route's. The plan's P30 owner/member split has to be enforced in the plan's routes.
+  2. NO event is logged by this route. The plan's own events table will hold the split; the weekly row keeps none.
+  3. NO even split exists anywhere. A month row and its week rows are independent; nothing derives one from the other.
+     Q8 / P26's "weeks split evenly from a typed month" is new code that calls this route once per week.
+  4. Only REGISTRY keys are accepted. A funnel-measure week row (approached, visited after, came back, client) has no
+     key here - the allow-list and the DB CHECK refuse it. C1's "week rows write the Scorecard's weekly goal" holds for
+     measure_kind 'scorecard' only. QUESTION 1 below.
+  Also: a past week cannot be re-split (409 week_ended), so a split written mid-month reaches the remaining weeks only.
+
+(b) THE ACCOUNT FUNNEL READ - filters as exported
+- accountFunnel(rows) -> companies · cohortOf(companies, cohort) · funnelRollup(companies) (api/sales/accountFunnel.js);
+  loadAccountFunnel(supabase, businessId, { cohort, now }) and GET goals/account-funnel?cohort= (accountFunnelRoutes.js).
+- cohort accepts ONLY 'all' | 'YYYY-MM' | '<from>_<to>' (days). There is no 'YYYY'. A calendar year today is
+  '2027-01-01_2027-12-31'.
+- There is NO vertical / constituency parameter. Each company carries `constituency`; rollup.constituencies[] holds a
+  full roll-up per constituency over the cohort. "Vertical X, first touch in 2027" today = that range, then the
+  matching constituencies[] entry (or funnelRollup over the filtered companies). Stage 1 adds the parameter; no second
+  computation is needed.
+
+(c) THE REGISTRY (api/sales/weeklyMetrics.js METRICS, :53-74)
+- 20 metrics; every one is goalable (the factory default; none overrides it). GOAL_KEYS (:77) is the list.
+  Outbound: delivered · deliverability (rate) · human_open_rate (rate) · human_clicks · replies · meetings_set ·
+            total_in_sequence (stock) · sequences_running (stock)
+  Site:     companies_visited · people_identified · email_site_company_rate (rate)
+  Pipeline: people_first_touched (goal key partners_first_touched) · tier1_touched_pct (rate, stock) ·
+            partner_meetings · partners_pilot_live (stock) · top_target_pins
+  LinkedIn: linkedin_requests · linkedin_accepted · linkedin_replies · linkedin_posts (manual, typed weekly)
+- Series per metric (buildWeekly :109-134): series[{ week_start, value, goal, carried?, current? }] ·
+  this_week { to_date, same_point_last_week, delta, pace, goal, progress } · last_week { value, goal, hit } ·
+  next_week { goal }. Read by loadWeekly (weeklyRoutes.js:24), GET goals/weekly.
+- Pace (W4, :87): counts that are flows only - round(to_date / elapsed share of the 7 LA days). Rates, stocks and
+  manual rows have no pace. Q4's status function must return "no pace" for those, not Behind.
+- A period longer than a week (month, quarter, year) has no reader: the registry returns weeks. C2's "summed over the
+  period" is a sum of the weekly values the registry already returns (counts) - and for a RATE there is nothing to
+  sum; "the period's rate" needs numerator and denominator per week, which the series does not carry. QUESTION 2.
+
+(d) CLIENTS (api/sales/clients.js, src/constants/clients.js)
+- client_status in order: verbal_yes · agreement_sent · signed · launched. "Signed" = 'signed'; 'launched' comes after
+  it and also carries signed_date.
+- THE FUNNEL DOES NOT MEAN "SIGNED": accountFunnel.js:161 sets client = any client_status. Q5 says the plan and the
+  funnel read ONE number from "client_status signed". Today they would differ: HomeLover has 1 client row and it is
+  verbal_yes - "clients signed" = 0, the funnel's client = 1 (it sits outside the 466, so the funnel prints 0 + 1
+  outside). QUESTION 3.
+
+(e) TODAY'S LINK AND THE ⋯ MENU
+- DB: sales_week_goals_link_check (latest: 20261121_data_keys_v1_stage1.sql:179) allows commitment · metric · partner ·
+  company · target · opportunity · employer · todo, each with a non-empty link_id. Live rows by type (all workspaces,
+  469): none 314 · partner 74 · target 43 · employer 20 · commitment 9 · metric 6 · company 3. The live CHECK text
+  could not be read back (scripts/live-audit.js prints columns, not CHECK bodies); the migration's proof prints it.
+- Server: goalsRoutes.js:36 LINK_TYPES (no 'opportunity' - it is rewritten to employer) and checkLink (:103). 'metric'
+  links accept only the older metric lists, not the registry's new keys. 'plan_goal' must be added in both places.
+- The ⋯ menu: RowMenu, src/components/salesAnalytics/goals/today/TodayParts.js:79-129. Root items :100-109; an item is
+  item(label, onClick) -> onPick({ verb, args, say }) -> TodayList.pick -> Scout plan / act / undo. "Counts toward ▸
+  <goal>" goes after "Add to this week's five" (:105), before the Open / Drop separators, as a new `sub` list - and it
+  needs a Scout verb in api/sales/scoutVerbs.js (five_add at :536 is the pattern). The spec's "the model never writes a
+  goal" is not touched: this verb links a to-do, it does not write a goal.
+
+(f) VERTICALS - what classifies what, today (counts)
+- What is stored that could say what a company is:
+    sales_opportunities  cohort (free text) · channel · source_kind
+    sales_targets        kind · suggested_category · channel · source_kind
+    sales_goals          category · channel · source_kind
+    sales_sequenced_accounts and sales_prospect_state   NOTHING
+    web_visits           naics_codes · sic_codes
+  No table has a `vertical` column today. No sales table carries an industry column.
+- cohort.js is NOT a rule over companies: it is a keyword map over Apollo SEQUENCE NAMES ('hospitality|hotel|motel'
+  -> Hospitality), applied to sequences fetched live from Apollo (adapters/sequences.js). Sequence names are stored
+  nowhere, so "cohort.js's Hospitality rule folded in" cannot run at read time with 0 Apollo calls. QUESTION 4.
+- src/constants/industries.js is the account-card taxonomy (15 values); no sales record uses it.
+- POLISH RULING G1 (i): do the 329 outreach targets' Apollo account rows carry an industry? NO. 329 targets, all kind
+  employer, all with an Apollo account id, 323 with a sales_sequenced_accounts row - and that table's columns are
+  account_id · name · first_sequenced_at · week_start · sequence_id · mailbox_email · employees (+ updated by / at).
+  No industry, NAICS or SIC. 0 of 329 carry a category.
+- The only stored industry signals:
+    NAICS on visit rows: 32 of the 466 approached companies have one.
+    sales_opportunities.cohort: 223 of 242 employer rows carry a free-text value, 50 distinct - e.g. Retail &
+      Hospitality 29 · Business & Consumer Services 24 · Healthcare & Life Sciences 16 · Associations & Groups 14 ·
+      Restaurant 13 · Hotel 12 · Government 11 · Education & Nonprofit 9 · Restaurant / QSR 7 · Gaming / hospitality 6.
+      It is on EMPLOYER rows only (the 370 approached targets have none), and it is typed vocabulary, not a list.
+- G1 (ii): if every approached employer record and employer-kind target reads 'employer':
+    Employer 379 · no record (a name only) 48 · Partner of unknown kind 3 · the partner categories as today (36)
+    -> "Unclassified 410" becomes 3 partners of unknown kind, plus 48 companies with no record at all.
+    The 410 are: employer-kind targets 359 · names with no record 48 · partners with no category 2 · a partner-kind
+    target with no category 1.
+- The seven verticals against what the derivation can reach today (466 approached):
+    brokers_consultants  Mid-Market Benefits Brokers 5 · Enterprise Benefits Consultants 4            = 9
+    peo_platforms        PEOs 3 · Perk Marketplaces 6 · HR / Payroll / HRIS 4 · Benefits Admin 1      = 14 (a guess)
+    membership           Membership Orgs & Unions 1                                                   = 1
+    government           0 approached (the category "Public Sector & HFAs" has 4 partners, none approached)
+    hospitality          0 by any stored rule on the 466 (cohort text exists on employer rows only)
+    real_estate          0 · wealth_banks_credit_unions 0 - no stored field names them
+  The partner categories with no obvious vertical: Current Partners (active) 4 · Financial Wellness & EWA 4 · Rental
+  Rewards & Renter Platforms 3 · Co-opetition & Housing Counseling 1 (and, unapproached: HR Research 5 · CPA, Tax &
+  Law 4). The category -> vertical table is the planner's to write (G2); I have not chosen one. QUESTION 5.
+- So today a plan line "Hospitality · approached" would read 0 from the funnel unless (1) employer rows' cohort text is
+  mapped, or (2) someone types the override. 4 of the 7 verticals have no derivation at all.
+
+(g) THE FUNNEL SNAPSHOT
+- sales_funnel_snapshots (20261202_audience_funnel_v1_stage1.sql:32): business_id · taken_on · cohort · json (an
+  object) · PK (business_id, taken_on, cohort). Members SELECT; writes by the service key only. Live: 0 rows - the job
+  has never fired (first run Dec 1, 06:45 LA, on Render).
+- Writer: writeFunnelSnapshot (accountFunnelRoutes.js:201) upserts json { rollup, tiers }. Job 'funnel-snapshot'
+  (teamEmails/jobs.js:175), daily on the clock, runs only on the 1st.
+- C5's 'plan' key: add it to that json literal. No migration; the one reader takes json.rollup only.
+
+(h) MEMBERS FOR OWNERS
+- GET /api/sales/:businessId/goals/members (goalsRoutes.js:133) -> [{ user_id, role, name, color }]; no address.
+  Client: goalsApi.members. Colours: api/sales/memberColors.js (stored member_color, else the first free
+  MEMBER_COLORS entry by join order).
+- An invite that has not been accepted cannot appear (rows with no user_id are filtered) - Q1 holds as written.
+  Invites: src/components/admin/MembersAccess.js, POST /api/businesses/:id/invites (admin).
+
+QUESTIONS FOR THE PLANNER
+1. Week rows for FUNNEL measures: the weekly-goal store refuses non-registry keys. Do funnel-measure goals stop at the
+   month (no week row), or do week rows for them keep their own number in sales_plan_goals? The migration file below
+   allows a target on a week row unless its measure is 'scorecard' (which writes the Scorecard's goal instead).
+2. A RATE over a month or a quarter: the registry series has weekly values only. Show the period's weekly rates with no
+   period figure, or add numerator / denominator to the registry?
+3. "Clients signed": change the funnel's client step to signed + launched, or let the plan read signed while the funnel
+   keeps "any client status"? Today that is 0 against 1.
+4. Hospitality: map sales_opportunities.cohort text (employer rows only), or leave it to the typed override?
+5. The category -> vertical table (G2), and whether 'employer' is itself a chip beside the seven (379 of 466 would be).
+6. P30's owner / member split for goal writes is not in the handoff I could read (file missing).
+
+NEXT
+Stage 1 migration FILE written (NOT run): supabase/migrations/20261204_company_plan_v1_stage1.sql. STOP for "ran".
+
+restored: yes (nothing was written)
