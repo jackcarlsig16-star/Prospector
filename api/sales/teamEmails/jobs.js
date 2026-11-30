@@ -8,6 +8,7 @@ import { loadFunnel } from '../funnelRoutes.js';
 import { FUNNEL_WINDOWS } from './visitorEmail.js';
 import { loadWeekly } from '../weeklyRoutes.js';
 import { buildWeeklyEmail } from './weeklyEmail.js';
+import { writeFunnelSnapshot } from '../accountFunnelRoutes.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -107,6 +108,11 @@ export async function weeklyDaysFor(supabase, businessId) {
   return settings?.weekly_on && !settings.weekly_pending ? FRIDAY : [];
 }
 
+// audience-funnel-v1 T6 - the account funnel's monthly snapshot: due on the clock every day, run only on the first of
+// the LA month (REVISABLE: 06:45, after the 06:00 sync and the 06:30 pull, so the month opens on fresh rows).
+export const FUNNEL_SNAPSHOT_JOB = 'funnel-snapshot';
+export const firstOfMonthDays = async (supabase, businessId, now = Date.now()) => (laClock(now).date.endsWith('-01') ? EVERY_DAY : []);
+
 export async function clientAlertsJob(supabase, businessId, { now = Date.now(), deps } = {}) {
   const settings = await loadSettings(supabase, businessId);
   if (!settings?.client_on) return [];
@@ -143,10 +149,11 @@ export function hlJobs(d) {
       const r = await weeklyEmailJob(supabase, scope, { now, deps: d.deps });
       return { status: r.status, recipients: r.recipients ?? 0, rows: r.rows ?? 0, goals: r.goals ?? 0 };
     } },
+    { name: FUNNEL_SNAPSHOT_JOB, at: '06:45', days: EVERY_DAY, days_for: firstOfMonthDays, days_label: '1st of the month', scope: 'team', run: ({ supabase, scope, now }) => (d.snapshot || writeFunnelSnapshot)(supabase, scope, { now }) },
     { name: 'client-alerts', scope: 'team', run: ({ supabase, scope, now }) => clientAlertsJob(supabase, scope, { now, deps: d.deps }) },
   ];
 }
 
 const DAYS_LABEL = (days, perScope) => (days.join() === '5' ? 'Fri (by its switch)' : perScope ? 'Mon-Fri (+ Sat-Sun by the weekend switch)' : days.length === 7 ? 'daily' : days.join() === '1,2,3,4,5' ? 'Mon-Fri' : days.join(','));
 // The one startup line Render's log shows: "HomeLover scheduler on: apollo-sync 06:00 daily, ... (America/Los_Angeles)".
-export const schedulerLine = jobs => `${jobs.map(j => (j.at ? `${j.name} ${j.at} ${DAYS_LABEL(j.days, !!j.days_for)}` : `${j.name} each minute`)).join(', ')} (America/Los_Angeles)`;
+export const schedulerLine = jobs => `${jobs.map(j => (j.at ? `${j.name} ${j.at} ${j.days_label || DAYS_LABEL(j.days, !!j.days_for)}` : `${j.name} each minute`)).join(', ')} (America/Los_Angeles)`;

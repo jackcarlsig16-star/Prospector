@@ -26,6 +26,7 @@ export const salesReads = {
   loadToday: lazy('./todayRoutes.js', 'loadToday'),
   listCalls: lazy('./callLinks.js', 'listCalls'),
   recordCallIds: lazy('./callLinks.js', 'recordCallIds'),
+  loadAccountFunnel: lazy('./accountFunnelRoutes.js', 'loadAccountFunnel'),
 };
 const COMPANY_ENTITIES = new Set([null, 'partners', 'employers', 'targets', 'accounts']);
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -277,6 +278,14 @@ export async function agendaRead(sb, { businessId, auth, today, now }, { from, t
   return { head, items: [...due, ...five, ...pins, ...goals, ...calls, ...replies], counts: { due: inWindow.length, five: five.length, pins: pinRows.length, goals: goalRows.length, calls: reviews.length, replies: owed.length }, scope };
 }
 
+// audience-funnel-v1 T7: "how many accounts have we approached", "what audience have we reached", "which accounts
+// returned to the site after we emailed them", "Hilton's funnel" - the account funnel route's own numbers.
+export const ACCOUNT_FUNNEL_RULE = 'Account funnel: a company is approached once we email, call, meet or message it; the audience is the employees of approached companies with a known headcount; a visit counts only on or after our first touch; returned = visits in two or more weeks.';
+const ACCOUNT_FUNNEL_ASK = /\b(?:accounts|companies) (?:have we|we have|we\Wve) (?:approached|reached(?: out to)?)\b|\baudience\b[^.?!]{0,40}\b(?:reached|approached)\b|\b(?:accounts|companies)\b[^.?!]{0,20}\b(?:returned|came back|come back)\b|\baccount funnel\b|\b[a-z0-9][a-z0-9 .&-]*(?:\Ws|s\W) funnel\b/;
+export const isAccountFunnel = ask => ACCOUNT_FUNNEL_ASK.test(String(ask.q || '').toLowerCase()) && !/\b(?:referral|email|weekly)\b/.test(String(ask.q || '').toLowerCase());
+const share = p => (p.d ? `${(100 * p.n / p.d).toFixed(1)} % (${p.n} of ${p.d})` : '—');
+export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${c.visit_weeks} week${c.visit_weeks === 1 ? '' : 's'}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
+
 export const salesIntents = [
   { id: 'top_targets', example: 'my top targets', suggest: true, title: 'Top targets', rule: TOP_TARGETS_RULE, match: isTopTargets,
     async run(sb, { businessId, auth, ask, now }) {
@@ -298,6 +307,19 @@ export const salesIntents = [
     } },
   // scout-v3 D9: a named company - or a named PERSON when no company carries the name - is a brief. A pronoun's
   // carried companies ("... my tasks for them") never re-open the brief. brief = the one record, for the brief header.
+  { id: 'account_funnel', example: 'which accounts returned to the site after we emailed them', title: 'Account funnel', rule: ACCOUNT_FUNNEL_RULE, match: isAccountFunnel,
+    async run(sb, { businessId, now, ask }) {
+      const r = await salesReads.loadAccountFunnel(sb, businessId, { cohort: 'all', now });
+      if (r.status !== 200) return { read: `goals/account-funnel (${r.status})`, items: [] };
+      const { rollup: R, companies } = r.body;
+      const named = (ask?.company || []).map(n => companies.find(c => normName(c.name) === normName(n)) || companies.find(c => normName(c.name).includes(normName(n)))).filter(Boolean);
+      if (named.length) return { read: 'goals/account-funnel?cohort=all', items: named.map(c => ({ entity: 'funnel', id: `account:${c.key}`, title: `${cleanText(c.name, 160)} funnel`, text: `account funnel · ${accountFunnelLine(c)}` })) };
+      const items = [{ entity: 'funnel', id: 'account_funnel:rollup', title: 'Account funnel', text: `account funnel, all time · companies approached ${R.approached} · employer audience ${R.audience.sum.toLocaleString('en-US')} employees over ${R.audience.known} companies (${R.audience.unknown} with unknown headcount left out) · partner reach (channel, kept apart) ${R.partner_reach.sum.toLocaleString('en-US')} over ${R.partner_reach.known} partners (${R.partner_reach.unknown} unknown) · people emailed ${R.people_emailed} · ${R.steps.map(s => `${s.label.toLowerCase()} ${s.n} = ${share(s.of_approached)} of approached`).join(' · ')}${R.partial_history ? ` · ${R.partial_history.note}` : ''}` }];
+      const returned = companies.filter(c => c.returned).sort((a, b) => (b.employees || 0) - (a.employees || 0) || a.name.localeCompare(b.name));
+      for (const c of returned.slice(0, 25)) items.push({ entity: 'funnel', id: `account:${c.key}`, title: cleanText(c.name, 160), text: `returned to the site after we reached out · ${accountFunnelLine(c)}` });
+      items.push({ entity: 'funnel', id: 'account_funnel:how', title: 'How the account funnel is computed', text: `${ACCOUNT_FUNNEL_RULE} Visitor counts are not used: ${r.body.wording.inconsistent}. No likelihood is shown until an owner types the tiers.` });
+      return { read: 'goals/account-funnel?cohort=all', items };
+    } },
   { id: 'brief', example: 'what do we know about Hilton', title: 'Brief', context: true, rule: 'Everything on file for the record named: score, visits, people, notes and recent email.', match: ask => ask.company.length > 0 && !ask.carried,
     async run(sb, { businessId, ask, today }) {
       const items = [], reads = [], records = [], missing = [];

@@ -4,6 +4,7 @@ import { isAutomated } from './heatScore.js';
 import { SCANNER_CLICK_WITHIN_SECONDS } from './nextBestAction.js';
 import { replyAt } from './replyTime.js';
 import { normName } from './normName.js';
+import { compareStages } from './pipelineStages.js';
 
 // FIX touch-truth T1 - the ONE touch reader. touchesFor(sb, businessId, record | records[]) ->
 //   { count, last: { at, kind, by, what } | null, kinds: { <kind>: n }, last_signal: { at, kind } | null }
@@ -19,6 +20,10 @@ import { normName } from './normName.js';
 // text can name a person. No address leaves this file: a sending mailbox is read only to find its owner's user id.
 export const OUR_KINDS = ['email', 'call', 'meeting', 'linkedin', 'note', 'todo', 'stage', 'contacted'];
 export const THEIR_KINDS = ['open', 'click', 'reply'];
+// The kinds that reach the other side (audience-funnel-v1 Q2): a done to-do, a note or a stage move is not a touch to them.
+export const OUTREACH_KINDS = ['email', 'call', 'meeting', 'linkedin'];
+export const MEETING_SOURCES = ['calendar', 'logged', 'stage'];
+export const MEETING_SOURCE_WORD = { calendar: 'calendar meeting', logged: 'logged meeting', stage: 'stage at meeting or later' };
 export const RECORD_TYPES = ['partner', 'employer', 'target'];
 const REACHED = ['contacted', 'booked'];
 // The words every reader prints for a kind (the email, the window, the scores' channel, Scout).
@@ -190,4 +195,30 @@ export async function touchesFor(sb, businessId, records) {
   const index = touchIndex(await loadTouchRows(sb, businessId, many ? null : records));
   const one = r => summarize(index.get(keyOfRecord(r)) || null);
   return many ? records.map(one) : one(records);
+}
+
+// audience-funnel-v1 Q6 - the ONE meeting reader: key 'type:id' -> [{ at | null, source }]. A company has had a meeting
+// when any of: an external calendar meeting (not cancelled; one meeting on two calendars counts once) whose attendee
+// domain is the record's domain ('calendar', at = its start) · a logged meeting touch ('logged') · an employer whose
+// stage is meeting or later ('stage', no date - a stage is where it stands, not when it met). The row says which.
+// rows: opportunities { id, domain, stage }, targets { id, domain }, partners { id, company_domain }, partnerEvents,
+// calEvents { ical_uid, graph_id, external_domains, start_at, is_cancelled }.
+export function meetingIndex({ opportunities = [], targets = [], partners = [], partnerEvents = [], calEvents = [] }) {
+  const by = new Map();
+  const add = (key, at, source) => { if (!by.has(key)) by.set(key, []); by.get(key).push({ at, source }); };
+  const byDomain = new Map();
+  const dom = v => String(v || '').trim().toLowerCase();
+  for (const o of opportunities) if (dom(o.domain)) byDomain.set(dom(o.domain), `employer:${o.id}`);
+  for (const t of targets) if (dom(t.domain) && !byDomain.has(dom(t.domain))) byDomain.set(dom(t.domain), `target:${t.id}`);
+  for (const g of partners) if (dom(g.company_domain) && !byDomain.has(dom(g.company_domain))) byDomain.set(dom(g.company_domain), `partner:${g.id}`);
+  const seen = new Set();
+  for (const e of calEvents) {
+    const id = e.ical_uid || e.graph_id;
+    if (e.is_cancelled || !e.start_at || seen.has(id)) continue;
+    seen.add(id);
+    for (const key of new Set((e.external_domains || []).map(d => byDomain.get(dom(d))).filter(Boolean))) add(key, e.start_at, 'calendar');
+  }
+  for (const e of partnerEvents) if (e.event === 'touch' && e.touch_type === 'meeting' && e.at) add(`partner:${e.goal_id}`, e.at, 'logged');
+  for (const o of opportunities) if (['same', 'forward'].includes(compareStages('meeting', o.stage))) add(`employer:${o.id}`, null, 'stage');
+  return by;
 }

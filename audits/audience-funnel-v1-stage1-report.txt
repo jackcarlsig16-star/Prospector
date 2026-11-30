@@ -1,0 +1,59 @@
+Spec: 2026-11-30-1100-audience-funnel-v1.txt · built on HEAD aaa55e3 · rulings 1115 (T9) + rulings-2 1130 (Q1-Q9)
+audience-funnel-v1 Stage 1 - the new funnel counts after Q3. Nov 30, 2026 (LA). HomeLover, prod rows.
+
+Q3 RECORDS (writes, declared before they ran)
+ Created 329 targets, one per emailed Apollo account that had no record (sales_targets 303 -> 632). Each: kind employer,
+ status researching, owner unassigned, source 'outreach', lead source HomeLover outreach, channel Apollo outbound, the
+ Apollo account id, one sales_source_events row (the Activity line). 36 carry a headcount from the Apollo account.
+ Folded doubles: 0 (no name sat on two Apollo accounts). Already a record, not made again: 1 (Buyers Edge Platform).
+ Not created: 47 companies known only from a contact's company text (no Apollo account id) - they stay "no record".
+ Unmatched visit rows that now land on a new record: 10. Failed: 0. A second dry run plans 0.
+ Undo: the two ledgers audits/audience-funnel-v1-stage1-records-apply-2026-11-30T19-2*.json hold every id; set those
+ targets' status to 'rejected'. Nothing was deleted.
+ Headcount, FREE path only (name search -> domain; the enrich path could not run, max lookups 0): 197 name searches +
+ 2 balance reads = 199 Apollo calls, 0 credits (balance 9,116 -> 9,116), 50 domains found, 65 names ambiguous,
+ 0 headcounts filled - the free path finds domains, not headcounts. Today's name-search cap (200) is now used up.
+
+MIGRATION: supabase/migrations/20261202_audience_funnel_v1_stage1.sql - run by Jack Nov 30; proof 7 of 7 rows as
+ expected; both tables read back live with 0 rows.
+
+THE FUNNEL (GET goals/account-funnel?cohort=all, read through the route's own function)
+cohort all · today 2026-11-30 · cohorts 2026-08, 2026-09, 2026-10, 2026-11
+approached 466 · by type employer 20 · target 370 · partner 28 · name 48 · folded by name 1
+employer audience 3,430,157 over 75 companies · 363 unknown headcount (of 438)
+partner reach (channel) 7,105,650 over 15 partners · 13 unknown (of 28)
+people emailed 1060 · people identified after touch 18
+  Visited after we reached out          23    4.9 % of previous    4.9 % of approached  audience 620,802 (3 unknown)  partner reach 6,097,000 (0 unknown)
+  Came back (2+ weeks)                  11   47.8 % of previous    2.4 % of approached  audience 282,469 (1 unknown)  partner reach 6,000,000 (0 unknown)
+  A person identified on the site       16   45.5 % of previous    3.4 % of approached  audience 337,792 (2 unknown)  partner reach 0 (0 unknown)
+  Replied                                5    0.0 % of previous    1.1 % of approached  audience 950 (4 unknown)  partner reach 0 (0 unknown)
+  Meeting                                8    0.0 % of previous    1.7 % of approached  audience 78,000 (0 unknown)  partner reach 288,000 (0 unknown)
+  Client                                 0    0.0 % of previous    0.0 % of approached  audience 0 (0 unknown)  partner reach 0 (0 unknown)
+returned of visited 11/23 · replied any class 5 · meeting by source {"calendar":1,"logged":7,"stage":1}
+visitors (pending the audit): 2+ 8 · 3+ 3 · inconsistent companies 13 · visited with no consistent count 8
+inbound before outreach {"companies":18,"also_after":9,"only_before":9}
+gaps {"audience_unknown":363,"partner_reach_unknown":13,"no_record":48,"touch_name_only":50,"inconsistent_visits":13,"folded":1}
+partial history: 101 companies · "Touch history before Oct 26 is partial: only emails that were opened, clicked or answered were kept."
+by first-touch month:
+  2026-08  approached    3 · audience      9,000 (1 unknown) · visited 0 · returned 0 · identified 0 · replied 0 · meeting 0 · client 0
+  2026-09  approached   61 · audience    493,247 (50 unknown) · visited 3 · returned 2 · identified 2 · replied 5 · meeting 0 · client 0
+  2026-10  approached   92 · audience  1,972,320 (30 unknown) · visited 11 · returned 5 · identified 6 · replied 0 · meeting 8 · client 0
+  2026-11  approached  310 · audience    955,590 (282 unknown) · visited 9 · returned 4 · identified 8 · replied 0 · meeting 0 · client 0
+tiers: rows 0 · untiered 466 · model none (no tier typed) · suggested shapes 7 · last snapshot none
+  Hilton [employer] first touch 2026-10-21 (call) · touches 35 · emailed 29 · employees 182000 · visited true · days 15 · weeks 5 · returned true · visitors 8 (inconsistent) · identified 0 · replied false · meeting false · stage contacted · client false
+  MetLife [target +1 folded] first touch 2026-11-09 (email) · touches 7 · emailed 2 · employees 46000 · visited true · days 9 · weeks 3 · returned true · visitors unknown (inconsistent) · identified 0 · replied false · meeting false · stage - · client false
+ten largest audiences that returned: Hilton 182,000 · MetLife 46,000 · Flowserve Corporation 16,000 · Autodesk 15,000 · UFP Industries 13,800 · Cloudflare 5,200 · Berklee College of Music 2,600 · Life Church 1,800 · Master Magnetics, Inc. 69
+names with '@': 0 · 3.2 s · writes 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)
+
+AGAINST STAGE 0 (369 approached, first touch since Oct 26, any of ours)
+ Now 466: every approached company, first touch = the earliest email / call / meeting / LinkedIn of ours (Q1 + Q2).
+ Hilton is in (first touch Oct 21, a call). No-record companies 316 -> 48. Touch by name only 318 -> 50.
+ Employer audience 3,430,157 over 75 companies (363 unknown); partner reach is its own line and is not added to it.
+ MetLife is one company (target + partner folded, headcount once).
+
+LIMITS
+ - Read through the route's function with the service key, not over HTTP as a signed-in member; no browser.
+ - The Scout intent is tested with a fixture; no live ask was made (0 Claude).
+ - The snapshot job has not fired (it runs on the first of the month on Render); writeFunnelSnapshot is fixture-tested.
+ - of_previous is the overlap with the step before (the steps are not nested), so it never passes the whole.
+ - Visitor counts (2+ / 3+) are printed as pending: 13 approached companies hold an inconsistent row.

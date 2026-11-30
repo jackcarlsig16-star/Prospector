@@ -857,6 +857,10 @@ app.get('/api/sales/:businessId/goals/visits/status', salesModuleRoute('./api/sa
 app.get('/api/sales/:businessId/goals/visits/report', salesModuleRoute('./api/sales/visitReport.js', 'visitReportRoute', 'goals/visits/report'));
 app.get('/api/sales/:businessId/goals/visitors/trend', salesModuleRoute('./api/sales/visitTrend.js', 'visitorsTrendRoute', 'goals/visitors/trend'));
 app.get('/api/sales/:businessId/goals/funnel', salesModuleRoute('./api/sales/funnelRoutes.js', 'funnelRoute', 'goals/funnel'));
+// audience-funnel-v1 Stage 1 - the account funnel (per company, roll-up with the audience, tiers); tier writes are the owner's, checked inside.
+app.get('/api/sales/:businessId/goals/account-funnel', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'accountFunnelRoute', 'goals/account-funnel'));
+app.post('/api/sales/:businessId/goals/account-funnel/tiers', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveTierRoute', 'goals/account-funnel/tiers POST'));
+app.delete('/api/sales/:businessId/goals/account-funnel/tiers/:id', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'deleteTierRoute', 'goals/account-funnel/tiers DELETE'));
 app.get('/api/sales/:businessId/goals/visits/export', salesModuleRoute('./api/sales/visitReport.js', 'visitExportRoute', 'goals/visits/export'));
 // FIX visitor-email-period-v1 P4 - the fundraising visitors export (CSV, or JSON for the page's print area); owner / admin, checked inside.
 app.get('/api/sales/:businessId/goals/visits/export-visitors', salesModuleRoute('./api/sales/visitorsExport.js', 'visitorsExportRoute', 'goals/visits/export-visitors'));

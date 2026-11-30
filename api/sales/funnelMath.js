@@ -83,18 +83,27 @@ export function companyJoin({ prospects = [], partnerContacts = [], opportunitie
   return { companyOf, keyOf, oppById, prospectBy };
 }
 
-export function funnelContext(rows) {
-  const { delivered = [], messages = [], events = [], targets = [], people = [], visits = [], runs = [], calEvents = [] } = rows;
-  const { companyOf, keyOf, oppById, prospectBy } = companyJoin(rows);
-  // Visits: the live rows (backfill hidden), each on its attributed day with its window's length.
+// Visits: the live rows (a backfill pull hidden), each on its attributed day (R4: its window's last covered day) with
+// the window's length; and the keys a row answers to - its name, and its matched record. Every visit reader uses these.
+export function liveVisitRows(visits = [], runs = []) {
   const backfill = new Set(runs.filter(r => r.kind === 'backfill' && r.status === 'ok' && r.window_start).map(r => `${r.la_date}|${r.window_start}|${r.window_end}`));
-  const visitDays = new Map(), windowDaysOf = new Map();
+  const out = [];
   for (const v of visits) {
     if (backfill.has(`${v.pulled_on}|${v.seen_from}|${v.seen_to}`)) continue;
     const days = v.seen_from && v.seen_to ? coveredDays(v.seen_from, v.seen_to) : [v.pulled_on];
-    const day = days[days.length - 1];
-    windowDaysOf.set(day, Math.max(windowDaysOf.get(day) || 1, days.length));
-    for (const k of [`name:${v.company_key}`, v.matched_type && v.matched_id ? `${v.matched_type}:${v.matched_id}` : null]) { if (!k) continue; if (!visitDays.has(k)) visitDays.set(k, new Set()); visitDays.get(k).add(day); }
+    out.push({ ...v, day: days[days.length - 1], window_days: days.length });
+  }
+  return out;
+}
+export const visitKeys = v => [`name:${v.company_key}`, v.matched_type && v.matched_id ? `${v.matched_type}:${v.matched_id}` : null].filter(Boolean);
+
+export function funnelContext(rows) {
+  const { delivered = [], messages = [], events = [], targets = [], people = [], visits = [], runs = [], calEvents = [] } = rows;
+  const { companyOf, keyOf, oppById, prospectBy } = companyJoin(rows);
+  const visitDays = new Map(), windowDaysOf = new Map();
+  for (const v of liveVisitRows(visits, runs)) {
+    windowDaysOf.set(v.day, Math.max(windowDaysOf.get(v.day) || 1, v.window_days));
+    for (const k of visitKeys(v)) { if (!visitDays.has(k)) visitDays.set(k, new Set()); visitDays.get(k).add(v.day); }
   }
   const visitedIn = (c, from, to) => [keyOf(c), c.id ? `name:${normName(c.name)}` : null].some(k => k && [...(visitDays.get(k) || [])].some(d => d >= from && d <= to));
   // Identified visitors by Apollo id and by name + company (peopleMerge's rule), on their identification day.
