@@ -346,6 +346,13 @@ export const salesIntents = [
       if (r.status !== 200) return { read: `goals/campaigns (${r.status})`, items: [] };
       const t = plainQ(ask), all = r.body.campaigns, names = campaignNamed(ask);
       const named = names.length ? all.filter(c => names.some(w => normName(c.name).includes(w))) : [];
+      // Stage 2b K5: "which campaigns are drafts" - the sequences built in Apollo that none of our mailboxes has sent.
+      if (/\bdrafts?\b|\b(?:not|never) sent\b/.test(t)) {
+        const drafts = r.body.drafts || [];
+        return { read: `goals/campaigns · ${drafts.length} drafts (built, not sent) · ${all.length} campaigns`, total: drafts.length, items: [
+          { entity: 'campaign', id: 'campaigns:drafts', title: 'Drafts', text: `drafts as of ${r.body.today} · ${drafts.length} built, not sent · a draft is an Apollo sequence none of our mailboxes has sent: it has no number and stands in no rate · ${all.length} campaigns have sent` },
+          ...drafts.slice(0, 40).map(d => ({ entity: 'campaign', id: `campaign:${d.id}`, title: cleanText(d.name, 160), date: d.built_on, text: ['draft', cleanText(d.name, 160), 'built, not sent', d.vertical_word || 'vertical unclassified', d.engine_word, d.steps ? `${d.steps} steps` : null, d.built_on ? `built ${d.built_on}` : null, `Apollo says ${d.active_in_apollo ? 'active' : 'inactive'}`].filter(Boolean).join(' · ') }))] };
+      }
       const running = /\b(?:running|live|active|current|right now)\b/.test(t);
       const sort = CAMPAIGN_SORTS.find(([re]) => re.test(t));
       const pool = named.length ? named : running ? all.filter(c => c.status === 'live') : all;

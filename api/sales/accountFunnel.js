@@ -6,7 +6,7 @@ import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { CLIENT_STATUSES } from '../../src/constants/clients.js';
-import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf, storedVertical } from '../../src/constants/verticals.js';
+import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf, storedVertical, tierWords, naicsVertical } from '../../src/constants/verticals.js';
 import { engineOf } from './engineMath.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
@@ -175,12 +175,13 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     const meetingRefs = [...new Map(meetings.filter(m => m.ref && (m.source !== 'calendar' || laDay(m.at) >= first)).map(m => [`${m.ref.table}:${m.ref.id}`, { ...m.ref, kind: m.source, day: m.at ? laDay(m.at) : null }])).values()];
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
-      kind, vertical, vertical_via: via, constituency: verticalLabel({ kind, vertical }),
+      kind, vertical, vertical_via: via, vertical_tier: tierWords(via, via === 'naics' ? vr.flatMap(r => (r.naics_codes || []).map(String)).find(c => naicsVertical(c, kind)) : null), constituency: verticalLabel({ kind, vertical }),
       engine, engine_via: engineVia, engine_derived: engineOf(engineFacts).engine, first_touch_sequence: dated[0].kind === 'email' ? dated.some(t => t.day === first && t.kind === 'email' && t.apollo) : null, meeting_refs: meetingRefs,
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
       people_emailed: new Set(members.flatMap(m => [...(contactsOf.get(m.key) || [])])).size,
       employees: headcount ? whole(headcount.rec.employees) : lead.type === 'name' ? seqSize.get(normName(lead.name)) || null : null, employees_source: headcount ? headcount.rec.employees_source || null : lead.type === 'name' && seqSize.get(normName(lead.name)) ? 'apollo' : null,
+      employees_note: !headcount && lead.type === 'name' && seqSize.get(normName(lead.name)) ? 'from the sequenced-accounts row' : null,
       partner_reach: partner ? whole(lead.rec.reach_employees) ?? whole(lead.rec.employees) : null,
       visited_after_touch: after.length > 0, visit_days: days.size, visit_weeks: weeks.size, returned: weeks.size >= 2,
       distinct_visitors: consistent.length ? consistent.reduce((m, r) => Math.max(m, r.unique_visitors_7d || 0), 0) : null,

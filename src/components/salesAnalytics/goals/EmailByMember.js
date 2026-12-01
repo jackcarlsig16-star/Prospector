@@ -77,6 +77,8 @@ export function ByMemberTable({ all, error, selected, onSelect }) {
   const name = r => (pickable.has(r.id)
     ? <button type="button" data-pick={r.id} aria-pressed={selected === r.id} title={`Show ${r.id === 'team' ? "the team's" : `${r.name}'s`} numbers above`} onClick={() => onSelect(r.id)} style={nameBtn}>{r.name}</button>
     : <span style={{ fontWeight: 500, color: SA.text }}>{r.name}</span>);
+  // K8: bounces and spam blocks with the delivered they stand on, over the weeks read - counts, never a rate.
+  const delivery = r => (r.delivery ? <div data-member-delivery={r.id} style={{ fontSize: 11.5, color: SA.muted, lineHeight: 1.35, marginTop: 2 }}>Delivery · {r.delivery.words}</div> : null);
   const picked = id => (selected === id ? { background: `color-mix(in srgb, ${SA.accent} 6%, transparent)` } : {});
   return (
     <section data-by-member aria-labelledby="h-by-member" style={{ ...cardStyle, borderRadius: 14, padding: '18px 20px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -89,6 +91,7 @@ export function ByMemberTable({ all, error, selected, onSelect }) {
       {all && phone && all.rows.map(r => (
         <div key={r.id} data-member-row={r.id} style={{ borderTop: `1px solid ${SA.track}`, paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8, ...picked(r.id) }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>{name(r)}{memberSpark(r.name, of(r, SPARK_KEY), 110)}</div>
+          {delivery(r)}
           <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px' }}>
             {TABLE_COLS.map(([key, label]) => (
               <div key={key} data-cell={`${r.id}|${key}`} style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -110,7 +113,7 @@ export function ByMemberTable({ all, error, selected, onSelect }) {
           <tbody>
             {all.rows.map(r => (
               <tr key={r.id} data-member-row={r.id} style={picked(r.id)}>
-                <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 400 }}>{name(r)}</th>
+                <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 400 }}>{name(r)}{delivery(r)}</th>
                 {TABLE_COLS.map(([key]) => <td key={key} data-cell={`${r.id}|${key}`} style={td}><Cell m={of(r, key)} /></td>)}
                 <td data-cell={`${r.id}|spark`} style={td}>{memberSpark(r.name, of(r, SPARK_KEY))}</td>
               </tr>
@@ -118,6 +121,7 @@ export function ByMemberTable({ all, error, selected, onSelect }) {
           </tbody>
         </table>
       )}
+      {all?.inbound_within && <div data-inbound-within style={{ fontSize: 12.5, color: SA.soft }}>Inbound: {all.inbound_within.words}. Counted over the records that visited since Monday; “contacted” is a touch of ours on or after the visit.</div>}
       {all && <div data-member-rule style={{ fontSize: 11.5, color: SA.muted }}>{all.wording.member} {all.wording.pace}</div>}
     </section>
   );

@@ -122,6 +122,8 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
           </li>
         ))}
       </ul>
+      {/* campaign-tracking-v1 rulings 1440: the sources that say something no vertical rule reads - two counted lines. */}
+      {(g.rules || []).length > 0 && <ul data-funnel-gap-rules style={{ listStyle: 'none', margin: 0, padding: '8px 0 0', borderTop: `1px solid ${SA.track}`, display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, color: SA.soft, ...numStyle }}>{g.rules.map(r => <li key={r.key} data-gap-rule={r.key}>{r.text}</li>)}</ul>}
       {error && <ErrorNote message={error} />}
       {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
       {!list.length ? <span data-funnel-gap-empty style={{ fontSize: 13, color: SA.muted }}>Nothing missing here.</span> : narrow ? (

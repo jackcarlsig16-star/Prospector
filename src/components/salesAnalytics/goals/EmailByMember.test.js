@@ -71,3 +71,12 @@ test("a member's strip: the member's six rows as tiles, a rate as a percent with
   expect(tile('human_open_rate').querySelector('[data-pace]')).toBeNull();
   expect(tile('deliverability').querySelector('[data-pace]')).toBeNull();
 });
+
+test('Stage 2b.3 K8 / K9: each member row prints its delivery counts with their base, never a rate; the 48-hour line is the route’s own words', () => {
+  const all = { ...BY_MEMBER, inbound_within: { n: 3, of: 17, hours: 48, words: 'contacted within 48 h · 3 of 17 this week' }, rows: BY_MEMBER.rows.map(r => (r.id === 'u1' ? { ...r, delivery: { delivered: 2334, hard_bounced: 53, spam_blocked: 154, words: '53 hard bounces · 154 spam-blocked of 2,334 delivered' } } : r)) };
+  render(<ByMemberTable all={all} selected="team" onSelect={() => {}} />);
+  expect(document.querySelector('[data-member-delivery="u1"]').textContent).toBe('Delivery · 53 hard bounces · 154 spam-blocked of 2,334 delivered');
+  expect(document.querySelectorAll('[data-member-delivery]')).toHaveLength(1);
+  expect(document.querySelector('[data-inbound-within]').textContent).toMatch(/^Inbound: contacted within 48 h · 3 of 17 this week\./);
+  expect(document.querySelector('[data-member-delivery="u1"]').textContent).not.toMatch(/%|@/);
+});

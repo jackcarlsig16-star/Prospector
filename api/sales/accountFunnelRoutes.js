@@ -16,6 +16,7 @@ import { buildFunnelEmail, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
 import { ENGINES, ENGINE_WORD } from '../../src/constants/buckets.js';
+import { planFills } from './verticalFill.js';
 import { validateRule, usesPending, tierOf, tierTable, SUGGESTED_TIERS, RULE_FIELDS, PENDING_FIELDS, MIN_OBSERVED_BASE, TIER_NAME_MAX, TIER_NOTE_MAX, VISITORS_PENDING } from './funnelTiers.js';
 
 // audience-funnel-v1 Stage 1 - GET goals/account-funnel?cohort=all|YYYY|YYYY-MM|<from>_<to>&vertical=<one of the seven> (Viewer+): the per-company funnel
@@ -36,7 +37,7 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, signed_date, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via', q => q.eq('goal_type', 'partnership')),
-    all('web_visits', 'id, company_key, company_name, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, unique_visitors_7d'),
+    all('web_visits', 'id, company_key, company_name, domain, naics_codes, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, unique_visitors_7d'),
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
     all('microsoft_events', 'id, graph_id, ical_uid, external_domains, start_at, is_cancelled'),
@@ -78,6 +79,7 @@ export function audienceEstimate(companies, rule) {
 
 export const loadTiers = async (supabase, businessId) => must(await supabase.from('sales_funnel_tiers').select(TIER_COLS).eq('business_id', businessId).order('sort').order('tier'));
 
+const ruleGaps = rows => { const u = planFills({ rows, visits: rows.visits, sequenced: rows.sequenced, campaigns: [] }).vertical.unmapped; return [{ key: 'cohort', n: u.cohort, text: `cohort text with no vertical rule · ${u.cohort.toLocaleString('en-US')}` }, { key: 'naics', n: u.naics, text: `NAICS sector with no rule · ${u.naics.toLocaleString('en-US')}` }]; };
 export const COHORT_ERROR = 'cohort must be all, YYYY, YYYY-MM, or <from>_<to> as YYYY-MM-DD';
 // engine= (campaign-tracking-v1 K3): one of the six engines, or 'none' for the companies no rule gives one.
 export const ENGINE_FILTERS = [...ENGINES, 'none'];
@@ -116,7 +118,8 @@ export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', 
     today: laDateString(new Date(now)), cohort, vertical, engine, engines, engine_words: ENGINE_WORD, clients, vertical_words: { ...VERTICAL_WORD, ...UNCLASSIFIED_WORD }, cohorts: [...new Set(everyone.map(c => c.cohort_month))].sort(), since: FUNNEL_SINCE, visits_since: VISITS_SINCE,
     rollup, tiers: tierOut, suggested_tiers: tiers.length ? [] : SUGGESTED_TIERS.filter(t => !usesPending(t.rule)),
     companies: companies.map(company),
-    gaps: funnelGaps(rows, companies, everyone), gap_words: GAP_WORD,
+    // Rulings 1440 #2/#3: the sources that say something no rule reads, as two counted lines on the Gaps card.
+    gaps: { ...funnelGaps(rows, companies, everyone), rules: ruleGaps(rows) }, gap_words: GAP_WORD,
     outside_clients: beside, model_settings: { ...model, rules: RANGE_RULES.map(id => ({ id, label: RANGE_WORD[id] })) },
     checkers: Object.fromEntries(members.map(m => [m.userId, m.firstName || 'A member'])), check_verdicts: CHECK_VERDICTS,
     step_words: STEP_WORD, rule_fields: Object.fromEntries(Object.entries(RULE_FIELDS).filter(([f]) => !PENDING_FIELDS.includes(f))), min_observed_base: MIN_OBSERVED_BASE,

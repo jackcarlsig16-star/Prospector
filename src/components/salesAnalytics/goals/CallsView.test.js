@@ -4,7 +4,7 @@ import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
 
 // fathom-notes-v1 REV 2 F11 - Dashboard > Calls: the table, the count line, the chips, a Viewer's read, the phone
 // cards and the drawer it opens. Made-up names.
-jest.mock('./goalsApi', () => ({ goalsApi: { calls: jest.fn() }, OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record' }));
+jest.mock('./goalsApi', () => ({ goalsApi: { meetingSources: jest.fn(() => Promise.resolve({ meetings: [], sources: [], source_words: {} })), calls: jest.fn() }, OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record' }));
 jest.mock('./today/NoteReview', () => ({ __esModule: true, default: ({ noteId, extractNow, onClose }) => <div data-testid="review" data-note={noteId} data-extract={String(extractNow)}><button type="button" onClick={onClose}>close review</button></div> }));
 let mockNarrow = false;
 jest.mock('../../../utils/useMediaQuery', () => ({ __esModule: true, default: () => mockNarrow }));
@@ -15,7 +15,7 @@ const CALLS = [call(), call({ id: 'n2', call_date: '2026-11-18', title: 'Pasted 
   call({ id: 'n3', call_date: '2026-10-02', title: 'Old call', record: null, duration_seconds: null, status: 'no_proposal', status_label: 'No proposal' })];
 const reply = (calls = CALLS, total = 3) => ({ calls, total, counts: { calls: calls.length, unreviewed: calls.filter(c => c.status !== 'reviewed').length, no_company: calls.filter(c => !c.record).length } });
 const show = async (props = {}) => { const r = render(<CallsView businessId="b1" canEdit {...props} />); await waitFor(() => expect(goalsApi.calls).toHaveBeenCalled()); await screen.findByRole('heading', { name: 'Calls' }); return r; };
-beforeEach(() => { jest.clearAllMocks(); mockNarrow = false; goalsApi.calls.mockResolvedValue(reply()); });
+beforeEach(() => { jest.clearAllMocks(); mockNarrow = false; goalsApi.calls.mockResolvedValue(reply()); goalsApi.meetingSources.mockResolvedValue({ meetings: [], sources: [], source_words: {} }); });
 
 test('the words: a reviewed call carries its date; attendees are three names, the rest counted, and the external count', () => {
   expect(statusText(CALLS[1])).toBe('Reviewed Nov 18');
@@ -110,4 +110,41 @@ test('390: cards, the same calls and actions, no table', async () => {
   expect(card).toHaveTextContent('Jack · Fathom · 32 min');
   expect(card).toHaveTextContent('Dana Reyes, Jack, Sam Ito +1 · 2 external');
   expect(within(card).getByRole('button', { name: 'Open Northwind weekly' })).toBeInTheDocument();
+});
+
+// campaign-tracking-v1 Stage 2b.3 K3c: a meeting's source beside the call's company - plan, the confirm line, act, Undo.
+test('a meeting’s source stands beside the call’s company: derived until typed; a change is planned, confirmed, saved and undone; a Viewer only reads', async () => {
+  const MEET = typed => ({ meeting_table: 'sales_partner_events', meeting_id: 'ev1', where: 'logged meeting', day: '2026-10-23', company: { key: 'partner:g1', type: 'partner', id: 'g1', name: 'Justworks' }, derived: 'outbound', source: typed || 'outbound', typed: !!typed, says: typed ? `typed: ${typed}` : 'source: outbound · derived', typed_by: typed ? 'Cyrus' : null, stamp: typed ? 's2' : null });
+  const board = typed => ({ meetings: [MEET(typed)], sources: ['visitor', 'outbound', 'partner', 'friends_family', 'network', 'referral'], source_words: { visitor: 'Visitor', outbound: 'Outbound', partner: 'Partner', friends_family: 'Friends & family', network: 'Network', referral: 'Referral' } });
+  const { default: MeetingSourceFact } = require('./MeetingSourceFact');
+  Object.assign(goalsApi, { planMeetingSource: jest.fn(), actMeetingSource: jest.fn(), undoMeetingSource: jest.fn() });
+  goalsApi.meetingSources.mockResolvedValue(board(null));
+  const row = { type: 'partner', id: 'g1', name: 'Justworks' };
+  const first = render(<MeetingSourceFact businessId="b1" row={row} canEdit />);
+  const line = await waitFor(() => { const x = document.querySelector('[data-meeting-source="sales_partner_events:ev1"]'); expect(x).toBeTruthy(); return x; });
+  expect(line.querySelector('[data-meeting-says]').textContent).toBe('source: outbound · derived');
+  expect(document.querySelector('[data-meeting-source-fact]').textContent).toContain('Meetings · 1');
+  goalsApi.planMeetingSource.mockResolvedValue({ unchanged: false, from: { says: 'source: outbound · derived' }, to: { says: 'typed: referral' }, confirm: { meeting_table: 'sales_partner_events', meeting_id: 'ev1', source: 'referral', expect: null } });
+  fireEvent.change(within(line).getByRole('combobox'), { target: { value: 'referral' } });
+  await waitFor(() => expect(document.querySelector('[data-meeting-confirm]')).toBeTruthy());
+  expect(goalsApi.planMeetingSource).toHaveBeenCalledWith('b1', { meeting_table: 'sales_partner_events', meeting_id: 'ev1', source: 'referral' });
+  expect(document.querySelector('[data-meeting-confirm]').textContent).toContain('source: outbound · derived → typed: referral');
+  expect(goalsApi.actMeetingSource).not.toHaveBeenCalled();
+  goalsApi.actMeetingSource.mockResolvedValue({ event: { id: 'evt9' } });
+  goalsApi.meetingSources.mockResolvedValue(board('referral'));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(/Source saved\./);
+  expect(goalsApi.actMeetingSource).toHaveBeenCalledWith('b1', { meeting_table: 'sales_partner_events', meeting_id: 'ev1', source: 'referral', expect: null });
+  expect(document.querySelector('[data-meeting-says]').textContent).toBe('typed: referral');
+  goalsApi.undoMeetingSource.mockResolvedValue({});
+  goalsApi.meetingSources.mockResolvedValue(board(null));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText(/Taken back\./);
+  expect(goalsApi.undoMeetingSource).toHaveBeenCalledWith('b1', 'evt9');
+  expect(document.querySelector('[data-meeting-says]').textContent).toBe('source: outbound · derived');
+  first.unmount();
+  render(<MeetingSourceFact businessId="b1" row={row} canEdit={false} />);
+  await waitFor(() => expect(document.querySelector('[data-meeting-says]')).toBeTruthy());
+  expect(screen.queryByRole('combobox')).toBeNull();
+  goalsApi.meetingSources.mockResolvedValue({ meetings: [], sources: [], source_words: {} });
 });

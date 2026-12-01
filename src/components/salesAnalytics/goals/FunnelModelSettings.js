@@ -23,19 +23,40 @@ const THRESHOLDS = [
   ['min_people', 'Smallest base for a rate', 'people', 'A campaign that reached fewer people is “too few to rely on” when shapes are ranked.'],
   ['quiet_days', 'Quiet after', 'days', 'An approached vertical with no send for this long is suggested again.'],
   ['audience_pct', 'Audience percentile', 'th percentile', 'A vertical is suggested when its known audience is at or above this percentile of the seven.'],
+  // Stage 2b K4: the verdict's numbers, counted in CONTACTS (people emailed) - the plan's own figures until typed.
+  ['verdict_min_contacts', 'Verdict · too small under', 'contacts', 'A campaign that emailed fewer contacts reads Too small.'],
+  ['verdict_replies_per_100', 'Verdict · scale at', 'replies per 100 contacts', 'At this many replies per hundred contacts, or more, a campaign reads Scale.'],
+  ['verdict_stop_contacts', 'Verdict · stop from', 'contacts', 'From this many contacts, a campaign below the scale rate reads Stop or rewrite; under it, Keep testing.'],
+  // A-2 / K9
+  ['attribution_days', 'Attribution window', 'days', 'A meeting, an opportunity or a signing is credited to the campaign with the last delivered email inside this many days before it.'],
+  ['visitor_window_days', 'Visitor window', 'days', 'Needs attention counts the companies that visited inside this many days and were never approached.'],
+  ['visitor_untouched_days', 'Untouched after a visit', 'days', 'A company that visited after our last touch is flagged once that touch is this many days old (2 days = 48 hours).'],
+  // K6: R6's evidence bonuses, in points. No default - R6 says nothing until all five are typed.
+  ['bonus_proven', 'R6 bonus · proven', 'points', 'Added to a bucket whose campaigns hold one that reads Scale.'],
+  ['bonus_untested', 'R6 bonus · untested', 'points', 'Added to a bucket with only drafts, or no campaign at all.'],
+  ['bonus_too_little', 'R6 bonus · too little data', 'points', 'Added to a bucket whose campaigns all read Too small.'],
+  ['bonus_keep_testing', 'R6 bonus · keep testing', 'points', 'Added to a bucket whose best verdict is Keep testing.'],
+  ['bonus_not_working', 'R6 bonus · not working', 'points', 'Added to a bucket with a Stop or rewrite and no Scale. It may be negative.'],
 ];
+const isBonus = key => key.startsWith('bonus_');
+const DECIMAL = ['verdict_replies_per_100'];
 function CampaignThresholds({ businessId, isOwner }) {
   const [meta, setMeta] = useState(null);
   const [draft, setDraft] = useState({});
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const read = useCallback(() => goalsApi.campaignMeta(businessId).then(m => { setMeta(m); setDraft(Object.fromEntries(THRESHOLDS.map(([key]) => [key, m.thresholds.set[key] == null ? '' : String(m.thresholds.set[key])]))); setError(''); }).catch(e => setError(e.message)), [businessId]);
+  const read = useCallback(() => goalsApi.campaignMeta(businessId).then(m => { setMeta(m); setDraft(Object.fromEntries(THRESHOLDS.map(([key]) => { const v = isBonus(key) ? m.thresholds.bonuses?.[key.slice(6)] : m.thresholds.set[key]; return [key, v == null ? '' : String(v)]; }))); setError(''); }).catch(e => setError(e.message)), [businessId]);
   useEffect(() => { read(); }, [read]);
   if (!meta) return error ? <ErrorNote message={error} /> : null;
   const typed = key => (draft[key].trim() === '' ? null : Number(draft[key]));
-  const valid = key => { const v = typed(key), [lo, hi] = meta.ranges[key]; return v === null || (Number.isInteger(v) && v >= lo && v <= hi); };
-  const dirty = key => typed(key) !== (meta.thresholds.set[key] ?? null);
+  const rangeOf = key => (isBonus(key) ? meta.bonus_range : meta.ranges[key]) || [1, 100000];
+  const stored = key => (isBonus(key) ? meta.thresholds.bonuses?.[key.slice(6)] : meta.thresholds.set[key]) ?? null;
+  const inUse = key => (isBonus(key) ? stored(key) : meta.thresholds[key]);
+  const waiting = key => !!meta.thresholds.pending || (key === 'attribution_days' && !!meta.thresholds.attribution_pending);
+  const valid = key => { const v = typed(key), [lo, hi] = rangeOf(key); return v === null || (Number.isFinite(v) && (DECIMAL.includes(key) || Number.isInteger(v)) && v >= lo && v <= hi); };
+  const dirty = key => typed(key) !== stored(key);
+  const bonusesSet = THRESHOLDS.filter(([key]) => isBonus(key)).every(([key]) => stored(key) != null);
   const save = async key => {
     setBusy(true); setError(''); setNote('');
     try { await goalsApi.saveCampaignThresholds(businessId, { [key]: typed(key) }); await read(); setNote('Saved. The campaign rules read it from now on.'); }
@@ -44,7 +65,8 @@ function CampaignThresholds({ businessId, isOwner }) {
   return (
     <div data-campaign-thresholds style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
       <b style={{ fontSize: 14, fontWeight: 600, color: SA.text }}>Campaign rules</b>
-      <span style={small}>The numbers behind Pipeline › Campaigns’ suggestions. Leave one empty to use its default. {meta.thresholds.pending ? 'Not set up yet: its migration has not run.' : ''}{isOwner ? '' : ' The workspace owner sets these.'}</span>
+      <span style={small}>The numbers behind Pipeline › Campaigns’ suggestions, verdicts and credit, and Needs attention’s visitor rows. Leave one empty to use its default; an R6 bonus has no default. {meta.thresholds.pending ? 'Not set up yet: its migration has not run.' : ''}{meta.thresholds.attribution_pending ? ' The attribution window’s migration has not run: it reads 30 days.' : ''}{isOwner ? '' : ' The workspace owner sets these.'}</span>
+      <span data-bonuses-state style={small}>{bonusesSet ? 'All five R6 bonuses are typed: the bucket scores show on Campaigns.' : 'R6 bonuses not set: the bucket scores stay hidden until all five hold a number.'}</span>
       {error && <ErrorNote message={error} />}
       {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -53,16 +75,16 @@ function CampaignThresholds({ businessId, isOwner }) {
           {THRESHOLDS.map(([key, label, unit, what]) => (
             <tr key={key} data-threshold-row={key}>
               <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 600 }}>{label}</th>
-              <td style={{ ...td, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{num(meta.thresholds[key])}{unit === 'th percentile' ? 'th percentile' : ` ${unit}`}</td>
+              <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>{inUse(key) == null ? <span style={small}>not set</span> : <>{num(inUse(key))}{unit === 'th percentile' ? 'th percentile' : ` ${unit}`}</>}</td>
               <td style={td}>
                 {isOwner ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <input aria-label={`${label}, ${meta.ranges[key][0]} to ${meta.ranges[key][1]}`} inputMode="numeric" value={draft[key]} placeholder={`default ${meta.defaults[key]}`} disabled={busy || meta.thresholds.pending} onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} style={{ ...field, width: 110 }} />
+                    <input aria-label={`${label}, ${rangeOf(key)[0]} to ${rangeOf(key)[1]}`} inputMode={DECIMAL.includes(key) ? 'decimal' : 'numeric'} value={draft[key]} placeholder={isBonus(key) ? 'no default' : `default ${meta.defaults[key]}`} disabled={busy || waiting(key)} onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} style={{ ...field, width: 110 }} />
                     <Btn disabled={busy || !valid(key) || !dirty(key)} style={{ height: 34 }} aria-label={`Save ${label}`} onClick={() => save(key)}>Save</Btn>
                   </span>
-                ) : <span style={small}>{meta.thresholds.set[key] == null ? 'the default' : 'the owner'}</span>}
+                ) : <span style={small}>{stored(key) == null ? (isBonus(key) ? 'not typed' : 'the default') : 'the owner'}</span>}
               </td>
-              <td style={{ ...td, color: SA.soft }}>{what}{isOwner && !valid(key) ? <span style={{ color: SA.warn }}> A whole number from {num(meta.ranges[key][0])} to {num(meta.ranges[key][1])}.</span> : null}</td>
+              <td style={{ ...td, color: SA.soft }}>{what}{isOwner && !valid(key) ? <span style={{ color: SA.warn }}> A {DECIMAL.includes(key) ? '' : 'whole '}number from {num(rangeOf(key)[0])} to {num(rangeOf(key)[1])}.</span> : null}</td>
             </tr>
           ))}
         </tbody>

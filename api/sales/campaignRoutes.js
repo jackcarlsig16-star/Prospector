@@ -16,7 +16,10 @@ import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, re
   campaignWords, servesLine, verdictOf, verdictLine, bucketScores, deliveryOf, deliveryWords, HELD_WORD, DEFAULT_THRESHOLDS, THRESHOLD_COLUMN, THRESHOLD_RANGE, THRESHOLD_UNIT, THRESHOLD_DECIMAL, BONUS_COLUMN, BONUS_RANGE, EVIDENCE, STATUSES, DRAFT, VERDICT_WORD, CAMPAIGN_KINDS, PARTIAL_NOTE } from './campaignMath.js';
 import { ENGINES, ENGINE_WORD } from '../../src/constants/buckets.js';
 import { syncEngines } from './engineWrite.js';
+import { runFills } from './verticalFill.js';
 import { creditOf, creditFor, DEFAULT_ATTRIBUTION_DAYS, ATTRIBUTION_RANGE } from './campaignCredit.js';
+// Rulings 1440 #7: the word and its definition, printed wherever the credited counts are.
+export const OPPORTUNITY_WORDS = 'opportunity = Proposal/pilot · Verbal · Contract, dated by the latest stage move';
 
 // campaign-tracking-v1 Stage 1 (K1-K6) - the campaign routes, all under /api/sales/:businessId/goals/campaigns
 // (salesGate: a Viewer reads, a Member writes):
@@ -133,6 +136,8 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
   }
   // A-1: the same rows say each record's engine; the sync stores it (a typed one is never touched).
   out.engines = await syncEngines(supabase, { businessId, rows: d.rows });
+  // Rulings 1440 #1: a vertical filed from a campaign's name gives way to a stronger source, with its own event.
+  out.refilled = (await runFills(supabase, { businessId, apply: true, refillOnly: true, rows: d.rows, now })).wrote.refilled;
   forgetCampaigns(businessId);
   return out;
 }
@@ -193,7 +198,7 @@ export async function listCampaigns(supabase, businessId, { now = Date.now(), ar
     thresholds: b.d.thresholds, statuses: STATUSES, kinds: CAMPAIGN_KINDS, vertical_words: VERTICAL_WORD, verdict_words: VERDICT_WORD, engine_words: ENGINE_WORD, partial_note: PARTIAL_NOTE });
 }
 
-const ACCOUNT = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical, constituency: c.constituency, first_touch: c.first_touch, last_touch: c.last_touch, people_emailed: c.people_emailed, employees: c.employees,
+const ACCOUNT = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical, vertical_tier: c.vertical_tier, employees_note: c.employees_note, constituency: c.constituency, first_touch: c.first_touch, last_touch: c.last_touch, people_emailed: c.people_emailed, employees: c.employees,
   visited: c.visited_after_touch, returned: c.returned, people_identified: c.people_identified, replied: c.replied, meeting: c.meeting, client: c.client });
 const findCampaign = async (supabase, businessId, id) => (UUID.test(String(id || '')) ? must(await supabase.from('sales_campaigns').select('*').eq('business_id', businessId).eq('id', id).maybeSingle()) : null);
 // GET campaigns/:id (Viewer+).
@@ -206,7 +211,7 @@ export async function getCampaign(supabase, businessId, { id, now = Date.now() }
   const said = events.map(({ by_user, ...e }) => ({ ...e, by: by_user ? b.names.get(by_user) || 'A former member' : 'The sync' }));
   if (draft) return reply(200, { campaign: draft, draft: true, weekly: [], accounts: [], partial_note: null, steps: [], senders: [], unmapped_mailboxes: 0, events: said });
   const steps = b.d.steps[c.sequence_id] || null, facts = factsOf(b.d, c.sequence_id);
-  return reply(200, { campaign: v.row, weekly: v.weekly, accounts: v.companies.map(ACCOUNT), partial_note: v.row.partial ? PARTIAL_NOTE : null,
+  return reply(200, { campaign: v.row, credit_words: `${b.d.credit.window_days}-day window · ${OPPORTUNITY_WORDS}`, weekly: v.weekly, accounts: v.companies.map(ACCOUNT), partial_note: v.row.partial ? PARTIAL_NOTE : null,
     steps: steps ? steps.steps.map(({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate }) => ({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate })) : [],
     // Who sent it: the members the mailbox map names, never a mailbox.
     senders: facts.sender_user_ids.map(u => b.names.get(u) || 'A former member'), unmapped_mailboxes: facts.unmapped_mailboxes,

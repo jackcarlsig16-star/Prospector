@@ -162,6 +162,10 @@ export const goalsApi = {
   planRecommendation: (id, body) => call(id, '/campaigns/recommendations/plan', { method: 'POST', body }),
   planCampaigns: (id, year) => call(id, `/campaigns/plan?${q({ year })}`),
   companyCampaigns: (id, type, recordId) => call(id, `/campaigns/company?${q({ type, id: recordId })}`).then(d => d.campaigns),
+  meetingSources: id => call(id, '/meeting-sources'),
+  planMeetingSource: (id, body) => call(id, '/meeting-sources/plan', { method: 'POST', body }),
+  actMeetingSource: (id, body) => call(id, '/meeting-sources/act', { method: 'POST', body }),
+  undoMeetingSource: (id, eventId) => call(id, `/meeting-sources/events/${eventId}/undo`, { method: 'POST' }),
   saveCampaignThresholds: (id, body) => call(id, '/campaigns/settings', { method: 'PUT', body }).then(d => d.thresholds),
   // dashboard-v3 Stage 2 - Home's Pulse (one read per period / person); Stage 3 - the Explorer's one read (layers,
   // by, split; from / to default to 8 weeks + this week) and its saved views (kind 'explorer'; save / delete = Members).

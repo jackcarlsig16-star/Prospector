@@ -27,7 +27,7 @@ export const VERTICAL_ROWS = [
   { id: 'financial_services', word: 'Financial services', industries: { employer: ['Financial Services', 'Banking', 'Insurance'] }, naics: { employer: ['52'] }, name: { any: /fintech/i, employer: /\bbanks?\b|financial/i } },
   { id: 'tech', word: 'Tech', industries: { employer: ['Computer Software', 'Information Technology & Services', 'Internet', 'Telecommunications'] }, naics: { employer: ['51', '5415'] }, name: { any: /saas|\btech\b|software/i } },
   { id: 'manufacturing', word: 'Manufacturing', industries: { employer: ['Aviation & Aerospace', 'Defense & Space', 'Industrial Automation', 'Machinery', 'Mechanical or Industrial Engineering', 'Automotive', 'Chemicals', 'Oil & Energy'] }, naics: { employer: ['31', '32', '33'] }, name: { any: /aerospace|manufactur/i } },
-  { id: 'general', word: 'General', industries: {}, naics: { employer: ['54', '61', '71', '81'] }, name: { any: /car rental|wireless|cell phone/i } },
+  { id: 'general', word: 'General', industries: {}, naics: { employer: ['54', '61', '71', '81', '22', '23', '42', '48', '49', '56'] }, name: { any: /car rental|wireless|cell phone/i } },
 ];
 export const VERTICALS = VERTICAL_ROWS.map(r => r.id);
 export const VERTICAL_WORD = Object.fromEntries(VERTICAL_ROWS.map(r => [r.id, r.word]));
@@ -77,15 +77,15 @@ const words = s => String(s || '').replace(/^\s*\d+\.\s*/, '').trim();
 
 // K7: an employer's typed cohort text -> the vertical, read in this order (REVISABLE). Text that fits no row names none.
 export const COHORT_VERTICAL = [
-  ['hospitality', /restaurant|\bqsr\b|coffee|hospitality|hotel|motel/i],
+  ['hospitality', /restaurant|\bqsr\b|coffee|hospitality|hotel|motel|airline|cruise|\btravel\b/i],
   ['government', /government/i],
   ['membership', /associations? & groups?/i],
-  ['healthcare', /health ?care|life sciences/i],
+  ['healthcare', /health ?care|life sciences|biotechnology/i],
   ['manufacturing', /manufactur|aerospace|\benergy\b|automotive/i],
   ['financial_services', /financ|banking|insurance/i],
   ['tech', /\btechnology|software/i],
   ['fitness', /fitness/i],
-  ['general', /education & nonprofit/i],
+  ['general', /education & nonprofit|business & consumer services/i],
 ];
 export const cohortVertical = text => (words(text) ? COHORT_VERTICAL.find(([, re]) => re.test(words(text)))?.[0] || null : null);
 
@@ -111,6 +111,11 @@ export function verticalOf({ kind, override = null, category = null, industry = 
   }
   return stored;
 }
+
+// The tiers a vertical can come from, strongest first (rulings 1440 #1): a campaign's name is the weakest, and a record
+// filled from it is filed again the moment a stronger source says something.
+export const TIER_WORD = { typed: 'typed by a member', category: 'from the partner category', industry: 'from the Apollo industry', naics: 'from NAICS', sic: 'from SIC', cohort: 'from the cohort text', campaign: 'derived from the campaign name' };
+export const tierWords = (via, why = null) => (via ? `vertical · ${via === 'naics' && why ? `from NAICS ${String(why).slice(0, 2)}` : TIER_WORD[via] || via}` : null);
 
 // What a record's two stored columns say: a vertical with no via is the member's typed one; with one, a fill's.
 export const storedVertical = r => (r?.vertical && r.vertical_via ? { override: null, filled: { vertical: r.vertical, via: r.vertical_via } } : { override: r?.vertical || null, filled: null });

@@ -14,6 +14,7 @@ const linkBtn = { background: 'none', border: 0, padding: 0, color: SA.link, cur
 
 export default function CampaignRecs({ businessId, canEdit, rows = null, title = 'Next campaigns · suggested', bare = false }) {
   const [own, setOwn] = useState(null);
+  const [buckets, setBuckets] = useState(null);
   const [error, setError] = useState('');
   const [said, setSaid] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -21,7 +22,7 @@ export default function CampaignRecs({ businessId, canEdit, rows = null, title =
   useEffect(() => {
     if (rows) return undefined;
     let on = true;
-    goalsApi.campaignRecommendations(businessId).then(d => on && setOwn(d.recommendations)).catch(e => on && setError(e.message));
+    goalsApi.campaignRecommendations(businessId).then(d => { if (!on) return; setOwn(d.recommendations); setBuckets(d.buckets || null); }).catch(e => on && setError(e.message));
     return () => { on = false; };
   }, [businessId, rows]);
   const list = rows || own;
@@ -68,6 +69,16 @@ export default function CampaignRecs({ businessId, canEdit, rows = null, title =
       {error && list && <ErrorNote message={error} />}
       {body}
       {list?.length > FIRST && <button type="button" aria-expanded={all} onClick={() => setAll(v => !v)} style={{ ...linkBtn, alignSelf: 'flex-start', minHeight: 28 }}>{all ? 'Show fewer' : `Show all ${list.length} suggestions`}</button>}
+      {buckets && (
+        <div data-campaign-buckets style={{ borderTop: rule, paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={lbl}>R6 · bucket score · the plan’s share plus the evidence bonus</span>
+          {!buckets.set ? <span data-campaign-buckets-unset style={note}>{buckets.note}</span> : buckets.rows.length === 0 ? <span style={note}>No vertical line with a target sits under a company-wide line with one, so nothing is scored.</span> : (
+            <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {buckets.rows.map(r => <li key={r.serves.id} data-campaign-bucket={r.vertical} style={{ fontSize: 13, lineHeight: 1.5, color: SA.soft }}><b style={{ fontWeight: 600, color: SA.text }}>{r.vertical_word}</b> · {r.why} · <span data-campaign-bucket-parent>{r.share_of}</span> · {r.suggestion}</li>)}
+            </ol>
+          )}
+        </div>
+      )}
     </section>
   );
 }

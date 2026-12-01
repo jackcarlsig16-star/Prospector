@@ -1,3 +1,4 @@
+import MeetingSourceFact, { useMeetingSources } from './MeetingSourceFact';
 import { useState, useEffect, useCallback } from 'react';
 import { SA } from '../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
@@ -40,6 +41,7 @@ function Actions({ call, canEdit, onOpen, wrap = false }) {
 
 export default function CallsView({ businessId, canEdit }) {
   const narrow = useMediaQuery('(max-width: 720px)');
+  const sources = useMeetingSources(businessId);
   const [who, setWho] = useState('team');
   const [on, setOn] = useState({});
   const [q, setQ] = useState('');
@@ -92,6 +94,7 @@ export default function CallsView({ businessId, canEdit }) {
                 <StatusPill status={STATUS[call.status]}>{statusText(call)}</StatusPill>
                 <Company record={call.record} />
               </span>
+              {call.record && <MeetingSourceFact businessId={businessId} row={call.record} canEdit={canEdit} shared={sources} label={false} />}
               <Actions call={call} canEdit={canEdit} onOpen={open} wrap />
             </li>
           ))}
@@ -111,7 +114,7 @@ export default function CallsView({ businessId, canEdit }) {
                   <td style={{ ...td, minWidth: 180, overflowWrap: 'anywhere' }}><span style={{ fontWeight: 600 }}>{call.title}</span><span style={{ display: 'block', fontSize: 12, color: SA.muted }}>{call.source}</span></td>
                   <td style={{ ...td, whiteSpace: 'nowrap', color: SA.soft }}>{call.member?.name || '—'}</td>
                   <td style={{ ...td, color: SA.soft, minWidth: 140, overflowWrap: 'anywhere' }}>{attendeeText(call.attendees)}</td>
-                  <td style={{ ...td, minWidth: 120, overflowWrap: 'anywhere' }}><Company record={call.record} /></td>
+                  <td style={{ ...td, minWidth: 120, overflowWrap: 'anywhere' }}><Company record={call.record} />{call.record && <MeetingSourceFact businessId={businessId} row={call.record} canEdit={canEdit} shared={sources} label={false} />}</td>
                   <td style={{ ...td, whiteSpace: 'nowrap', color: SA.soft, ...numStyle }}>{minutes(call.duration_seconds)}</td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}><StatusPill status={STATUS[call.status]}>{statusText(call)}</StatusPill></td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}><Actions call={call} canEdit={canEdit} onOpen={open} /></td>

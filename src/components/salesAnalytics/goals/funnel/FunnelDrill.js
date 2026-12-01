@@ -1,3 +1,4 @@
+import MeetingSourceFact, { useMeetingSources, meetingsOf } from '../MeetingSourceFact';
 import { useState } from 'react';
 import { SA } from '../../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
@@ -56,7 +57,9 @@ export default function FunnelDrill({ businessId, data, step, companies, canEdit
   const counted = rows.filter(c => (step === 'meeting' ? c.meeting : step === 'replied' ? c.replied : true));
   const excluded = rows.filter(c => !counted.includes(c));
   const checked = counted.filter(c => c.checks?.[step]?.verdict === 'looks_right').length;
-  const cols = columns(step);
+  // K3c: each meeting's source beside its evidence (typed by a member, else the company's derived engine).
+  const sources = useMeetingSources(businessId, step === 'meeting');
+  const cols = step === 'meeting' ? [...columns(step), ['Source', c => (c.id ? <MeetingSourceFact businessId={businessId} row={c} canEdit={canEdit} shared={sources} label={false} /> : null), c => meetingsOf(sources.data, c).map(m => m.says).join(' · ')]] : columns(step);
   const who = k => (k ? `${data.checkers?.[k.by] || 'A member'}, ${md(k.at)}` : '');
   const act = async (key, fn) => { setBusy(key); setError(''); try { await fn(); await onChanged(); } catch (e) { setError(e.message); } finally { setBusy(''); } };
   const mark = (c, verdict) => act(`${c.key}-${verdict}`, () => goalsApi.funnelCheck(businessId, { type: c.type, id: c.id, step, verdict }));

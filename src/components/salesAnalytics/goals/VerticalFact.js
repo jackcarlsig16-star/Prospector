@@ -30,6 +30,7 @@ export default function VerticalFact({ businessId, row, vertical, canEdit, onCha
         </select>
       ) : <b id={id} style={{ fontWeight: 500, color: SA.text }}>{vertical.word}</b>}
       <span>{vertical.typed ? `typed · the derivation says ${derived}` : `derived · ${derived}`}</span>
+      {vertical.tier && <span data-vertical-tier>{vertical.tier}</span>}
     </div>
   );
 }

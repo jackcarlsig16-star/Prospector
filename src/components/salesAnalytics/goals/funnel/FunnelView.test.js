@@ -15,7 +15,7 @@ jest.mock('../../exportCsv', () => ({ exportWidgetCsv: jest.fn() }));
 jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose>{row.name}</div>);
 jest.mock('../goalsApi', () => ({
   OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record',
-  goalsApi: { accountFunnel: jest.fn(), funnelCheck: jest.fn(), funnelUndoCheck: jest.fn(), saveFunnelSettings: jest.fn(), saveFunnelTier: jest.fn(), deleteFunnelTier: jest.fn(), editCompanyFields: jest.fn(), headcountFill: jest.fn(), createTarget: jest.fn(), addToPipeline: jest.fn(), createWeekGoal: jest.fn(), campaignMeta: jest.fn(), saveCampaignThresholds: jest.fn() },
+  goalsApi: { meetingSources: jest.fn(() => Promise.resolve({ meetings: [], sources: [], source_words: {} })), accountFunnel: jest.fn(), funnelCheck: jest.fn(), funnelUndoCheck: jest.fn(), saveFunnelSettings: jest.fn(), saveFunnelTier: jest.fn(), deleteFunnelTier: jest.fn(), editCompanyFields: jest.fn(), headcountFill: jest.fn(), createTarget: jest.fn(), addToPipeline: jest.fn(), createWeekGoal: jest.fn(), campaignMeta: jest.fn(), saveCampaignThresholds: jest.fn() },
 }));
 
 const aud = (sum, known, unknown) => ({ sum, companies: known + unknown, known, unknown });
@@ -80,7 +80,7 @@ const view = (props = {}) => render(<FunnelView businessId="b1" canEdit isAdmin 
 const text = sel => document.querySelector(sel).textContent;
 
 const META = (set = {}) => ({ filed: 3, thresholds: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50, ...set, set }, defaults: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50 }, ranges: { live_days: [1, 180], min_people: [1, 100000], quiet_days: [1, 730], audience_pct: [0, 100] } });
-beforeEach(() => { mockNarrow = false; jest.clearAllMocks(); goalsApi.accountFunnel.mockResolvedValue(body()); goalsApi.campaignMeta.mockResolvedValue(META()); });
+beforeEach(() => { mockNarrow = false; jest.clearAllMocks(); goalsApi.accountFunnel.mockResolvedValue(body()); goalsApi.campaignMeta.mockResolvedValue(META()); goalsApi.meetingSources.mockResolvedValue({ meetings: [], sources: [], source_words: {} }); });
 
 test('the roll-up: employer audience with its unknown count, the partner reach on its own line, every step, the months, and no distinct-visitor number', async () => {
   view();
@@ -475,4 +475,38 @@ test('campaign-tracking K5: Settings › Funnel model lists the four campaign th
   await waitFor(() => expect(document.querySelector('[data-campaign-thresholds]')).toBeTruthy());
   expect(screen.queryByLabelText('Live window, 1 to 180')).toBeNull();
   expect([cells('live_days')[2], cells('min_people')[2]]).toEqual(['the owner', 'the default']);
+});
+
+test('Stage 2b.3 Settings › Funnel model: the verdict thresholds with their unit, the attribution and visitor rows, and the five R6 bonuses - no default, "not set" until typed, a decimal where the rule takes one', async () => {
+  const full = (set = {}, bonuses = {}) => ({ filed: 3, bonus_range: [-100, 100],
+    thresholds: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50, verdict_min_contacts: 100, verdict_replies_per_100: 1, verdict_stop_contacts: 300, visitor_window_days: 7, visitor_untouched_days: 2, attribution_days: 30, ...set, set, bonuses: { proven: null, untested: null, too_little: null, keep_testing: null, not_working: null, ...bonuses } },
+    defaults: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50, verdict_min_contacts: 100, verdict_replies_per_100: 1, verdict_stop_contacts: 300, visitor_window_days: 7, visitor_untouched_days: 2, attribution_days: 30 },
+    ranges: { live_days: [1, 180], min_people: [1, 100000], quiet_days: [1, 730], audience_pct: [0, 100], verdict_min_contacts: [1, 100000], verdict_replies_per_100: [0.01, 100], verdict_stop_contacts: [1, 100000], visitor_window_days: [1, 90], visitor_untouched_days: [1, 90], attribution_days: [1, 365] } });
+  goalsApi.campaignMeta.mockResolvedValue(full());
+  render(<FunnelModelSettings businessId="b1" isOwner />);
+  await waitFor(() => expect(document.querySelector('[data-campaign-thresholds]')).toBeTruthy());
+  const cells = key => [...document.querySelector(`[data-threshold-row="${key}"]`).children].map(c => c.textContent);
+  expect(['verdict_min_contacts', 'verdict_replies_per_100', 'verdict_stop_contacts', 'attribution_days', 'visitor_window_days', 'visitor_untouched_days', 'bonus_proven'].map(k => cells(k).slice(0, 2))).toEqual([
+    ['Verdict · too small under', '100 contacts'], ['Verdict · scale at', '1 replies per 100 contacts'], ['Verdict · stop from', '300 contacts'], ['Attribution window', '30 days'], ['Visitor window', '7 days'], ['Untouched after a visit', '2 days'], ['R6 bonus · proven', 'not set']]);
+  expect(document.querySelector('[data-bonuses-state]').textContent).toMatch(/^R6 bonuses not set/);
+  const rate = screen.getByLabelText('Verdict · scale at, 0.01 to 100');
+  fireEvent.change(rate, { target: { value: '2.5' } });
+  expect(screen.getByRole('button', { name: 'Save Verdict · scale at' }).disabled).toBe(false);
+  const bonus = screen.getByLabelText('R6 bonus · not working, -100 to 100');
+  expect(bonus.placeholder).toBe('no default');
+  fireEvent.change(bonus, { target: { value: '-10' } });
+  goalsApi.campaignMeta.mockResolvedValue(full({}, { proven: 25, untested: 15, too_little: 10, keep_testing: 5, not_working: -10 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save R6 bonus · not working' }));
+  await waitFor(() => expect(goalsApi.saveCampaignThresholds).toHaveBeenCalledWith('b1', { bonus_not_working: -10 }));
+  await waitFor(() => expect(document.querySelector('[data-bonuses-state]').textContent).toMatch(/^All five R6 bonuses are typed/));
+  expect(cells('bonus_not_working')[1]).toBe('-10 points');
+});
+
+test('Stage 2b.3 the Gaps card’s two rule lines: cohort text and NAICS sectors no vertical rule reads, as the route counts them', async () => {
+  const b = body();
+  goalsApi.accountFunnel.mockResolvedValue({ ...b, gaps: { ...b.gaps, rules: [{ key: 'cohort', n: 14, text: 'cohort text with no vertical rule · 14' }, { key: 'naics', n: 3, text: 'NAICS sector with no rule · 3' }] } });
+  view();
+  fireEvent.click(await screen.findByRole('button', { name: /^Gaps/ }));
+  await waitFor(() => expect(document.querySelector('[data-funnel-gap-rules]')).toBeTruthy());
+  expect([...document.querySelectorAll('[data-gap-rule]')].map(x => x.textContent)).toEqual(['cohort text with no vertical rule · 14', 'NAICS sector with no rule · 3']);
 });

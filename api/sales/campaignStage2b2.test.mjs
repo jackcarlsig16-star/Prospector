@@ -19,7 +19,7 @@ import { visitorAttention } from './visitorAttention.js';
 import { buildFixes, COMPANIES_ATTENTION_URL } from './todayRoutes.js';
 import { classifyRecords } from './planMath.js';
 import { verticalOf, cohortVertical, storedVertical } from '../../src/constants/verticals.js';
-import { engineAsked } from './scoutIntents.js';
+import { engineAsked, salesReads, salesIntents } from './scoutIntents.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -123,15 +123,16 @@ test('A-3 a partial campaign takes its verdict on the rows held and says so; A-4
 
 test('K7 fills: a dry run writes nothing; the writes are DERIVED with their source and one event each; a typed vertical is never filled and wins on every read', async () => {
   const r = rows();
-  const visits = [{ id: 'v1', matched_type: 'employer', matched_id: O5, domain: null, company_name: 'Outlook E', naics_codes: ['621111'] }, { id: 'v2', matched_type: null, matched_id: null, domain: 'a2.test', company_name: 'Bank B', naics_codes: ['238990'] }];
+  const visits = [{ id: 'v1', matched_type: 'employer', matched_id: O5, domain: null, company_name: 'Outlook E', naics_codes: ['621111'] }, { id: 'v2', matched_type: null, matched_id: null, domain: 'a2.test', company_name: 'Bank B', naics_codes: ['111110'] }];
   const sequenced = [{ account_id: 'a3', name: 'Plain C', employees: 420 }, { account_id: 'zz', name: 'Gym F', employees: 65 }, { account_id: 'a5', name: 'Outlook E', employees: 10 }, { account_id: 'y5', name: 'Outlook E', employees: 99 }];
   const campaigns = [{ id: 'k1', sequence_id: 'S3', name: 'Fitness Employers / Gyms' }, { id: 'k2', sequence_id: 'S1', name: 'HomeLover 5-Step' }];
   const plan = planFills({ rows: r, visits, sequenced, campaigns });
   assert.deepEqual(plan.vertical.fills.map(f => [f.name, f.vertical, f.via, f.why]), [['Plain C', 'healthcare', 'cohort', 'Healthcare & Life Sciences'], ['Outlook E', 'healthcare', 'naics', '621111'], ['Gym F', 'fitness', 'campaign', 'Fitness Employers / Gyms']]);
-  assert.deepEqual([plan.vertical.employers, plan.vertical.unclassified, plan.vertical.by_via, plan.vertical.still, plan.vertical.unmapped], [6, 5, { campaign: 1, cohort: 1, naics: 1 }, 2, { naics: 1, cohort: 0, campaign: 0 }], 'Bank B’s NAICS 23 names no vertical; Visitor D has no source at all');
+  assert.deepEqual([plan.vertical.employers, plan.vertical.unclassified, plan.vertical.by_via, plan.vertical.still, plan.vertical.unmapped], [6, 5, { campaign: 1, cohort: 1, naics: 1 }, 2, { naics: 1, cohort: 0, campaign: 0 }], 'Bank B’s NAICS 11 names no vertical; Visitor D has no source at all');
   assert.equal(fillText(plan.vertical.fills[1]), 'Vertical derived from NAICS 621111: Healthcare');
   assert.deepEqual([plan.headcount.unknown, plan.headcount.fills.map(f => [f.name, f.employees, f.by]), plan.headcount.conflicts], [5, [['Gym F', 65, 'name'], ['Plain C', 420, 'account id']], 1], 'two different numbers for Outlook E = no fill');
-  assert.deepEqual(['Restaurant / QSR', 'Finance & Insurance', 'Education & Nonprofit', 'Software & Technology', 'Biotechnology', 'Cruise', 'Personal email', ''].map(cohortVertical), ['hospitality', 'financial_services', 'general', 'tech', null, null, null, null], 'the spec’s table and nothing beside it');
+  assert.deepEqual(['Restaurant / QSR', 'Finance & Insurance', 'Education & Nonprofit', 'Software & Technology', 'Biotechnology', 'Cruise', 'Personal email', ''].map(cohortVertical), ['hospitality', 'financial_services', 'general', 'tech', 'healthcare', 'hospitality', null, null], 'the spec’s table and the three rows of rulings 1440');
+  assert.deepEqual(['Airline', 'Travel / tech', 'Business & Consumer Services'].map(cohortVertical), ['hospitality', 'hospitality', 'general']);
   // a company with no record takes the sequenced account's size at read time; two different sizes under one name say nothing
   const loose = { ...r, delivered: [...r.delivered, d('m8', 'c8', 'zz8', '2026-11-07', 'S1'), d('m9', 'c9', 'zz9', '2026-11-07', 'S1')], sequenced: [{ account_id: 'zz8', name: 'No Record Inc', employees: 310 }, { account_id: 'zz9', name: 'Two Sizes', employees: 5 }, { account_id: 'zz7', name: 'Two Sizes', employees: 9 }] };
   assert.deepEqual(accountFunnel(loose).filter(c => c.type === 'name').map(c => [c.name, c.employees, c.employees_source]), [['No Record Inc', 310, 'apollo'], ['Two Sizes', null, null]]);
@@ -143,7 +144,7 @@ test('K7 fills: a dry run writes nothing; the writes are DERIVED with their sour
   // a member types a vertical between the plan and the write: the fill leaves it alone
   sb.db.sales_opportunities.find(o => o.id === O5).vertical = 'tech';
   const done = await runFills(sb, { businessId: B, apply: true, now: NOV20 });
-  assert.deepEqual([done.wrote, sb.db.sales_opportunities.map(o => [o.organization, o.vertical, o.vertical_via, o.employees, o.employees_source]), sb.db.sales_targets.map(t => [t.name, t.vertical, t.vertical_via, t.employees, t.employees_source])], [{ vertical: 2, events: 2, headcount: 2 },
+  assert.deepEqual([done.wrote, sb.db.sales_opportunities.map(o => [o.organization, o.vertical, o.vertical_via, o.employees, o.employees_source]), sb.db.sales_targets.map(t => [t.name, t.vertical, t.vertical_via, t.employees, t.employees_source])], [{ vertical: 2, events: 2, headcount: 2, refilled: 0 },
     [['Hotel A', null, null, 1000, null], ['Bank B', null, null, null, null], ['Plain C', 'healthcare', 'cohort', 420, 'apollo'], ['Visitor D', null, null, null, null], ['Outlook E', 'tech', null, null, null]], [['Gym F', 'fitness', 'campaign', 65, 'apollo']]]);
   assert.deepEqual(sb.db.sales_flow_events.map(e => [e.kind, e.record_type, e.text, e.prev, e.meta.set, e.by_user]).sort((a, b) => a[2].localeCompare(b[2])), [
     ['vertical_fill', 'employer', 'Vertical derived from cohort text “Healthcare & Life Sciences”: Healthcare', { vertical: null, vertical_via: null }, { vertical: 'healthcare', vertical_via: 'cohort' }, null],
@@ -153,10 +154,17 @@ test('K7 fills: a dry run writes nothing; the writes are DERIVED with their sour
   assert.deepEqual([after.get(`employer:${O3}`), after.get(`employer:${O5}`), after.get(`target:${T1}`)].map(x => [x.vertical, x.via]), [['healthcare', 'cohort'], ['tech', 'typed'], ['fitness', 'campaign']]);
   assert.deepEqual([verticalOf({ kind: 'employer', industry: 'Retail', ...storedVertical({ vertical: 'healthcare', vertical_via: 'naics' }) }), verticalOf({ kind: 'employer', ...storedVertical({ vertical: 'healthcare', vertical_via: 'naics' }) }), verticalOf({ kind: 'employer', ...storedVertical({ vertical: 'tech', vertical_via: null }) })], [{ vertical: 'retail', via: 'industry' }, { vertical: 'healthcare', via: 'naics' }, { vertical: 'tech', via: 'typed' }]);
   assert.equal((await runFills(sb, { businessId: B, apply: true, now: NOV20 })).wrote.vertical, 0, 'a second run fills nothing new');
+  // rulings 1440 #1: a record filed from a campaign's name is filed again when a stronger source appears - one new event
+  const gym = sb.db.sales_targets[0];
+  assert.deepEqual((await runFills(sb, { businessId: B, apply: true, refillOnly: true, now: NOV20 })).wrote.refilled, 0, 'nothing stronger yet');
+  visits.push({ id: 'v3', matched_type: 'target', matched_id: T1, domain: null, company_name: 'Gym F', naics_codes: ['713940', '561110'] });
+  const re = await runFills(sb, { businessId: B, apply: true, refillOnly: true, now: NOV20 + 1000 });
+  const last = sb.db.sales_flow_events[sb.db.sales_flow_events.length - 1];
+  assert.deepEqual([re.wrote.refilled, re.wrote.vertical, gym.vertical, gym.vertical_via, last.text, last.prev, last.meta.set, last.meta.refill], [1, 0, 'general', 'naics', 'Vertical derived from NAICS 713940: General (was Fitness, derived from a campaign name)', { vertical: 'fitness', vertical_via: 'campaign' }, { vertical: 'general', vertical_via: 'naics' }, true]);
+  assert.equal((await runFills(sb, { businessId: B, apply: true, refillOnly: true, now: NOV20 + 2000 })).wrote.refilled, 0, 'a NAICS-filed record is not filed again');
   // a fill is undone through its event
-  const ev = sb.db.sales_flow_events.find(e => e.record_type === 'target');
-  const undone = await undoFlow(sb, { businessId: B, eventId: ev.id, byUser: JACK, now: new Date(NOV20 + 864e5) });
-  assert.deepEqual([undone.status, sb.db.sales_targets[0].vertical, sb.db.sales_targets[0].vertical_via], [200, null, null]);
+  const undone = await undoFlow(sb, { businessId: B, eventId: last.id, byUser: JACK, now: new Date(NOV20 + 864e5) });
+  assert.deepEqual([undone.status, gym.vertical, gym.vertical_via], [200, 'fitness', 'campaign'], 'the undo puts the name-derived value back');
 });
 
 test('K8 delivery: counts with the base they stand on, never a percentage', () => {
@@ -198,4 +206,19 @@ test('engine= narrows the funnel the way vertical= does, with the chips’ count
   assert.deepEqual(all.body.engines.map(e => [e.engine, e.approached]), [['visitor', 1], ['outbound', 3], ['partner', 1]]);
   assert.equal((await loadAccountFunnel(sb, B, { engine: 'telepathy', now: NOV20 })).status, 400);
   assert.deepEqual(['show me the visitor funnel', 'accounts that came from partners', 'the referral funnel', 'outbound accounts that returned', 'which accounts returned'].map(q => engineAsked({ q })), ['visitor', 'partner', 'referral', 'outbound', null]);
+});
+
+test('Scout: "which campaigns are drafts" reads the drafts of the campaign list - names, filing and Apollo’s flag, no number', async () => {
+  const keep = salesReads.listCampaigns;
+  salesReads.listCampaigns = async () => ({ status: 200, body: { today: '2026-12-01', campaigns: [{ id: 'c1', name: 'V2 Fintech', status: 'live' }], thresholds: { live_days: 14 }, partial_note: '',
+    drafts: [{ id: 'd1', name: 'Gov Wellness — 20-Min Ask', vertical_word: 'Government', engine_word: 'Outbound', steps: 4, built_on: '2026-11-20', active_in_apollo: true }, { id: 'd2', name: 'Warm Referral Cadence', vertical_word: null, engine_word: 'Outbound', steps: 6, built_on: '2026-08-26', active_in_apollo: false }] } });
+  try {
+    const intent = salesIntents.find(i => i.id === 'campaigns'), ask = { q: 'which campaigns are drafts', company: [], flags: {} };
+    assert.equal(intent.match(ask), true);
+    const out = await intent.run({}, { businessId: B, ask, now: NOV20 });
+    assert.deepEqual([out.read, out.total, out.items.map(i => i.text)], ['goals/campaigns · 2 drafts (built, not sent) · 1 campaigns', 2, [
+      'drafts as of 2026-12-01 · 2 built, not sent · a draft is an Apollo sequence none of our mailboxes has sent: it has no number and stands in no rate · 1 campaigns have sent',
+      'draft · Gov Wellness — 20-Min Ask · built, not sent · Government · Outbound · 4 steps · built 2026-11-20 · Apollo says active',
+      'draft · Warm Referral Cadence · built, not sent · vertical unclassified · Outbound · 6 steps · built 2026-08-26 · Apollo says inactive']]);
+  } finally { salesReads.listCampaigns = keep; }
 });

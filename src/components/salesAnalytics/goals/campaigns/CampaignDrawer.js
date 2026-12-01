@@ -6,7 +6,7 @@ import SidePanel from '../../SidePanel';
 import Button from '../../../../ui/Button';
 import { MeasureTag, Gap, lbl, note, rule } from '../plan/PlanParts';
 import { num, md } from '../plan/planText';
-import { StatusPill, VIA_WORD, KIND_WORD, peopleWord } from './campaignParts';
+import { StatusPill, Verdict, VIA_WORD, KIND_WORD, peopleWord } from './campaignParts';
 
 // campaign-tracking-v1 K4a - one campaign's drawer, read by GET goals/campaigns/:id: its numbers as the server words
 // them (a count beside its base; a partial campaign says so ONCE, in the banner, and its tiles print the count and a
@@ -14,7 +14,7 @@ import { StatusPill, VIA_WORD, KIND_WORD, peopleWord } from './campaignParts';
 // fields a member types (each write is one event with Undo; empty hands the field back to the derivation), the plan
 // line it counts toward, the per-step counts and who sent it (members by the mailbox map - never a mailbox), and its
 // companies with each one's funnel row. No number is computed here.
-const METRICS = [['human_opens', 'Human opens'], ['human_clicks', 'Clicks'], ['replies', 'Replies'], ['visited', 'Visited after'], ['returned', 'Came back'], ['meetings', 'Meetings']];
+const METRICS = [['human_opens', 'Human opens'], ['human_clicks', 'Clicks'], ['replies', 'Replies'], ['visited', 'Visited after'], ['returned', 'Came back']];
 const STEPS_OF = [['visited', 'visited after'], ['returned', 'came back'], ['replied', 'replied'], ['meeting', 'meeting'], ['client', 'client']];
 const CHANGE = { create: 'filed the campaign', sync: 'refreshed it from the data', vertical: 'set the vertical', kind: 'set the kind', owner: 'set the owner', angle: 'wrote the angle', goal: 'set what it counts toward', status: 'set the status', note: 'wrote the note', undo: 'took a change back', archive: 'archived it', restore: 'restored it' };
 const ACCOUNTS_SHOWN = 25;
@@ -72,6 +72,24 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
   const restore = () => run(() => goalsApi.restoreCampaign(businessId, id), () => ({ text: 'Restored.' }));
 
   if (!data) return <SidePanel label="Campaign" onClose={onClose} width={620}>{error ? <ErrorNote message={error} /> : <span style={note}>Loading the campaign…</span>}</SidePanel>;
+  // A draft has no number: its filing, what Apollo says of it, and its changes.
+  if (data.draft) {
+    const dft = data.campaign;
+    return (
+      <SidePanel label={`Draft ${dft.name}`} onClose={onClose} width={620}>
+        <div data-campaign-drawer={dft.id} data-campaign-draft-drawer style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: SA.text, overflowWrap: 'anywhere' }}>{dft.name}</h2>
+            <Button size="sm" onClick={onClose}>Close</Button>
+          </div>
+          <Verdict c={dft} line />
+          <span style={{ fontSize: 13, lineHeight: 1.6, color: SA.soft }}>Built, not sent{dft.built_on ? ` · built ${md(dft.built_on)}` : ''}{dft.steps ? ` · ${num(dft.steps)} step${dft.steps === 1 ? '' : 's'}` : ''} · Apollo says {dft.active_in_apollo ? 'active' : 'inactive'} · {dft.vertical_word || 'vertical unclassified'}{dft.engine_word ? ` · ${dft.engine_word}` : ''}{dft.bucket_code ? ` · ${dft.bucket_code}` : ''}</span>
+          <span style={note}>{dft.vertical_via ? `Vertical ${VIA_WORD[dft.vertical_via]}.` : 'Its name says no vertical and it has no company yet.'} It has no number and stands in no rate; its first send makes it a campaign on the next sync.</span>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, ...note }}>{data.events.slice(0, 6).map(e => <li key={e.id}>{md(e.at.slice(0, 10))} · {e.by} · {CHANGE[e.kind] || e.kind}</li>)}</ul>
+        </div>
+      </SidePanel>
+    );
+  }
   const c = data.campaign, m = c.metrics, w = c.words;
   const shape = [c.shape.steps ? `${num(c.shape.steps)} step${c.shape.steps === 1 ? '' : 's'}` : 'steps not read', c.shape.days_between_steps != null ? `${num(c.shape.days_between_steps)} days between steps` : null,
     data.senders.length ? `sent by ${data.senders.join(', ')}` : 'no mapped sender', c.angle ? `angle: ${c.angle}` : 'no angle written', c.vertical_word || 'vertical unclassified', c.kind ? KIND_WORD[c.kind] : 'no kind'].filter(Boolean).join(' · ');
@@ -94,6 +112,7 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
               <StatusPill status={c.status} />
               {c.vertical_word ? <MeasureTag>{c.vertical_word}</MeasureTag> : <Gap kind="no_vertical">Vertical unclassified</Gap>}
+              {c.engine_word && <MeasureTag>{c.engine_word}</MeasureTag>}
               <span style={note}>{c.started_on ? `first send ${md(c.started_on)}` : 'no send stored'}{c.last_sent_on ? ` · last send ${md(c.last_sent_on)}` : ''}{c.owner ? ` · ${c.owner.name}` : ''}</span>
             </div>
           </div>
@@ -103,6 +122,11 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
         {error && <ErrorNote message={error} />}
         {c.archived_at && <div style={{ ...note, color: SA.warn }}>Archived {md(c.archived_at.slice(0, 10))}. {canEdit && <button type="button" style={linkBtn} onClick={restore}>Restore</button>}</div>}
 
+        <section aria-label="Verdict" data-campaign-verdict-line style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h3 style={h}>Verdict · counted in contacts</h3>
+          <Verdict c={c} line />
+        </section>
+
         <section aria-label="Numbers" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h3 style={h}>Numbers · the Funnel’s reads for this sequence</h3>
           {c.partial && <div data-campaign-partial style={{ fontSize: 12.5, lineHeight: 1.5, color: SA.warn, border: `1px dashed ${SA.warn}`, borderRadius: 8, padding: '8px 10px' }}>{w.replies.note} · {w.partial_base}. {data.partial_note}</div>}
@@ -110,8 +134,15 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
             <Tile label="Companies" value={num(m.accounts)} under={`${peopleWord(m.people)} emailed`} />
             <Tile label="Delivered" value={num(m.delivered)} under={c.partial ? 'the daily count' : null} />
             {METRICS.map(([key, label]) => <Tile key={key} label={label} value={num(w[key].n)} under={w[key].base || '—'} />)}
-            <Tile label="Clients" value={num(m.clients.n)} under={m.verbal_yes ? `+ ${num(m.verbal_yes)} verbal yes` : null} />
           </div>
+          <h3 style={{ ...h, marginTop: 4 }}>Credited to this campaign · each outcome counts once</h3>
+          <div data-campaign-credit style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: 8 }}>
+            <Tile label="Meetings" value={num(m.meetings.n)} under={`it touched ${num(m.touched.meetings)}`} />
+            <Tile label="Opportunities" value={num(m.opportunities.n)} />
+            <Tile label="Clients signed" value={num(m.clients.n)} under={`it touched ${num(m.touched.clients)}${m.verbal_yes ? ` · + ${num(m.verbal_yes)} verbal yes` : ''}`} />
+          </div>
+          <span data-campaign-credit-words style={note}>The last delivered email inside the {data.credit_words}.</span>
+          <div data-campaign-delivery style={{ fontSize: 13, color: SA.soft }}><span style={h}>Delivery</span> <span style={{ ...numStyle, color: SA.text, marginLeft: 6 }}>{c.delivery.words}</span></div>
           <div data-campaign-audience style={{ fontSize: 13, color: SA.soft }}><span style={h}>Audience reached</span> <span style={{ ...numStyle, color: SA.text, marginLeft: 6 }}>{w.audience}</span></div>
         </section>
 
@@ -170,9 +201,9 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
               <thead><tr>{[['Company', '38%'], ['First email', '16%'], ['Employees', '16%'], ['After it', '30%']].map(([x, width]) => <th key={x} scope="col" style={{ ...th, width }}>{x}</th>)}</tr></thead>
               <tbody>{shown.map(a => (
                 <tr key={a.key} data-campaign-account={a.key}>
-                  <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 500, color: SA.text, overflowWrap: 'anywhere' }}>{['employer', 'target', 'partner'].includes(a.type) ? <button type="button" style={{ ...linkBtn, textAlign: 'left' }} onClick={() => openRecord(a)}>{a.name}</button> : a.name}</th>
+                  <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 500, color: SA.text, overflowWrap: 'anywhere' }}>{['employer', 'target', 'partner'].includes(a.type) ? <button type="button" style={{ ...linkBtn, textAlign: 'left' }} onClick={() => openRecord(a)}>{a.name}</button> : a.name}{a.vertical_tier && <div data-campaign-account-tier style={{ fontSize: 11.5, fontWeight: 400, color: SA.muted }}>{a.vertical_tier}</div>}</th>
                   <td style={{ ...td, ...numStyle }}>{md(a.first_touch)}</td>
-                  <td style={{ ...td, ...numStyle }}>{a.employees ? num(a.employees) : 'unknown'}</td>
+                  <td style={{ ...td, ...numStyle }}>{a.employees ? num(a.employees) : 'unknown'}{a.employees_note && <div style={{ fontSize: 11.5, color: SA.muted }}>{a.employees_note}</div>}</td>
                   <td style={td}>{STEPS_OF.filter(([key]) => a[key]).map(([, word]) => word).join(' · ') || 'nothing yet'}</td>
                 </tr>
               ))}</tbody>

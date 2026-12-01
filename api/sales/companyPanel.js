@@ -1,4 +1,4 @@
-import { VERTICALS, kindOf, verticalOf, verticalLabel } from '../../src/constants/verticals.js';
+import { kindOf, verticalOf, verticalLabel, storedVertical, tierWords } from '../../src/constants/verticals.js';
 import { CLIENT_STATUS_LABEL } from '../../src/constants/clients.js';
 import { applyTodo } from './todoWrite.js';
 import { CLIENT_COLS } from './clientCols.js';
@@ -89,12 +89,14 @@ async function promotedTo(supabase, businessId, t) {
 
 // company-plan-v1 Q3: a record's vertical as the company window shows it - the typed override when there is one, else
 // what the code table derives (and from what), else nothing.
-const VERTICAL_COLS = 'vertical, apollo_firmographics';
+const VERTICAL_COLS = 'vertical, vertical_via, apollo_firmographics';
 export function verticalFact(type, r, extra = {}) {
   const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category });
-  const derived = verticalOf({ kind, industry: r.apollo_firmographics?.industry, ...extra });
-  const typed = VERTICALS.includes(r.vertical) ? r.vertical : null, now = typed || derived.vertical;
-  return { typed, derived: derived.vertical, derived_via: derived.via, via: typed ? 'typed' : derived.via, value: now, word: verticalLabel({ kind, vertical: now }), kind };
+  // A vertical a fill stored (it carries a via) is DERIVED, never typed; the tier says where the value came from.
+  const { override, filled } = storedVertical(r);
+  const derived = verticalOf({ kind, industry: r.apollo_firmographics?.industry, filled, ...extra });
+  const typed = override, now = typed || derived.vertical, via = typed ? 'typed' : derived.via;
+  return { typed, derived: derived.vertical, derived_via: derived.via, via, tier: now ? tierWords(via) : null, value: now, word: verticalLabel({ kind, vertical: now }), kind };
 }
 
 async function loadRecord(supabase, businessId, type, id) {
