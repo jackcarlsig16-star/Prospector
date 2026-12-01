@@ -58,8 +58,8 @@ const body = (over = {}) => ({
 const step = (key, n) => ({ key, n });
 const funnel = () => ({ rollup: { approached: 18, audience: { sum: 4200, unknown: 1 }, steps: [step('visited', 6), step('returned', 2), step('identified', 1), step('replied', 1), step('meeting', 2), step('client', 1)] }, clients: { verbal_words: '+ 1 verbal yes' } });
 const lookup = id => ({ color: id === 'u-jack' ? '#6F8CF0' : '#C97626' });
-const onNav = jest.fn();
-const view = (props = {}) => render(<PlanView businessId="b1" canEdit isOwner meId="u-jack" lookup={lookup} onNav={onNav} {...props} />);
+const onNav = jest.fn(), onOpenFunnel = jest.fn();
+const view = (props = {}) => render(<PlanView businessId="b1" canEdit isOwner meId="u-jack" lookup={lookup} onNav={onNav} onOpenFunnel={onOpenFunnel} {...props} />);
 const plain = s => s.replace(/[▲▼●○]/g, '');
 const text = sel => { const t = document.querySelector(sel)?.textContent; return t == null ? t : plain(t); };
 const rowOf = name => document.querySelector(`[data-plan-row="${name}"]`);
@@ -122,7 +122,7 @@ test('P13-P16: an open company goal shows its band - the compact funnel for the 
   fireEvent.click(within(band).getByRole('button', { name: 'Today verbs' }));
   expect(onNav).toHaveBeenLastCalledWith('actions', null);
   fireEvent.click(within(band).getByRole('button', { name: 'Open the Funnel ▸' }));
-  expect(onNav).toHaveBeenLastCalledWith('dashboard', 'funnel');
+  expect(onOpenFunnel).toHaveBeenLastCalledWith(2027);
   expect(text('[data-plan-obstacle]')).toBe('List quality');
   expect(band.textContent).toContain('Jack changed the target · Jan 12 · “two pilots slipped” · 2 notes');
   expect(text('[data-plan-allocation="company"]')).toBe('Verticals: children add to 30 of 100 · unallocated 70');

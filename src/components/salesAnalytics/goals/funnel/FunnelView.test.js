@@ -120,6 +120,17 @@ test('the cohort control: a month and a range each re-read the one route', async
   await waitFor(() => expect(goalsApi.accountFunnel).toHaveBeenLastCalledWith('b1', '2026-11-01_2026-11-15'));
 });
 
+test('opened from the plan: the Funnel lands on the plan year as a first-touch range, and says so when it is left', async () => {
+  const onLeave = jest.fn();
+  const { unmount } = view({ initialYear: 2027, onLeave });
+  await waitFor(() => expect(goalsApi.accountFunnel).toHaveBeenCalledWith('b1', '2027-01-01_2027-12-31'));
+  expect(goalsApi.accountFunnel).not.toHaveBeenCalledWith('b1', 'all');
+  expect(screen.getByLabelText('First touch from')).toHaveValue('2027-01-01');
+  expect(screen.getByLabelText('First touch to')).toHaveValue('2027-12-31');
+  unmount();
+  expect(onLeave).toHaveBeenCalledTimes(1);
+});
+
 test('accounts: chips filter, the search narrows, a header sorts; a company with a record opens its window, a name-only one is plain text', async () => {
   view();
   await screen.findByText(/4 companies approached/);

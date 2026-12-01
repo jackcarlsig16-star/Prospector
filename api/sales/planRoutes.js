@@ -10,6 +10,7 @@ import { loadWeekly } from './weeklyRoutes.js';
 import { weekEnded, YEAR_WEEKS } from './weeklyMetrics.js';
 import { saveTarget, targetsFor } from './goalsReportRoutes.js';
 import { logFlow } from './flowEvents.js';
+import { buildPlanEmail, PLAN_VERSIONS } from './teamEmails/planEmail.js';
 import { RECORD_TABLE, ownerPerson } from './companyFields.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
 import { buildPlan, verticalCard, funnelToDate, outcomeToDate, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords,
@@ -140,9 +141,24 @@ export async function planSnapshot(supabase, businessId, { now = Date.now() } = 
   try {
     const years = [...new Set((await liveGoals(supabase, businessId, null)).map(g => g.year))].sort();
     const out = [];
-    for (const year of years) { const r = await loadPlan(supabase, businessId, { year, now }); if (r.status === 200) out.push({ year, vision: r.body.vision?.text || null, tolerance_pct: r.body.tolerance.pct, goals: r.body.goals, verticals: r.body.verticals }); }
+    for (const year of years) { const r = await loadPlan(supabase, businessId, { year, now }); if (r.status === 200) out.push({ year, today: r.body.today, week_of_year: r.body.week_of_year, vision: r.body.vision?.text || null, tolerance_pct: r.body.tolerance.pct, goals: r.body.goals, verticals: r.body.verticals }); }
     return out.length ? { years: out } : null;
   } catch (e) { console.error('[plan] snapshot:', e.message); return null; }
+}
+
+// The year the monthly email is about, as the snapshot keeps it: this year when it has a line, else the next year that
+// has one (before the plan year opens), else the latest. null when there is no plan.
+export async function planForEmail(supabase, businessId, { now = Date.now() } = {}) {
+  const years = (await planSnapshot(supabase, businessId, { now }))?.years.filter(y => y.goals.length) || [];
+  const thisYear = Number(laDateString(new Date(now)).slice(0, 4));
+  return years.find(y => y.year === thisYear) || years.find(y => y.year > thisYear) || years[years.length - 1] || null;
+}
+// GET goals/plan/email?version=internal|investor (Member+): the email as it would be sent - subject, HTML, text. Reads only.
+export async function planEmailPreview(supabase, businessId, { version = 'internal', now = Date.now() } = {}) {
+  if (!PLAN_VERSIONS.includes(version)) return reply(400, { error: `version must be ${PLAN_VERSIONS.join(' or ')}` });
+  const plan = await planForEmail(supabase, businessId, { now });
+  if (!plan) return reply(404, { error: 'The plan has no line yet' });
+  return reply(200, buildPlanEmail(plan, { version }));
 }
 
 // ── Writes ──────────────────────────────────────────────────────────────────
@@ -448,6 +464,11 @@ export const listEventsRoute = route(listEvents, req => ({ id: req.params.id }))
 export const goalTodosRoute = route(goalTodos, req => ({ id: req.params.id }));
 const read = fn => async (req, res) => { try { const r = await fn(getSupabase(), req.params.businessId); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ error: e.message }); } };
 export const planLinesRoute = read(planLines);
+export async function planEmailPreviewRoute(req, res) {
+  if (!hasRole(req, req.params.businessId, 'member')) return res.status(403).json({ error: 'Members only' });
+  try { const r = await planEmailPreview(getSupabase(), req.params.businessId, { version: req.query.version ? String(req.query.version) : 'internal' }); res.status(r.status).json(r.body); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+}
 export const planPulseRoute = read(planPulse);
 export const setVerticalRoute = route(setVertical, () => ({}));
 export async function saveSettingsRoute(req, res) {

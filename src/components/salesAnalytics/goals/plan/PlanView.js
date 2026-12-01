@@ -128,7 +128,7 @@ function Owners({ data, lookup, isOwner, narrow, onAssign }) {
   );
 }
 
-export default function PlanView({ businessId, isOwner, meId, lookup, onNav }) {
+export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onOpenFunnel }) {
   const narrow = useMediaQuery('(max-width: 760px)');
   const [year, setYear] = useState(null);
   const [data, setData] = useState(null);
@@ -221,7 +221,7 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav }) {
             <div role="cell"><Status row={r} /></div>
             <div role="cell">{more(r)}</div>
           </div>
-          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onNotes={() => r.can_edit && setEdit({ id: r.id })} /></div></div>}
+          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onOpenFunnel={onOpenFunnel} onNotes={() => r.can_edit && setEdit({ id: r.id })} /></div></div>}
         </Fragment>
       ))}
       {rows.length === 0 && <div data-plan-empty style={{ padding: 18, ...note }}>No goal lines for {year} yet.{isOwner ? ' Add the first with + Goal: name it, pick what it is measured by, and type its target.' : ' The workspace owner adds them.'} Nothing is filled in for you.</div>}

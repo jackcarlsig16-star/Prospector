@@ -8,7 +8,7 @@ Prospector is a React SPA (Create React App) deployed on Render, built as a sale
 
 | Command | What it does |
 |---|---|
-| `/ship [msg]` | `npm run build` → `git add -A` → commit → `git push origin main` |
+| `/ship-prospector [msg]` | `npm run build` → `git add -A` → commit → `git push origin main` |
 | `/deadcode ComponentName` | Scan component for dead code, list candidates, remove on approval |
 | `/audit` | Security/quality audit |
 | `/spec` | Implements a spec file |
@@ -18,7 +18,7 @@ Prospector is a React SPA (Create React App) deployed on Render, built as a sale
 | `/cleanup` | Repo-wide dead-file/duplicate-logic/scratch-artifact hygiene pass — reports findings and waits for approval before removing anything. Opt-in only, run manually when Jack wants a pass — never runs automatically. |
 | `/verify <stage>` | Runs the sales unit suites one at a time (4-min cap each), then `scripts/verify/<stage>.*` if it exists, under the Testing rules; prints counts + the restored line |
 
-Always run `/ship` to deploy. Never push without building first.
+Always run `/ship-prospector` to deploy. Never push without building first.
 
 ---
 

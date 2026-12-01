@@ -20,12 +20,16 @@ export const HOSPITALITY_WORDS = /hospitality|hotel|motel/i;
 export const HOSPITALITY_INDUSTRIES = ['Hospitality', 'Hotels', 'Leisure, Travel & Tourism', 'Restaurants', 'Gambling & Casinos'];
 // A partner's stored category, in order: the named ones first, then any finance category.
 export const CATEGORY_VERTICAL = [
-  ['brokers_consultants', /benefits consultants|benefits brokers/i],
+  ['brokers_consultants', /benefits consultants|benefits brokers|\bcpas?\b|tax & law/i],
   ['peo_platforms', /\bpeos?\b|perk marketplaces?|\bhr\s*\/\s*payroll|benefits admin|financial wellness|rental rewards/i],
-  ['membership', /membership orgs?/i],
+  ['membership', /membership orgs?|co-?opetition|housing counsel/i],
   ['government', /public sector|\bhfas?\b/i],
   ['wealth_banks_credit_unions', /\bbank|credit unions?|wealth|financ/i],
 ];
+// "Current Partners (active)" says where a partner stands, not what it sells into: it never names a vertical, and a
+// company that also carries a real category is read by that one.
+export const STATUS_CATEGORY = /current partners/i;
+export const categoryOf = list => list.filter(Boolean).find(c => !STATUS_CATEGORY.test(c)) || list.find(Boolean) || null;
 
 const words = s => String(s || '').replace(/^\s*\d+\.\s*/, '').trim();
 const same = (a, b) => words(a).toLowerCase() === b.toLowerCase();
@@ -37,7 +41,7 @@ export const kindOf = ({ type, targetKind = null, category = null } = {}) => (ty
 export function verticalOf({ kind, override = null, category = null, industry = null, cohortText = null } = {}) {
   if (VERTICALS.includes(override)) return { vertical: override, via: 'typed' };
   if (kind === 'partner') {
-    const hit = words(category) && CATEGORY_VERTICAL.find(([, re]) => re.test(words(category)));
+    const hit = words(category) && !STATUS_CATEGORY.test(category) && CATEGORY_VERTICAL.find(([, re]) => re.test(words(category)));
     return hit ? { vertical: hit[0], via: 'category' } : { vertical: null, via: null };
   }
   if (kind === 'employer') {

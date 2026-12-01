@@ -1,6 +1,6 @@
 import { WEEKDAYS, EVERY_DAY, laClock } from './scheduler.js';
 import { getGrant } from '../../lib/microsoftGrants.js';
-import { sendTeamEmail, loadSettings, loadMembers, senderOf, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR } from './send.js';
+import { sendTeamEmail, loadSettings, loadMembers, senderOf, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR } from './send.js';
 import { loadVisitorData, loadRankedBook, loadCumulative, buildVisitorEmail, dayWindowFor } from './visitorEmail.js';
 import { dueAlerts, sendClientAlert } from './clientAlert.js';
 import { visitorsTrend } from '../visitTrend.js';
@@ -10,6 +10,8 @@ import { loadWeekly } from '../weeklyRoutes.js';
 import { buildWeeklyEmail } from './weeklyEmail.js';
 import { writeFunnelSnapshot, loadAccountFunnel } from '../accountFunnelRoutes.js';
 import { buildFunnelEmail } from './funnelEmail.js';
+import { planForEmail } from '../planRoutes.js';
+import { buildPlanEmail } from './planEmail.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -18,6 +20,7 @@ export const EMAIL_CATCHUP_MIN = 300; // 07:00 -> 12:00 LA (REVISABLE, FIX visit
 export const VISITOR_EMAIL_JOB = 'team-visitor-email';
 export const WEEKLY_EMAIL_JOB = 'team-weekly-email';
 export const FUNNEL_EMAIL_JOB = 'team-funnel-email';
+export const PLAN_EMAIL_JOB = 'team-plan-email';
 export const FRIDAY = [5];
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const timeLabel = iso => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -136,6 +139,27 @@ export async function funnelEmailDaysFor(supabase, businessId, now = Date.now())
   return settings?.funnel_on && !settings.funnel_pending && laClock(now).date.endsWith('-01') ? EVERY_DAY : [];
 }
 
+// company-plan-v1 C5 - the monthly plan email: the plan year as the monthly snapshot keeps it (planForEmail is the
+// snapshot's own read), built and sent through the one send path to the visitor email's list. OFF until the owner turns
+// its switch on; a test goes to the sender whatever the switch says, in the version asked for. The scheduled send is
+// the internal version; the investor version only ever leaves as a test to the sender, to be forwarded by hand.
+export async function planEmailJob(supabase, businessId, { now = Date.now(), deps, test = false, version = 'internal' } = {}) {
+  const settings = await loadSettings(supabase, businessId);
+  if (!settings) return { status: 'skipped', reason: 'no team email settings' };
+  if (settings.plan_pending) return { status: 'skipped', reason: PLAN_PENDING_ERROR };
+  if (!settings.plan_on && !test) return { status: 'skipped', reason: 'plan email is off' };
+  const plan = await planForEmail(supabase, businessId, { now });
+  if (!plan) return { status: 'skipped', reason: 'the plan has no line yet' };
+  const mail = buildPlanEmail(plan, { version });
+  if (/@/.test(mail.text) || /@/.test(mail.subject)) return { status: 'skipped', reason: 'refused: the email holds an address' };
+  const sent = await sendTeamEmail(supabase, businessId, { kind: 'plan', subject: mail.subject, html: mail.html, text: mail.text, slot: laClock(now).date, test }, deps);
+  return { ...sent, version, year: plan.year, goals: mail.goals, subject: mail.subject };
+}
+export async function planEmailDaysFor(supabase, businessId, now = Date.now()) {
+  const settings = await loadSettings(supabase, businessId);
+  return settings?.plan_on && !settings.plan_pending && laClock(now).date.endsWith('-01') ? EVERY_DAY : [];
+}
+
 export async function clientAlertsJob(supabase, businessId, { now = Date.now(), deps } = {}) {
   const settings = await loadSettings(supabase, businessId);
   if (!settings?.client_on) return [];
@@ -176,6 +200,10 @@ export function hlJobs(d) {
     { name: FUNNEL_EMAIL_JOB, at: '07:15', days: EVERY_DAY, days_for: funnelEmailDaysFor, days_label: '1st of the month (by its switch)', scope: 'team', catchup_min: EMAIL_CATCHUP_MIN, run: async ({ supabase, scope, now }) => {
       const r = await funnelEmailJob(supabase, scope, { now, deps: d.deps });
       return { status: r.status, recipients: r.recipients ?? 0, approached: r.approached ?? 0 };
+    } },
+    { name: PLAN_EMAIL_JOB, at: '07:20', days: EVERY_DAY, days_for: planEmailDaysFor, days_label: '1st of the month (by its switch)', scope: 'team', catchup_min: EMAIL_CATCHUP_MIN, run: async ({ supabase, scope, now }) => {
+      const r = await planEmailJob(supabase, scope, { now, deps: d.deps });
+      return { status: r.status, recipients: r.recipients ?? 0, goals: r.goals ?? 0 };
     } },
     { name: 'client-alerts', scope: 'team', run: ({ supabase, scope, now }) => clientAlertsJob(supabase, scope, { now, deps: d.deps }) },
   ];

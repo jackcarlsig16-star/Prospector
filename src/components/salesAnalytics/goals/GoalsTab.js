@@ -78,6 +78,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   // null until the first choice: actions-v2 REV2 A1 defaults it to the signed-in Member (Team for a Viewer).
   const [ownerSlug, setOwnerSlug] = useState(() => new URLSearchParams(window.location.search).get('owner') || readStored(OWNER_KEY) || null);
   const [members, setMembers] = useState([]);
+  const [funnelYear, setFunnelYear] = useState(null);
   const [me, setMe] = useState(null);
   const [todos, setTodos] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -247,8 +248,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}
-        {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} />}
-        {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} />}
+        {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} initialYear={funnelYear} onLeave={() => setFunnelYear(null)} />}
+        {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} onOpenFunnel={year => { setFunnelYear(year); onNav('dashboard', 'funnel'); }} />}
         {section === 'settings' && view === 'plan' && me && <PlanSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'dashboard' && view === 'analytics' && analytics}

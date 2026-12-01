@@ -863,6 +863,7 @@ app.get('/api/sales/:businessId/goals/plan', salesModuleRoute('./api/sales/planR
 app.post('/api/sales/:businessId/goals/plan', salesModuleRoute('./api/sales/planRoutes.js', 'createGoalRoute', 'goals/plan POST'));
 app.get('/api/sales/:businessId/goals/plan/lines', salesModuleRoute('./api/sales/planRoutes.js', 'planLinesRoute', 'goals/plan/lines'));
 app.get('/api/sales/:businessId/goals/plan/pulse', salesModuleRoute('./api/sales/planRoutes.js', 'planPulseRoute', 'goals/plan/pulse'));
+app.get('/api/sales/:businessId/goals/plan/email', salesModuleRoute('./api/sales/planRoutes.js', 'planEmailPreviewRoute', 'goals/plan/email'));
 app.put('/api/sales/:businessId/goals/plan/settings', salesModuleRoute('./api/sales/planRoutes.js', 'saveSettingsRoute', 'goals/plan/settings PUT'));
 app.patch('/api/sales/:businessId/goals/plan/vertical', salesModuleRoute('./api/sales/planRoutes.js', 'setVerticalRoute', 'goals/plan/vertical PATCH'));
 app.post('/api/sales/:businessId/goals/plan/events/:id/undo', salesModuleRoute('./api/sales/planRoutes.js', 'undoEventRoute', 'goals/plan/events/:id/undo POST'));

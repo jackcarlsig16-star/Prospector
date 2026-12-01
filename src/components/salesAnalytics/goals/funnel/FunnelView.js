@@ -81,12 +81,15 @@ const Count = ({ n, of, onOpen, label }) => (
   </span>
 );
 
-export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId }) {
+export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId, initialYear = null, onLeave = null }) {
   const narrow = useMediaQuery('(max-width: 720px)');
-  const [mode, setMode] = useState('all');
+  // The plan's "Open the Funnel" lands on the plan year's first-touch cohort, shown as the range it is.
+  const yearRange = initialYear ? { from: `${initialYear}-01-01`, to: `${initialYear}-12-31` } : null;
+  const [mode, setMode] = useState(yearRange ? 'range' : 'all');
   const [month, setMonth] = useState('');
-  const [range, setRange] = useState({ from: '', to: '' });
-  const [applied, setApplied] = useState(null);
+  const [range, setRange] = useState(yearRange || { from: '', to: '' });
+  const [applied, setApplied] = useState(yearRange);
+  useEffect(() => () => { if (onLeave) onLeave(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [on, setOn] = useState({});

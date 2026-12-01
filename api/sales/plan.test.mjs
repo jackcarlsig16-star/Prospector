@@ -379,7 +379,7 @@ test('C5 + C6: the snapshot keeps the plan as the page reads it (nothing when th
 
 test('rulings C-3 + C-8: Public Sector & HFAs is government; an approached line also takes a to-do on a company that moved to Contacted in the period and a person still to mark contacted', async () => {
   const { verticalOf } = await import('../../src/constants/verticals.js');
-  assert.deepEqual([verticalOf({ kind: 'partner', category: '12. Public Sector & HFAs' }).vertical, verticalOf({ kind: 'partner', category: 'CPA, Tax & Law' }).vertical], ['government', null]);
+  assert.deepEqual([verticalOf({ kind: 'partner', category: '12. Public Sector & HFAs' }).vertical, verticalOf({ kind: 'partner', category: 'Unheard-of category' }).vertical], ['government', null]);
   const records = classifyRecords({
     opportunities: [{ id: id(1), stage: 'contacted' }, { id: id(2), stage: 'responded' }, { id: id(3), stage: 'target' }, { id: id(4), stage: 'contacted' }],
     stageMoves: [{ opportunity_id: id(1), to_stage: 'contacted', changed_at: '2027-02-03T20:00:00Z' }, { opportunity_id: id(1), to_stage: 'responded', changed_at: '2027-02-09T20:00:00Z' }, { opportunity_id: id(2), to_stage: 'contacted', changed_at: '2026-12-15T20:00:00Z' }, { opportunity_id: id(3), to_stage: 'lost', changed_at: '2027-02-04T20:00:00Z' }],
@@ -401,4 +401,156 @@ test('rulings C-3 + C-8: Public Sector & HFAs is government; an approached line 
     ['was: Approach employers', 'now: Approach employers', 'already counts toward it', null],
     ['was: no link', 'now: Approach employers', null, { link_type: null, link_id: null }]]);
   assert.ok((await verb.plan(sb, { businessId: B }, [], { goal_id: id(99) })).cant);
+});
+
+test('Stage 2 rulings: the four partner categories - CPA, Tax & Law Firms is brokers · consultants; Co-opetition & Housing Counseling is membership; Current Partners (active) is a status that names no vertical and yields to a real category; HR Research & Thought Leadership stays Partner · other', async () => {
+  const { verticalOf, verticalLabel, categoryOf } = await import('../../src/constants/verticals.js');
+  const v = category => verticalOf({ kind: 'partner', category }).vertical;
+  assert.deepEqual([v('11. CPA, Tax & Law Firms'), v('14. Co-opetition & Housing Counseling'), v('1. Current Partners (active)'), v('13. HR Research & Thought Leadership')], ['brokers_consultants', 'membership', null, null]);
+  assert.equal(verticalLabel({ kind: 'partner', vertical: v('13. HR Research & Thought Leadership') }), 'Partner · other');
+  assert.equal(categoryOf(['1. Current Partners (active)', null, 'PEOs']), 'PEOs', 'the other category is the one read');
+  assert.equal(v(categoryOf(['1. Current Partners (active)', 'PEOs'])), 'peo_platforms');
+  assert.equal(categoryOf(['1. Current Partners (active)']), '1. Current Partners (active)');
+  assert.equal(categoryOf([null, undefined]), null);
+});
+
+// ---- Stage 3: the monthly plan email (C5, P36-P39) ----
+import { buildPlanEmail, PLAN_VERSIONS, PLAN_METHOD, PLAN_FOOT } from './teamEmails/planEmail.js';
+import { planForEmail, planEmailPreview } from './planRoutes.js';
+import { planEmailJob, planEmailDaysFor, hlJobs, PLAN_EMAIL_JOB } from './teamEmails/jobs.js';
+import { loadSettings, KINDS, PLAN_PENDING_ERROR } from './teamEmails/send.js';
+import { sendTest, updateTeamEmails, teamEmailState } from './teamEmails/settings.js';
+
+const planDb = (extra = {}) => db({
+  sales_plan_goals: [
+    g(1, { name: 'Companies approached', target: 100, owner_user_id: JACK, obstacle: 'Zzobstacle list quality' }),
+    g(2, { parent_id: id(1), level: 'quarter', name: 'Q1', period_start: '2027-01-01', period_end: '2027-03-31', target: 30 }), g(3, { parent_id: id(1), level: 'quarter', name: 'Q2', period_start: '2027-04-01', period_end: '2027-06-30', target: null }),
+    g(4, { parent_id: id(1), name: 'Hotels', vertical: 'hospitality', owner_user_id: CY, target: 10 }),
+    g(5, { name: 'Meetings held', measure_key: 'meeting', owner_user_id: null, target: null }),
+    g(6, { name: 'A home for every hourly worker', measure_kind: null, measure_key: null, owner_user_id: null }),
+  ], ...extra,
+});
+
+test('C5 the plan email: tables and inline styles only; both versions carry the vision, the goals with "on pace for" as a count, the lead goal by quarter, the seven verticals, the four funnel tiles and the method box; gaps are said, never left out', async () => {
+  stubReads();
+  assert.equal(await planForEmail(db(), B, { now: FEB19 }), null, 'no plan, no email');
+  const sb = planDb();
+  const plan = await planForEmail(sb, B, { now: FEB19 });
+  assert.deepEqual([plan.year, plan.today, plan.week_of_year, plan.vision], [2027, '2027-02-19', 7, 'A home for every hourly worker']);
+  assert.equal((await planForEmail(sb, B, { now: NOV30 })).year, 2027, 'before the year opens, the next year that has a line');
+  const internal = buildPlanEmail(plan), investor = buildPlanEmail(plan, { version: 'investor' });
+  assert.deepEqual(PLAN_VERSIONS, ['internal', 'investor']);
+  assert.throws(() => buildPlanEmail(plan, { version: 'board' }), /version must be/);
+  assert.equal(internal.subject, '2027 plan · February snapshot — 2 goals · as of Feb 19');
+  assert.deepEqual([internal.goals, internal.quarters, internal.obstacles, investor.obstacles], [2, 2, 1, 0]);
+  const lines = internal.text.split('\n');
+  assert.equal(lines[1], 'As of Feb 19, 2027 · week 7 of 52 · actuals are read from the Scorecard and the account funnel');
+  assert.deepEqual(lines.slice(lines.indexOf('GOALS'), lines.indexOf('GOALS') + 4), ['GOALS', 'Goal · Owner · To date · On pace for · Goal · Status',
+    'Companies approached · Jack · 4 · ~29 · 100 · ▼ Behind', 'Meetings held · No owner · 1 · — · — · No target yet']);
+  assert.deepEqual(lines.slice(lines.indexOf('THE LEAD GOAL BY QUARTER'), lines.indexOf('THE LEAD GOAL BY QUARTER') + 4), ['THE LEAD GOAL BY QUARTER', 'Companies approached', 'Q1: goal 30 · to date 4', 'Q2: goal No target yet · to date —']);
+  const v = lines.indexOf('BY VERTICAL');
+  assert.deepEqual(lines.slice(v + 1, v + 9), ['Vertical · Owner · Approached · Meetings · Clients · Status', 'Hospitality · Cyrus · 2 · 1 · 1 · ▲ Ahead', 'Real estate · No owner · 1 · 0 · 0 · —',
+    'Wealth · banks · credit unions · No owner · 0 · 0 · 0 · —', 'Government · No owner · 0 · 0 · 0 · —', 'Brokers · consultants · No owner · 0 · 0 · 0 · —', 'PEO · platforms · No owner · 0 · 0 · 0 · —', 'Membership · No owner · 0 · 0 · 0 · —']);
+  assert.ok(internal.text.includes('THE ACCOUNT FUNNEL · COMPANIES FIRST APPROACHED IN 2027\nApproached 4 · Came back 0 · Meetings 1 · Clients 1'));
+  assert.ok(internal.text.includes('OBSTACLES · INTERNAL\nCompanies approached: Zzobstacle list quality'));
+  for (const mail of [internal, investor]) {
+    assert.ok(mail.text.includes(`How to read this. ${PLAN_METHOD}`) && /is a count, not a forecast/.test(mail.html), 'the method box says it is not a forecast');
+    assert.ok(mail.text.includes('A home for every hourly worker') && mail.html.includes('A home for every hourly worker'));
+    assert.ok(!/<style|<img|<svg|<script|class=|display:\s*(?:flex|grid)|position:/i.test(mail.html), 'tables and inline styles only');
+    assert.ok((mail.html.match(/<table role="presentation"/g) || []).length >= 8);
+    assert.ok(!/%\s*(?:of|on pace|ahead|behind)|\d%/.test(mail.text), 'no percentage: pace and status are counts and words');
+    assert.ok(!/@/.test(mail.text + mail.subject + mail.html.replace(/font-family[^;"]*/g, '')), 'no address');
+    assert.ok(/~29/.test(mail.html) && />▼ Behind</.test(mail.html) && />No target yet</.test(mail.html));
+  }
+  // top-level vertical lines typed before the company-wide goal: the company-wide one still leads
+  const mixed = buildPlanEmail({ ...plan, goals: [{ ...plan.goals.find(r => r.name === 'Hotels'), parent_id: null, depth: 0 }, ...plan.goals.filter(r => r.name !== 'Hotels')] });
+  assert.deepEqual([mixed.goals, mixed.quarters, mixed.text.split('\n')[mixed.text.split('\n').indexOf('THE LEAD GOAL BY QUARTER') + 1]], [3, 2, 'Companies approached']);
+  // a plan with no vision and no quarters says so
+  const bare = db({ sales_plan_goals: [g(1, { target: 100 })] });
+  const b = buildPlanEmail(await planForEmail(bare, B, { now: NOV30 }));
+  assert.ok(b.text.includes('No vision line yet') && b.text.includes('No quarter split yet') && />No vision line yet</.test(b.html));
+  assert.equal(b.text.split('\n')[1], 'As of Nov 30, 2026 · the plan year opens Jan 1, 2027 · actuals are read from the Scorecard and the account funnel');
+  assert.ok(b.text.includes('Goal 1 · Jack · 0 · — · 100 · ○ Not started'));
+});
+
+test('P37 the investor plan email strips owners, obstacles and scores by rule: no member name, no Owner column, no obstacle, no link into the app; an unowned vertical reads "Not yet staffed"', async () => {
+  stubReads();
+  const sb = planDb();
+  const plan = await planForEmail(sb, B, { now: FEB19 });
+  // a field the builder has never heard of cannot ride through: the builder only ever sees investorPlan(plan)
+  const dirty = { ...plan, goals: plan.goals.map(r => ({ ...r, score: 97, tier: 'A', note: 'Zznote', todos: [{ text: 'call Zzperson' }] })) };
+  const investor = buildPlanEmail(dirty, { version: 'investor' });
+  const all = investor.subject + investor.text + investor.html;
+  for (const word of ['Jack', 'Cyrus', 'Claire', 'Zzobstacle', 'Zznote', 'Zzperson', 'Owner', 'No owner', 'Obstacle', 'OBSTACLES', 'What could stop it', 'Open the Plan', 'tab=dashboard', 'manage recipients', JACK, CY]) assert.ok(!all.includes(word), `the investor version holds ${word}`);
+  const lines = investor.text.split('\n');
+  assert.deepEqual(lines.slice(lines.indexOf('GOALS') + 1, lines.indexOf('GOALS') + 4), ['Goal · To date · On pace for · Goal · Status', 'Companies approached · 4 · ~29 · 100 · ▼ Behind', 'Meetings held · 1 · — · — · No target yet']);
+  const v = lines.indexOf('BY VERTICAL');
+  assert.deepEqual(lines.slice(v + 1, v + 4), ['Vertical · Approached · Meetings · Clients · Status', 'Hospitality · 2 · 1 · 1 · ▲ Ahead', 'Real estate · 1 · 0 · 0 · Not yet staffed']);
+  assert.equal(lines[lines.length - 1], PLAN_FOOT.investor);
+  assert.ok(!/<a /.test(investor.html), 'nothing links anywhere');
+  const internal = buildPlanEmail(dirty);
+  assert.ok(internal.text.includes('Cyrus') && internal.text.includes('Zzobstacle') && internal.text.endsWith(PLAN_FOOT.internal) && /Open the Plan/.test(internal.html));
+  const prev = await planEmailPreview(sb, B, { version: 'investor', now: FEB19 });
+  assert.deepEqual([prev.status, prev.body.version, /Cyrus|Zzobstacle/.test(JSON.stringify(prev.body))], [200, 'investor', false]);
+  assert.deepEqual([(await planEmailPreview(sb, B, { version: 'x' })).status, (await planEmailPreview(db(), B, { now: FEB19 })).status], [400, 404]);
+});
+
+test('C5 the plan email job: its switch ships OFF and sends nothing; "Send a test to me only" goes to the sending mailbox alone in the version asked for, through the one send path; ON runs on the first of the LA month; no plan sends nothing; before the migration every door says so', async () => {
+  stubReads();
+  assert.ok(KINDS.includes('plan'));
+  const OWNER_MAIL = addr('jack');
+  const team = (plan_on, goals = true) => planDb({
+    ...(goals ? {} : { sales_plan_goals: [] }),
+    sales_team_email_settings: [{ business_id: B, sender_user_id: null, visitor_on: true, client_on: true, client_alert_since: '2026-11-01T00:00:00Z', weekend_on: false, funnel_tables: false, weekly_on: false, funnel_on: false, plan_on }],
+    sales_team_email_recipients: [{ id: 'r1', business_id: B, address: addr('ana'), visitor_email: true, client_alert: true, added_at: '2026-11-04T01:00:00Z', archived_at: null }, { id: 'r2', business_id: B, address: addr('bo'), visitor_email: true, client_alert: true, added_at: '2026-11-04T02:00:00Z', archived_at: null }],
+    sales_team_email_sends: [], sales_team_email_changes: [], sales_job_slots: [], visit_pull_runs: [],
+  });
+  const graph = () => {
+    const calls = [];
+    const grant = { scopes: ['Mail.Send'], error: null, account_email: OWNER_MAIL, connected_at: '2026-11-03T00:00:00Z' };
+    return { calls, grantOf: async () => grant, deps: { now: () => FEB19, getGrant: async () => grant, accessTokenFor: async () => 'tok', fetch: async (url, init) => { calls.push(Buffer.from(init.body, 'base64').toString('utf8')); return { status: 202, ok: true, json: async () => ({}) }; } } };
+  };
+  const off = team(false), g1 = graph();
+  assert.deepEqual(await planEmailJob(off, B, { now: FEB19, deps: g1.deps }), { status: 'skipped', reason: 'plan email is off' });
+  assert.equal(g1.calls.length, 0);
+  const t = await sendTest(off, { businessId: B, body: { kind: 'plan', version: 'investor' }, isOwner: true, deps: g1.deps });
+  assert.deepEqual([t.status, t.body.status, t.body.recipients, t.body.version, t.body.year, t.body.goals], [200, 'sent', 1, 'investor', 2027, 2]);
+  assert.match(t.body.subject, /^2027 plan · \w+ snapshot — 2 goals · as of \w+ \d+$/);
+  assert.equal(g1.calls.length, 1);
+  assert.ok(g1.calls[0].startsWith(`To: ${OWNER_MAIL}\r\n`), 'the sending mailbox only, never the list');
+  assert.deepEqual(off.db.sales_team_email_sends.map(r => [r.kind, r.test, r.recipients, r.status]), [['plan', true, 1, 'sent']]);
+  assert.equal(/@/.test(JSON.stringify(t.body)), false);
+  assert.equal(off.db.sales_team_email_settings[0].plan_on, false, 'a test never turns the switch');
+  assert.equal((await sendTest(off, { businessId: B, body: { kind: 'plan', version: 'x' }, isOwner: true, deps: g1.deps })).status, 400);
+  assert.equal((await sendTest(off, { businessId: B, body: { kind: 'plan' }, isOwner: false, deps: g1.deps })).status, 403);
+  assert.deepEqual(await planEmailDaysFor(off, B, Date.parse('2027-02-01T16:00:00Z')), []);
+
+  const on = team(true), g2 = graph();
+  assert.equal((await planEmailDaysFor(on, B, Date.parse('2027-02-01T16:00:00Z'))).length, 7);
+  assert.deepEqual(await planEmailDaysFor(on, B, Date.parse('2027-02-02T16:00:00Z')), []);
+  const r = await planEmailJob(on, B, { now: FEB19, deps: g2.deps });
+  assert.deepEqual([r.status, r.recipients, r.version, r.year], ['sent', 2, 'internal', 2027]);
+  const job = hlJobs({ runApolloSync: async () => ({}), pull: async () => ({}), deps: {} }).find(j => j.name === PLAN_EMAIL_JOB);
+  assert.ok(job && job.at === '07:20' && job.scope === 'team');
+  assert.equal((await teamEmailState(on, B, JACK, { isOwner: true, grantOf: g2.grantOf, now: FEB19 })).body.plan_on, true);
+  assert.equal((await updateTeamEmails(on, { businessId: B, userId: JACK, body: { plan_on: false }, isOwner: true, grantOf: g2.grantOf })).body.plan_on, false);
+  assert.equal((await updateTeamEmails(on, { businessId: B, userId: JACK, body: { plan_on: 'yes' }, isOwner: true, grantOf: g2.grantOf })).status, 400);
+  assert.equal((await updateTeamEmails(on, { businessId: B, userId: CY, body: { plan_on: true }, isOwner: false, grantOf: g2.grantOf })).status, 403);
+
+  const empty = team(true, false), g4 = graph();
+  assert.deepEqual(await planEmailJob(empty, B, { now: FEB19, deps: g4.deps }), { status: 'skipped', reason: 'the plan has no line yet' });
+  const te = await sendTest(empty, { businessId: B, body: { kind: 'plan' }, isOwner: true, deps: g4.deps });
+  assert.deepEqual([te.status, te.body.status, te.body.reason, g4.calls.length], [200, 'skipped', 'the plan has no line yet', 0]);
+
+  const base = team(false), g3 = graph();
+  const pending = { ...base, from: tb => (tb === 'sales_team_email_settings' ? { ...base.from(tb), select: cols => (/plan_on/.test(cols) ? { eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '42703', message: 'column sales_team_email_settings.plan_on does not exist' } }) }) } : base.from(tb).select(cols)) } : base.from(tb)) };
+  const ps = await loadSettings(pending, B);
+  assert.deepEqual([ps.plan_pending, ps.funnel_pending, ps.funnel_on], [true, undefined, false]);
+  assert.ok(!('plan_on' in (await teamEmailState(pending, B, JACK, { isOwner: true, grantOf: g3.grantOf, now: FEB19 })).body));
+  assert.deepEqual(await planEmailJob(pending, B, { now: FEB19, deps: g3.deps, test: true }), { status: 'skipped', reason: PLAN_PENDING_ERROR });
+  assert.equal((await sendTest(pending, { businessId: B, body: { kind: 'plan' }, isOwner: true, deps: g3.deps })).status, 503);
+  assert.equal((await updateTeamEmails(pending, { businessId: B, userId: JACK, body: { plan_on: true }, isOwner: true, grantOf: g3.grantOf })).status, 503);
+  assert.deepEqual(await planEmailDaysFor(pending, B, Date.parse('2027-02-01T16:00:00Z')), []);
+  assert.equal(g3.calls.length, 0);
+  assert.match(fs.readFileSync(new URL('../../supabase/migrations/20261206_company_plan_v1_stage3.sql', import.meta.url), 'utf8'), /plan_on boolean NOT NULL DEFAULT false[\s\S]*'funnel', 'plan'\)/);
 });

@@ -6,11 +6,14 @@ import { connectMicrosoft, enableTeamSending } from '../../ConnectionsPage';
 
 // homelover-team-emails-v1 T2 (REV2) - Sales › Settings › Team emails. The owner edits everything; everyone else
 // reads (counts only - the server never hands a non-owner an address). Every list change can be undone for 10 s.
-const KIND_LABEL = { visitor: 'Visitor email', client: 'New-client alert', weekly: 'Weekly funnel email', funnel: 'Account funnel email' };
+const KIND_LABEL = { visitor: 'Visitor email', client: 'New-client alert', weekly: 'Weekly funnel email', funnel: 'Account funnel email', plan: 'Plan email' };
 // audience-funnel-v1 T5: the monthly account funnel email - its own switch (OFF until the owner turns it on), the
 // visitor email's list; a test goes to the owner in the version picked (internal, or the investor one to forward).
 // Its row is absent until its migration has run.
 const FUNNEL_VERSIONS = [['internal', 'Internal version'], ['investor', 'Investor version']];
+// company-plan-v1 C5: the monthly plan email - the same shape (its own switch, OFF; a test to the owner in either
+// version; the scheduled send is the internal one). Its row is absent until its migration has run.
+const VERSIONED = ['funnel', 'plan'];
 // weekly-funnel-v1 W7: the Friday weekly funnel email - its own switch (OFF until the owner turns it on), the visitor
 // email's list, the same test send and Send to team now. Its row is absent until its migration has run.
 const NOW_WORDS = { visitor: "today's visitor email", weekly: "this week's funnel email" };
@@ -29,7 +32,7 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
   const [note, setNote] = useState(null); // { text, changeId? }
   const [clients, setClients] = useState([]);
   const [testClient, setTestClient] = useState('');
-  const [funnelVersion, setFunnelVersion] = useState('internal');
+  const [version, setVersion] = useState({ funnel: 'internal', plan: 'internal' });
   const [sendNow, setSendNow] = useState(null); // FIX visitor-email-top10-v1 follow-up: { kind, step: 'ask' | 'again' | 'again2', sent_at?, recipients? }
   const [capDraft, setCapDraft] = useState(null); // FIX touch-truth T4: the typed auto-add cap until it is saved
   const [weekendAsk, setWeekendAsk] = useState(null); // visitor-trend-v1 T4: 'ask' | 'sure' - two confirms before weekends turn on
@@ -85,7 +88,7 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
         <div style={{ flex: '1 1 260px', display: 'grid', gap: 2 }}>
           <b style={{ fontSize: 14, color: SA.text, fontWeight: 600 }}>{KIND_LABEL[kind]}</b>
           <span style={small}>
-            {kind === 'visitor' ? `${data.weekend_on ? 'Every day' : 'Weekdays'} at 7:00 AM PT · ` : kind === 'weekly' ? 'Fridays at 7:00 AM PT · the Scorecard’s rows with a 12-week strip each · the visitor email’s list · ' : kind === 'funnel' ? 'The 1st of each month at 7:15 AM PT · the Dashboard’s account funnel, internal version · the visitor email’s list · ' : 'Once per new client · '}
+            {kind === 'visitor' ? `${data.weekend_on ? 'Every day' : 'Weekdays'} at 7:00 AM PT · ` : kind === 'weekly' ? 'Fridays at 7:00 AM PT · the Scorecard’s rows with a 12-week strip each · the visitor email’s list · ' : kind === 'funnel' ? 'The 1st of each month at 7:15 AM PT · the Dashboard’s account funnel, internal version · the visitor email’s list · ' : kind === 'plan' ? 'The 1st of each month at 7:20 AM PT · the Plan as the monthly snapshot keeps it, internal version · the visitor email’s list · ' : 'Once per new client · '}
             {on ? n(c.count, 'recipient', 'recipients') : 'Off'}
             {c.dropped ? ` · ${c.dropped} outside ${domains} skipped` : ''}{c.capped ? ` · ${c.capped} over the ${data.max} cap` : ''}
           </span>
@@ -101,14 +104,14 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
                 {clients.map(cl => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
               </select>
             )}
-            {kind === 'funnel' && (
-              <select aria-label="Version for the test" value={funnelVersion} onChange={e => setFunnelVersion(e.target.value)} style={{ ...inputStyle, height: 36, maxWidth: 200 }}>
+            {VERSIONED.includes(kind) && (
+              <select aria-label={`Version for the ${KIND_LABEL[kind].toLowerCase()} test`} value={version[kind]} onChange={e => setVersion(v => ({ ...v, [kind]: e.target.value }))} style={{ ...inputStyle, height: 36, maxWidth: 200 }}>
                 {FUNNEL_VERSIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             )}
             <Btn disabled={!!busy || !data.ready || (kind === 'client' && !testClient)} style={{ height: 36 }}
-              onClick={() => act(`test-${kind}`, () => goalsApi.teamEmailTest(businessId, kind === 'client' ? { kind, opportunity_id: testClient } : kind === 'funnel' ? { kind, version: funnelVersion } : { kind }),
-                r => flash(r.status === 'sent' ? `Test sent to your mailbox (${n(r.recipients, 'recipient', 'recipients')})` : `Test not sent: ${STATUS_LABEL[r.status] || r.status}`))}>
+              onClick={() => act(`test-${kind}`, () => goalsApi.teamEmailTest(businessId, kind === 'client' ? { kind, opportunity_id: testClient } : VERSIONED.includes(kind) ? { kind, version: version[kind] } : { kind }),
+                r => flash(r.status === 'sent' ? `Test sent to your mailbox (${n(r.recipients, 'recipient', 'recipients')})` : `Test not sent: ${STATUS_LABEL[r.status] || r.status}${r.reason ? ` · ${r.reason}` : ''}`))}>
               {busy === `test-${kind}` ? 'Sending…' : 'Send a test to me only'}
             </Btn>
             {NOW_WORDS[kind] && (
@@ -272,7 +275,7 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
             : `Scheduler: not running in this server process (Render runs it; its startup log line reads "HomeLover scheduler on: ${data.scheduler.line}")`}
         </span>
       )}
-      <div>{['visitor', 'client', ...('weekly_on' in data ? ['weekly'] : []), ...('funnel_on' in data ? ['funnel'] : [])].map(emailRow)}{weekendRow}{capRow}{funnelRow}</div>
+      <div>{['visitor', 'client', ...('weekly_on' in data ? ['weekly'] : []), ...('funnel_on' in data ? ['funnel'] : []), ...('plan_on' in data ? ['plan'] : [])].map(emailRow)}{weekendRow}{capRow}{funnelRow}</div>
       {weekendDialog}
       {sendNowDialog}
       {!isOwner && <span style={small}>{n(data.total, 'address is', 'addresses are')} on the list.</span>}

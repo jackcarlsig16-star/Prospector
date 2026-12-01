@@ -6,7 +6,7 @@ import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { CLIENT_STATUSES } from '../../src/constants/clients.js';
-import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel } from '../../src/constants/verticals.js';
+import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf } from '../../src/constants/verticals.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
 // The page, the email, the CSV, Scout and the snapshot all read this - never a second computation.
@@ -151,7 +151,7 @@ export function accountFunnel(rows) {
     const kind = kindOf({ type: lead.type, targetKind: lead.rec?.kind, category: lead.rec?.suggested_category });
     const { vertical, via } = verticalOf({
       kind, override: classed.map(m => m.rec.vertical).find(Boolean),
-      category: classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null)).find(Boolean),
+      category: categoryOf(classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null))),
       industry: classed.map(m => m.rec.apollo_firmographics?.industry).find(Boolean), cohortText: stageRec?.cohort,
     });
     out.push({

@@ -268,3 +268,41 @@ test('W7: Weekly funnel email - absent before the migration; OFF with the Friday
   expect(within(read).queryByRole('checkbox')).toBeNull(); expect(within(read).queryByRole('button')).toBeNull();
   expect(read).toHaveTextContent('On');
 });
+
+// company-plan-v1 C5: the monthly plan email - its row appears once the state carries plan_on (the migration has run);
+// OFF by default; the owner picks a version and sends a test to themselves; there is no "Send to team now".
+test('C5: Plan email - absent before the migration; OFF with the monthly schedule; a test in the version picked; a test that could not be built says why; PATCH plan_on only; a member reads', async () => {
+  goalsApi.teamEmails.mockResolvedValue(owner);
+  const first = render(<TeamEmailsSettings businessId="b1" isOwner meId="u-owner" />);
+  await screen.findByText('Team emails');
+  expect(document.querySelector('[data-team-email-kind="plan"]')).toBeNull();
+  first.unmount();
+  const off = { ...owner, plan_on: false, counts: { ...owner.counts, plan: { count: 2, dropped: 0, capped: 0 } } };
+  goalsApi.teamEmails.mockResolvedValue(off);
+  goalsApi.updateTeamEmails.mockResolvedValue({});
+  const second = render(<TeamEmailsSettings businessId="b1" isOwner meId="u-owner" />);
+  await screen.findByText('Team emails');
+  const row = () => document.querySelector('[data-team-email-kind="plan"]');
+  await waitFor(() => expect(row()).not.toBeNull());
+  expect(row()).toHaveTextContent('Plan email');
+  expect(row()).toHaveTextContent('The 1st of each month at 7:20 AM PT');
+  expect(row()).toHaveTextContent('Off');
+  expect(within(row()).getByRole('checkbox')).not.toBeChecked();
+  expect(within(row()).queryByRole('button', { name: 'Send to team now' })).toBeNull();
+  goalsApi.teamEmailTest.mockResolvedValue({ status: 'sent', recipients: 1, version: 'investor' });
+  fireEvent.change(within(row()).getByLabelText('Version for the plan email test'), { target: { value: 'investor' } });
+  fireEvent.click(within(row()).getByRole('button', { name: 'Send a test to me only' }));
+  await waitFor(() => expect(goalsApi.teamEmailTest).toHaveBeenCalledWith('b1', { kind: 'plan', version: 'investor' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Test sent to your mailbox (1 recipient)');
+  goalsApi.teamEmailTest.mockResolvedValue({ status: 'skipped', recipients: 0, reason: 'the plan has no line yet' });
+  fireEvent.click(within(row()).getByRole('button', { name: 'Send a test to me only' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Test not sent: Not sent · the plan has no line yet'));
+  fireEvent.click(within(row()).getByRole('checkbox'));
+  await waitFor(() => expect(goalsApi.updateTeamEmails).toHaveBeenCalledWith('b1', { plan_on: true }));
+  second.unmount();
+  goalsApi.teamEmails.mockResolvedValue({ ...base, plan_on: false, counts: { ...base.counts, plan: { count: 2, dropped: 0, capped: 0 } } });
+  render(<TeamEmailsSettings businessId="b1" isOwner={false} meId="u-m" />);
+  await screen.findByText('Team emails');
+  await waitFor(() => expect(row()).not.toBeNull());
+  expect(within(row()).queryByRole('checkbox')).toBeNull(); expect(within(row()).queryByRole('button')).toBeNull();
+});

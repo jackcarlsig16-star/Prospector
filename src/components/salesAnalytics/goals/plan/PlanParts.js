@@ -96,12 +96,12 @@ export function CompactFunnel({ businessId, year, vertical = null }) {
 
 const LAST = { create: 'created the line', edit: 'edited the line', target: 'changed the target', split: 'split the line', assign: 'changed the owner', confirm: 'confirmed one', done: 'marked it done', archive: 'archived it', restore: 'restored it', undo: 'took a confirmation back' };
 export const lastChange = c => (c ? `${c.by || 'Someone'} ${LAST[c.kind] || c.kind} · ${md(c.at.slice(0, 10))}${c.note ? ` · “${c.note}”` : ''}` : 'No change yet');
-export function DetailBand({ businessId, row, features, onNav, onNotes, narrow }) {
+export function DetailBand({ businessId, row, features, onNav, onOpenFunnel, onNotes, narrow }) {
   return (
     <div data-plan-band={row.id} style={{ padding: narrow ? '12px 0 4px' : '12px 14px 14px 48px', borderBottom: narrow ? 0 : rule, background: SA.inset, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <span style={lbl}>The funnel under this goal · companies first approached in {row.year}{row.vertical_word ? ` · ${row.vertical_word}` : ''}</span>
-        <button type="button" onClick={() => onNav('dashboard', 'funnel')} style={{ background: 'none', border: 0, padding: 0, color: SA.link, fontSize: 12.5, cursor: 'pointer', font: 'inherit' }}>Open the Funnel ▸</button>
+        <button type="button" onClick={() => onOpenFunnel(row.year)} style={{ background: 'none', border: 0, padding: 0, color: SA.link, fontSize: 12.5, cursor: 'pointer', font: 'inherit' }}>Open the Funnel ▸</button>
       </div>
       <CompactFunnel businessId={businessId} year={row.year} vertical={row.vertical} />
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : '150px 1fr', gap: narrow ? '4px 0' : '8px 14px', fontSize: 13, alignItems: 'center' }}>
