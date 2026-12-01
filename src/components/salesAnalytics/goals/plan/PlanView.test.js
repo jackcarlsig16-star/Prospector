@@ -1,5 +1,6 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import PlanView from './PlanView';
+import { NO_ANSWER, UNSAVED, SAVE_WAIT_MS } from './PlanEdit';
 import PlanSettings from './PlanSettings';
 import PlanPulse from './PlanPulse';
 import VerticalFact from '../VerticalFact';
@@ -149,7 +150,7 @@ test('P17-P23 + C-7: the owners x verticals card keeps actuals with no owner; As
   fireEvent.change(within(panel).getByLabelText('Target'), { target: { value: '20' } });
   fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(goalsApi.createPlanGoal).toHaveBeenCalledWith('b1', { parent_id: 'Approach employers', level: 'company', vertical: 'real_estate', name: 'Real estate', owner_user_id: 'u-cy', target: 20, how: [], obstacle: null, note: null }));
-  await screen.findByText('Goal added');
+  await screen.findByText('Goal added · “Real estate”');
   // a Viewer and a member get no Assign
   view({ isOwner: false });
   await waitFor(() => expect(document.querySelectorAll('[data-plan-owners]').length).toBe(2));
@@ -381,4 +382,133 @@ test('Q4: Settings › Plan - the owner sets the tolerance (empty = the default)
   render(<PlanSettings businessId="b1" isOwner={false} />);
   await waitFor(() => expect(document.querySelector('[data-plan-settings]').textContent).toContain('The workspace owner sets this.'));
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+});
+
+// company-plan-v1 follow-up (Nov 30 live findings)
+const openAdd = async () => { fireEvent.click(screen.getByRole('button', { name: '+ Goal' })); return screen.findByRole('complementary', { name: 'Add a goal' }); };
+const fill = (panel, { name = 'Meetings with target accounts', measure = 'funnel|client', target = '31' } = {}) => {
+  if (name) fireEvent.change(within(panel).getByLabelText('Name · your words'), { target: { value: name } });
+  if (measure) fireEvent.change(within(panel).getByLabelText('Measured by'), { target: { value: measure } });
+  if (target) fireEvent.change(within(panel).getByLabelText('Target'), { target: { value: target } });
+};
+
+test('F-1 a click on Save is never silent: a Save that cannot go says what it needs; a save in flight reads Saving…; no answer is said; a refusal is said; a click behind the panel keeps what was typed; the done line names the goal', async () => {
+  view();
+  await screen.findByText('Every hourly worker can own a home');
+  let panel = await openAdd();
+  const missing = () => document.querySelector('[data-plan-missing]')?.textContent;
+  expect(missing()).toBe('To save, this needs a name.');
+  fill(panel, { measure: null, target: null });
+  expect([missing(), within(panel).getByRole('button', { name: 'Save' }).disabled, within(panel).getByRole('button', { name: 'Save' }).title]).toEqual(['To save, this needs what it is measured by.', true, 'To save, this needs what it is measured by.']);
+  fill(panel, { name: null, target: '31 or so' });
+  expect(missing()).toBe('To save, this needs a target that is a number, zero or more.');
+  fill(panel, { name: null, measure: null });
+  expect([missing(), within(panel).getByRole('button', { name: 'Save' }).disabled]).toEqual([undefined, false]);
+  // a click behind the panel (or Esc) does not throw the typed fields away
+  fireEvent.click(screen.getByTestId('side-panel-backdrop'));
+  expect([screen.getByRole('alert').textContent, within(panel).getByLabelText('Name · your words').value]).toEqual([UNSAVED, 'Meetings with target accounts']);
+  // the request never answers: Saving…, then it says so and Save works again
+  jest.useFakeTimers();
+  try {
+    goalsApi.createPlanGoal.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect([within(panel).getByRole('button', { name: 'Saving…' }).disabled, screen.queryByRole('alert')]).toEqual([true, null]);
+    await act(async () => { jest.advanceTimersByTime(SAVE_WAIT_MS); });
+    expect([screen.getByRole('alert').textContent, within(panel).getByRole('button', { name: 'Save' }).disabled]).toEqual([NO_ANSWER, false]);
+  } finally { jest.useRealTimers(); }
+  // a refusal from the route is said in the panel, and nothing is called done
+  goalsApi.createPlanGoal.mockRejectedValue(new Error('The server did not confirm this save. Reload the page and check before saving again.'));
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/did not confirm this save/));
+  expect(document.querySelector('[data-plan-said]')).toBeNull();
+  // saved: the done line names the goal and what the server did with it
+  goalsApi.createPlanGoal.mockResolvedValue({ goal: { id: 'g9' }, attached_under: null, attached_lines: [{ id: 'a' }, { id: 'b' }] });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(text('[data-plan-said]')).toBe('Goal added · “Meetings with target accounts” · 2 vertical lines now under it'));
+  expect(screen.queryByRole('complementary')).toBeNull();
+  // the next panel clears the last done line; an untouched panel closes on a click behind it; Cancel always discards
+  panel = await openAdd();
+  expect(document.querySelector('[data-plan-said]')).toBeNull();
+  fireEvent.click(screen.getByTestId('side-panel-backdrop'));
+  expect(screen.queryByRole('complementary')).toBeNull();
+  panel = await openAdd();
+  fill(panel);
+  fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('complementary')).toBeNull();
+});
+
+test('F-3 + Goal offers "Split across quarters": evenly needs a target, typed takes four boxes, and the split goes with the one create call', async () => {
+  goalsApi.createPlanGoal.mockResolvedValue({ goal: { id: 'g9' }, split: { mode: 'even' } });
+  view();
+  await screen.findByText('Every hourly worker can own a home');
+  let panel = await openAdd();
+  expect(within(panel).queryByRole('group', { name: 'Split across quarters' })).toBeNull();
+  fill(panel, { target: null });
+  const group = () => within(panel).getByRole('group', { name: 'Split across quarters' });
+  expect(within(group()).getAllByRole('button').map(b => b.textContent)).toEqual(['Evenly', 'Typed']);
+  fireEvent.click(within(group()).getByRole('button', { name: 'Evenly' }));
+  expect([document.querySelector('[data-plan-missing]').textContent, text('[data-plan-split-even]')]).toEqual(['To save, this needs a target to split evenly.', 'Splits this line’s target evenly when you save.']);
+  fill(panel, { name: null, measure: null });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.createPlanGoal).toHaveBeenCalledWith('b1', { year: 2027, name: 'Meetings with target accounts', measure_kind: 'funnel', measure_key: 'client', owner_user_id: null, target: 31, how: [], obstacle: null, note: null, split: { mode: 'even' } }));
+  await waitFor(() => expect(text('[data-plan-said]')).toBe('Goal added · “Meetings with target accounts” · split across quarters'));
+  // typed: four boxes, a gap allowed; a split the server could not make is said beside the saved line
+  goalsApi.createPlanGoal.mockResolvedValue({ goal: { id: 'g10' }, split: null, split_error: 'boom' });
+  panel = await openAdd();
+  fill(panel);
+  fireEvent.click(within(group()).getByRole('button', { name: 'Typed' }));
+  [8, 8, '', 7].forEach((v, i) => fireEvent.change(within(panel).getByLabelText(`quarter ${i + 1} target`), { target: { value: String(v) } }));
+  expect(text('[data-plan-split-sum]')).toBe('adds up to 23 of 31');
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.createPlanGoal).toHaveBeenLastCalledWith('b1', expect.objectContaining({ target: 31, split: { mode: 'typed', values: [8, 8, null, 7] } })));
+  await waitFor(() => expect(text('[data-plan-said]')).toBe('Goal added · “Meetings with target accounts” · the split was NOT saved: boom'));
+  // a yes / no line has nothing to split
+  panel = await openAdd();
+  fill(panel, { measure: 'outcome_date|by_date', target: null });
+  expect(within(panel).queryByRole('group', { name: 'Split across quarters' })).toBeNull();
+});
+
+test('F-2 a vertical’s line and its company goal: "Under" offers company-wide goals only; the done line says where the server put the line; the owner moves a line out from the edit panel, a member cannot', async () => {
+  const lines = [...GOALS.map(r => (r.id === 'Hotels' ? { ...r, can_edit: true } : r)), line('Realty', { vertical: 'real_estate', vertical_word: 'Real estate', measure: { kind: 'funnel', key: 'client', unit: 'count', tag: 'Funnel · clients', paced: true } })];
+  goalsApi.plan.mockResolvedValue(body({ goals: lines }));
+  goalsApi.createPlanGoal.mockResolvedValue({ goal: { id: 'g9' }, attached_under: { id: 'Approach employers', name: 'Approach employers' }, attached_lines: [] });
+  goalsApi.updatePlanGoal.mockResolvedValue({ goal: {} });
+  view();
+  await screen.findByText('Every hourly worker can own a home');
+  // a top-level vertical line is not a place to put another vertical's line
+  fireEvent.click(within(rowOf('Realty')).getByRole('button', { name: 'More for Realty' }));
+  expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['Edit', 'Drill down to Today']);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(document.querySelector('[data-plan-assign="government"]'));
+  fireEvent.change(screen.getByLabelText('Owner for Government'), { target: { value: 'u-cy' } });
+  const add = await screen.findByRole('complementary', { name: 'Goal for Government' });
+  expect([...within(add).getByLabelText('Under').options].map(o => o.textContent)).toEqual(['Approach employers', 'Decks sent', 'Its own line']);
+  fireEvent.change(within(add).getByLabelText('Under'), { target: { value: '' } });
+  fireEvent.change(within(add).getByLabelText('Measured by'), { target: { value: 'funnel|approached' } });
+  fireEvent.click(within(add).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.createPlanGoal).toHaveBeenCalledWith('b1', expect.objectContaining({ year: 2027, vertical: 'government', measure_key: 'approached' })));
+  await waitFor(() => expect(text('[data-plan-said]')).toBe('Goal added · “Government” · under “Approach employers” (same measure)'));
+  // the edit panel of a vertical's line: its place can change (the owner), to a goal with its measure or to its own line
+  fireEvent.click(within(rowOf('Hotels')).getByRole('button', { name: 'More for Hotels' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  const edit = await screen.findByRole('complementary', { name: 'Edit goal' });
+  expect([within(edit).getByLabelText('Under').value, [...within(edit).getByLabelText('Under').options].map(o => o.textContent)]).toEqual(['Approach employers', ['Approach employers', 'Its own line']]);
+  fireEvent.change(within(edit).getByLabelText('Under'), { target: { value: '' } });
+  fireEvent.click(within(edit).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.updatePlanGoal).toHaveBeenCalledWith('b1', 'Hotels', expect.objectContaining({ parent_id: null, name: 'Hotels' })));
+  await screen.findByText('Saved');
+  // unchanged place: no parent_id is sent; a line with no goal on its measure offers no Under; a quarter never does
+  fireEvent.click(within(rowOf('Hotels')).getByRole('button', { name: 'More for Hotels' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  fireEvent.click(within(await screen.findByRole('complementary', { name: 'Edit goal' })).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.updatePlanGoal).toHaveBeenCalledTimes(2));
+  expect('parent_id' in goalsApi.updatePlanGoal.mock.calls[1][2]).toBe(false);
+  await screen.findByText('Saved');
+  for (const name of ['Realty', 'Q1']) {
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: `More for ${name}` }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    const p = await screen.findByRole('complementary', { name: 'Edit goal' });
+    expect(within(p).queryByLabelText('Under')).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Cancel' }));
+  }
 });

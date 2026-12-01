@@ -20,6 +20,8 @@ import { num, value, longDay, periodWord, defaultOpen, visibleRows, hasChildren,
 // Scorecard goals, read-only (Q9).
 // localStorage key prospector_plan_open: { '<workspace>:<year>': [ids of the opened lines] } - which carets were left
 // open (P5). A convenience only: absent or malformed, the default open state stands.
+// Every write ends in a done line under the header (or its error); opening a panel clears the last one, so a line on
+// screen is always about the write just made.
 const OPEN_KEY = 'prospector_plan_open';
 const readOpen = key => { try { const v = JSON.parse(window.localStorage.getItem(OPEN_KEY) || '{}')[key]; return Array.isArray(v) ? new Set(v) : null; } catch { return null; } };
 const writeOpen = (key, set) => { try { const all = JSON.parse(window.localStorage.getItem(OPEN_KEY) || '{}'); window.localStorage.setItem(OPEN_KEY, JSON.stringify({ ...(all && typeof all === 'object' ? all : {}), [key]: [...set] })); } catch { /* the page works without it */ } };
@@ -164,14 +166,15 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
   const pickYear = y => { setOpen(null); setDrill(null); setData(null); setYear(Number(y)); load(Number(y)); };
   const reload = () => load(year);
   const saved = (text, undo = null) => { setEdit(null); setSaid({ text, undo }); reload(); };
-  const restore = async id => { try { await goalsApi.restorePlanGoal(businessId, id); setSaid({ text: 'Restored' }); reload(); } catch (e) { setError(e.message); } };
+  const openEdit = e => { setSaid(null); setError(''); setEdit(e); };
+  const restore = async id => { try { await goalsApi.restorePlanGoal(businessId, id); setSaid({ text: 'Restored' }); reload(); } catch (e) { setSaid(null); setError(e.message); } };
   const saveVision = async () => {
     setBusy(true);
     try {
       if (data.vision) await goalsApi.updatePlanGoal(businessId, data.vision.id, { name: vision.trim(), expect_updated_at: data.vision.updated_at });
       else await goalsApi.createPlanGoal(businessId, { year, name: vision.trim() });
       setVision(null); setSaid({ text: 'Saved' }); await reload();
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
+    } catch (e) { setSaid(null); setError(e.message); } finally { setBusy(false); }
   };
 
   if (error && !data) return <ErrorNote message={error} />;
@@ -198,7 +201,7 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
   const more = r => (data.can.set_vertical ? (
     <div style={{ position: 'relative', textAlign: 'center' }}>
       <button type="button" aria-haspopup="menu" aria-expanded={menu === r.id} aria-label={`More for ${r.name}`} data-plan-more onClick={() => setMenu(m => (m === r.id ? null : r.id))} style={iconBtn}>⋯</button>
-      {menu === r.id && <RowMenu row={r} canAddVertical={isOwner && r.level === 'company' && !r.parent_id} onClose={() => setMenu(null)} onEdit={() => setEdit({ id: r.id })} onDrill={() => setDrill(r.id)} onVertical={() => setEdit({ preset: { year, under: r.id, pickVertical: true } })} />}
+      {menu === r.id && <RowMenu row={r} canAddVertical={isOwner && r.level === 'company' && !r.parent_id && !r.vertical} onClose={() => setMenu(null)} onEdit={() => openEdit({ id: r.id })} onDrill={() => setDrill(r.id)} onVertical={() => openEdit({ preset: { year, under: r.id, pickVertical: true } })} />}
     </div>
   ) : <span />);
   const goalCell = r => (r.target == null ? <span title={r.target_note || undefined}>—</span> : value(r.target, r.measure.unit));
@@ -221,7 +224,7 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
             <div role="cell"><Status row={r} /></div>
             <div role="cell">{more(r)}</div>
           </div>
-          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onOpenFunnel={onOpenFunnel} onNotes={() => r.can_edit && setEdit({ id: r.id })} /></div></div>}
+          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onOpenFunnel={onOpenFunnel} onNotes={() => r.can_edit && openEdit({ id: r.id })} /></div></div>}
         </Fragment>
       ))}
       {rows.length === 0 && <div data-plan-empty style={{ padding: 18, ...note }}>No goal lines for {year} yet.{isOwner ? ' Add the first with + Goal: name it, pick what it is measured by, and type its target.' : ' The workspace owner adds them.'} Nothing is filled in for you.</div>}
@@ -281,17 +284,17 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
         <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center', flexWrap: 'wrap' }}>
           <FilterSelect label="Year" value={String(year)} options={years} onChange={pickYear} />
           <Button size="sm" disabled={!rows.length} onClick={() => exportWidgetCsv(`plan_${year}`, csvRows(rows), PLAN_CSV)}>Export CSV</Button>
-          {data.can.add_goal && <Button size="sm" variant="primary" data-plan-add onClick={() => setEdit({ preset: { year } })}>+ Goal</Button>}
+          {data.can.add_goal && <Button size="sm" variant="primary" data-plan-add onClick={() => openEdit({ preset: { year } })}>+ Goal</Button>}
         </div>
       </div>
       <div data-plan-asof style={note}>{longDay(data.today)} · week {data.week_of_year} of 52 · {data.wording.to_date} On pace = within {data.tolerance.pct}% of the pace line ({data.tolerance.label}).</div>
-      {said && <div role="status" data-plan-said style={{ fontSize: 13, color: SA.soft, display: 'flex', gap: 12, alignItems: 'center' }}>{said.text}{said.undo?.restore && <button type="button" style={linkBtn} onClick={() => restore(said.undo.restore)}>Undo</button>}</div>}
+      {said && <div role="status" data-plan-said style={{ fontSize: 13, color: SA.text, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', top: 8, zIndex: 5, background: SA.surface2, border: `1px solid ${SA.border}`, borderRadius: 8, padding: '8px 12px' }}>{said.text}{said.undo?.restore && <button type="button" style={linkBtn} onClick={() => restore(said.undo.restore)}>Undo</button>}</div>}
       {error && <ErrorNote message={error} />}
       {drillRow && <PlanDrill businessId={businessId} row={drillRow} rows={rows} wording={data.wording} onNav={onNav} onClose={() => setDrill(null)} narrow={narrow} />}
       {remainder && <Remainder businessId={businessId} year={year} onNav={onNav} narrow={narrow} />}
       {narrow ? cards : tree}
       {rows.length > 0 && !narrow && <Legend />}
-      <Owners data={data} lookup={lookup} isOwner={isOwner} narrow={narrow} onAssign={(vertical, owner_user_id) => setEdit({ preset: { year, vertical, owner_user_id } })} />
+      <Owners data={data} lookup={lookup} isOwner={isOwner} narrow={narrow} onAssign={(vertical, owner_user_id) => openEdit({ preset: { year, vertical, owner_user_id } })} />
       {edit && (editRow || edit.preset) && <PlanEdit businessId={businessId} row={editRow} preset={edit.preset || {}} data={data} rows={rows} isOwner={isOwner} meId={meId} narrow={narrow} onNav={onNav} onClose={() => setEdit(null)} onSaved={saved} />}
     </div>
   );

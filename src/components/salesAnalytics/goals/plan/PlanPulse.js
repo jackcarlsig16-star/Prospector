@@ -5,7 +5,7 @@ import { numStyle } from '../goalsUi';
 import { Status, Bullet, MeasureTag, lbl, note } from './PlanParts';
 import { value, num, periodWord } from './planText';
 
-// company-plan-v1 C7 / P35 - Home's plan pulse: the current week's row of the first company goal, with the same
+// company-plan-v1 C7 / P35 - Home's plan pulse: the current week's row of the lead goal (the company-wide goal first), with the same
 // status pill the Plan prints, read from GET goals/plan/pulse. Nothing when there is no goal - Home's tiles stand alone.
 export default function PlanPulse({ businessId, onOpenPlan }) {
   const [pulse, setPulse] = useState(null);

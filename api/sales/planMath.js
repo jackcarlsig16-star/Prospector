@@ -136,6 +136,13 @@ export function allocation(parentTarget, childTargets) {
     line: `children add to ${n(sum)} of ${n(parentTarget)}${diff > 0 ? ` · unallocated ${n(diff)}` : diff < 0 ? ` · over-allocated by ${n(-diff)}` : ''}` };
 }
 
+// The lead rule, ONE for the Plan, Home's pulse and the email: the first company-wide goal (no vertical) leads; a plan
+// made only of vertical lines leads with its first line. lines: top-level measured company lines, as typed.
+export const leadOf = lines => lines.find(g => !g.vertical) || lines[0] || null;
+// A vertical's line sits under the company-wide goal it shares a year, a measure and a period with.
+export const attachesTo = (line, wide) => !!line.vertical && line.level === 'company' && wide.level === 'company' && !wide.parent_id && !wide.vertical && !!wide.measure_kind && wide.id !== line.id
+  && wide.year === line.year && wide.measure_kind === line.measure_kind && wide.measure_key === line.measure_key && wide.period_start === line.period_start && wide.period_end === line.period_end;
+
 // ── The plan read ──────────────────────────────────────────────────────────
 // goals: live sales_plan_goals rows of one year. ctx: { today, tolerancePct, companies, weekly: Map key -> registry
 // row, weekGoals: Map 'week|goal key' -> the Scorecard's weekly goal, events: Map goal id -> [event], names: Map user id -> first name }. -> rows in tree order, each with its
@@ -146,7 +153,8 @@ export function buildPlan(goals, ctx) {
   const kids = new Map();
   // a line whose line above is archived is not shown (archive takes the lines under it too)
   for (const g of goals) { if (g.parent_id && !byId.has(g.parent_id)) continue; const p = g.parent_id || null; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(g); }
-  const order = (a, b) => (LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level)) || a.period_start.localeCompare(b.period_start) || String(a.created_at).localeCompare(String(b.created_at));
+  // The lead rule: among company-level lines the company-wide ones come first, a vertical's lines after, each as typed.
+  const order = (a, b) => (LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level)) || (!!a.vertical - !!b.vertical) || a.period_start.localeCompare(b.period_start) || String(a.created_at).localeCompare(String(b.created_at));
   const sourceLine = g => { let x = g; while (x.level !== 'company' && byId.has(x.parent_id)) x = byId.get(x.parent_id); return x; };
   const out = [];
   const walk = (parent, depth) => {

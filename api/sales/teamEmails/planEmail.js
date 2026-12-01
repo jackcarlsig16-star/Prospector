@@ -1,6 +1,6 @@
 import { DARK, SANS, MONO, ORIGIN, esc, dlink, dataTable, darkShell } from './format.js';
 import { SETTINGS_URL } from './visitorEmail.js';
-import { investorPlan, STATUS_GLYPH } from '../planMath.js';
+import { investorPlan, leadOf, STATUS_GLYPH } from '../planMath.js';
 
 // company-plan-v1 C5 (P36-P39) - "<year> plan · <month> snapshot", built from one year of what planSnapshot keeps (the
 // plan route's own rows; nothing is computed here). Tables and inline styles only. Two versions:
@@ -14,6 +14,7 @@ export const PLAN_URL = `${ORIGIN}/?tab=dashboard&view=plan`;
 export const PLAN_METHOD = '“To date” is counted. “On pace for” carries the current rate to the end of the period and is a count, not a forecast. Status compares it with the goal. A goal with no target or a vertical with no owner is shown as a gap, not left out.';
 export const PLAN_FOOT = { investor: 'No people, no internal scores, no obstacles. Prospector · HomeLover', internal: 'Internal: includes owners and obstacles. Do not forward. Prospector · HomeLover' };
 const AMBER = '#F2B544';
+const NO_WIDE_GOAL = 'No company-wide goal yet';
 const STATUS_HUE = { ahead: DARK.good, done: DARK.good, behind: AMBER, on_pace: DARK.text, not_started: DARK.muted, no_pace: DARK.muted };
 
 const num = v => (v == null ? '—' : Math.round(Number(v)).toLocaleString('en-US'));
@@ -32,12 +33,14 @@ export function buildPlanEmail(plan, { version = 'internal' } = {}) {
   if (!PLAN_VERSIONS.includes(version)) throw new Error(`version must be ${PLAN_VERSIONS.join('|')}`);
   const investor = version === 'investor';
   const P = investor ? investorPlan(plan) : plan;
-  const goals = P.goals.filter(g => g.level === 'company' && !g.parent_id && g.measure);
-  // The lead goal is the first company-wide line; a plan made only of vertical lines leads with its first line.
-  const lead = goals.find(g => !g.vertical) || goals[0] || null;
+  // The Goals table lists the company-wide lines only: a vertical's line is said once, under "By vertical". The lead
+  // goal is leadOf's - the first company-wide line; a plan made only of vertical lines leads with its first line.
+  const lines = P.goals.filter(g => g.level === 'company' && g.measure);
+  const goals = lines.filter(g => !g.parent_id && !g.vertical);
+  const lead = leadOf(lines.filter(g => !g.parent_id));
   const quarters = lead ? P.goals.filter(g => g.parent_id === lead.id && g.level === 'quarter') : [];
   const [overall, ...verticals] = P.verticals.rows;
-  const obstacles = investor ? [] : goals.filter(g => g.obstacle);
+  const obstacles = investor ? [] : lines.filter(g => g.obstacle);
   const title = `${P.year} plan · ${fmt(dayBefore(P.today), { month: 'long' })} snapshot`;
   const opened = P.today.slice(0, 4) === String(P.year);
   const sub = `As of ${longDay(P.today)} · ${opened ? `week ${P.week_of_year} of ${Math.max(52, P.week_of_year)}` : `the plan year opens ${longDay(`${P.year}-01-01`)}`} · actuals are read from the Scorecard and the account funnel`;
@@ -67,7 +70,7 @@ export function buildPlanEmail(plan, { version = 'internal' } = {}) {
     title, sub: esc(sub),
     body: `${box(P.vision ? `<span style="font:600 15px ${SANS};color:${DARK.text};line-height:1.45">${esc(P.vision)}</span>` : tag('No vision line yet'), DARK.accent)}
 ${h('Goals')}
-${goals.length ? dataTable(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status'], investor ? [36, 14, 16, 14, 20] : [28, 13, 13, 14, 13, 19], goalHtml) : box(tag('No goal line yet'))}
+${goals.length ? dataTable(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status'], investor ? [36, 14, 16, 14, 20] : [28, 13, 13, 14, 13, 19], goalHtml) : box(tag(NO_WIDE_GOAL))}
 ${lead ? `${h('The lead goal by quarter')}
 ${quarters.length ? dataTable([lead.name, ...quarters.map(q => q.name)], [32, ...quarters.map(() => Math.floor(68 / quarters.length))], [['Goal', ...quarterGoal.map(t => gapOr(t, t === 'No target yet'))], ['To date', ...quarterToDate.map(esc)]].map(r => [strong(r[0], DARK.soft), ...r.slice(1)])) : box(tag('No quarter split yet'))}` : ''}
 ${h('By vertical')}
@@ -84,7 +87,7 @@ ${box(`<span style="font-weight:600;color:${DARK.text}">How to read this.</span>
   const text = [
     title, sub, '',
     P.vision || 'No vision line yet', '',
-    'GOALS', row(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status']), ...(goals.length ? goalRows.map(row) : ['No goal line yet']), '',
+    'GOALS', row(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status']), ...(goals.length ? goalRows.map(row) : [NO_WIDE_GOAL]), '',
     ...(lead ? ['THE LEAD GOAL BY QUARTER', lead.name, ...(quarters.length ? quarters.map((q, i) => `${q.name}: goal ${quarterGoal[i]} · to date ${quarterToDate[i]}`) : ['No quarter split yet']), ''] : []),
     'BY VERTICAL', row(investor ? ['Vertical', 'Approached', 'Meetings', 'Clients', 'Status'] : ['Vertical', 'Owner', 'Approached', 'Meetings', 'Clients', 'Status']), ...verticalRows.map(row), '',
     `THE ACCOUNT FUNNEL · COMPANIES FIRST APPROACHED IN ${P.year}`, tiles.map(([l, n]) => `${l} ${num(n)}`).join(' · '), '',

@@ -48,6 +48,11 @@ async function call(businessId, path, { method = 'GET', body } = {}) {
   return data;
 }
 
+// A plan write is done only when the route's own reply says so: a 2xx that carries none of it (a page, an empty body)
+// is said as a failure, never as "saved".
+export const NOT_CONFIRMED = 'The server did not confirm this save. Reload the page and check before saving again.';
+const sure = key => d => { if (d?.[key] == null) throw new Error(NOT_CONFIRMED); return d; };
+
 const withEvent = d => (d.goal ? { ...d.goal, event_id: d.event?.id || null } : d.goal);
 const q = params => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString();
 
@@ -80,17 +85,17 @@ export const goalsApi = {
   plan: (id, year) => call(id, `/plan?${q({ year })}`),
   planLines: id => call(id, '/plan/lines').then(d => d.lines),
   planPulse: id => call(id, '/plan/pulse').then(d => d.pulse),
-  createPlanGoal: (id, body) => call(id, '/plan', { method: 'POST', body }).then(d => d.goal),
-  updatePlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}`, { method: 'PATCH', body }),
-  archivePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/archive`, { method: 'POST' }),
-  restorePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/restore`, { method: 'POST' }),
-  splitPlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}/split`, { method: 'POST', body }),
-  confirmPlanGoal: (id, goalId, note) => call(id, `/plan/${goalId}/confirm`, { method: 'POST', body: { note: note || null } }),
-  donePlanGoal: (id, goalId, done) => call(id, `/plan/${goalId}/done`, { method: 'POST', body: { done } }),
+  createPlanGoal: (id, body) => call(id, '/plan', { method: 'POST', body }).then(sure('goal')),
+  updatePlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}`, { method: 'PATCH', body }).then(sure('goal')),
+  archivePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/archive`, { method: 'POST' }).then(sure('event')),
+  restorePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/restore`, { method: 'POST' }).then(sure('event')),
+  splitPlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}/split`, { method: 'POST', body }).then(sure('children')),
+  confirmPlanGoal: (id, goalId, note) => call(id, `/plan/${goalId}/confirm`, { method: 'POST', body: { note: note || null } }).then(sure('event')),
+  donePlanGoal: (id, goalId, done) => call(id, `/plan/${goalId}/done`, { method: 'POST', body: { done } }).then(sure('goal')),
   undoPlanEvent: (id, eventId) => call(id, `/plan/events/${eventId}/undo`, { method: 'POST' }),
   planGoalEvents: (id, goalId) => call(id, `/plan/${goalId}/events`).then(d => d.events),
   planGoalTodos: (id, goalId) => call(id, `/plan/${goalId}/todos`),
-  savePlanSettings: (id, body) => call(id, '/plan/settings', { method: 'PUT', body }).then(d => d.tolerance),
+  savePlanSettings: (id, body) => call(id, '/plan/settings', { method: 'PUT', body }).then(sure('tolerance')).then(d => d.tolerance),
   setVertical: (id, body) => call(id, '/plan/vertical', { method: 'PATCH', body }),
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
   deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),

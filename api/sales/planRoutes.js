@@ -13,13 +13,15 @@ import { logFlow } from './flowEvents.js';
 import { buildPlanEmail, PLAN_VERSIONS } from './teamEmails/planEmail.js';
 import { RECORD_TABLE, ownerPerson } from './companyFields.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
-import { buildPlan, verticalCard, funnelToDate, outcomeToDate, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords,
+import { buildPlan, verticalCard, funnelToDate, outcomeToDate, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords, leadOf, attachesTo,
   LEVELS, CHILD_LEVEL, MEASURE_KINDS, OUTCOME_KEY, DEFAULT_TOLERANCE_PCT, TOLERANCE_MAX_PCT, STATUS_WORD, STATUS_GLYPH, WEEK_FUNNEL_NOTE, NOT_FORECAST } from './planMath.js';
 
 // company-plan-v1 Stage 1 (C1, C2, C5; rulings 1, 4, 6) - the plan's routes, all under /api/sales/:businessId/goals/plan
 // (salesGate: a Viewer reads, a Member writes; the rules below narrow that):
 //   GET    plan?year=                 the lines in tree order with their to-date, pace and status · the owners × verticals card
-//   POST   plan                       add a line            PATCH plan/:id            edit a line
+//   POST   plan                       add a line (a vertical's line whose measure matches a company-wide goal is put
+//                                     under it; `split` splits the new line's quarters in the same call)
+//   PATCH  plan/:id                   edit a line (parent_id moves a vertical's line under a matching goal, or out)
 //   POST   plan/:id/archive|restore   archive, never delete (the lines under it go with it and come back with it)
 //   POST   plan/:id/split             its quarters, months or weeks; a Scorecard measure's weeks WRITE the Scorecard's
 //                                     weekly goals through saveTarget, once per week; a funnel measure stops at the month
@@ -118,13 +120,13 @@ export async function planLines(supabase, businessId, { now = Date.now() } = {})
   return reply(200, { lines: goals.sort((a, b) => a.year - b.year || String(a.created_at).localeCompare(String(b.created_at))).map(g => ({ id: g.id, year: g.year, name: g.name, vertical_word: g.vertical ? VERTICAL_WORD[g.vertical] : null })) });
 }
 
-// GET plan/pulse (Viewer+), C7 / P35: the current week's row of the first company goal of this year - its current
-// month, quarter or the goal itself when no narrower row exists - read exactly as the page reads it. null when there
-// is no goal, so Home keeps today's tiles.
+// GET plan/pulse (Viewer+), C7 / P35: the current week's row of this year's lead goal (leadOf: the company-wide goal
+// first) - its current month, quarter or the goal itself when no narrower row exists - read exactly as the page reads
+// it. null when there is no goal, so Home keeps today's tiles.
 export async function planPulse(supabase, businessId, { now = Date.now() } = {}) {
   const today = laDateString(new Date(now));
   const goals = await liveGoals(supabase, businessId, Number(today.slice(0, 4)));
-  const first = goals.filter(g => g.level === 'company' && !g.parent_id && g.measure_kind)[0];
+  const first = leadOf(goals.filter(g => g.level === 'company' && !g.parent_id && g.measure_kind));
   if (!first) return reply(200, { pulse: null });
   const chain = [first];
   for (let i = 0; i < chain.length; i++) chain.push(...goals.filter(g => g.parent_id === chain[i].id && g.level !== 'company'));
@@ -182,10 +184,27 @@ const checkHow = how => (Array.isArray(how) && how.every(h => HOW_FEATURES.some(
 // A week row never holds a target: a Scorecard measure's lives in the Scorecard (split writes it), a funnel measure has none.
 const weekTargetRefusal = (level, measureKind) => (level !== 'week' ? null : measureKind === 'scorecard' ? "A Scorecard measure's week goal lives in the Scorecard - split the month to write it" : measureKind === 'funnel' ? WEEK_FUNNEL_NOTE : null);
 
+// A top-level vertical line and the company-wide goal it shares a measure with find each other: the line goes under the
+// goal, one 'edit' event each. wide: the goals to attach to (a new company goal takes only its own matches; the one-time
+// pass hands in none and every live company-wide goal is tried, the earliest typed first).
+export async function attachVerticalLines(supabase, { businessId, year, userId, wide = null, now = Date.now() }) {
+  const goals = await liveGoals(supabase, businessId, year), at = new Date(now).toISOString();
+  const moved = [];
+  for (const line of goals.filter(g => g.level === 'company' && !g.parent_id && g.vertical)) {
+    const up = (wide || goals).find(w => attachesTo(line, w));
+    if (!up) continue;
+    must(await supabase.from('sales_plan_goals').update({ parent_id: up.id, updated_at: at }).eq('business_id', businessId).eq('id', line.id).select('id'));
+    await logEvent(supabase, { businessId, goalId: line.id, kind: 'edit', before: { parent_id: null }, after: { parent_id: up.id }, note: `Now under “${up.name}” (same measure)`.slice(0, NOTE_MAX), userId, now });
+    moved.push({ id: line.id, name: line.name, under: { id: up.id, name: up.name } });
+  }
+  return moved;
+}
+
 // POST plan { year, name, parent_id?, level?, measure_kind?, measure_key?, vertical?, owner_user_id?, period_start?,
-// period_end?, target?, how?, obstacle?, note? }. No parent + no measure = the vision line (one a year, the owner's).
+// period_end?, target?, how?, obstacle?, note?, split? }. No parent + no measure = the vision line (one a year, the
+// owner's). split { mode, values? } splits the new company line's quarters in the same call (splitGoal's own rules).
 export async function createGoal(supabase, { businessId, userId, role, body = {}, now = Date.now() }) {
-  const allowed = ['year', 'name', 'parent_id', 'level', 'measure_kind', 'measure_key', 'vertical', 'owner_user_id', 'period_start', 'period_end', 'target', 'how', 'obstacle', 'note'];
+  const allowed = ['year', 'name', 'parent_id', 'level', 'measure_kind', 'measure_key', 'vertical', 'owner_user_id', 'period_start', 'period_end', 'target', 'how', 'obstacle', 'note', 'split'];
   const unknown = Object.keys(body).find(k => !allowed.includes(k));
   if (unknown) return reply(400, { error: `unknown field: ${unknown}` });
   if (role === 'viewer') return reply(403, { error: NOT_YOURS });
@@ -234,23 +253,39 @@ export async function createGoal(supabase, { businessId, userId, role, body = {}
   if (target != null && kind === 'outcome_date') return reply(400, { error: 'A yes / no line has a date, not a target' });
   const how = body.how ?? [];
   if (checkHow(how)) return reply(400, { error: checkHow(how) });
+  const split = body.split ?? null;
+  if (split) {
+    if (level !== 'company' || !kind || kind === 'outcome_date') return reply(400, { error: 'Only a new goal line with a count or a rate is split across quarters here' });
+    if (!['even', 'typed'].includes(split.mode)) return reply(400, { error: 'split.mode must be even or typed' });
+    if (split.mode === 'even' && target == null) return reply(400, { error: 'Type a target to split it evenly' });
+    if (split.mode === 'typed' && !(Array.isArray(split.values) && split.values.length === 4 && split.values.every(numberOrNull))) return reply(400, { error: 'split.values must be 4 numbers (or empty), one per quarter' });
+  }
   let owner = role === 'owner' ? body.owner_user_id ?? (parent ? parent.owner_user_id : null) : userId;
   if (role !== 'owner' && body.owner_user_id && body.owner_user_id !== userId) return reply(403, { error: "A member can't name another owner" });
   if (owner && !(await ownerPerson(supabase, businessId, owner))) return reply(400, { error: 'owner_user_id must be a Member of this workspace' });
   owner = owner || null;
+  // A vertical's line typed at the top level goes under the company-wide goal with its measure, when there is one.
+  const under = parent || (kind && vertical ? (await liveGoals(supabase, businessId, year)).find(w => attachesTo({ level, year, vertical, measure_kind: kind, measure_key: key, period_start: period.start, period_end: period.end }, w)) : null) || null;
   const at = new Date(now).toISOString();
   const row = must(await supabase.from('sales_plan_goals').insert({
-    business_id: businessId, year, parent_id: parent?.id || null, level, name: name.value, measure_kind: kind, measure_key: key, vertical, owner_user_id: owner,
+    business_id: businessId, year, parent_id: under?.id || null, level, name: name.value, measure_kind: kind, measure_key: key, vertical, owner_user_id: owner,
     period_start: period.start, period_end: period.end, target, how, obstacle: obstacle.value, created_by: userId, created_at: at, updated_at: at,
   }).select('*').single());
-  await logEvent(supabase, { businessId, goalId: row.id, kind: 'create', after: { name: row.name, target: row.target, owner_user_id: row.owner_user_id }, note: note.value, userId, now });
-  return reply(201, { goal: row });
+  await logEvent(supabase, { businessId, goalId: row.id, kind: 'create', after: { name: row.name, target: row.target, owner_user_id: row.owner_user_id, ...(under ? { parent_id: under.id } : {}) }, note: note.value, userId, now });
+  // ...and a new company-wide goal takes the top-level vertical lines already typed on its measure.
+  const lines = !under && kind && !vertical && level === 'company' ? await attachVerticalLines(supabase, { businessId, year, userId, wide: [row], now }) : [];
+  const out = { goal: row, attached_under: under && !parent ? { id: under.id, name: under.name } : null, attached_lines: lines };
+  if (!split) return reply(201, out);
+  // The line is saved either way; a split that fails says so beside it.
+  const s = await splitGoal(supabase, { businessId, userId, role, id: row.id, body: split, now });
+  return reply(201, s.status === 200 ? { ...out, split: { mode: s.body.mode, level: s.body.level, children: s.body.children } } : { ...out, split: null, split_error: s.body.error });
 }
 
-// PATCH plan/:id { name?, target?, owner_user_id?, how?, obstacle?, note?, expect_updated_at? }. A line's measure,
-// vertical and period are fixed once it exists (archive it and add another).
+// PATCH plan/:id { name?, target?, owner_user_id?, how?, obstacle?, note?, parent_id?, expect_updated_at? }. A line's
+// measure, vertical and period are fixed once it exists (archive it and add another). Its place is not: the workspace
+// owner moves a vertical's line under a company-wide goal with the same measure and period, or out to stand alone.
 export async function updateGoal(supabase, { businessId, userId, role, id, body = {}, now = Date.now() }) {
-  const allowed = ['name', 'target', 'owner_user_id', 'how', 'obstacle', 'note', 'expect_updated_at'];
+  const allowed = ['name', 'target', 'owner_user_id', 'how', 'obstacle', 'note', 'parent_id', 'expect_updated_at'];
   const unknown = Object.keys(body).find(k => !allowed.includes(k));
   if (unknown) return reply(400, { error: `unknown field: ${unknown}` });
   const goal = await findGoal(supabase, businessId, id);
@@ -275,12 +310,22 @@ export async function updateGoal(supabase, { businessId, userId, role, id, body 
     if (body.owner_user_id && !(await ownerPerson(supabase, businessId, body.owner_user_id))) return reply(400, { error: 'owner_user_id must be a Member of this workspace' });
     patch.owner_user_id = body.owner_user_id || null;
   }
+  let moveNote = null;
+  if ('parent_id' in body && (body.parent_id ?? null) !== (goal.parent_id ?? null)) {
+    if (role !== 'owner') return reply(403, { error: 'Only the workspace owner moves a line under another goal' });
+    if (goal.level !== 'company' || !goal.vertical) return reply(400, { error: "Only a vertical's line moves; a quarter, a month or a week stays under its line" });
+    const up = body.parent_id ? await findGoal(supabase, businessId, body.parent_id) : null;
+    if (body.parent_id && !up) return reply(404, { error: 'The line above is gone - reload' });
+    if (up && !attachesTo(goal, up)) return reply(400, { error: "A vertical's line sits under a company-wide goal with the same measure and period" });
+    patch.parent_id = up?.id || null;
+    moveNote = up ? `Now under “${up.name}”` : 'Now its own line';
+  }
   const changed = Object.keys(patch).filter(k => JSON.stringify(patch[k]) !== JSON.stringify(goal[k] ?? null) && !(k === 'target' && patch[k] != null && goal[k] != null && Number(patch[k]) === Number(goal[k])));
   if (!changed.length && !note.value) return reply(200, { goal, unchanged: true });
   const set = Object.fromEntries(changed.map(k => [k, patch[k]]));
   const row = changed.length ? must(await supabase.from('sales_plan_goals').update({ ...set, updated_at: new Date(now).toISOString() }).eq('business_id', businessId).eq('id', goal.id).select('*').single()) : goal;
   const kind = changed.includes('target') ? 'target' : changed.includes('owner_user_id') ? 'assign' : 'edit';
-  const event = await logEvent(supabase, { businessId, goalId: goal.id, kind, before: Object.fromEntries(changed.map(k => [k, goal[k] ?? null])), after: set, note: note.value, userId, now });
+  const event = await logEvent(supabase, { businessId, goalId: goal.id, kind, before: Object.fromEntries(changed.map(k => [k, goal[k] ?? null])), after: set, note: note.value || (changed.includes('parent_id') ? moveNote.slice(0, NOTE_MAX) : null), userId, now });
   return reply(200, { goal: row, event });
 }
 

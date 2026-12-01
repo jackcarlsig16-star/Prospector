@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { SA } from '../../theme';
 import { goalsApi } from '../goalsApi';
 import { inputStyle, numStyle, ErrorNote } from '../goalsUi';
@@ -13,6 +13,12 @@ import { value, md, periodLong } from './planText';
 // confirmed" with a note; a yes / no line is marked done. A line's measure, vertical and period are fixed once it
 // exists (ruling C-7) - they are shown, not offered. Weeks are always split evenly from the month; a Scorecard measure's
 // weeks are written into the Scorecard's weekly goals by the server, a funnel measure's weeks have no goal.
+// Follow-up (Nov 30): a click on Save is never silent - a Save that cannot go says what it needs, a save in flight
+// reads "Saving…", one that gets no answer says so, and a click behind the panel does not throw typed fields away.
+// + Goal offers the quarter split; the owner moves a vertical's line under a company goal with its measure, or out.
+export const SAVE_WAIT_MS = 20000;
+export const NO_ANSWER = 'No answer after 20 seconds, so nothing is confirmed saved. Reload the page and check before saving again.';
+export const UNSAVED = 'Not saved yet. Save it, or Cancel to discard what you typed.';
 const CHILD = { company: ['quarter', 'quarters', 4], quarter: ['month', 'months', 3], month: ['week', 'weeks', null] };
 const input = { ...inputStyle, height: 32, fontSize: 13.5, width: '100%' };
 const KIND_WORD = { create: 'created', edit: 'edited', target: 'target', split: 'split', assign: 'owner', confirm: '+1 confirmed', done: 'done', archive: 'archived', restore: 'restored', undo: 'confirmation taken back' };
@@ -31,7 +37,7 @@ function Row({ label, hint, children, htmlFor }) {
 // row: the line being edited, or null to add one. preset (add only): { year, parent?, vertical?, owner_user_id? }.
 export default function PlanEdit({ businessId, row = null, preset = {}, data, rows, isOwner, meId, narrow, onNav, onClose, onSaved }) {
   const ids = { name: useId(), measure: useId(), owner: useId(), target: useId(), under: useId(), obstacle: useId(), note: useId(), attach: useId(), confirm: useId(), vertical: useId() };
-  const tops = rows.filter(r => r.level === 'company' && !r.parent_id);
+  const tops = rows.filter(r => r.level === 'company' && !r.parent_id && !r.vertical);
   const [name, setName] = useState(row?.name || (preset.vertical ? data.vertical_words[preset.vertical] : ''));
   const [measure, setMeasure] = useState('');
   const [under, setUnder] = useState(preset.under || (preset.vertical ? tops[0]?.id || '' : ''));
@@ -44,6 +50,7 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
   const [obstacle, setObstacle] = useState(row?.obstacle || '');
   const [text, setText] = useState('');
   const [split, setSplit] = useState('');
+  const [place, setPlace] = useState(row?.parent_id || '');
   const [typed, setTyped] = useState([]);
   const [confirmNote, setConfirmNote] = useState('');
   const [events, setEvents] = useState(null);
@@ -53,28 +60,46 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
 
   const parent = row ? rows.find(r => r.id === row.parent_id) : rows.find(r => r.id === under) || null;
   const kind = row ? row.measure.kind : parent ? parent.measure.kind : measure.split('|')[0];
-  const child = row ? CHILD[row.level] : null;
-  const canSplit = !!row && !!child && kind !== 'outcome_date';
+  const child = CHILD[row ? row.level : 'company'];
+  const canSplit = !!child && !!kind && kind !== 'outcome_date';
+  // Where a vertical's line may sit: under a company-wide goal with its measure, or on its own (the owner's call).
+  const homes = row && row.level === 'company' && row.vertical && isOwner ? tops.filter(t => t.id !== row.id && t.measure.kind === row.measure.kind && t.measure.key === row.measure.key && t.period_start === row.period_start && t.period_end === row.period_end) : [];
+  const canMove = homes.length > 0 || (!!row?.parent_id && row.level === 'company' && isOwner);
   const weekRow = row?.level === 'week' && (kind === 'scorecard' || kind === 'funnel');
   const takesTarget = kind !== 'outcome_date' && !weekRow;
   const n = child?.[2] ?? 0;
   const typedSum = typed.reduce((s, v) => s + (Number(v) || 0), 0);
   const num = v => (v === '' || v == null ? null : Number(v));
   const bad = v => v !== '' && !(Number.isFinite(Number(v)) && Number(v) >= 0);
-  const ready = name.trim() && !bad(target) && (row || parent || measure) && (row || !forVertical || vertical) && !(split === 'typed' && typed.some(bad));
+  const missing = !name.trim() ? 'a name' : !(row || parent || measure) ? 'what it is measured by' : !row && forVertical && !vertical ? 'its vertical' : bad(target) ? 'a target that is a number, zero or more'
+    : split === 'typed' && typed.some(bad) ? `${child[0]} targets that are numbers, zero or more` : !row && split === 'even' && target === '' ? 'a target to split evenly' : '';
+  const snap = JSON.stringify([name, measure, under, vertical, owner, target, how, obstacle, text, split, typed, place, confirmNote]);
+  const opened = useRef(snap);
+  const leave = () => { if (busy) return; if (snap !== opened.current) setError(UNSAVED); else onClose(); };
 
-  const act = async fn => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(e.message); setBusy(false); } };
+  const act = async fn => {
+    setBusy(true); setError('');
+    let timer;
+    try { await Promise.race([fn(), new Promise((_, no) => { timer = setTimeout(() => no(new Error(NO_ANSWER)), SAVE_WAIT_MS); })]); }
+    catch (e) { setError(e.message); setBusy(false); }
+    finally { clearTimeout(timer); }
+  };
+  const splitBody = () => (split === 'typed' ? { mode: 'typed', values: typed.map(num) } : { mode: 'even' });
   const save = () => act(async () => {
     if (!row) {
       const [mk, key] = measure.split('|');
-      await goalsApi.createPlanGoal(businessId, parent
-        ? { parent_id: parent.id, level: 'company', vertical, name: name.trim(), owner_user_id: owner || null, target: num(target), how, obstacle: obstacle.trim() || null, note: text.trim() || null }
-        : { year: preset.year, name: name.trim(), measure_kind: mk, measure_key: key, ...(vertical ? { vertical } : {}), owner_user_id: owner || null, target: takesTarget ? num(target) : null, how, obstacle: obstacle.trim() || null, note: text.trim() || null });
-    } else {
-      await goalsApi.updatePlanGoal(businessId, row.id, { name: name.trim(), ...(takesTarget ? { target: num(target) } : {}), ...(isOwner ? { owner_user_id: owner || null } : {}), how, obstacle: obstacle.trim() || null, note: text.trim() || null, expect_updated_at: row.updated_at });
-      if (split) await goalsApi.splitPlanGoal(businessId, row.id, split === 'typed' ? { mode: 'typed', values: typed.map(num) } : { mode: 'even' });
+      const more = canSplit && split ? { split: splitBody() } : {};
+      const r = await goalsApi.createPlanGoal(businessId, parent
+        ? { parent_id: parent.id, level: 'company', vertical, name: name.trim(), owner_user_id: owner || null, target: num(target), how, obstacle: obstacle.trim() || null, note: text.trim() || null, ...more }
+        : { year: preset.year, name: name.trim(), measure_kind: mk, measure_key: key, ...(vertical ? { vertical } : {}), owner_user_id: owner || null, target: takesTarget ? num(target) : null, how, obstacle: obstacle.trim() || null, note: text.trim() || null, ...more });
+      const n = r?.attached_lines?.length || 0;
+      return onSaved([`Goal added · “${name.trim()}”`, r?.attached_under ? `under “${r.attached_under.name}” (same measure)` : null, n ? `${n} vertical line${n === 1 ? '' : 's'} now under it` : null,
+        r?.split ? 'split across quarters' : r?.split_error ? `the split was NOT saved: ${r.split_error}` : null].filter(Boolean).join(' · '));
     }
-    onSaved(row ? 'Saved' : 'Goal added');
+    await goalsApi.updatePlanGoal(businessId, row.id, { name: name.trim(), ...(takesTarget ? { target: num(target) } : {}), ...(isOwner ? { owner_user_id: owner || null } : {}), how, obstacle: obstacle.trim() || null, note: text.trim() || null,
+      ...(canMove && place !== (row.parent_id || '') ? { parent_id: place || null } : {}), expect_updated_at: row.updated_at });
+    if (split) await goalsApi.splitPlanGoal(businessId, row.id, splitBody());
+    onSaved('Saved');
   });
   const archive = () => act(async () => { const r = await goalsApi.archivePlanGoal(businessId, row.id); onSaved(`Archived${r.lines > 1 ? ` with the ${r.lines - 1} line${r.lines === 2 ? '' : 's'} under it` : ''}`, { restore: row.id }); });
   const confirm = () => act(async () => { await goalsApi.confirmPlanGoal(businessId, row.id, confirmNote.trim()); onSaved('+1 confirmed'); });
@@ -85,7 +110,7 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
   const free = data.how_features.filter(f => !how.includes(f.id));
   const title = row ? 'Edit goal' : vertical ? `Goal for ${data.vertical_words[vertical]}` : forVertical ? 'Goal for a vertical' : 'Add a goal';
   return (
-    <SidePanel label={title} onClose={onClose} width={narrow ? '100%' : 520}>
+    <SidePanel label={title} onClose={leave} width={narrow ? '100%' : 520}>
       <div data-plan-edit={row?.id || 'new'} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, color: SA.text }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{title}</h2>
@@ -98,8 +123,13 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
           </Row>
         )}
         {!row && forVertical && tops.length > 0 && (
-          <Row label="Under" htmlFor={ids.under} hint="A vertical’s line sits under the company goal it shares a measure with.">
+          <Row label="Under" htmlFor={ids.under} hint="A vertical’s line sits under the company goal it shares a measure with. Typed on its own, it is still put under a company goal with the same measure.">
             <select id={ids.under} value={under} onChange={e => setUnder(e.target.value)} style={input}>{tops.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">Its own line</option></select>
+          </Row>
+        )}
+        {canMove && (
+          <Row label="Under" htmlFor={ids.under} hint="Only a company goal with the same measure and period is offered.">
+            <select id={ids.under} value={place} onChange={e => setPlace(e.target.value)} style={input}>{[...(row.parent_id && !homes.some(t => t.id === row.parent_id) && parent ? [parent] : []), ...homes].map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">Its own line</option></select>
           </Row>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : '1fr 160px', gap: 12 }}>
@@ -134,7 +164,7 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
               {split === 'typed' && typed.map((v, i) => <input key={i} aria-label={`${child[0]} ${i + 1} target`} inputMode="decimal" value={v} onChange={e => setTyped(t => t.map((x, j) => (j === i ? e.target.value : x)))} style={{ ...input, ...numStyle, width: 72 }} />)}
             </div>
             {split === 'typed' && <span data-plan-split-sum style={{ ...note, color: target !== '' && typedSum !== Number(target) ? SA.warn : SA.muted }}>adds up to {value(typedSum)}{target !== '' ? ` of ${value(Number(target))}` : ''}</span>}
-            {split === 'even' && <span data-plan-split-even style={note}>{row.split ? 'Re-splits' : 'Splits'} this line’s target evenly when you save.</span>}
+            {split === 'even' && <span data-plan-split-even style={note}>{row?.split ? 'Re-splits' : 'Splits'} this line’s target evenly when you save.</span>}
           </Row>
         )}
         {row && (
@@ -167,7 +197,10 @@ export default function PlanEdit({ businessId, row = null, preset = {}, data, ro
         {error && <ErrorNote message={error} />}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTop: rule, paddingTop: 14, flexWrap: 'wrap' }}>
           {row ? <Button variant="danger" size="sm" disabled={busy} onClick={archive}>Archive goal</Button> : <span />}
-          <span style={{ display: 'flex', gap: 8 }}><Button size="sm" onClick={onClose}>Cancel</Button><Button variant="primary" size="sm" disabled={busy || !ready} onClick={save}>Save</Button></span>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {missing && !busy && <span data-plan-missing style={note}>To save, this needs {missing}.</span>}
+            <Button size="sm" onClick={onClose}>Cancel</Button><Button variant="primary" size="sm" disabled={busy || !!missing} disabledReason={missing ? `To save, this needs ${missing}.` : 'Saving…'} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+          </span>
         </div>
       </div>
     </SidePanel>

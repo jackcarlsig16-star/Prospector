@@ -464,7 +464,13 @@ test('C5 the plan email: tables and inline styles only; both versions carry the 
   }
   // top-level vertical lines typed before the company-wide goal: the company-wide one still leads
   const mixed = buildPlanEmail({ ...plan, goals: [{ ...plan.goals.find(r => r.name === 'Hotels'), parent_id: null, depth: 0 }, ...plan.goals.filter(r => r.name !== 'Hotels')] });
-  assert.deepEqual([mixed.goals, mixed.quarters, mixed.text.split('\n')[mixed.text.split('\n').indexOf('THE LEAD GOAL BY QUARTER') + 1]], [3, 2, 'Companies approached']);
+  assert.deepEqual([mixed.goals, mixed.quarters, mixed.text.split('\n')[mixed.text.split('\n').indexOf('THE LEAD GOAL BY QUARTER') + 1]], [2, 2, 'Companies approached']);
+  // F-4: the Goals table lists company-wide lines only - a vertical's line is said once, under "By vertical"
+  const goalsBlock = t => { const l = t.split('\n'); return l.slice(l.indexOf('GOALS') + 2, l.indexOf('', l.indexOf('GOALS'))); };
+  assert.deepEqual(goalsBlock(mixed.text).map(l => l.split(' · ')[0]), ['Companies approached', 'Meetings held']);
+  assert.ok(!goalsBlock(internal.text).some(l => l.startsWith('Hotels')) && internal.text.includes('Hospitality · Cyrus · 2 · 1 · 1 · ▲ Ahead'));
+  const onlyVerticals = buildPlanEmail({ ...plan, goals: plan.goals.filter(r => r.name === 'Hotels').map(r => ({ ...r, parent_id: null, depth: 0, obstacle: 'Zzgm turnover' })) });
+  assert.deepEqual([onlyVerticals.goals, goalsBlock(onlyVerticals.text), onlyVerticals.text.includes('THE LEAD GOAL BY QUARTER\nHotels'), onlyVerticals.text.includes('Hotels: Zzgm turnover')], [0, ['No company-wide goal yet'], true, true]);
   // a plan with no vision and no quarters says so
   const bare = db({ sales_plan_goals: [g(1, { target: 100 })] });
   const b = buildPlanEmail(await planForEmail(bare, B, { now: NOV30 }));
@@ -553,4 +559,84 @@ test('C5 the plan email job: its switch ships OFF and sends nothing; "Send a tes
   assert.deepEqual(await planEmailDaysFor(pending, B, Date.parse('2027-02-01T16:00:00Z')), []);
   assert.equal(g3.calls.length, 0);
   assert.match(fs.readFileSync(new URL('../../supabase/migrations/20261206_company_plan_v1_stage3.sql', import.meta.url), 'utf8'), /plan_on boolean NOT NULL DEFAULT false[\s\S]*'funnel', 'plan'\)/);
+});
+
+import { leadOf, attachesTo } from './planMath.js';
+import { attachVerticalLines, planPulse } from './planRoutes.js';
+
+test('F-4 one lead rule: the company-wide goal leads the Plan, Home’s pulse and the email whatever was typed first; vertical lines follow as typed', async () => {
+  stubReads();
+  const typed = [g(1, { name: 'Hospitality', vertical: 'hospitality', measure_key: 'meeting', target: 10 }), g(2, { name: 'Real estate', vertical: 'real_estate', measure_key: 'client', target: 3 }), g(3, { name: 'The sentence', measure_kind: null, measure_key: null }),
+    g(4, { name: 'Meetings with targets', measure_key: 'meeting', target: 31 }), g(5, { name: 'Clients', measure_key: 'client', target: 6 })];
+  assert.deepEqual([leadOf(typed.filter(x => x.measure_kind)).name, leadOf(typed.slice(0, 2)).name, leadOf([])], ['Meetings with targets', 'Hospitality', null]);
+  const sb = db({ sales_plan_goals: typed });
+  const plan = (await loadPlan(sb, B, { year: 2027, now: FEB19, role: 'owner', userId: JACK })).body;
+  assert.deepEqual(plan.goals.map(r => r.name), ['Meetings with targets', 'Clients', 'Hospitality', 'Real estate'], 'company-wide first, then the vertical lines in the order typed');
+  const pulse = (await planPulse(db({ sales_plan_goals: typed.map(x => ({ ...x, year: 2027 })) }), B, { now: FEB19 })).body.pulse;
+  assert.equal(pulse.goal.name, 'Meetings with targets');
+  assert.equal((await planPulse(db({ sales_plan_goals: typed.slice(0, 2) }), B, { now: FEB19 })).body.pulse.goal.name, 'Hospitality', 'a plan of vertical lines only leads with its first');
+  const mail = buildPlanEmail(await planForEmail(sb, B, { now: FEB19 }));
+  assert.ok(mail.text.includes('THE LEAD GOAL BY QUARTER\nMeetings with targets') && mail.subject.includes('2 goals'));
+});
+
+test('F-2 a vertical line finds the company-wide goal with its measure: at its own creation, when the goal is typed after it, in the one-time pass, and by the owner’s hand from the edit panel - one event each, never a second number', async () => {
+  stubReads();
+  const sb = db(), owner = as(sb, JACK, 'owner'), cy = as(sb, CY, 'member');
+  let minute = 0;
+  const make = async body => (await createGoal(sb, { ...owner, now: NOV30 + 60000 * minute++, body: { year: 2027, ...body } })).body;
+  // typed first, at the top level: nothing to sit under yet
+  const hosp = await make({ name: 'Hospitality', measure_kind: 'funnel', measure_key: 'meeting', vertical: 'hospitality', owner_user_id: CY, target: 10 });
+  const realty = await make({ name: 'Real estate', measure_kind: 'funnel', measure_key: 'client', vertical: 'real_estate', target: 3 });
+  assert.deepEqual([hosp.goal.parent_id, hosp.attached_under, realty.goal.parent_id], [null, null, null]);
+  // the company-wide goal typed after them takes the lines on its measure, and only those
+  const wide = await make({ name: 'Meetings with target accounts', measure_kind: 'funnel', measure_key: 'meeting', target: 31 });
+  assert.deepEqual([wide.goal.parent_id, wide.attached_lines.map(l => [l.name, l.under.name])], [null, [['Hospitality', 'Meetings with target accounts']]]);
+  const row = id => sb.db.sales_plan_goals.find(r => r.id === id);
+  assert.deepEqual([row(hosp.goal.id).parent_id, row(realty.goal.id).parent_id], [wide.goal.id, null], 'the clients line has no company-wide goal and stands alone');
+  // a vertical line typed after the goal goes under it at creation - no parent sent
+  const gov = await make({ name: 'Government', measure_kind: 'funnel', measure_key: 'meeting', vertical: 'government', target: 5 });
+  assert.deepEqual([gov.goal.parent_id, gov.attached_under], [wide.goal.id, { id: wide.goal.id, name: 'Meetings with target accounts' }]);
+  const events = id => sb.db.sales_plan_goal_events.filter(e => e.goal_id === id).map(e => [e.kind, e.after.parent_id ?? null, e.note]);
+  assert.deepEqual(events(hosp.goal.id), [['create', null, null], ['edit', wide.goal.id, 'Now under “Meetings with target accounts” (same measure)']]);
+  assert.deepEqual(events(gov.goal.id), [['create', wide.goal.id, null]]);
+  // the children-add-to line now works without re-typing; every to-date is still read from its own source
+  const plan = (await loadPlan(sb, B, { year: 2027, now: FEB19, role: 'owner', userId: JACK })).body;
+  const top = plan.goals.find(r => r.id === wide.goal.id);
+  assert.deepEqual([plan.goals.map(r => [r.name, r.depth]), top.allocations.map(a => a.line), top.to_date, plan.goals.find(r => r.name === 'Hospitality').to_date],
+    [[['Meetings with target accounts', 0], ['Hospitality', 1], ['Government', 1], ['Real estate', 0]], ['children add to 15 of 31 · unallocated 16'], 1, 1]);
+  // the edit panel: the owner moves a line out and back; a member, a mismatched measure, a period row and a vertical goal are refused
+  const out = await updateGoal(sb, { ...owner, id: hosp.goal.id, body: { parent_id: null } });
+  assert.deepEqual([out.status, out.body.goal.parent_id, out.body.event.kind, sb.db.sales_plan_goal_events.at(-1).note], [200, null, 'edit', 'Now its own line']);
+  assert.equal((await updateGoal(sb, { ...cy, id: hosp.goal.id, body: { parent_id: wide.goal.id } })).status, 403, 'a member owns the line but not its place');
+  assert.deepEqual([(await updateGoal(sb, { ...owner, id: realty.goal.id, body: { parent_id: wide.goal.id } })).status, (await updateGoal(sb, { ...owner, id: hosp.goal.id, body: { parent_id: gov.goal.id } })).status,
+    (await updateGoal(sb, { ...owner, id: wide.goal.id, body: { parent_id: gov.goal.id } })).status, (await updateGoal(sb, { ...owner, id: hosp.goal.id, body: { parent_id: id(999) } })).status], [400, 400, 400, 404]);
+  const back = await updateGoal(sb, { ...owner, id: hosp.goal.id, body: { parent_id: wide.goal.id, note: 'Back under the goal' } });
+  assert.deepEqual([back.body.goal.parent_id, sb.db.sales_plan_goal_events.at(-1).note, (await updateGoal(sb, { ...owner, id: hosp.goal.id, body: { parent_id: wide.goal.id } })).body.unchanged], [wide.goal.id, 'Back under the goal', true]);
+  // the one-time pass over lines typed before this rule: the matching ones move, the rest stay, a second run moves nothing
+  const old = db({ sales_plan_goals: [g(1, { name: 'Hospitality', vertical: 'hospitality', measure_key: 'meeting', target: 10 }), g(2, { name: 'Real estate', vertical: 'real_estate', measure_key: 'client', target: 3 }), g(3, { name: 'Brokers', vertical: 'brokers_consultants', measure_key: 'meeting', target: 5 }),
+    g(4, { name: 'Meetings', measure_key: 'meeting', target: 31 }), g(5, { name: 'Other year', year: 2028, period_start: '2028-01-01', period_end: '2028-12-31', vertical: 'government', measure_key: 'meeting' })] });
+  const moved = await attachVerticalLines(old, { businessId: B, year: 2027, userId: JACK, now: NOV30 });
+  assert.deepEqual([moved.map(m => [m.name, m.under.name]), old.db.sales_plan_goals.map(r => r.parent_id), old.db.sales_plan_goal_events.map(e => [e.kind, e.by_user, e.before.parent_id, e.after.parent_id])],
+    [[['Hospitality', 'Meetings'], ['Brokers', 'Meetings']], [id(4), null, id(4), null, null], [['edit', JACK, null, id(4)], ['edit', JACK, null, id(4)]]]);
+  assert.deepEqual([(await attachVerticalLines(old, { businessId: B, year: 2027, userId: JACK, now: NOV30 })).length, old.db.sales_plan_goal_events.length], [0, 2]);
+  assert.deepEqual([attachesTo(g(1, { vertical: 'hospitality' }), g(2)), attachesTo(g(1, { vertical: 'hospitality' }), g(2, { measure_key: 'meeting' })), attachesTo(g(1, { vertical: 'hospitality' }), g(2, { vertical: 'government' })), attachesTo(g(1), g(2)),
+    attachesTo(g(1, { vertical: 'hospitality' }), g(2, { period_end: '2027-06-30' })), attachesTo(g(1, { vertical: 'hospitality' }), g(2, { parent_id: id(9) }))], [true, false, false, false, false, false]);
+});
+
+test('F-3 + Goal splits across quarters in the same call: evenly from the typed target or typed, with the split’s own event; a split that cannot be made is refused before the line is written', async () => {
+  stubReads();
+  const sb = db(), owner = as(sb, JACK, 'owner');
+  const even = await createGoal(sb, { ...owner, body: { year: 2027, name: 'Meetings with target accounts', measure_kind: 'funnel', measure_key: 'meeting', target: 31, split: { mode: 'even' } } });
+  assert.deepEqual([even.status, even.body.goal.target, even.body.split.mode, even.body.split.children.map(c => [c.name, c.target, c.parent_id === even.body.goal.id])], [201, 31, 'even', [['Q1', 8, true], ['Q2', 8, true], ['Q3', 8, true], ['Q4', 7, true]]]);
+  assert.deepEqual([sb.db.sales_plan_goals.find(r => r.id === even.body.goal.id).split, sb.db.sales_plan_goal_events.map(e => e.kind)], ['even', ['create', 'split']]);
+  const typed = await createGoal(sb, { ...owner, body: { year: 2027, name: 'Clients', measure_kind: 'funnel', measure_key: 'client', target: 6, split: { mode: 'typed', values: [1, 1, null, 3] } } });
+  assert.deepEqual(typed.body.split.children.map(c => c.target), [1, 1, null, 3]);
+  const before = sb.db.sales_plan_goals.length;
+  for (const [body, why] of [[{ measure_kind: 'funnel', measure_key: 'approached', split: { mode: 'even' } }, 'an even split with no target'], [{ measure_kind: 'funnel', measure_key: 'approached', target: 4, split: { mode: 'typed', values: [1, 2] } }, 'two values for four quarters'],
+    [{ measure_kind: 'funnel', measure_key: 'approached', target: 4, split: { mode: 'thirds' } }, 'an unknown mode'], [{ measure_kind: 'outcome_date', split: { mode: 'even' } }, 'a yes / no line'], [{ split: { mode: 'even' } }, 'the vision line'],
+    [{ parent_id: even.body.goal.id, period_start: '2027-01-01', split: { mode: 'even' } }, 'a quarter']]) assert.equal((await createGoal(sb, { ...owner, body: { year: 2027, name: 'x', ...body } })).status, 400, why);
+  assert.equal(sb.db.sales_plan_goals.length, before, 'a refused split writes no line');
+  // a vertical line typed with a split: under the goal AND split, one call
+  const hosp = await createGoal(sb, { ...owner, body: { year: 2027, name: 'Hospitality', measure_kind: 'funnel', measure_key: 'meeting', vertical: 'hospitality', target: 10, split: { mode: 'even' } } });
+  assert.deepEqual([hosp.body.attached_under.name, hosp.body.split.children.map(c => [c.target, c.vertical])], ['Meetings with target accounts', [[3, 'hospitality'], [3, 'hospitality'], [2, 'hospitality'], [2, 'hospitality']]]);
 });
