@@ -20,7 +20,7 @@ jest.mock('../../exportCsv', () => ({ exportWidgetCsv: jest.fn() }));
 jest.mock('../goalsApi', () => ({
   OPEN_ADMIN: 'prospector:open-admin',
   goalsApi: { plan: jest.fn(), planPulse: jest.fn(), planGoalEvents: jest.fn(), planGoalTodos: jest.fn(), createPlanGoal: jest.fn(), updatePlanGoal: jest.fn(), archivePlanGoal: jest.fn(), restorePlanGoal: jest.fn(), splitPlanGoal: jest.fn(),
-    confirmPlanGoal: jest.fn(), donePlanGoal: jest.fn(), savePlanSettings: jest.fn(), accountFunnel: jest.fn(), weekly: jest.fn(), setVertical: jest.fn(), undoFlow: jest.fn() },
+    confirmPlanGoal: jest.fn(), donePlanGoal: jest.fn(), savePlanSettings: jest.fn(), accountFunnel: jest.fn(), weekly: jest.fn(), setVertical: jest.fn(), undoFlow: jest.fn(), planCampaigns: jest.fn(), planRecommendation: jest.fn() },
 }));
 
 const JACK = { id: 'u-jack', name: 'Jack' }, CY = { id: 'u-cy', name: 'Cyrus' };
@@ -69,6 +69,7 @@ const names = () => [...document.querySelectorAll('[data-plan-row]')].map(r => r
 beforeEach(() => {
   mockNarrow = false; jest.clearAllMocks(); window.localStorage.clear();
   goalsApi.plan.mockResolvedValue(body()); goalsApi.accountFunnel.mockResolvedValue(funnel()); goalsApi.planGoalEvents.mockResolvedValue([]); goalsApi.weekly.mockResolvedValue({ metrics: [] });
+  goalsApi.planCampaigns.mockResolvedValue({ by_goal: {} });
 });
 
 test('the words and sums: a bar is the to-date on the goal’s scale with the pace tick; the period words; the default open state; the path; the CSV', () => {
@@ -511,4 +512,18 @@ test('F-2 a vertical’s line and its company goal: "Under" offers company-wide 
     expect(within(p).queryByLabelText('Under')).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: 'Cancel' }));
   }
+});
+
+test('campaign-tracking K4b: the open goal band reads "Campaigns moving this · n" from one read per plan year, with the suggestions for that line', async () => {
+  goalsApi.planCampaigns.mockResolvedValue({ by_goal: { 'Approach employers': { campaigns: [{ id: 'c1', name: 'V2 Fintech', status: 'live', vertical_word: null, via: 'rule', line: null, delivered: 375, replies: { n: 0, base: 'of 285 people', note: null }, meetings: { n: 0, base: 'of 185 companies', note: null }, partial: false }],
+    recommendations: [{ rank: 1, rule: 'R2', rule_word: 'A plan line behind pace with no live campaign', vertical: null, suggestion: 'A campaign for “Approach employers”', why: 'Because “Approach employers” is behind pace - 18 of 100 to date where pace says 24 - and no campaign is live.', serves: { id: 'Approach employers', name: 'Approach employers' }, numbers: {}, brief: 'Campaign brief' }] } } });
+  view();
+  const band = await waitFor(() => { const b = document.querySelector('[data-plan-band="Approach employers"] [data-plan-campaigns="1"]'); expect(b).toBeTruthy(); return b; });
+  expect(goalsApi.planCampaigns).toHaveBeenCalledTimes(1);
+  expect(goalsApi.planCampaigns).toHaveBeenCalledWith('b1', 2027);
+  expect(band.querySelector('[data-plan-campaign]').textContent).toBe('V2 Fintech●LiveBy rule375 delivered · replies 0 of 285 people · meetings 0 of 185 companies');
+  expect(within(band).getByText('A plan line behind pace with no live campaign', { exact: false })).toBeTruthy();
+  expect(within(band).getByRole('button', { name: /^Plan it/ })).toBeTruthy();
+  fireEvent.click(within(band).getByRole('button', { name: 'Open Campaigns ▸' }));
+  expect(onNav).toHaveBeenCalledWith('pipeline', 'campaigns');
 });

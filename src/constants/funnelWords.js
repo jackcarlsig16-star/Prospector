@@ -11,6 +11,14 @@ export const audienceWords = (a, unit = 'employees') => (a.companies && a.known 
 // row = { audience, partner_reach }
 export const groupAudienceWords = row => [row.audience.companies ? audienceSum(row.audience, 'employees') : null, row.partner_reach.companies ? audienceSum(row.partner_reach, 'reach') : null].filter(Boolean).join(' + ') || '—';
 
+// campaign-tracking ruling 5: a known audience that can hold both kinds - the partners' reach and the employers'
+// employees as two labelled numbers, never added; one number only when one kind is there. row = { audience, partner_reach }
+export const knownAudienceWords = row => {
+  const a = row.audience, r = row.partner_reach, unknown = x => (x.unknown ? ` · ${num(x.unknown)} unknown` : '');
+  if (a.companies && r.companies) return `reach ${num(r.sum)} (partners)${unknown(r)} · employees ${num(a.sum)}${unknown(a)}`;
+  return r.companies ? `reach ${num(r.sum)} (partners)${unknown(r)}` : a.companies ? audienceSum(a, 'employees') : '—';
+};
+
 // company-plan ruling 2: a client is a signed client. The ones not signed yet stand beside the Client count as one
 // labelled number, never added to it - the same words on the tab, the flow tile, the email and the plan.
 export const verbalYesWords = n => (n ? `+ ${num(n)} verbal yes` : '');

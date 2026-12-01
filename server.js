@@ -1022,6 +1022,9 @@ app.post('/api/sales/:businessId/goals/outreach-contacts/:id/:action', salesModu
 // campaign-tracking-v1 Stage 1 - a campaign = an Apollo sequence seen in the data (literal paths before :id).
 app.get('/api/sales/:businessId/goals/campaigns', salesModuleRoute('./api/sales/campaignRoutes.js', 'listCampaignsRoute', 'goals/campaigns'));
 app.post('/api/sales/:businessId/goals/campaigns/sync', salesModuleRoute('./api/sales/campaignRoutes.js', 'syncCampaignsRoute', 'goals/campaigns/sync POST'));
+app.get('/api/sales/:businessId/goals/campaigns/meta', salesModuleRoute('./api/sales/campaignRoutes.js', 'campaignMetaRoute', 'goals/campaigns/meta'));
+app.get('/api/sales/:businessId/goals/campaigns/plan', salesModuleRoute('./api/sales/campaignRoutes.js', 'planCampaignsRoute', 'goals/campaigns/plan'));
+app.get('/api/sales/:businessId/goals/campaigns/company', salesModuleRoute('./api/sales/campaignRoutes.js', 'companyCampaignsRoute', 'goals/campaigns/company'));
 app.get('/api/sales/:businessId/goals/campaigns/recommendations', salesModuleRoute('./api/sales/campaignRoutes.js', 'recommendationsRoute', 'goals/campaigns/recommendations'));
 app.post('/api/sales/:businessId/goals/campaigns/recommendations/plan', salesModuleRoute('./api/sales/campaignRoutes.js', 'planRecommendationRoute', 'goals/campaigns/recommendations/plan POST'));
 app.put('/api/sales/:businessId/goals/campaigns/settings', salesModuleRoute('./api/sales/campaignRoutes.js', 'saveThresholdsRoute', 'goals/campaigns/settings PUT'));

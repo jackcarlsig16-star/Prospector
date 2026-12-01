@@ -11,6 +11,7 @@ import { logFlow } from './flowEvents.js';
 import { listClients } from './clients.js';
 import { loadMembers } from './teamEmails/send.js';
 import { planSnapshot } from './planRoutes.js';
+import { campaignSnapshot } from './campaignRoutes.js';
 import { buildFunnelEmail, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
@@ -213,7 +214,7 @@ export async function writeFunnelSnapshot(supabase, businessId, { now = Date.now
   const r = await loadAccountFunnel(supabase, businessId, { cohort: SNAPSHOT_COHORT, now });
   if (r.status !== 200) throw new Error(r.body.error);
   const taken_on = r.body.today;
-  must(await supabase.from('sales_funnel_snapshots').upsert({ business_id: businessId, taken_on, cohort: SNAPSHOT_COHORT, json: { rollup: r.body.rollup, tiers: r.body.tiers, plan: await planSnapshot(supabase, businessId, { now }) } }, { onConflict: 'business_id,taken_on,cohort' }).select('taken_on'));
+  must(await supabase.from('sales_funnel_snapshots').upsert({ business_id: businessId, taken_on, cohort: SNAPSHOT_COHORT, json: { rollup: r.body.rollup, tiers: r.body.tiers, plan: await planSnapshot(supabase, businessId, { now }), campaigns: await campaignSnapshot(supabase, businessId, { now }) } }, { onConflict: 'business_id,taken_on,cohort' }).select('taken_on'));
   return { taken_on, approached: r.body.rollup.approached, tiers: r.body.tiers.rows.length };
 }
 

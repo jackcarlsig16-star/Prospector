@@ -8,7 +8,7 @@ jest.mock('./goals/GoalsTab', () => ({ __esModule: true, default: () => null, ho
 jest.mock('./AnalyticsView', () => () => null);
 jest.mock('./people/PeopleTable', () => () => null);
 const mockCampaigns = { list: [] };
-jest.mock('./goals/goalsApi', () => ({ goalsApi: { visitPull: jest.fn(), runTidy: jest.fn(), campaigns: jest.fn(() => Promise.resolve(mockCampaigns.list)) }, OPEN_GOALS_WEEK: 'w', OPEN_GOALS_TARGET: 't', OPEN_PIPELINE_RECORD: 'r' }));
+jest.mock('./goals/goalsApi', () => ({ goalsApi: { visitPull: jest.fn(), runTidy: jest.fn(), campaignMeta: jest.fn(() => Promise.resolve({ filed: mockCampaigns.list.length })) }, OPEN_GOALS_WEEK: 'w', OPEN_GOALS_TARGET: 't', OPEN_PIPELINE_RECORD: 'r' }));
 jest.mock('./huddleApi', () => ({ fetchFlags: jest.fn(() => Promise.resolve([])), FLAGS_CHANGED: 'f' }));
 jest.mock('./salesApi', () => ({ pageloadSync: jest.fn() }));
 jest.mock('../../utils/authSession', () => ({ fetchMe: jest.fn(() => Promise.resolve(null)) }));
@@ -16,7 +16,7 @@ const mockMq = { phone: false };
 jest.mock('../../utils/useMediaQuery', () => () => mockMq.phone);
 
 // CRA resets mock implementations before each test, so the campaigns read is wired here.
-beforeEach(() => { localStorage.clear(); mockMq.phone = false; mockCampaigns.list = []; goalsApi.campaigns.mockImplementation(() => Promise.resolve(mockCampaigns.list)); window.history.replaceState(null, '', '/?tab=pipeline&view=companies'); });
+beforeEach(() => { localStorage.clear(); mockMq.phone = false; mockCampaigns.list = []; goalsApi.campaignMeta.mockImplementation(() => Promise.resolve({ filed: mockCampaigns.list.length })); window.history.replaceState(null, '', '/?tab=pipeline&view=companies'); });
 
 // FIX pipeline-390-toolbar-v1 T1: on a phone the frame is two rows - tabs above, the tools slot under them - and the
 // selected tab is scrolled into view; wider than 760 px the one-row frame is unchanged (T2).

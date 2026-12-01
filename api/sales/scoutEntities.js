@@ -94,13 +94,14 @@ export const ENTITIES = [
 
 // The intents' rows that aren't searchable entities still open their nearest list (shown inline in Scout too):
 // an unmatched visitor -> Pipeline › Companies on the Website visitors channel; pulse -> Email; funnel -> Sources;
-// needs attention -> Actions.
+// needs attention -> Actions; a campaign -> Pipeline › Campaigns.
 export const OPENERS = {
   visitor: () => window_({ tab: 'pipeline', view: 'companies', channel: 'website_visit' }, true),
   pulse: () => window_({ tab: 'dashboard', view: 'analytics' }, true),
   weekly: () => window_({ tab: 'dashboard', view: 'scorecard' }, true),
   funnel: () => window_({ tab: 'dashboard', view: 'sources' }, true),
   attention: () => window_({ tab: 'actions' }, true),
+  campaign: () => window_({ tab: 'pipeline', view: 'campaigns' }, true),
 };
 
 export const VOCABULARY = {

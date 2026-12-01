@@ -148,21 +148,21 @@ export const goalsApi = {
   },
   // actions-home-attention-v1 D4 - sync status + counts; fresh = re-read the held partner moves (cached 15 min otherwise).
   attention: (id, { fresh = false } = {}) => call(id, `/attention${fresh ? '?fresh=1' : ''}`),
-  // seif-campaign-v1 - outreach campaigns (Pipeline > Campaigns). No response carries a contact's address.
-  // campaign-tracking-v1 ruling 2: their routes live under goals/outreach-campaigns; goals/campaigns is the sequences'.
-  campaigns: id => call(id, '/outreach-campaigns').then(d => d.campaigns),
-  campaign: (id, cid) => call(id, `/outreach-campaigns/${cid}`),
-  campaignSummary: id => call(id, '/outreach-campaigns/summary'),
-  createCampaign: (id, body) => call(id, '/outreach-campaigns', { method: 'POST', body }),
-  updateCampaign: (id, cid, body) => call(id, `/outreach-campaigns/${cid}`, { method: 'PATCH', body }).then(d => d.campaign),
-  updateCampaignStep: (id, cid, stepId, body) => call(id, `/outreach-campaigns/${cid}/steps/${stepId}`, { method: 'PATCH', body }).then(d => d.step),
-  // dryRun (default) = preview, nothing written; include = sheet rows to add despite Brad / Upside.
-  importCampaign: (id, cid, body) => call(id, `/outreach-campaigns/${cid}/import`, { method: 'POST', body }),
-  // activate | pause | resume | done
-  campaignAction: (id, cid, action) => call(id, `/outreach-campaigns/${cid}/${action}`, { method: 'POST' }),
-  // sent | skip | stop | replied | status | pause | resume | promote | undo -> { contact, event? , record? }
-  contactAction: (id, contactId, action, body = {}) => call(id, `/outreach-contacts/${contactId}/${action}`, { method: 'POST', body }),
-  contactDraft: (id, contactId) => call(id, `/outreach-contacts/${contactId}/draft`),
+  // campaign-tracking-v1 - a campaign is an Apollo sequence a workspace mailbox sent (Pipeline > Campaigns). Every
+  // number and every sentence comes from the server; no response carries a mailbox or an address.
+  campaignMeta: id => call(id, '/campaigns/meta'),
+  campaigns: id => call(id, '/campaigns'),
+  campaign: (id, cid) => call(id, `/campaigns/${cid}`),
+  updateCampaign: (id, cid, body) => call(id, `/campaigns/${cid}`, { method: 'PUT', body }),
+  undoCampaignEvent: (id, eventId) => call(id, `/campaigns/events/${eventId}/undo`, { method: 'POST' }),
+  archiveCampaign: (id, cid) => call(id, `/campaigns/${cid}/archive`, { method: 'POST' }),
+  restoreCampaign: (id, cid) => call(id, `/campaigns/${cid}/restore`, { method: 'POST' }),
+  syncCampaigns: id => call(id, '/campaigns/sync', { method: 'POST' }),
+  campaignRecommendations: id => call(id, '/campaigns/recommendations'),
+  planRecommendation: (id, body) => call(id, '/campaigns/recommendations/plan', { method: 'POST', body }),
+  planCampaigns: (id, year) => call(id, `/campaigns/plan?${q({ year })}`),
+  companyCampaigns: (id, type, recordId) => call(id, `/campaigns/company?${q({ type, id: recordId })}`).then(d => d.campaigns),
+  saveCampaignThresholds: (id, body) => call(id, '/campaigns/settings', { method: 'PUT', body }).then(d => d.thresholds),
   // dashboard-v3 Stage 2 - Home's Pulse (one read per period / person); Stage 3 - the Explorer's one read (layers,
   // by, split; from / to default to 8 weeks + this week) and its saved views (kind 'explorer'; save / delete = Members).
   pulse: (id, { period, owner, scope }) => call(id, `/pulse?${q({ period, owner, scope })}`),

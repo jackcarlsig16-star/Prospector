@@ -4,6 +4,7 @@ import { accountFunnel, funnelRollup, sequenceRows } from './accountFunnel.js';
 import { funnelContext, funnelWindow, companyJoin, FUNNEL_SINCE } from './funnelMath.js';
 import { verticalForSequenceName } from './cohort.js';
 import { VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 
 // campaign-tracking-v1 Stage 1 - a campaign is an Apollo sequence seen in the data. Everything here is pure over rows
 // the routes load. K2: a campaign's vertical is the majority vertical of its companies, else what its name says, else
@@ -20,6 +21,10 @@ export const KIND_SHARE = 0.8, VERTICAL_SHARE = 0.5;
 export const STATUSES = ['live', 'paused', 'done'];
 export const CAMPAIGN_KINDS = ['employer', 'partner', 'mixed'];
 export const PARTIAL_NOTE = `Partial history before ${new Date(`${FUNNEL_SINCE}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}: only emails that were opened, clicked or replied are held per person; delivered is the daily count.`;
+
+// Stage 1 ruling 3: a campaign with partial history holds only the people who answered, so a rate over them would be
+// inflated - it prints these words where a base would stand, and its base reads "n answered of ? delivered".
+export const RATE_PARTIAL = 'rate not comparable · partial history';
 
 const n = v => Number(v || 0).toLocaleString('en-US');
 const part = (num, base) => ({ n: num, of: base });
@@ -51,7 +56,7 @@ export function sendFacts({ daily = [], delivered = [], messages = [], owners = 
   for (const m of messages) if (m.delivered_at) days.push(laDateString(new Date(m.delivered_at)));
   days.sort();
   const boxes = [...sends].sort((a, b) => b[1] - a[1]).map(([box]) => box), mine = boxes.filter(b => owners.has(b));
-  return { started_on: days[0] || null, last_sent_on: days[days.length - 1] || null, owner_user_id: mine.length ? owners.get(mine[0]) : null, own: mine.length > 0, senders: new Set(mine.map(b => owners.get(b))).size, unmapped_mailboxes: boxes.length - mine.length };
+  return { started_on: days[0] || null, last_sent_on: days[days.length - 1] || null, owner_user_id: mine.length ? owners.get(mine[0]) : null, own: mine.length > 0, senders: new Set(mine.map(b => owners.get(b))).size, sender_user_ids: [...new Set(mine.map(b => owners.get(b)))], unmapped_mailboxes: boxes.length - mine.length };
 }
 
 // Ruling 4: live = a send inside the window; paused = no send while Apollo still says active; done = Apollo says
@@ -68,7 +73,8 @@ export function campaignMetrics({ rows, sequence, steps = null, daily = [], toda
   // its own delivery (the account funnel's rule), so one function reads the whole sequence.
   const sent = [...mine.delivered, ...mine.messages.filter(m => m.delivered_at && !held.has(m.apollo_message_id)).map(m => ({ apollo_message_id: m.apollo_message_id, contact_id: m.contact_id, account_id: null, mailbox: null, delivered_at: m.delivered_at, delivered_day: laDateString(new Date(m.delivered_at)), sequence_id: sequence, step: m.step }))];
   const ids = new Set(sent.map(d => d.apollo_message_id));
-  const W = funnelWindow(funnelContext({ ...mine, delivered: sent, events: (rows.events || []).filter(e => ids.has(e.apollo_message_id)), people: [], visits: [], runs: [], calEvents: [] }), sent.map(d => d.delivered_day).sort()[0] || today, today);
+  const ctx = funnelContext({ ...mine, delivered: sent, events: (rows.events || []).filter(e => ids.has(e.apollo_message_id)), people: [], visits: [], runs: [], calEvents: [] });
+  const W = funnelWindow(ctx, sent.map(d => d.delivered_day).sort()[0] || today, today);
   const step = key => R.steps.find(s => s.key === key).n;
   // The furthest step each company was sent, for "visited and got no second step".
   const { companyOf, keyOf } = companyJoin(rows), reached = new Map();
@@ -95,18 +101,35 @@ export function campaignMetrics({ rows, sequence, steps = null, daily = [], toda
       partial: !!started && started < FUNNEL_SINCE,
     },
     weekly: [...weeks.values()].sort((a, b) => a.week_start.localeCompare(b.week_start)),
+    this_week: { week_start: laMonday(today), delivered: weeks.get(laMonday(today))?.delivered || 0, replies: funnelWindow(ctx, laMonday(today), today).replies },
     shape: { steps: steps?.steps?.length ? Math.max(...steps.steps.map(s => s.step)) : Math.max(0, ...sent.map(d => d.step || 0)) || null, days_between_steps: gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : null, step_gaps_read: gaps.length },
   };
 }
 
+// How one campaign's numbers are said, everywhere they are said (the list, the drawer, Scout, the emails). A whole
+// campaign's rate stands beside its base; a partial one prints RATE_PARTIAL instead (ruling 3). The audience is the
+// employers' employees and the partners' reach as two numbers, one when the campaign holds one kind (ruling 5).
+const RATE_UNIT = { human_opens: 'delivered', human_clicks: 'delivered', replies: 'people', visited: 'companies', returned: 'companies', meetings: 'companies' };
+export function campaignWords(m) {
+  const one = key => ({ n: m[key].n, base: m.partial ? null : `of ${n(m[key].of)} ${RATE_UNIT[key]}`, note: m.partial ? RATE_PARTIAL : null });
+  return { ...Object.fromEntries(Object.keys(RATE_UNIT).map(key => [key, one(key)])), partial_base: m.partial ? `${n(m.people)} answered of ? delivered` : null, audience: knownAudienceWords(m) };
+}
+export const rateText = w => (w.note ? `${n(w.n)} · ${w.note}` : `${n(w.n)} ${w.base}`);
+
+// Which campaigns move a plan line - the to-dos' rule (Q6): the ones a member linked to it, then by rule a campaign
+// nobody linked anywhere that is live, on a funnel-measured line, in the line's vertical when the line has one.
+export const servesLine = (c, line) => (c.goal_id === line.id ? 'linked' : !c.goal_id && c.status === 'live' && line.measure?.kind === 'funnel' && (!line.vertical || c.vertical === line.vertical) ? 'rule' : null);
+
 // The seven verticals as the rules read them. records: Map 'type:id' -> { kind, vertical } (classifyRecords);
-// sizes: Map 'type:id' -> employees | null; companies: the whole account funnel. -> per vertical: known companies, their
-// known employees, how many have been approached, how many have not.
+// sizes: Map 'type:id' -> employees (an employer, a target) or reach (a partner) | null; companies: the whole account
+// funnel. -> per vertical: known companies, the employers' employees and the partners' reach in the Funnel's shape
+// ({ sum, companies, known, unknown } each, never added), how many have been approached, how many have not.
 export function verticalFacts({ records, sizes = new Map(), companies = [] }) {
   const approachedKeys = new Set(companies.flatMap(c => c.aliases || [c.key]));
+  const sized = keys => ({ sum: keys.reduce((s, key) => s + (sizes.get(key) || 0), 0), companies: keys.length, known: keys.filter(key => sizes.get(key)).length, unknown: keys.filter(key => !sizes.get(key)).length });
   return VERTICALS.map(vertical => {
     const known = [...records].filter(([, r]) => r.vertical === vertical).map(([key]) => key);
-    return { vertical, word: VERTICAL_WORD[vertical], companies: known.length, audience: known.reduce((s, key) => s + (sizes.get(key) || 0), 0), size_unknown: known.filter(key => !sizes.get(key)).length,
+    return { vertical, word: VERTICAL_WORD[vertical], companies: known.length, audience: sized(known.filter(key => !key.startsWith('partner:'))), partner_reach: sized(known.filter(key => key.startsWith('partner:'))),
       approached: companies.filter(c => c.vertical === vertical).length, untouched: known.filter(key => !approachedKeys.has(key)).length };
   });
 }
@@ -123,15 +146,20 @@ export function recommendations({ campaigns = [], verticals = [], lines = [], th
   const serves = v => { const l = lines.find(x => x.vertical === v) || lines.find(x => !x.vertical && !x.parent_id) || null; return l ? { id: l.id, name: l.name } : null; };
   const add = row => out.push({ rule_word: RULE_WORD[row.rule], serves: row.vertical ? serves(row.vertical) : null, vertical_word: row.vertical ? VERTICAL_WORD[row.vertical] : null, ...row });
 
-  const sized = verticals.map(v => v.audience).sort((a, b) => a - b), cut = sized.length ? sized[Math.max(0, Math.ceil((t.audience_pct / 100) * sized.length) - 1)] : 0;
-  const r1 = verticals.filter(v => v.audience > 0 && v.audience >= cut && !live.some(c => c.vertical === v.vertical)).sort((a, b) => b.audience - a.audience);
+  // Ruling 5: employees and reach are never added, so each is read against its own cut across the seven verticals.
+  const SIDES = [['partner_reach', 'reach'], ['audience', 'employees']];
+  const cutOf = key => { const sized = verticals.map(v => v[key].sum).sort((a, b) => a - b); return sized.length ? sized[Math.max(0, Math.ceil((t.audience_pct / 100) * sized.length) - 1)] : 0; };
+  const cuts = Object.fromEntries(SIDES.map(([key]) => [key, cutOf(key)]));
+  const meets = v => SIDES.filter(([key]) => v[key].sum > 0 && v[key].sum >= cuts[key]);
+  const larger = v => Math.max(v.audience.sum, v.partner_reach.sum);
+  const r1 = verticals.filter(v => meets(v).length && !live.some(c => c.vertical === v.vertical)).sort((a, b) => larger(b) - larger(a));
   for (const v of r1) {
     const last = lastIn(v.vertical);
     add({ rule: 'R1', vertical: v.vertical, suggestion: `A campaign for ${v.word}`,
-      why: `Because ${v.word} has ${plural(v.companies, 'known company', 'known companies')} with a known audience of ${n(v.audience)}${v.size_unknown ? ` (${n(v.size_unknown)} of unknown size)` : ''} - at or above the ${n(t.audience_pct)}th percentile of the seven verticals (${n(cut)}) - and ${last ? `no campaign there has sent since ${monthWord(last)}` : 'no campaign has been filed to it'}. Live means a send in the last ${plural(t.live_days, 'day')}.`,
-      numbers: { companies: v.companies, audience: v.audience, size_unknown: v.size_unknown, cut, last_sent_on: last } });
+      why: `Because ${v.word} has ${plural(v.companies, 'known company', 'known companies')} - ${knownAudienceWords(v)} - ${meets(v).map(([key, word]) => `${word} at or above the ${n(t.audience_pct)}th percentile of the seven verticals (${n(cuts[key])})`).join(' and ')} - and ${last ? `no campaign there has sent since ${monthWord(last)}` : 'no campaign has been filed to it'}. Live means a send in the last ${plural(t.live_days, 'day')}.`,
+      numbers: { companies: v.companies, employees: v.audience.sum, employees_unknown: v.audience.unknown, reach: v.partner_reach.sum, reach_unknown: v.partner_reach.unknown, cuts: { employees: cuts.audience, reach: cuts.partner_reach }, last_sent_on: last } });
   }
-  const serving = l => live.filter(c => c.goal_id === l.id || (l.measure?.kind === 'funnel' && (!l.vertical || c.vertical === l.vertical)));
+  const serving = l => live.filter(c => servesLine(c, l));
   for (const l of lines.filter(x => x.status === 'behind' && !serving(x).length)) {
     out.push({ rule: 'R2', rule_word: RULE_WORD.R2, vertical: l.vertical || null, vertical_word: l.vertical ? VERTICAL_WORD[l.vertical] : null, serves: { id: l.id, name: l.name }, suggestion: `A campaign for “${l.name}”`,
       why: `Because “${l.name}” is behind pace - ${n(l.to_date)} of ${n(l.target)} to date where pace says ${n(Math.round(l.expected || 0))} - and ${live.length ? `none of the ${plural(live.length, 'live campaign')} counts toward it` : 'no campaign is live'}.`,
@@ -180,7 +208,7 @@ export function briefText(rec, { verticals = [], campaigns = [] } = {}) {
     `Campaign brief - ${rec.suggestion}`, '',
     `Why (rule ${rec.rule}: ${rec.rule_word}): ${rec.why}`,
     rec.serves ? `Plan line it would serve: ${rec.serves.name}` : 'Plan line it would serve: none named',
-    ...(v ? ['', `${v.word} as Prospector knows it: ${plural(v.companies, 'company', 'companies')} · ${n(v.audience)} known employees${v.size_unknown ? ` (${n(v.size_unknown)} of unknown size)` : ''} · ${n(v.approached)} approached · ${n(v.untouched)} not yet approached`] : []),
+    ...(v ? ['', `${v.word} as Prospector knows it: ${plural(v.companies, 'company', 'companies')} · ${knownAudienceWords(v)} · ${n(v.approached)} approached · ${n(v.untouched)} not yet approached`] : []),
     ...(best ? ['', `The shape to start from - “${best.name}”: ${[best.shape?.steps ? plural(best.shape.steps, 'step') : null, best.shape?.days_between_steps != null ? `${plural(best.shape.days_between_steps, 'day')} between steps` : null, best.angle ? `angle: ${best.angle}` : null].filter(Boolean).join(' · ') || 'no shape read yet'} · ${n(best.metrics.people)} people · ${n(best.metrics.replies.n)} replies · ${n(best.metrics.visited.n)} of ${n(best.metrics.accounts)} companies visited after`] : []),
     '', 'Ask: draft the sequence (steps, timing, one angle) for this audience. Every number above is counted, not estimated.',
   ].join('\n');

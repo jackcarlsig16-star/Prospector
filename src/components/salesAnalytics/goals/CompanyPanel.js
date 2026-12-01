@@ -1,4 +1,5 @@
 import VerticalFact from './VerticalFact';
+import CampaignsFact from './CampaignsFact';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA, SA_TYPE, SA_THEME_CLASS } from '../theme';
@@ -204,6 +205,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
         {actions}
         {editPanels}
         {detail?.record?.vertical && !needsRecord(row.type) && <VerticalFact businessId={businessId} row={row} vertical={detail.record.vertical} canEdit={canEdit} onChanged={changed} onToast={onToast} />}
+        {detail && !needsRecord(row.type) && <CampaignsFact businessId={businessId} row={row} />}
         {detail && !needsRecord(row.type) && <JourneyStrip businessId={businessId} row={row} detail={detail} canEdit={canEdit} flow={journeyFlow} onPatch={onPatch} onChanged={changed} onToast={onToast}
           onResearch={() => actionsRef.current.research?.()} onAddToPipeline={() => setForm('promote')} onClient={() => setClientSheet({})} />}
       </>

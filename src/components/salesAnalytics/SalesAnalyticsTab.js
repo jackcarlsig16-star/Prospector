@@ -81,13 +81,14 @@ export default function SalesAnalyticsTab({ businessId }) {
   const [goalsTarget, setGoalsTarget] = useState(null); // { target } a Huddle / Analytics number opens in Goals
   const [pipelineTarget, setPipelineTarget] = useState(null); // { key, section, n } a record the header "+" added (one-plus-button-v1)
   const [me, setMe] = useState(null);
-  // dashboard-v3 A7 (REVISABLE): Pipeline › Campaigns stays hidden until sales_outreach_* holds a row; when it first shows,
+  // dashboard-v3 A7 (REVISABLE): Pipeline › Campaigns stays hidden until a campaign is filed (campaign-tracking-v1: an
+  // Apollo sequence one of the workspace's mailboxes sent); when it first shows,
   // a dot marks it until it is opened once. localStorage key (per browser): prospector_campaigns_seen_<businessId> = '1'.
   const [campaignCount, setCampaignCount] = useState(null);
   const [campaignsSeen, setCampaignsSeen] = useState(() => { try { return localStorage.getItem(`prospector_campaigns_seen_${businessId}`) === '1'; } catch { return true; } });
   useEffect(() => {
     let live = true;
-    Promise.resolve().then(() => goalsApi.campaigns(businessId)).then(l => { if (live) setCampaignCount(l.length); }).catch(() => { if (live) setCampaignCount(0); });
+    Promise.resolve().then(() => goalsApi.campaignMeta(businessId)).then(m => { if (live) setCampaignCount(m.filed); }).catch(() => { if (live) setCampaignCount(0); });
     return () => { live = false; };
   }, [businessId]);
 

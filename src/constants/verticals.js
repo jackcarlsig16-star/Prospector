@@ -19,20 +19,19 @@ export const VIA_WORD = { typed: 'typed', category: 'partner category', industry
 export const HOSPITALITY_WORDS = /hospitality|hotel|motel/i;
 export const HOSPITALITY_INDUSTRIES = ['Hospitality', 'Hotels', 'Leisure, Travel & Tourism', 'Restaurants', 'Gambling & Casinos'];
 // campaign-tracking-v1 ruling 1: an employer's Apollo industry -> its vertical. Apollo stores ONE industry string per
-// company (LinkedIn's list), matched whole, whatever its case or "&" / "and". Three strings the ruling splits by what
-// the company sells - Insurance (carriers | brokerage), Human Resources (consulting | services), Computer Software
-// (HR products only) - cannot be told apart from the industry alone, so they name no vertical: INDUSTRY_AMBIGUOUS says
-// so and the company stays visible as unclassified. REVISABLE.
+// company (LinkedIn's list), matched whole, whatever its case or "&" / "and". A string that could sit on two sides goes
+// whole to the side with more of this book's prospects (Stage 1 ruling 1): Insurance and Human Resources read as
+// brokers and consultants, not carriers or HR products. Computer Software is too broad to name one and stays
+// unclassified. REVISABLE.
 export const INDUSTRY_VERTICAL = [
   ['hospitality', HOSPITALITY_INDUSTRIES],
   ['real_estate', ['Real Estate', 'Commercial Real Estate']],
   ['wealth_banks_credit_unions', ['Banking', 'Financial Services', 'Investment Management', 'Capital Markets']],
   ['government', ['Government Administration', 'Public Policy', 'Military', 'Public Safety']],
-  ['brokers_consultants', ['Management Consulting']],
+  ['brokers_consultants', ['Management Consulting', 'Insurance', 'Human Resources']],
   ['peo_platforms', ['Staffing & Recruiting']],
   ['membership', ['Nonprofit Organization Management', 'Non-profit', 'Civic & Social Organization', 'Civic & Social', 'Religious Institutions', 'Philanthropy']],
 ];
-export const INDUSTRY_AMBIGUOUS = ['Insurance', 'Human Resources', 'Computer Software'];
 const industryKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const BY_INDUSTRY = new Map(INDUSTRY_VERTICAL.flatMap(([vertical, list]) => list.map(i => [industryKey(i), vertical])));
 export const industryVertical = industry => BY_INDUSTRY.get(industryKey(industry)) || null;

@@ -8,7 +8,7 @@ import { num, md, bullet, STATUS_COLOR, GAP_WORD, FEATURE_NAV } from './planText
 // company-plan-v1 Stage 2 - the Plan tab's small parts, drawn to specs/design/plan/Plan.dc.html: the status pill (a
 // word with a glyph, P10), the dashed amber gap pill (P11), the bullet bar with its pace tick (P8), the owner dot, the
 // measure tag (P12), the generated-look feature chips (P14) and the detail band under a company goal with the compact
-// funnel for the plan year (P13-P16).
+// funnel for the plan year (P13-P16) and, since campaign-tracking-v1, the campaigns moving it (handed in by the page).
 const Svg = ({ d, size = 13 }) => <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{[].concat(d).map(p => <path key={p} d={p} />)}</svg>;
 export const ICON = { pencil: 'M3 13.5V11l7.5-7.5 2.5 2.5L5.5 13.5z', warn: ['M8 2.5 14 13H2z', 'M8 6.5v3M8 11.3h.01'], check: 'M3.5 8.5l3 3 6-7', spark: 'M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.8 1.8M10.2 10.2 12 12M12 4l-1.8 1.8M5.8 10.2 4 12' };
 export const Icon = ({ name, size }) => <Svg d={ICON[name]} size={size} />;
@@ -96,7 +96,7 @@ export function CompactFunnel({ businessId, year, vertical = null }) {
 
 const LAST = { create: 'created the line', edit: 'edited the line', target: 'changed the target', split: 'split the line', assign: 'changed the owner', confirm: 'confirmed one', done: 'marked it done', archive: 'archived it', restore: 'restored it', undo: 'took a confirmation back' };
 export const lastChange = c => (c ? `${c.by || 'Someone'} ${LAST[c.kind] || c.kind} · ${md(c.at.slice(0, 10))}${c.note ? ` · “${c.note}”` : ''}` : 'No change yet');
-export function DetailBand({ businessId, row, features, onNav, onOpenFunnel, onNotes, narrow }) {
+export function DetailBand({ businessId, row, features, onNav, onOpenFunnel, onNotes, narrow, children = null }) {
   return (
     <div data-plan-band={row.id} style={{ padding: narrow ? '12px 0 4px' : '12px 14px 14px 48px', borderBottom: narrow ? 0 : rule, background: SA.inset, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -110,6 +110,7 @@ export function DetailBand({ businessId, row, features, onNav, onOpenFunnel, onN
         <span style={lbl}>Last change</span>
         <span style={note}>{lastChange(row.last_change)}{row.notes > 0 && <> · <button type="button" onClick={onNotes} style={{ background: 'none', border: 0, padding: 0, color: SA.link, cursor: 'pointer', font: 'inherit', fontSize: 12.5 }}>{row.notes} note{row.notes === 1 ? '' : 's'}</button></>}</span>
       </div>
+      {children}
       {row.allocations.map(a => <span key={a.level} data-plan-allocation={a.level} style={{ fontSize: 12.5, color: SA.warn }}>{a.level === 'company' ? 'Verticals' : `${a.level[0].toUpperCase()}${a.level.slice(1)}s`}: {a.line}</span>)}
     </div>
   );

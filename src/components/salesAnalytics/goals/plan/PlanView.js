@@ -9,6 +9,7 @@ import { exportWidgetCsv } from '../../exportCsv';
 import { Status, Gap, Bullet, Owner, MeasureTag, DetailBand, Legend, Icon, lbl, note, rule } from './PlanParts';
 import PlanEdit from './PlanEdit';
 import PlanDrill from './PlanDrill';
+import PlanCampaigns from '../campaigns/PlanCampaigns';
 import { num, value, longDay, periodWord, defaultOpen, visibleRows, hasChildren, PLAN_CSV, csvRows } from './planText';
 
 // company-plan-v1 Stage 2 - Dashboard › Plan, drawn to specs/design/plan (P1-P41): one vision sentence; one tree of
@@ -142,6 +143,7 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
   const [vision, setVision] = useState(null);
   const [said, setSaid] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [campaigns, setCampaigns] = useState(null);
   const first = useRef(true);
 
   const load = useCallback(async y => {
@@ -158,6 +160,14 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
     } catch (e) { setError(e.message); }
   }, [businessId]);
   useEffect(() => { load(null); }, [load]);
+  // The goal bands' campaigns: one read per year shown. A failure leaves every band saying none is read, never a guess.
+  useEffect(() => {
+    if (year == null) return undefined;
+    let on = true;
+    setCampaigns(null);
+    goalsApi.planCampaigns(businessId, year).then(d => on && setCampaigns(d.by_goal)).catch(() => on && setCampaigns({}));
+    return () => { on = false; };
+  }, [businessId, year]);
 
   const rows = useMemo(() => data?.goals || [], [data]);
   const shown = useMemo(() => (open ? visibleRows(rows, open) : []), [rows, open]);
@@ -224,7 +234,7 @@ export default function PlanView({ businessId, isOwner, meId, lookup, onNav, onO
             <div role="cell"><Status row={r} /></div>
             <div role="cell">{more(r)}</div>
           </div>
-          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onOpenFunnel={onOpenFunnel} onNotes={() => r.can_edit && openEdit({ id: r.id })} /></div></div>}
+          {r.level === 'company' && !r.parent_id && open.has(r.id) && <div role="row"><div role="cell"><DetailBand businessId={businessId} row={r} features={data.how_features} onNav={onNav} onOpenFunnel={onOpenFunnel} onNotes={() => r.can_edit && openEdit({ id: r.id })}><PlanCampaigns businessId={businessId} band={campaigns ? campaigns[r.id] || { campaigns: [], recommendations: [] } : undefined} canEdit={data.can.set_vertical} onNav={onNav} /></DetailBand></div></div>}
         </Fragment>
       ))}
       {rows.length === 0 && <div data-plan-empty style={{ padding: 18, ...note }}>No goal lines for {year} yet.{isOwner ? ' Add the first with + Goal: name it, pick what it is measured by, and type its target.' : ' The workspace owner adds them.'} Nothing is filled in for you.</div>}

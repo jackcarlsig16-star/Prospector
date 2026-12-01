@@ -15,7 +15,7 @@ import PipelineView from './PipelineView';
 import PrioritiesView from './priorities/PrioritiesView';
 import { writePeopleCompany } from '../salesNav';
 import TodayList from './today/TodayList';
-import CampaignsView from './campaigns/CampaignsView';
+import CampaignList from './campaigns/CampaignList';
 import SourcesView from './SourcesView';
 import CallsView from './CallsView';
 import FunnelView from './funnel/FunnelView';
@@ -304,7 +304,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
           </div>
         )}
         {section === 'pipeline' && view === 'campaigns' && me && (
-          <CampaignsView businessId={businessId} canEdit={canEdit} members={members} lookup={lookup} meId={meId} />
+          <CampaignList businessId={businessId} canEdit={canEdit} members={members} />
         )}
         {section === 'pipeline' && view === 'priorities' && me && (
           <PrioritiesView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} meId={meId} onOpenPeople={company => { writePeopleCompany(company); onNav('pipeline', 'people'); }} />

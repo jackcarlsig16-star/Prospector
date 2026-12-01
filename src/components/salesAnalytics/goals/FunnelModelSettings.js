@@ -16,6 +16,61 @@ const th = { ...SA_TYPE.label, color: SA.muted, fontWeight: 500, textAlign: 'lef
 const td = { fontSize: 13, color: SA.text, padding: '8px', borderBottom: `1px solid ${SA.border}`, verticalAlign: 'middle' };
 const field = { ...inputStyle, height: 34, fontSize: 13 };
 
+// campaign-tracking-v1 K5: the four numbers the campaign rules read (GET goals/campaigns/meta). Empty = the shipped
+// default, printed beside the input; the server keeps each inside its range. The owner edits, everyone else reads.
+const THRESHOLDS = [
+  ['live_days', 'Live window', 'days', 'A campaign is live while it has sent inside this many days.'],
+  ['min_people', 'Smallest base for a rate', 'people', 'A campaign that reached fewer people is “too few to rely on” when shapes are ranked.'],
+  ['quiet_days', 'Quiet after', 'days', 'An approached vertical with no send for this long is suggested again.'],
+  ['audience_pct', 'Audience percentile', 'th percentile', 'A vertical is suggested when its known audience is at or above this percentile of the seven.'],
+];
+function CampaignThresholds({ businessId, isOwner }) {
+  const [meta, setMeta] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const read = useCallback(() => goalsApi.campaignMeta(businessId).then(m => { setMeta(m); setDraft(Object.fromEntries(THRESHOLDS.map(([key]) => [key, m.thresholds.set[key] == null ? '' : String(m.thresholds.set[key])]))); setError(''); }).catch(e => setError(e.message)), [businessId]);
+  useEffect(() => { read(); }, [read]);
+  if (!meta) return error ? <ErrorNote message={error} /> : null;
+  const typed = key => (draft[key].trim() === '' ? null : Number(draft[key]));
+  const valid = key => { const v = typed(key), [lo, hi] = meta.ranges[key]; return v === null || (Number.isInteger(v) && v >= lo && v <= hi); };
+  const dirty = key => typed(key) !== (meta.thresholds.set[key] ?? null);
+  const save = async key => {
+    setBusy(true); setError(''); setNote('');
+    try { await goalsApi.saveCampaignThresholds(businessId, { [key]: typed(key) }); await read(); setNote('Saved. The campaign rules read it from now on.'); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div data-campaign-thresholds style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
+      <b style={{ fontSize: 14, fontWeight: 600, color: SA.text }}>Campaign rules</b>
+      <span style={small}>The numbers behind Pipeline › Campaigns’ suggestions. Leave one empty to use its default. {meta.thresholds.pending ? 'Not set up yet: its migration has not run.' : ''}{isOwner ? '' : ' The workspace owner sets these.'}</span>
+      {error && <ErrorNote message={error} />}
+      {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
+      <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+        <thead><tr>{['Threshold', 'In use', isOwner ? 'Typed' : 'Set by', 'What it does'].map(h => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {THRESHOLDS.map(([key, label, unit, what]) => (
+            <tr key={key} data-threshold-row={key}>
+              <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: 600 }}>{label}</th>
+              <td style={{ ...td, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{num(meta.thresholds[key])}{unit === 'th percentile' ? 'th percentile' : ` ${unit}`}</td>
+              <td style={td}>
+                {isOwner ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input aria-label={`${label}, ${meta.ranges[key][0]} to ${meta.ranges[key][1]}`} inputMode="numeric" value={draft[key]} placeholder={`default ${meta.defaults[key]}`} disabled={busy || meta.thresholds.pending} onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} style={{ ...field, width: 110 }} />
+                    <Btn disabled={busy || !valid(key) || !dirty(key)} style={{ height: 34 }} aria-label={`Save ${label}`} onClick={() => save(key)}>Save</Btn>
+                  </span>
+                ) : <span style={small}>{meta.thresholds.set[key] == null ? 'the default' : 'the owner'}</span>}
+              </td>
+              <td style={{ ...td, color: SA.soft }}>{what}{isOwner && !valid(key) ? <span style={{ color: SA.warn }}> A whole number from {num(meta.ranges[key][0])} to {num(meta.ranges[key][1])}.</span> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function TierRow({ row, isOwner, busy, onSave, onDelete }) {
   const [name, setName] = useState(row.tier);
   const [pct, setPct] = useState(row.typed.likelihood_pct == null ? '' : String(row.typed.likelihood_pct));
@@ -125,6 +180,7 @@ export default function FunnelModelSettings({ businessId, isOwner }) {
           </>
         ) : <span data-funnel-model-settings-read style={small}>Rule: {ms.rules.find(r => r.id === ms.range_rule)?.label} · estimate in the investor version: {ms.investor_estimate ? 'on' : 'off'} · clients named in the investor version: {ms.investor_name_clients ? 'on' : 'off'}</span>}
       </div>
+      <CampaignThresholds businessId={businessId} isOwner={isOwner} />
       {isOwner && (
         <form data-funnel-model-add onSubmit={e => { e.preventDefault(); if (draftOk) add(); }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
           <input aria-label="New tier name" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="New tier name" maxLength={60} style={{ ...field, flex: '1 1 180px', minWidth: 0 }} />

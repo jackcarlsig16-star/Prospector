@@ -3,6 +3,7 @@ import { normName } from './normName.js';
 import { addDays, laMonday } from './goalsShared.js';
 import { splitSnoozed } from './snoozed.js';
 import { laDateString } from './laDate.js';
+import { rateText } from './campaignMath.js';
 
 // scout-v2 REV2 Stage 1 (D1 (2)) - the sales module's intents: a parsed ask -> the EXISTING server read that answers it
 // (never a second query layer) -> items for the context pack. Reads are reached through salesReads so tests swap them
@@ -28,6 +29,7 @@ export const salesReads = {
   recordCallIds: lazy('./callLinks.js', 'recordCallIds'),
   loadAccountFunnel: lazy('./accountFunnelRoutes.js', 'loadAccountFunnel'),
   loadPlan: lazy('./planRoutes.js', 'loadPlan'),
+  listCampaigns: lazy('./campaignRoutes.js', 'listCampaigns'),
 };
 const COMPANY_ENTITIES = new Set([null, 'partners', 'employers', 'targets', 'accounts']);
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -298,6 +300,20 @@ export const planLine = r => [`${'› '.repeat(r.depth)}${cleanText(r.name, 160)
   r.measure.unit === 'yes_no' ? null : `to date ${planNumber(r.to_date, r.measure.unit)}${r.beside ? ` (${r.beside})` : ''} · goal ${r.target == null ? 'not set' : planNumber(r.target, r.measure.unit)}`,
   r.on_pace_for != null && r.target != null ? `on pace for ~${planNumber(r.on_pace_for, 'count')}` : null, r.status_word, ...r.allocations.map(a => a.line)].filter(Boolean).join(' · ');
 
+// campaign-tracking-v1 K4e: "what campaigns are running", "how did the JustWorks campaign do", "which campaign got the
+// most replies" - the campaign list's own rows (GET goals/campaigns), ranked by the count asked about. No number is
+// computed here and no model writes one; a campaign with partial history carries its words in place of a rate.
+export const CAMPAIGN_RULE = 'Campaigns: a campaign is an Apollo sequence a workspace mailbox sent; its numbers are the Funnel’s own reads narrowed to that sequence. A count stands beside its base; a campaign with partial history prints no rate. Audience is employees and partner reach as two numbers, never added.';
+export const isCampaignAsk = ask => /\bcampaigns?\b/.test(plainQ(ask));
+const CAMPAIGN_NOT_A_NAME = /^(?:most|best|top|live|running|active|current|last|latest|newest|each|every|which|what|that|this|one)$/;
+export const campaignNamed = ask => { const m = /\b(?:the|our|did|is) ([a-z0-9][a-z0-9 &/.-]{1,60}?) campaigns?\b/.exec(plainQ(ask)); const typed = m && !m[1].split(' ').every(w => CAMPAIGN_NOT_A_NAME.test(w)) ? m[1].replace(/^(?:the|our) /, '') : null; return [...new Set([...(ask.company || []), typed].filter(Boolean).map(normName).filter(Boolean))]; };
+export const CAMPAIGN_SORTS = [[/\brepl(?:y|ies|ied)\b/, 'replies', c => c.metrics.replies.n], [/\bopen(?:s|ed)?\b/, 'human opens', c => c.metrics.human_opens.n], [/\bvisit(?:s|ed)?\b|\bsite\b/, 'companies that visited after', c => c.metrics.visited.n],
+  [/\bmeetings?\b/, 'meetings', c => c.metrics.meetings.n], [/\bdelivered\b|\bsent\b|\bbiggest\b|\blargest\b|\bsize\b/, 'delivered', c => c.metrics.delivered]];
+const count = v => Number(v || 0).toLocaleString('en-US');
+export const campaignLine = c => [cleanText(c.name, 160), c.status, c.vertical_word || 'vertical unclassified', c.kind, c.owner ? `owner ${c.owner.name}` : 'no owner', `first send ${c.started_on || 'unknown'}`, `last send ${c.last_sent_on || 'unknown'}`,
+  `${count(c.metrics.accounts)} companies`, `${count(c.metrics.people)} people`, `delivered ${count(c.metrics.delivered)}`, `human opens ${rateText(c.words.human_opens)}`, `replies ${rateText(c.words.replies)}`, `visited after ${rateText(c.words.visited)}`, `meetings ${rateText(c.words.meetings)}`,
+  `audience ${c.words.audience}`, c.words.partial_base, c.shape?.steps ? `${c.shape.steps} steps${c.shape.days_between_steps != null ? `, ${c.shape.days_between_steps} days between` : ''}` : null, c.angle ? `angle: ${cleanText(c.angle, 140)}` : null, c.goal ? `counts toward ${cleanText(c.goal.name, 120)}` : null].filter(Boolean).join(' · ');
+
 export const salesIntents = [
   { id: 'top_targets', example: 'my top targets', suggest: true, title: 'Top targets', rule: TOP_TARGETS_RULE, match: isTopTargets,
     async run(sb, { businessId, auth, ask, now }) {
@@ -316,6 +332,23 @@ export const salesIntents = [
       const query = { ...(owner ? { owner } : {}), limit };
       const r = await salesReads.topTargets(sb, businessId, query, { now, meId: auth.user.id });
       return { read: `goals/top-targets ${JSON.stringify(query)} · ${r.body.n} of ${r.body.total} · ${r.body.pinned} pinned`, items: r.body.rows.map(topItem) };
+    } },
+  { id: 'campaigns', example: 'which campaign got the most replies', title: 'Campaigns', rule: CAMPAIGN_RULE, match: isCampaignAsk,
+    async run(sb, { businessId, ask, now }) {
+      const r = await salesReads.listCampaigns(sb, businessId, { now });
+      if (r.status !== 200) return { read: `goals/campaigns (${r.status})`, items: [] };
+      const t = plainQ(ask), all = r.body.campaigns, names = campaignNamed(ask);
+      const named = names.length ? all.filter(c => names.some(w => normName(c.name).includes(w))) : [];
+      const running = /\b(?:running|live|active|current|right now)\b/.test(t);
+      const sort = CAMPAIGN_SORTS.find(([re]) => re.test(t));
+      const pool = named.length ? named : running ? all.filter(c => c.status === 'live') : all;
+      const rows = sort ? [...pool].sort((a, b) => sort[2](b) - sort[2](a) || a.name.localeCompare(b.name)) : pool;
+      const by = s => all.filter(c => c.status === s).length;
+      const head = { entity: 'campaign', id: 'campaigns:all', title: 'Campaigns', text: [`campaigns as of ${r.body.today}`, `${all.length} filed`, `${by('live')} live`, `${by('paused')} paused`, `${by('done')} done`, `${all.filter(c => c.partial).length} with partial history`,
+        `live = a send in the last ${r.body.thresholds.live_days} days`, sort ? `ranked by ${sort[1]}, a count` : null, names.length && !named.length ? `no campaign is named like "${cleanText(names[0], 60)}"` : null].filter(Boolean).join(' · ') };
+      const how = { entity: 'campaign', id: 'campaigns:how', title: 'How a campaign is read', text: `${CAMPAIGN_RULE} ${r.body.partial_note}` };
+      return { read: `goals/campaigns · ${all.length} campaigns · ${rows.length} shown${named.length ? ' (named)' : running ? ' (live)' : ''}${sort ? ` · by ${sort[1]}` : ''}`, total: rows.length,
+        items: [head, ...rows.slice(0, 40).map(c => ({ entity: 'campaign', id: `campaign:${c.id}`, title: cleanText(c.name, 160), date: c.last_sent_on, text: `campaign · ${campaignLine(c)}` })), how] };
     } },
   { id: 'plan', example: 'how are we doing against the plan', title: 'Plan', rule: PLAN_RULE, match: ask => !!planAsk(ask) && !ask.company.length,
     async run(sb, { businessId, auth, ask, now, today }) {
@@ -344,7 +377,7 @@ export const salesIntents = [
       items.push({ entity: 'funnel', id: 'account_funnel:how', title: 'How the account funnel is computed', text: `${ACCOUNT_FUNNEL_RULE} Visitor counts are not used: ${r.body.wording.inconsistent}. No likelihood is shown until an owner types the tiers.` });
       return { read: 'goals/account-funnel?cohort=all', items };
     } },
-  { id: 'brief', example: 'what do we know about Hilton', title: 'Brief', context: true, rule: 'Everything on file for the record named: score, visits, people, notes and recent email.', match: ask => ask.company.length > 0 && !ask.carried,
+  { id: 'brief', example: 'what do we know about Hilton', title: 'Brief', context: true, rule: 'Everything on file for the record named: score, visits, people, notes and recent email.', match: ask => ask.company.length > 0 && !ask.carried && !isCampaignAsk(ask),
     async run(sb, { businessId, ask, today }) {
       const items = [], reads = [], records = [], missing = [];
       let grid = null, owner = null;
@@ -424,7 +457,7 @@ export const salesIntents = [
       const ranked = [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.visitors || 0) - (a.visitors || 0)).slice(0, 40);
       return { read: `visitors ${first}${last !== first ? ` to ${last}` : ''} · ${rows.length} companies`, items: ranked.map(c => ({ company: c.company, row: c.type ? { kind: 'company', type: c.type, id: c.id, name: c.company, score: c.score ?? null, band: c.band || null } : c.company_key ? { kind: 'visitor', company_key: c.company_key } : null, entity: c.type ? ENTITY_OF[c.type] : 'visitor', id: c.type ? c.id : c.visit_id, title: c.company, score: c.score ?? null, text: [c.company, c.band ? `${c.band}${c.score != null ? ` score ${c.score}` : ''}` : null, `${c.visits} visits · ${c.visitors} visitors · ${c.pages} pages${c.paths?.length ? ` (${c.paths.join(', ')})` : ''}`, c.people ? `${c.people} named people${c.titles?.length ? ` (${c.titles.join('; ')})` : ''}` : null, c.is_new ? 'new to the site' : 'returning', c.type ? `in Prospector as ${c.type} · ${c.stage || 'no stage'} · owner ${c.owner}` : 'not in Prospector yet', c.last_touch ? `last touch ${day(c.last_touch.at)}${c.last_touch.what ? ` ${c.last_touch.what}` : ''}` : null].filter(Boolean).join(' · ') })) };
     } },
-  { id: 'ranked', example: 'hot targets Brad referred', match: ask => !isTopTargets(ask) && COMPANY_ENTITIES.has(ask.entity) && !ask.flags.visitors && !ask.flags.emails && !ask.flags.attention && (ask.flags.ranked || !!ask.band || !!ask.source || (!!ask.entity && (ask.mine || !!ask.member || !!ask.since)) || (ask.flags.funnel && !!ask.band)),
+  { id: 'ranked', example: 'hot targets Brad referred', match: ask => !isTopTargets(ask) && !isCampaignAsk(ask) && COMPANY_ENTITIES.has(ask.entity) && !ask.flags.visitors && !ask.flags.emails && !ask.flags.attention && (ask.flags.ranked || !!ask.band || !!ask.source || (!!ask.entity && (ask.mine || !!ask.member || !!ask.since)) || (ask.flags.funnel && !!ask.band)),
     async run(sb, { businessId, auth, ask, now }) {
       const segment = { partners: 'partners', employers: 'employers', targets: 'targets' }[ask.entity] || 'all';
       const query = { segment, band: ask.band || '', source: ask.source || '', owner: ask.member ? ask.member.id : ask.mine ? auth.user.id : '', sort: ask.sort === 'date' ? 'newest' : 'rank' };
@@ -461,7 +494,7 @@ export const salesIntents = [
       rows = f.rows;
       return { read: `people whose company visited (${ask.since_kind || '7 d'}) · ${rows.length} · by heat${up.hidden}${f.fill ? ` · filled: ${f.fill.text}` : ''}`, total: rows.length, fill: f.fill, items: rows.slice(0, 25).map(personItem) };
     } },
-  { id: 'people', example: 'who opened our emails', title: 'People', rule: PEOPLE_RULE, match: ask => !isPeopleVisiting(ask) && (ask.entity === 'people' || ((ask.flags.opened || ask.flags.replied || ask.flags.clicked) && !ask.flags.emails)),
+  { id: 'people', example: 'who opened our emails', title: 'People', rule: PEOPLE_RULE, match: ask => !isPeopleVisiting(ask) && !isCampaignAsk(ask) && (ask.entity === 'people' || ((ask.flags.opened || ask.flags.replied || ask.flags.clicked) && !ask.flags.emails)),
     async run(sb, { businessId, ask, today }) {
       const win = peopleWindow(ask, 'all');
       const r = await salesReads.peopleActivity(sb, businessId, { window: win });
@@ -523,7 +556,7 @@ export const salesIntents = [
       const items = wanted(b.metrics).map(x => ({ entity: 'weekly', id: `${b.member.id}:${x.key}`, title: `${b.member.name} · ${x.name}`, text: `${b.member.name} · ${weeklyLine(x, b, { goals: false })}` }));
       return { read, items: [...items, how] };
     } },
-  { id: 'emails', example: 'how are our emails doing this month', match: ask => !ask.flags.email_site && !isWeekly(ask) && !isMemberEmail(ask) && (ask.flags.emails || ask.entity === 'emails'),
+  { id: 'emails', example: 'how are our emails doing this month', match: ask => !ask.flags.email_site && !isWeekly(ask) && !isMemberEmail(ask) && !isCampaignAsk(ask) && (ask.flags.emails || ask.entity === 'emails'),
     async run(sb, { businessId, ask, now }) {
       const period = ask.since_kind === 'this week' || ask.since_kind === 'last week' ? 'week' : 'month';
       const p = await salesReads.loadPulse(sb, businessId, { period }, new Date(now));

@@ -15,7 +15,7 @@ jest.mock('../../exportCsv', () => ({ exportWidgetCsv: jest.fn() }));
 jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose>{row.name}</div>);
 jest.mock('../goalsApi', () => ({
   OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record',
-  goalsApi: { accountFunnel: jest.fn(), funnelCheck: jest.fn(), funnelUndoCheck: jest.fn(), saveFunnelSettings: jest.fn(), saveFunnelTier: jest.fn(), deleteFunnelTier: jest.fn(), editCompanyFields: jest.fn(), headcountFill: jest.fn(), createTarget: jest.fn(), addToPipeline: jest.fn(), createWeekGoal: jest.fn() },
+  goalsApi: { accountFunnel: jest.fn(), funnelCheck: jest.fn(), funnelUndoCheck: jest.fn(), saveFunnelSettings: jest.fn(), saveFunnelTier: jest.fn(), deleteFunnelTier: jest.fn(), editCompanyFields: jest.fn(), headcountFill: jest.fn(), createTarget: jest.fn(), addToPipeline: jest.fn(), createWeekGoal: jest.fn(), campaignMeta: jest.fn(), saveCampaignThresholds: jest.fn() },
 }));
 
 const aud = (sum, known, unknown) => ({ sum, companies: known + unknown, known, unknown });
@@ -79,7 +79,8 @@ const tierRow = (over = {}) => ({ id: 't-1', tier: 'Visited once', rule: { all: 
 const view = (props = {}) => render(<FunnelView businessId="b1" canEdit isAdmin isOwner meId="u1" {...props} />);
 const text = sel => document.querySelector(sel).textContent;
 
-beforeEach(() => { mockNarrow = false; jest.clearAllMocks(); goalsApi.accountFunnel.mockResolvedValue(body()); });
+const META = (set = {}) => ({ filed: 3, thresholds: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50, ...set, set }, defaults: { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50 }, ranges: { live_days: [1, 180], min_people: [1, 100000], quiet_days: [1, 730], audience_pct: [0, 100] } });
+beforeEach(() => { mockNarrow = false; jest.clearAllMocks(); goalsApi.accountFunnel.mockResolvedValue(body()); goalsApi.campaignMeta.mockResolvedValue(META()); });
 
 test('the roll-up: employer audience with its unknown count, the partner reach on its own line, every step, the months, and no distinct-visitor number', async () => {
   view();
@@ -447,4 +448,31 @@ test('ruling 3: kind is a second chip row that narrows the accounts beside the v
   expect(names()).toEqual(['Broker Co']);
   fireEvent.click(within(document.querySelector('[data-funnel-kinds]')).getByRole('button', { name: /^Partner/ }));
   expect(names()).toEqual(all);
+});
+
+test('campaign-tracking K5: Settings › Funnel model lists the four campaign thresholds - the owner types one inside its range and saves it, empty is the default; everyone else reads', async () => {
+  goalsApi.saveCampaignThresholds.mockResolvedValue({});
+  const { unmount } = render(<FunnelModelSettings businessId="b1" isOwner />);
+  await waitFor(() => expect(document.querySelector('[data-campaign-thresholds]')).toBeTruthy());
+  const cells = key => [...document.querySelector(`[data-threshold-row="${key}"]`).children].map(c => c.textContent);
+  expect([cells('live_days').slice(0, 2), cells('min_people').slice(0, 2), cells('quiet_days').slice(0, 2), cells('audience_pct').slice(0, 2)]).toEqual([['Live window', '14 days'], ['Smallest base for a rate', '50 people'], ['Quiet after', '60 days'], ['Audience percentile', '50th percentile']]);
+  const live = screen.getByLabelText('Live window, 1 to 180');
+  expect([live.value, live.placeholder, screen.getByRole('button', { name: 'Save Live window' }).disabled]).toEqual(['', 'default 14', true]);
+  fireEvent.change(live, { target: { value: '400' } });
+  expect(screen.getByRole('button', { name: 'Save Live window' }).disabled).toBe(true);
+  expect(cells('live_days')[3]).toContain('A whole number from 1 to 180.');
+  goalsApi.campaignMeta.mockResolvedValue(META({ live_days: 30 }));
+  fireEvent.change(live, { target: { value: '30' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Live window' }));
+  await waitFor(() => expect(goalsApi.saveCampaignThresholds).toHaveBeenCalledWith('b1', { live_days: 30 }));
+  await screen.findByText('Saved. The campaign rules read it from now on.');
+  expect([cells('live_days')[1], screen.getByLabelText('Live window, 1 to 180').value]).toEqual(['30 days', '30']);
+  fireEvent.change(screen.getByLabelText('Live window, 1 to 180'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Live window' }));
+  await waitFor(() => expect(goalsApi.saveCampaignThresholds).toHaveBeenLastCalledWith('b1', { live_days: null }));
+  unmount();
+  render(<FunnelModelSettings businessId="b1" isOwner={false} />);
+  await waitFor(() => expect(document.querySelector('[data-campaign-thresholds]')).toBeTruthy());
+  expect(screen.queryByLabelText('Live window, 1 to 180')).toBeNull();
+  expect([cells('live_days')[2], cells('min_people')[2]]).toEqual(['the owner', 'the default']);
 });
