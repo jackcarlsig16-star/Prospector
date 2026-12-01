@@ -1007,17 +1007,29 @@ app.get('/api/sales/:businessId/goals/clients/:id/files', salesModuleRoute('./ap
 app.get('/api/sales/:businessId/goals/client-files/:id/url', salesModuleRoute('./api/sales/clientFiles.js', 'openFileRoute', 'goals/client-files/:id/url'));
 app.post('/api/sales/:businessId/goals/client-files/:id/archive', salesModuleRoute('./api/sales/clientFiles.js', 'archiveFileRoute', 'goals/client-files/:id/archive POST'));
 app.post('/api/sales/:businessId/goals/client-files/:id/restore', salesModuleRoute('./api/sales/clientFiles.js', 'restoreFileRoute', 'goals/client-files/:id/restore POST'));
-// seif-campaign-v1 Stage 2 - outreach campaigns (summary before :id; import before :action).
-app.get('/api/sales/:businessId/goals/campaigns', salesModuleRoute('./api/sales/outreachRoutes.js', 'listCampaignsRoute', 'goals/campaigns'));
-app.get('/api/sales/:businessId/goals/campaigns/summary', salesModuleRoute('./api/sales/outreachRoutes.js', 'campaignSummaryRoute', 'goals/campaigns/summary'));
-app.post('/api/sales/:businessId/goals/campaigns', salesModuleRoute('./api/sales/outreachRoutes.js', 'createCampaignRoute', 'goals/campaigns POST'));
-app.get('/api/sales/:businessId/goals/campaigns/:id', salesModuleRoute('./api/sales/outreachRoutes.js', 'getCampaignRoute', 'goals/campaigns/:id'));
-app.patch('/api/sales/:businessId/goals/campaigns/:id', salesModuleRoute('./api/sales/outreachRoutes.js', 'updateCampaignRoute', 'goals/campaigns/:id PATCH'));
-app.patch('/api/sales/:businessId/goals/campaigns/:id/steps/:stepId', salesModuleRoute('./api/sales/outreachRoutes.js', 'updateStepRoute', 'goals/campaigns/:id/steps PATCH'));
-app.post('/api/sales/:businessId/goals/campaigns/:id/import', salesModuleRoute('./api/sales/outreachRoutes.js', 'importCampaignRoute', 'goals/campaigns/:id/import POST'));
-app.post('/api/sales/:businessId/goals/campaigns/:id/:action', salesModuleRoute('./api/sales/outreachRoutes.js', 'campaignActionRoute', 'goals/campaigns/:id/:action POST'));
-app.get('/api/sales/:businessId/goals/campaign-contacts/:id/draft', salesModuleRoute('./api/sales/outreachRoutes.js', 'contactDraftRoute', 'goals/campaign-contacts/:id/draft'));
-app.post('/api/sales/:businessId/goals/campaign-contacts/:id/:action', salesModuleRoute('./api/sales/outreachRoutes.js', 'contactActionRoute', 'goals/campaign-contacts/:id/:action POST'));
+// seif-campaign-v1 Stage 2 - outreach campaigns (summary before :id; import before :action). campaign-tracking-v1
+// ruling 2: goals/campaigns is the Apollo-sequence campaigns' now; these keep working under goals/outreach-campaigns.
+app.get('/api/sales/:businessId/goals/outreach-campaigns', salesModuleRoute('./api/sales/outreachRoutes.js', 'listCampaignsRoute', 'goals/outreach-campaigns'));
+app.get('/api/sales/:businessId/goals/outreach-campaigns/summary', salesModuleRoute('./api/sales/outreachRoutes.js', 'campaignSummaryRoute', 'goals/outreach-campaigns/summary'));
+app.post('/api/sales/:businessId/goals/outreach-campaigns', salesModuleRoute('./api/sales/outreachRoutes.js', 'createCampaignRoute', 'goals/outreach-campaigns POST'));
+app.get('/api/sales/:businessId/goals/outreach-campaigns/:id', salesModuleRoute('./api/sales/outreachRoutes.js', 'getCampaignRoute', 'goals/outreach-campaigns/:id'));
+app.patch('/api/sales/:businessId/goals/outreach-campaigns/:id', salesModuleRoute('./api/sales/outreachRoutes.js', 'updateCampaignRoute', 'goals/outreach-campaigns/:id PATCH'));
+app.patch('/api/sales/:businessId/goals/outreach-campaigns/:id/steps/:stepId', salesModuleRoute('./api/sales/outreachRoutes.js', 'updateStepRoute', 'goals/outreach-campaigns/:id/steps PATCH'));
+app.post('/api/sales/:businessId/goals/outreach-campaigns/:id/import', salesModuleRoute('./api/sales/outreachRoutes.js', 'importCampaignRoute', 'goals/outreach-campaigns/:id/import POST'));
+app.post('/api/sales/:businessId/goals/outreach-campaigns/:id/:action', salesModuleRoute('./api/sales/outreachRoutes.js', 'campaignActionRoute', 'goals/outreach-campaigns/:id/:action POST'));
+app.get('/api/sales/:businessId/goals/outreach-contacts/:id/draft', salesModuleRoute('./api/sales/outreachRoutes.js', 'contactDraftRoute', 'goals/outreach-contacts/:id/draft'));
+app.post('/api/sales/:businessId/goals/outreach-contacts/:id/:action', salesModuleRoute('./api/sales/outreachRoutes.js', 'contactActionRoute', 'goals/outreach-contacts/:id/:action POST'));
+// campaign-tracking-v1 Stage 1 - a campaign = an Apollo sequence seen in the data (literal paths before :id).
+app.get('/api/sales/:businessId/goals/campaigns', salesModuleRoute('./api/sales/campaignRoutes.js', 'listCampaignsRoute', 'goals/campaigns'));
+app.post('/api/sales/:businessId/goals/campaigns/sync', salesModuleRoute('./api/sales/campaignRoutes.js', 'syncCampaignsRoute', 'goals/campaigns/sync POST'));
+app.get('/api/sales/:businessId/goals/campaigns/recommendations', salesModuleRoute('./api/sales/campaignRoutes.js', 'recommendationsRoute', 'goals/campaigns/recommendations'));
+app.post('/api/sales/:businessId/goals/campaigns/recommendations/plan', salesModuleRoute('./api/sales/campaignRoutes.js', 'planRecommendationRoute', 'goals/campaigns/recommendations/plan POST'));
+app.put('/api/sales/:businessId/goals/campaigns/settings', salesModuleRoute('./api/sales/campaignRoutes.js', 'saveThresholdsRoute', 'goals/campaigns/settings PUT'));
+app.post('/api/sales/:businessId/goals/campaigns/events/:id/undo', salesModuleRoute('./api/sales/campaignRoutes.js', 'undoCampaignEventRoute', 'goals/campaigns/events/:id/undo POST'));
+app.get('/api/sales/:businessId/goals/campaigns/:id', salesModuleRoute('./api/sales/campaignRoutes.js', 'getCampaignRoute', 'goals/campaigns/:id'));
+app.put('/api/sales/:businessId/goals/campaigns/:id', salesModuleRoute('./api/sales/campaignRoutes.js', 'updateCampaignRoute', 'goals/campaigns/:id PUT'));
+app.post('/api/sales/:businessId/goals/campaigns/:id/archive', salesModuleRoute('./api/sales/campaignRoutes.js', 'archiveCampaignRoute', 'goals/campaigns/:id/archive POST'));
+app.post('/api/sales/:businessId/goals/campaigns/:id/restore', salesModuleRoute('./api/sales/campaignRoutes.js', 'restoreCampaignRoute', 'goals/campaigns/:id/restore POST'));
 app.get('/api/sales/:businessId/goals/dashboard', salesModuleRoute('./api/sales/dashboardRoutes.js', 'dashboardRoute', 'goals/dashboard'));
 // dashboard-v3 Stage 2 - Home's Pulse (stored rows only); Stage 3 - the Explorer's one read (5-min cache) + its saved views.
 app.get('/api/sales/:businessId/goals/pulse', salesModuleRoute('./api/sales/pulseRoutes.js', 'pulseRoute', 'goals/pulse'));

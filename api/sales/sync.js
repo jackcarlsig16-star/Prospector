@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { laDateString } from './laDate.js';
 import { CallCapError } from './apolloClient.js';
 import { resolveSenders } from './senderLookup.js';
+import { syncCampaigns } from './campaignRoutes.js';
 import * as sequences from './adapters/sequences.js';
 import * as accounts from './adapters/accounts.js';
 import * as prospects from './adapters/prospects.js';
@@ -283,6 +284,10 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   // email-funnel-v1 F3: the funnel's day rows, rewritten from what this run stored (delivered, opens, clicks, replies).
   let funnelDays = null;
   try { funnelDays = await writeFunnelDays(supabase, businessId); } catch (err) { adapterErrors.funnel_days = String(err.message || err).slice(0, 300); }
+  // campaign-tracking-v1 K1: every sequence this run (or an earlier one) stored a send for is filed as a campaign - from
+  // the stored rows and the sequences snapshot written above, 0 Apollo calls.
+  let campaigns = null;
+  try { const c = await syncCampaigns(supabase, { businessId }); campaigns = { created: c.created.length, updated: c.updated.length, unchanged: c.unchanged, not_ours: c.not_ours }; } catch (err) { adapterErrors.campaigns = String(err.message || err).slice(0, 300); }
 
   // partner-360-v1 Stage 3 - the people Apollo knows at confirmed-domain
   // partners, on its own counter, once per LA day unless forced.
@@ -328,6 +333,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
     },
     activity: activityCounts,
     email_counts: emailCountWeeks,
+    campaigns,
     partner_contacts: partnerContacts,
     person_activity: personActivity,
     funnel_days: funnelDays,

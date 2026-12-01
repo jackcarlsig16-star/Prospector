@@ -38,7 +38,7 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
     all('microsoft_events', 'id, graph_id, ical_uid, external_domains, start_at, is_cancelled'),
-    all('sales_email_messages', 'apollo_message_id, contact_id, reply_class, replied_at, replied_seen_at', q => q.eq('replied', true), 'apollo_message_id'),
+    all('sales_email_messages', 'apollo_message_id, contact_id, reply_class, replied_at, replied_seen_at, sequence_id', q => q.eq('replied', true), 'apollo_message_id'),
     all('sales_flow_events', 'id, record_type, record_id, meta, by_user, at, undone_at', q => q.eq('kind', 'funnel_check')),
   ]);
   return { ...touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks };

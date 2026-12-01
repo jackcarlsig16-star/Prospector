@@ -1,0 +1,153 @@
+campaign-tracking-v1 Stage 1 - REPORT (live on HomeLover; 0 Claude, 0 Apollo, 0 sends)
+Spec: inbox/2026-11-30-2300-campaign-tracking-v1.txt (no REV) + rulings inbox/2026-11-30-2320-campaign-tracking-v1-stage0-rulings.txt
+Migration 20261208_campaign_tracking_v1_stage1.sql RAN (Jack; proof 6/6, read back live). One fix before it ran: a table
+constraint shared the automatic name of the vertical_via column check (42710) - renamed sales_campaigns_vertical_pair_check.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+RULING 1 - employer industry -> vertical in the shared table (src/constants/verticals.js INDUSTRY_VERTICAL)
+What each rule classifies today (836 employer records = employers + employer targets; 165 carry an Apollo industry):
+BEFORE
+  employer records (employers + employer targets) 836 · with an Apollo industry 165 · classified 54 (Hospitality via cohort 50 · Hospitality via industry 4) · unclassified 782 (industry unknown 630 · an industry no rule names 152)
+    Hospitality <- hospitality 3 · leisure, travel & tourism 1
+  the Funnel, all approached 466: Hospitality 7 · Brokers · consultants 9 · PEO · platforms 21 · Membership 2 · Employer · unclassified 372 · Partner · other 7 · Other · no record 48
+AFTER
+  employer records (employers + employer targets) 836 · with an Apollo industry 165 · classified 84 (Hospitality via cohort 48 · Wealth · banks · credit unions via industry 17 · Brokers · consultants via industry 4 · Hospitality via industry 4 · Membership via industry 4 · Government via industry 4 · Real estate via industry 3) · unclassified 752 (industry unknown 630 · an industry no rule names 1
+    Hospitality <- hospitality 3 · leisure, travel & tourism 1
+    Real estate <- real estate 3
+    Wealth · banks · credit unions <- financial services 14 · banking 2 · investment management 1
+    Government <- government administration 4
+    Brokers · consultants <- management consulting 4
+    Membership <- nonprofit organization management 3 · religious institutions 1
+  the Funnel, all approached 466: Hospitality 7 · Wealth · banks · credit unions 1 · Brokers · consultants 9 · PEO · platforms 21 · Membership 3 · Employer · unclassified 370 · Partner · other 7 · Other · no record 48
+  campaigns with a message row 13: classified 1 (Hospitality via majority 1) · unclassified 12
+    "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" -> Hospitality (majority: 3 of 6 companies)
+    industries still naming no vertical (122 records):
+    industries no rule names: information technology & services 25 · hospital & health care 10 · higher education 6 · retail 5 · marketing & advertising 5 · insurance 4 · chemicals 3 · construction 3 · health, wellness & fitness 3 · environmental services 3 · machinery 3 · aviation & aerospace 3 · e-learning 2 · food & beverages 2 · pharmaceuticals 2 · oil & energy 2 · primary/secondary education 2 · law practice 2 · computer & network security 2 · civil engineering 2 · automotive 2 · entertainment 2 · electrical/electronic manufacturing 2 · accounting 2 · defense & space 2 · publishing 2 · veterinary 1 · utilities 1 · telecommunications 1 · legal services 1 · research 1 · investment banking 1 · building materials 1 · medical devices 1 · information services 1 · online media 1 · translation & localization 1 · law enforcement 1 · consumer electronics 1 · packaging & containers 1 · airlines/aviation 1 · music 1 · media production 1 · mechanical or industrial engineering 1 · education management 1 · facilities services 1 · newspapers 1
+
+In one line each:
+  · employers classified            54 -> 84 of 836 (+30: wealth 17 · brokers 4 · government 4 · membership 4 · real estate 3;
+                                     2 employers moved from Hospitality-by-cohort-text to the vertical their industry names,
+                                     because the industry is read before the cohort text - the order the table already had)
+  · employers still unclassified    782 -> 752 (630 have NO industry stored - the industry-fill line, not this spec; 122 have
+                                     an industry no rule names)
+  · the Funnel's approached (466)   Employer · unclassified 372 -> 370 · Wealth 0 -> 1 · Membership 2 -> 3 · the rest unchanged
+  · campaigns classified            1 -> 1 of 16 (Hotel / Motels, Hospitality 3 of 6). The rules change no campaign today: the
+                                     185 Fintech companies have no industry stored, and no sequence name carries one of the words.
+NOT BUILT AS WRITTEN - three of the ruling's rules cannot be read from the data. Apollo stores ONE industry string per
+company ("insurance", "human resources", "computer software"); the ruling splits each by what the company sells
+(Insurance carriers | brokerage · Human Resources consulting | services · Computer Software HR products only). Those
+three strings name no vertical (INDUSTRY_AMBIGUOUS) and the company stays unclassified: 4 insurance + 0 + 0 employer
+records today. CHOICE 1. "Staffing & Recruiting" and "Non-profit" are matched under Apollo's own spellings too
+("staffing and recruiting", "nonprofit organization management").
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+THE BACKFILL (declared; through syncCampaigns, the function the Apollo sync and POST campaigns/sync call)
+16 sales_campaigns rows + 16 'create' events written, by_user NULL (the sync), KEPT. A second sync: 0 created, 0 changed.
+    "HomeLover 5-Step - Rental Rewards" · 2026-08-28 → 2026-09-02 · paused · no kind · 0 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 5-Step - Fitness Employers / Gyms" · 2026-08-28 → 2026-11-18 · live · employer · 39 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)" · 2026-09-03 → 2026-11-09 · done · employer · 37 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 5-Step - Retail (A)" · 2026-09-10 → 2026-09-23 · done · employer · 6 companies · vertical UNCLASSIFIED (Hospitality is 2 of 6 companies, under half)
+    "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)" · 2026-09-16 → 2026-09-23 · done · employer · 1 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 5-Step - Retail (A/B) Test Executive" · 2026-09-11 → 2026-10-23 · done · employer · 13 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)" · 2026-09-24 → 2026-11-09 · done · employer · 13 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 3-Step - SaaS (Analytics HR)" · 2026-09-24 → 2026-10-23 · done · no kind · 1 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" · 2026-10-02 → 2026-11-09 · done · employer · 6 companies · vertical hospitality (3 of 6 companies)
+    "HomeLover 4-Step - SaaS HCOL (A)" · 2026-09-29 → 2026-10-14 · done · no kind · 0 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 4-Step - SaaS HCOL (B)" · 2026-09-24 → 2026-10-23 · done · no kind · 1 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "HomeLover 3-Step - *RETAIL* (Analytics HR)" · 2026-09-24 → 2026-10-22 · done · no kind · 0 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "V2 Retail - HomeLover 5-Step" · 2026-11-03 → 2026-11-19 · live · employer · 52 companies · vertical UNCLASSIFIED (Hospitality is 1 of 52 companies, under half)
+    "V2 Fintech - HomeLover 5-Step" · 2026-11-04 → 2026-11-19 · live · employer · 185 companies · vertical UNCLASSIFIED (PEO · platforms is 3 of 185 companies, under half)
+    "V2 Disability Services - HomeLover 5-Step" · 2026-11-06 → 2026-11-17 · live · employer · 8 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+    "VP Total Rewards – Tech – Affordability Opener" · 2026-11-04 → 2026-11-18 · live · employer · 32 companies · vertical UNCLASSIFIED (no company of it has a vertical)
+
+THE LIST AS IT READS (Nov 30; live = a send in the last 14 days)
+    live   V2 Fintech - HomeLover 5-Step · accounts 185 · people 285 · delivered 375 (rows held 376) · human opens 44 of 376 · replies 0 of 285 people · visited 0 of 185 · meetings 0 · audience 1,500 (180 unknown) · 3 steps, 8 d between
+    live   V2 Retail - HomeLover 5-Step · accounts 52 · people 53 · delivered 74 (rows held 74) · human opens 5 of 74 · replies 0 of 53 people · visited 0 of 52 · meetings 0 · audience 664,000 (47 unknown) · 3 steps, 8 d between
+    live   HomeLover 5-Step - Fitness Employers / Gyms · accounts 39 · people 107 · delivered 782 (rows held 175) · human opens 128 of 175 · replies 4 of 107 people · visited 0 of 39 · meetings 0 · audience 16,950 (36 unknown) · 5 steps, 4 d between · PARTIAL
+    live   VP Total Rewards – Tech – Affordability Opener · accounts 32 · people 32 · delivered 32 (rows held 32) · human opens 0 of 32 · replies 0 of 32 people · visited 0 of 32 · meetings 0 · audience 19,000 (31 unknown) · 1 steps
+    live   V2 Disability Services - HomeLover 5-Step · accounts 8 · people 10 · delivered 13 (rows held 13) · human opens 1 of 13 · replies 0 of 10 people · visited 1 of 8 · meetings 0 · audience 0 (8 unknown) · 3 steps, 5 d between
+    done   HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus) · accounts 37 · people 234 · delivered 1,460 (rows held 265) · human opens 19 of 265 · replies 1 of 234 people · visited 0 of 37 · meetings 0 · audience 474,160 (12 unknown) · 5 steps, 7 d between · PARTIAL
+    done   HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus) · accounts 6 · people 87 · delivered 225 (rows held 105) · human opens 3 of 105 · replies 0 of 87 people · visited 1 of 6 · meetings 0 · audience 582,000 (4 unknown) · 5 steps, 7 d between · PARTIAL
+    done   HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus) · accounts 13 · people 153 · delivered 449 (rows held 170) · human opens 1 of 170 · replies 0 of 153 people · visited 0 of 13 · meetings 0 · audience 352,600 (6 unknown) · 5 steps, 7 d between · PARTIAL
+    done   HomeLover 3-Step - SaaS (Analytics HR) · accounts 1 · people 1 · delivered 47 (rows held 1) · human opens 1 of 1 · replies 0 of 1 people · visited 0 of 1 · meetings 0 · audience 0 (1 unknown) · 3 steps · PARTIAL
+    done   HomeLover 4-Step - SaaS HCOL (B) · accounts 1 · people 3 · delivered 195 (rows held 5) · human opens 5 of 5 · replies 0 of 3 people · visited 0 of 1 · meetings 0 · audience 0 (1 unknown) · 4 steps, 2 d between · PARTIAL
+    done   HomeLover 5-Step - Retail (A/B) Test Executive · accounts 13 · people 56 · delivered 600 (rows held 99) · human opens 98 of 99 · replies 0 of 56 people · visited 1 of 13 · meetings 0 · audience 1,600 (12 unknown) · 5 steps, 4 d between · PARTIAL
+    done   HomeLover 3-Step - *RETAIL* (Analytics HR) · accounts 0 · people 0 · delivered 8 (rows held 0) · human opens 0 of 0 · replies 0 of 0 people · visited 0 of 0 · meetings 0 · audience 0 (0 unknown) · 2 steps · PARTIAL
+    done   HomeLover 4-Step - SaaS HCOL (A) · accounts 0 · people 0 · delivered 4 (rows held 0) · human opens 0 of 0 · replies 0 of 0 people · visited 0 of 0 · meetings 0 · audience 0 (0 unknown) · 4 steps · PARTIAL
+    done   HomeLover 5-Step - Retail (A) · accounts 6 · people 13 · delivered 106 (rows held 13) · human opens 6 of 13 · replies 0 of 13 people · visited 0 of 6 · meetings 0 · audience 482,918 (3 unknown) · 4 steps · PARTIAL
+    done   HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus) · accounts 1 · people 1 · delivered 87 (rows held 1) · human opens 1 of 1 · replies 0 of 1 people · visited 0 of 1 · meetings 0 · audience 0 (1 unknown) · 2 steps · PARTIAL
+    paused HomeLover 5-Step - Rental Rewards · accounts 0 · people 0 · delivered 2 (rows held 0) · human opens 0 of 0 · replies 0 of 0 people · visited 0 of 0 · meetings 0 · audience 0 (0 unknown) · 2 steps · PARTIAL
+  · 3 campaigns x 3 numbers against the raw tables (delivered = Σ daily counts · people = distinct contacts · replies =
+    replied in a counted class): Car Rental 1,460 / 234 / 1 · Fitness 782 / 107 / 4 · Retail (A/B) 600 / 56 / 0 - all equal.
+  · 12 of 16 read "partial history" (they started before Oct 26): delivered is the daily count, people and accounts are
+    the ones a kept message names. Stage 0 said 8 - that was the count with NO per-message rows at all; 4 more started
+    before Oct 26 and kept sending after it.
+  · one stored-data mismatch, not ours to fix here: V2 Fintech holds 376 delivered rows and 375 in the daily counts.
+
+THE RECOMMENDATIONS AS THEY READ
+    1. [R1] A campaign for PEO · platforms → serves "PEO · platforms"
+       Because PEO · platforms has 42 known companies with a known audience of 6,930,794 (33 of unknown size) - at or above the 50th percentile of the seven verticals (304,657) - and no campaign has been filed to it. Live means a send in the last 14 days.
+    2. [R1] A campaign for Hospitality → serves "Hospitality"
+       Because Hospitality has 52 known companies with a known audience of 1,746,429 (38 of unknown size) - at or above the 50th percentile of the seven verticals (304,657) - and no campaign there has sent since Nov 2026. Live means a send in the last 14 days.
+    3. [R1] A campaign for Brokers · consultants → serves "Brokers · consultants"
+       Because Brokers · consultants has 23 known companies with a known audience of 1,067,300 (11 of unknown size) - at or above the 50th percentile of the seven verticals (304,657) - and no campaign has been filed to it. Live means a send in the last 14 days.
+    4. [R1] A campaign for Wealth · banks · credit unions → serves "Wealth · banks · credit unions"
+       Because Wealth · banks · credit unions has 17 known companies with a known audience of 304,657 - at or above the 50th percentile of the seven verticals (304,657) - and no campaign has been filed to it. Live means a send in the last 14 days.
+    5. [R3] No campaign shape to repeat yet
+       Because none of the 2 campaigns that reached 50 people or more drew a counted reply or a visit after it. 12 campaigns with partial history are left out: the people held for them are the ones who answered.
+    the seven verticals: Hospitality 52 companies / 1,746,429 employees / 7 approached / 45 untouched · Real estate 3 companies / 9,500 employees / 0 approached / 3 untouched · Wealth · banks · credit unions 17 companies / 304,657 employees / 1 approached / 16 untouched · Government 8 companies / 4,900 employees / 0 approached / 8 untouched · Brokers · consultants 23 companies / 1,067,300 employees / 9 approached / 14 untouched · PEO · platforms 42 companies / 6,930,794 employees / 21 approached / 21 untouched · Membership 12 companies / 2,736 employees / 3 approached / 9 untouched
+  · R2 does not fire: every 2027 plan line reads "Not started". R4 and R5 are below the five-row cut.
+  · R3 leaves campaigns with partial history out of the shape ranking (their people are the ones who answered, so a
+    reply rate over them is inflated - Fitness read "4 of 107" on 782 delivered). CHOICE 3.
+
+RULING 6 - the sequences the shared Apollo org lists that never file here (no stored send from a workspace mailbox)
+      "HomeLover — Mid-Market Employers (500–5K) 3-Step (Cyrus)" · inactive · sender domain not stored
+      "v2 – Warm Visitors – HR & Benefits – 2026-11" · inactive · sender domain not stored
+      "Gov Wellness — 20-Min Ask (HomeLover)" · active · sender domain homelover.com
+      "Catch New Benefits Leaders in Their First 90 Days" · inactive · sender domain homelover.ai
+      "HomeLover — HR & Benefits Leaders Outreach" · inactive · sender domain not stored
+      "Northrop Grummon - HomeLover 5-Step " · inactive · sender domain homelover.ai
+      "HomeLover 3-Step Wireless / Cell Phone Companies (Analytics HR) (Cyrus)" · inactive · sender domain not stored
+      "Tier 1 Partners - A) Platforms and PEO's (4-Step) (Manual x1)" · inactive · sender domain not stored
+      "HomeLover 5 Step - Rental Rewards (Cyrus)" · inactive · sender domain not stored
+      "HomeLover 3-Step Hospitality (Hotels/Motels) (Analytics HR)" · inactive · sender domain not stored
+      "HomeLover 5-Step: Wealth Management / Financial Advisors (Cyrus)" · inactive · sender domain not stored
+      "HomeLover - Employers" · inactive · sender domain not stored
+      "HomeLover 5-Step" · inactive · sender domain not stored
+      "HomeLover – Warm Referral Cadence" · inactive · sender domain not stored
+      "HomeLover – HR & Benefits Buyers Outreach" · inactive · sender domain not stored
+      "Target companies researching your category" · inactive · sender domain not stored
+  Three of them carry a HomeLover sender in sales_sequence_tags: they are this workspace's sequences that have not
+  stored a send, not the other side's. Every sequence with data (16 of 16) is this workspace's.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+WHAT WAS BUILT
+  api/sales/campaignMath.js    pure: deriveCampaign (K2), sendFacts, statusOf (ruling 4), campaignMetrics (K3),
+                               verticalFacts, recommendations R1-R5 (K5), briefText (K6)
+  api/sales/campaignRoutes.js  syncCampaigns (K1) · GET campaigns · GET campaigns/:id · PUT campaigns/:id (typed fields,
+                               one event per field) · POST events/:id/undo · archive / restore · GET recommendations ·
+                               POST recommendations/plan (applyTodo, link plan_goal) · PUT settings (owner) · POST sync
+  api/sales/accountFunnel.js   accountFunnel(rows, { sequence }) - the same funnel over one sequence's emails
+  api/sales/touches.js         sequence_id, step, delivered_day, reply_class in the reader's selects
+  api/sales/sync.js            files campaigns after the email counts of every run (0 Apollo calls)
+  server.js                    goals/campaigns* = the sequence campaigns (ruling 2); the outreach campaigns' routes
+                               moved to goals/outreach-campaigns* and goals/outreach-contacts* with their client calls
+K3 reads, one per number: accounts, visited, came back, identified, replied companies, meetings, clients, audience =
+funnelRollup(accountFunnel(rows, { sequence })) · people, human opens, human clicks, replies = funnelWindow over the
+sequence's rows · delivered and the per-step rows = buildSequenceSteps (the daily counts).
+
+CHOICES TO CONFIRM
+1. Insurance / Human Resources / Computer Software name no vertical (one Apollo string cannot be split). Or map each
+   whole string to one side?
+2. Ruling 2 said "the old content (per-sequence steps and senders) becomes the drawer's Steps section" - the old
+   Campaigns tab is the OUTREACH campaigns (seif-campaign-v1, 0 rows). I moved its routes aside rather than delete
+   anything; the tab still shows the outreach view (hidden at 0 rows) until Stage 2 swaps it. Stage 2 then leaves
+   CampaignsView.js and its five files unrouted - delete them, or keep?
+3. R3 ranks only campaigns with their whole history; with none drawing a reply or a visit it says so and suggests nothing.
+4. A typed vertical / kind / owner / status set to empty goes back to the derivation and is read again at once.
+5. R1's "known audience" adds employees for employers and REACH for partners (PEO · platforms reads 6.9 M because its
+   partners' reach is typed). Keep one number, or split employer audience from partner reach?
+6. A campaign's first touch is its first email of that sequence; "meeting" keeps the Funnel's rule (an employer at
+   stage Meeting counts whenever it got there).
+7. Status is stored by the sync AND read again from the last send on every read, so a campaign that went quiet reads
+   "done" or "paused" without waiting for a sync.

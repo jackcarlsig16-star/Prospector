@@ -149,19 +149,20 @@ export const goalsApi = {
   // actions-home-attention-v1 D4 - sync status + counts; fresh = re-read the held partner moves (cached 15 min otherwise).
   attention: (id, { fresh = false } = {}) => call(id, `/attention${fresh ? '?fresh=1' : ''}`),
   // seif-campaign-v1 - outreach campaigns (Pipeline > Campaigns). No response carries a contact's address.
-  campaigns: id => call(id, '/campaigns').then(d => d.campaigns),
-  campaign: (id, cid) => call(id, `/campaigns/${cid}`),
-  campaignSummary: id => call(id, '/campaigns/summary'),
-  createCampaign: (id, body) => call(id, '/campaigns', { method: 'POST', body }),
-  updateCampaign: (id, cid, body) => call(id, `/campaigns/${cid}`, { method: 'PATCH', body }).then(d => d.campaign),
-  updateCampaignStep: (id, cid, stepId, body) => call(id, `/campaigns/${cid}/steps/${stepId}`, { method: 'PATCH', body }).then(d => d.step),
+  // campaign-tracking-v1 ruling 2: their routes live under goals/outreach-campaigns; goals/campaigns is the sequences'.
+  campaigns: id => call(id, '/outreach-campaigns').then(d => d.campaigns),
+  campaign: (id, cid) => call(id, `/outreach-campaigns/${cid}`),
+  campaignSummary: id => call(id, '/outreach-campaigns/summary'),
+  createCampaign: (id, body) => call(id, '/outreach-campaigns', { method: 'POST', body }),
+  updateCampaign: (id, cid, body) => call(id, `/outreach-campaigns/${cid}`, { method: 'PATCH', body }).then(d => d.campaign),
+  updateCampaignStep: (id, cid, stepId, body) => call(id, `/outreach-campaigns/${cid}/steps/${stepId}`, { method: 'PATCH', body }).then(d => d.step),
   // dryRun (default) = preview, nothing written; include = sheet rows to add despite Brad / Upside.
-  importCampaign: (id, cid, body) => call(id, `/campaigns/${cid}/import`, { method: 'POST', body }),
+  importCampaign: (id, cid, body) => call(id, `/outreach-campaigns/${cid}/import`, { method: 'POST', body }),
   // activate | pause | resume | done
-  campaignAction: (id, cid, action) => call(id, `/campaigns/${cid}/${action}`, { method: 'POST' }),
+  campaignAction: (id, cid, action) => call(id, `/outreach-campaigns/${cid}/${action}`, { method: 'POST' }),
   // sent | skip | stop | replied | status | pause | resume | promote | undo -> { contact, event? , record? }
-  contactAction: (id, contactId, action, body = {}) => call(id, `/campaign-contacts/${contactId}/${action}`, { method: 'POST', body }),
-  contactDraft: (id, contactId) => call(id, `/campaign-contacts/${contactId}/draft`),
+  contactAction: (id, contactId, action, body = {}) => call(id, `/outreach-contacts/${contactId}/${action}`, { method: 'POST', body }),
+  contactDraft: (id, contactId) => call(id, `/outreach-contacts/${contactId}/draft`),
   // dashboard-v3 Stage 2 - Home's Pulse (one read per period / person); Stage 3 - the Explorer's one read (layers,
   // by, split; from / to default to 8 weeks + this week) and its saved views (kind 'explorer'; save / delete = Members).
   pulse: (id, { period, owner, scope }) => call(id, `/pulse?${q({ period, owner, scope })}`),

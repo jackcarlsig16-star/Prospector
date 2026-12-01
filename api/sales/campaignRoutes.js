@@ -1,0 +1,279 @@
+import { getSupabase, laMonday, weekIsFinal, FINAL_ERROR } from './goalsShared.js';
+import { hasRole } from '../lib/requireAuth.js';
+import { selectAllPages } from '../lib/selectAllPages.js';
+import { laDateString } from './laDate.js';
+import { hasPii } from './scrubText.js';
+import { loadMembers } from './teamEmails/send.js';
+import { accountFunnel } from './accountFunnel.js';
+import { loadAccountFunnelRows } from './accountFunnelRoutes.js';
+import { buildSequenceSteps } from './sequenceSteps.js';
+import { classifyRecords } from './planMath.js';
+import { loadPlan } from './planRoutes.js';
+import { applyTodo } from './todoWrite.js';
+import { ownerPerson } from './companyFields.js';
+import { VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, recommendations, briefText,
+  DEFAULT_THRESHOLDS, THRESHOLD_COLUMN, THRESHOLD_RANGE, STATUSES, CAMPAIGN_KINDS, PARTIAL_NOTE } from './campaignMath.js';
+
+// campaign-tracking-v1 Stage 1 (K1-K6) - the campaign routes, all under /api/sales/:businessId/goals/campaigns
+// (salesGate: a Viewer reads, a Member writes):
+//   GET   campaigns                       the list, each with its numbers (campaignMath) · the thresholds
+//   POST  campaigns/sync                  file the sequences seen in the data (the Apollo sync calls the same function)
+//   GET   campaigns/recommendations       the ranked rules, each with its reason and its brief
+//   POST  campaigns/recommendations/plan  "Plan it": a to-do on the plan line, through applyTodo
+//   PUT   campaigns/settings              the thresholds (Owner; empty = the shipped default)
+//   POST  campaigns/events/:id/undo       take a typed change back
+//   GET   campaigns/:id                   one campaign: numbers, weekly sends, steps, accounts, shape, its events
+//   PUT   campaigns/:id                   the typed fields (vertical, kind, owner, angle, goal, status, note)
+//   POST  campaigns/:id/archive|restore   archive, never delete
+// A campaign row is CREATED only by syncCampaigns, from a sequence with a stored send from a mailbox this workspace
+// owns (the Apollo org is shared), named from the sequences snapshot the sync already stores - 0 Apollo calls here.
+// A typed vertical, kind, owner or status is never overwritten by a sync; null gives the field back to the derivation.
+const reply = (status, body) => ({ status, body });
+const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const ANGLE_MAX = 140, NOTE_MAX = 300, UNNAMED = 'Unnamed sequence';
+export const CAMPAIGNS_PENDING_ERROR = 'Run supabase/migrations/20261208_campaign_tracking_v1_stage1.sql first (the campaign tables and thresholds are not set up)';
+const missing = e => ['42703', '42P01', 'PGRST204', 'PGRST205'].includes(e?.code) || /sales_campaign|campaign_(live|min|quiet|audience)/.test(String(e?.message || ''));
+// Tests swap these: the funnel's row set and the plan's lines.
+export const campaignReads = { rows: loadAccountFunnelRows, plan: (...a) => loadPlan(...a) };
+
+export async function loadThresholds(supabase, businessId) {
+  const r = await supabase.from('sales_settings').select(Object.values(THRESHOLD_COLUMN).join(', ')).eq('business_id', businessId).maybeSingle();
+  if (r.error && missing(r.error)) return { ...DEFAULT_THRESHOLDS, set: {}, pending: true };
+  const row = must(r) || {}, set = {};
+  for (const [key, col] of Object.entries(THRESHOLD_COLUMN)) if (row[col] != null) set[key] = Number(row[col]);
+  return { ...DEFAULT_THRESHOLDS, ...set, set };
+}
+
+// Everything a campaign read needs, loaded once: the funnel's rows, the daily counts, the newest sequences snapshot.
+async function loadData(supabase, businessId, { now = Date.now() } = {}) {
+  const [rows, daily, snap, thresholds] = await Promise.all([
+    campaignReads.rows(supabase, businessId),
+    selectAllPages(() => supabase.from('sales_email_daily_counts').select('day, mailbox, sequence_id, step, delivered, hard_bounced, spam_blocked, opened, replied').eq('business_id', businessId).order('day').order('mailbox').order('sequence_id').order('step')),
+    supabase.from('sales_raw_snapshots').select('payload').eq('business_id', businessId).eq('entity', 'sequences').order('captured_at', { ascending: false }).limit(1).maybeSingle().then(must),
+    loadThresholds(supabase, businessId),
+  ]);
+  const owners = new Map((rows.mailboxes || []).map(m => [String(m.mailbox_email || '').toLowerCase(), m.user_id]));
+  const dailyBy = new Map();
+  for (const r of daily) { if (!r.sequence_id) continue; if (!dailyBy.has(r.sequence_id)) dailyBy.set(r.sequence_id, []); dailyBy.get(r.sequence_id).push(r); }
+  return { rows, dailyBy, owners, thresholds, today: laDateString(new Date(now)), apollo: new Map((Array.isArray(snap?.payload) ? snap.payload : []).map(s => [String(s.id), s])),
+    steps: buildSequenceSteps(daily, { owned: new Set(owners.keys()) }).sequences };
+}
+const sequenceIds = d => [...new Set([...d.dailyBy.keys(), ...(d.rows.delivered || []).map(x => x.sequence_id), ...(d.rows.messages || []).map(x => x.sequence_id)].filter(Boolean))].sort();
+const factsOf = (d, sequence) => sendFacts({ daily: d.dailyBy.get(sequence) || [], delivered: (d.rows.delivered || []).filter(x => x.sequence_id === sequence), messages: (d.rows.messages || []).filter(x => x.sequence_id === sequence), owners: d.owners });
+// What the data says a sequence is today - the fields a sync writes.
+function derivedOf(d, sequence) {
+  const facts = factsOf(d, sequence), apollo = d.apollo.get(sequence) || null;
+  const derived = deriveCampaign({ name: apollo?.name || '', companies: accountFunnel(d.rows, { sequence }) });
+  return { facts, apollo, derived, fields: { vertical: derived.vertical, vertical_via: derived.vertical_via, kind: derived.kind, owner_user_id: facts.owner_user_id, started_on: facts.started_on, last_sent_on: facts.last_sent_on,
+    status: statusOf({ last_sent_on: facts.last_sent_on, apollo, today: d.today, liveDays: d.thresholds.live_days }) } };
+}
+const logEvent = async (supabase, { businessId, campaignId, kind, before = {}, after = {}, note = null, userId = null, now, undoOf = null }) => must(await supabase.from('sales_campaign_events')
+  .insert({ business_id: businessId, campaign_id: campaignId, kind, before, after, note, by_user: userId, at: new Date(now).toISOString(), ...(undoOf ? { undo_of: undoOf } : {}) }).select('id, kind, at').single());
+const allCampaigns = (supabase, businessId) => selectAllPages(() => supabase.from('sales_campaigns').select('*').eq('business_id', businessId).order('created_at').order('id'));
+
+// K1. Files every sequence with a stored send from a workspace mailbox; refreshes what a member has not typed.
+export async function syncCampaigns(supabase, { businessId, userId = null, now = Date.now() }) {
+  const d = await loadData(supabase, businessId, { now }), at = new Date(now).toISOString();
+  const have = new Map((await allCampaigns(supabase, businessId)).map(c => [c.sequence_id, c]));
+  const out = { created: [], updated: [], unchanged: 0, not_ours: 0 };
+  for (const sequence of sequenceIds(d)) {
+    const { facts, apollo, derived, fields } = derivedOf(d, sequence);
+    if (!facts.own) { out.not_ours += 1; continue; }
+    const row = have.get(sequence);
+    if (!row) {
+      const made = must(await supabase.from('sales_campaigns').insert({ business_id: businessId, sequence_id: sequence, name: String(apollo?.name || UNNAMED).trim().slice(0, 300) || UNNAMED, ...fields, vertical_typed: false, kind_typed: false, owner_typed: false, status_typed: false, created_at: at, updated_at: at }).select('*').single());
+      await logEvent(supabase, { businessId, campaignId: made.id, kind: 'create', after: { ...fields, name: made.name, companies: derived.counts.companies, vertical_why: derived.vertical_why }, userId, now });
+      out.created.push({ id: made.id, name: made.name, vertical: made.vertical, vertical_via: made.vertical_via, vertical_why: derived.vertical_why, kind: made.kind, status: made.status, started_on: made.started_on, last_sent_on: made.last_sent_on, companies: derived.counts.companies });
+      continue;
+    }
+    const next = { started_on: fields.started_on, last_sent_on: fields.last_sent_on, ...(apollo?.name ? { name: String(apollo.name).trim().slice(0, 300) } : {}),
+      ...(row.vertical_typed ? {} : { vertical: fields.vertical, vertical_via: fields.vertical_via }), ...(row.kind_typed ? {} : { kind: fields.kind }), ...(row.owner_typed ? {} : { owner_user_id: fields.owner_user_id }), ...(row.status_typed ? {} : { status: fields.status }) };
+    const changed = Object.keys(next).filter(k => (next[k] ?? null) !== (row[k] ?? null));
+    if (!changed.length) { out.unchanged += 1; continue; }
+    const set = Object.fromEntries(changed.map(k => [k, next[k] ?? null])), before = Object.fromEntries(changed.map(k => [k, row[k] ?? null]));
+    must(await supabase.from('sales_campaigns').update({ ...set, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
+    await logEvent(supabase, { businessId, campaignId: row.id, kind: 'sync', before, after: set, userId, now });
+    out.updated.push({ id: row.id, name: next.name || row.name, changed });
+  }
+  return out;
+}
+
+const view = (c, d, names, goals) => {
+  const { metrics, shape, weekly, companies } = campaignMetrics({ rows: d.rows, sequence: c.sequence_id, steps: d.steps[c.sequence_id] || null, daily: d.dailyBy.get(c.sequence_id) || [], today: d.today });
+  // A status nobody typed is read again from the last send, so a campaign that went quiet since the last sync says so.
+  const status = c.status_typed ? c.status : statusOf({ last_sent_on: c.last_sent_on, apollo: d.apollo.get(c.sequence_id) || null, today: d.today, liveDays: d.thresholds.live_days });
+  return { row: { id: c.id, sequence_id: c.sequence_id, name: c.name, vertical: c.vertical, vertical_word: c.vertical ? VERTICAL_WORD[c.vertical] : null, vertical_via: c.vertical_via, vertical_typed: c.vertical_typed, kind: c.kind, kind_typed: c.kind_typed,
+    owner: c.owner_user_id ? { id: c.owner_user_id, name: names.get(c.owner_user_id) || 'A former member' } : null, owner_typed: c.owner_typed, angle: c.angle, started_on: c.started_on, last_sent_on: c.last_sent_on, status, status_typed: c.status_typed,
+    goal_id: c.goal_id, goal: c.goal_id && goals.has(c.goal_id) ? { id: c.goal_id, name: goals.get(c.goal_id) } : null, note: c.note, archived_at: c.archived_at, updated_at: c.updated_at, partial: metrics.partial, metrics, shape }, weekly, companies };
+};
+async function board(supabase, businessId, { now = Date.now(), archived = false } = {}) {
+  const [d, rows, members, goalRows] = await Promise.all([loadData(supabase, businessId, { now }), allCampaigns(supabase, businessId), loadMembers(supabase, businessId),
+    selectAllPages(() => supabase.from('sales_plan_goals').select('id, name').eq('business_id', businessId).order('id'))]);
+  const names = new Map(members.map(m => [m.userId, m.firstName || 'A member'])), goals = new Map(goalRows.map(g => [g.id, g.name]));
+  return { d, names, goals, views: rows.filter(c => archived || !c.archived_at).map(c => view(c, d, names, goals)) };
+}
+
+// GET campaigns (Viewer+).
+export async function listCampaigns(supabase, businessId, { now = Date.now(), archived = false } = {}) {
+  const b = await board(supabase, businessId, { now, archived });
+  return reply(200, { today: b.d.today, campaigns: b.views.map(v => v.row).sort((x, y) => String(y.last_sent_on || '').localeCompare(String(x.last_sent_on || '')) || x.name.localeCompare(y.name)),
+    thresholds: b.d.thresholds, statuses: STATUSES, kinds: CAMPAIGN_KINDS, vertical_words: VERTICAL_WORD, partial_note: PARTIAL_NOTE });
+}
+
+const ACCOUNT = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical, constituency: c.constituency, first_touch: c.first_touch, last_touch: c.last_touch, people_emailed: c.people_emailed, employees: c.employees,
+  visited: c.visited_after_touch, returned: c.returned, people_identified: c.people_identified, replied: c.replied, meeting: c.meeting, client: c.client });
+const findCampaign = async (supabase, businessId, id) => (UUID.test(String(id || '')) ? must(await supabase.from('sales_campaigns').select('*').eq('business_id', businessId).eq('id', id).maybeSingle()) : null);
+// GET campaigns/:id (Viewer+).
+export async function getCampaign(supabase, businessId, { id, now = Date.now() } = {}) {
+  const c = await findCampaign(supabase, businessId, id);
+  if (!c) return reply(404, { error: 'That campaign is gone - reload' });
+  const b = await board(supabase, businessId, { now, archived: true });
+  const v = b.views.find(x => x.row.id === c.id);
+  const events = await selectAllPages(() => supabase.from('sales_campaign_events').select('id, kind, before, after, note, by_user, at, undone_at').eq('business_id', businessId).eq('campaign_id', c.id).order('at', { ascending: false }).order('id'));
+  const steps = b.d.steps[c.sequence_id] || null;
+  return reply(200, { campaign: v.row, weekly: v.weekly, accounts: v.companies.map(ACCOUNT), partial_note: v.row.partial ? PARTIAL_NOTE : null,
+    steps: steps ? steps.steps.map(({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate }) => ({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate })) : [], senders: factsOf(b.d, c.sequence_id).senders,
+    events: events.map(({ by_user, ...e }) => ({ ...e, by: by_user ? b.names.get(by_user) || 'A former member' : 'The sync' })) });
+}
+
+// ── Writes ──────────────────────────────────────────────────────────────────
+const text = (v, max, what) => {
+  if (v == null || v === '') return { value: null };
+  if (typeof v !== 'string') return { error: `${what} must be text` };
+  const t = v.trim().replace(/\s+/g, ' ');
+  if (t.length > max) return { error: `${what} must be at most ${max} characters` };
+  if (hasPii(t)) return { error: `${what} can't hold an email address or phone number` };
+  return { value: t || null };
+};
+const EVENT_KIND = { vertical: 'vertical', kind: 'kind', owner_user_id: 'owner', angle: 'angle', goal_id: 'goal', status: 'status', note: 'note' };
+// The columns one typed field moves together (its value, its typed flag, the vertical's via).
+const GROUP = { vertical: ['vertical', 'vertical_via', 'vertical_typed'], kind: ['kind', 'kind_typed'], owner_user_id: ['owner_user_id', 'owner_typed'], status: ['status', 'status_typed'], angle: ['angle'], goal_id: ['goal_id'], note: ['note'] };
+
+// PUT campaigns/:id { vertical?, kind?, owner_user_id?, status?, angle?, goal_id?, note?, expect_updated_at? } (Member).
+// vertical / kind / owner_user_id / status: a value is typed and wins over every later sync; null hands the field back
+// to the derivation and reads it again now. One event per field that changed.
+export async function updateCampaign(supabase, { businessId, userId, id, body = {}, now = Date.now() }) {
+  const allowed = [...Object.keys(EVENT_KIND), 'expect_updated_at'];
+  const unknown = Object.keys(body).find(k => !allowed.includes(k));
+  if (unknown) return reply(400, { error: `unknown field: ${unknown}` });
+  const c = await findCampaign(supabase, businessId, id);
+  if (!c || c.archived_at) return reply(404, { error: 'That campaign is gone - reload' });
+  if (body.expect_updated_at && body.expect_updated_at !== c.updated_at) return reply(409, { error: 'This campaign changed since you opened it - reload', campaign: c });
+  const sets = {};
+  let back = null;
+  const derived = async () => { back = back || derivedOf(await loadData(supabase, businessId, { now }), c.sequence_id).fields; return back; };
+  if ('vertical' in body) {
+    if (body.vertical != null && !VERTICALS.includes(body.vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}, or empty` });
+    sets.vertical = body.vertical ? { vertical: body.vertical, vertical_via: 'typed', vertical_typed: true } : { vertical: (await derived()).vertical, vertical_via: (await derived()).vertical_via, vertical_typed: false };
+  }
+  if ('kind' in body) {
+    if (body.kind != null && !CAMPAIGN_KINDS.includes(body.kind)) return reply(400, { error: `kind must be one of ${CAMPAIGN_KINDS.join(', ')}, or empty` });
+    sets.kind = body.kind ? { kind: body.kind, kind_typed: true } : { kind: (await derived()).kind, kind_typed: false };
+  }
+  if ('status' in body) {
+    if (body.status != null && !STATUSES.includes(body.status)) return reply(400, { error: `status must be one of ${STATUSES.join(', ')}, or empty` });
+    sets.status = body.status ? { status: body.status, status_typed: true } : { status: (await derived()).status, status_typed: false };
+  }
+  if ('owner_user_id' in body) {
+    if (body.owner_user_id && !(await ownerPerson(supabase, businessId, body.owner_user_id))) return reply(400, { error: 'owner_user_id must be a Member of this workspace' });
+    sets.owner_user_id = body.owner_user_id ? { owner_user_id: body.owner_user_id, owner_typed: true } : { owner_user_id: (await derived()).owner_user_id, owner_typed: false };
+  }
+  for (const [key, max] of [['angle', ANGLE_MAX], ['note', NOTE_MAX]]) if (key in body) { const t = text(body[key], max, key); if (t.error) return reply(400, { error: t.error }); sets[key] = { [key]: t.value }; }
+  if ('goal_id' in body) {
+    if (body.goal_id != null) {
+      const g = UUID.test(String(body.goal_id)) ? must(await supabase.from('sales_plan_goals').select('id, measure_kind, archived_at').eq('business_id', businessId).eq('id', body.goal_id).maybeSingle()) : null;
+      if (!g || g.archived_at || !g.measure_kind) return reply(400, { error: 'goal_id must be a live goal line of this workspace' });
+    }
+    sets.goal_id = { goal_id: body.goal_id || null };
+  }
+  const moved = Object.entries(sets).filter(([, set]) => Object.keys(set).some(k => (set[k] ?? null) !== (c[k] ?? null)));
+  if (!moved.length) return reply(200, { campaign: c, unchanged: true, events: [] });
+  const was = new Map(moved.map(([key, set]) => [key, Object.fromEntries(Object.keys(set).map(k => [k, c[k] ?? null]))]));
+  const row = must(await supabase.from('sales_campaigns').update({ ...Object.assign({}, ...moved.map(([, set]) => set)), updated_at: new Date(now).toISOString() }).eq('business_id', businessId).eq('id', c.id).select('*').single());
+  const events = [];
+  for (const [key, set] of moved) events.push(await logEvent(supabase, { businessId, campaignId: c.id, kind: EVENT_KIND[key], before: was.get(key), after: set, userId, now }));
+  return reply(200, { campaign: row, events });
+}
+
+// POST campaigns/events/:id/undo (Member): puts back what one typed change replaced - refused when the field has
+// moved since (the value on the row is no longer the one that change wrote).
+export async function undoCampaignEvent(supabase, { businessId, userId, eventId, now = Date.now() }) {
+  if (!UUID.test(String(eventId || ''))) return reply(404, { error: 'event not found' });
+  const ev = must(await supabase.from('sales_campaign_events').select('*').eq('business_id', businessId).eq('id', eventId).maybeSingle());
+  if (!ev) return reply(404, { error: 'event not found' });
+  const field = Object.keys(EVENT_KIND).find(k => EVENT_KIND[k] === ev.kind);
+  if (!field) return reply(409, { error: 'Only a typed change is taken back here' });
+  if (ev.undone_at) return reply(409, { error: 'already undone' });
+  const c = await findCampaign(supabase, businessId, ev.campaign_id);
+  if (!c) return reply(404, { error: 'That campaign is gone - reload' });
+  if (GROUP[field].some(k => k in ev.after && (ev.after[k] ?? null) !== (c[k] ?? null))) return reply(409, { error: 'This changed again since - nothing was undone', campaign: c });
+  const at = new Date(now).toISOString();
+  const row = must(await supabase.from('sales_campaigns').update({ ...ev.before, updated_at: at }).eq('business_id', businessId).eq('id', c.id).select('*').single());
+  must(await supabase.from('sales_campaign_events').update({ undone_at: at, undone_by: userId }).eq('business_id', businessId).eq('id', ev.id).select('id'));
+  return reply(200, { campaign: row, undone: ev.id, event: await logEvent(supabase, { businessId, campaignId: c.id, kind: 'undo', before: ev.after, after: ev.before, userId, now, undoOf: ev.id }) });
+}
+
+// POST campaigns/:id/archive | restore (Member).
+export async function archiveCampaign(supabase, { businessId, userId, id, restore = false, now = Date.now() }) {
+  const c = await findCampaign(supabase, businessId, id);
+  if (!c) return reply(404, { error: 'That campaign is gone - reload' });
+  if (restore ? !c.archived_at : !!c.archived_at) return reply(409, { error: restore ? 'That campaign is not archived' : 'That campaign is already archived' });
+  const at = new Date(now).toISOString(), before = { archived_at: c.archived_at };
+  const row = must(await supabase.from('sales_campaigns').update({ archived_at: restore ? null : at, updated_at: at }).eq('business_id', businessId).eq('id', c.id).select('*').single());
+  return reply(200, { campaign: row, event: await logEvent(supabase, { businessId, campaignId: c.id, kind: restore ? 'restore' : 'archive', before, after: { archived_at: row.archived_at }, userId, now }) });
+}
+
+// K5. The rules over today's rows: the campaigns, the seven verticals as the records and the Funnel know them, and the
+// plan's company lines of this year and next.
+export async function loadRecommendations(supabase, businessId, { now = Date.now() } = {}) {
+  const b = await board(supabase, businessId, { now }), { rows } = b.d;
+  const sizes = new Map([...rows.opportunities.map(r => [`employer:${r.id}`, r.employees]), ...rows.targets.map(r => [`target:${r.id}`, r.employees]), ...rows.partners.map(r => [`partner:${r.id}`, r.reach_employees ?? r.employees])]);
+  const verticals = verticalFacts({ records: classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners }), sizes, companies: accountFunnel(rows) });
+  const year = Number(b.d.today.slice(0, 4)), lines = [];
+  for (const y of [year, year + 1]) { const p = await campaignReads.plan(supabase, businessId, { year: y, now }); if (p.status === 200) lines.push(...p.body.goals.filter(g => g.level === 'company' && g.measure)); }
+  const campaigns = b.views.map(v => v.row);
+  const list = recommendations({ campaigns, verticals, lines, thresholds: b.d.thresholds, today: b.d.today });
+  return { today: b.d.today, thresholds: b.d.thresholds, verticals, campaigns, recommendations: list.map(r => ({ ...r, brief: briefText(r, { verticals, campaigns }) })) };
+}
+export const recommendationsReply = async (supabase, businessId, o) => { const r = await loadRecommendations(supabase, businessId, o); return reply(200, { today: r.today, thresholds: r.thresholds, verticals: r.verticals, recommendations: r.recommendations }); };
+
+// K6 POST campaigns/recommendations/plan { rule, vertical?, campaign_id? } (Member): "Plan it" - ONE to-do on the plan
+// line the recommendation serves, through applyTodo. The words are the server's own row, read again; nothing typed by
+// the screen is stored, and nothing is created in Apollo.
+export async function planRecommendation(supabase, { businessId, userId, body = {}, now = Date.now() }) {
+  const { recommendations: list, today } = await loadRecommendations(supabase, businessId, { now });
+  const rec = list.find(r => r.rule === body.rule && (r.vertical || null) === (body.vertical || null) && (r.numbers?.campaign_id || null) === (body.campaign_id || null));
+  if (!rec) return reply(409, { error: 'That suggestion is no longer on the list - reload' });
+  if (rec.too_few || rec.no_signal) return reply(400, { error: 'There is nothing to plan in this row yet' });
+  const week = laMonday(today);
+  if (await weekIsFinal(supabase, businessId, week)) return reply(409, { error: FINAL_ERROR });
+  const r = await applyTodo(supabase, { businessId, actor: userId, origin: 'plan', now: new Date(now), create: { week_start: week, kind: 'todo', status: 'open', text: `Plan a campaign: ${rec.suggestion}`.slice(0, 300), due_date: today,
+    ...(rec.serves ? { link_type: 'plan_goal', link_id: rec.serves.id } : {}), owner_user_id: userId, created_by: userId, sort_order: 0, contacts: [] } });
+  return reply(201, { todo: { id: r.todo.id, text: r.todo.text, link_type: r.todo.link_type || null, link_id: r.todo.link_id || null }, event_id: r.event?.id || null, serves: rec.serves });
+}
+
+// PUT campaigns/settings { live_days?, min_people?, quiet_days?, audience_pct? } (Owner; null = the shipped default).
+export async function saveThresholds(supabase, { businessId, body = {} }) {
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some(k => !THRESHOLD_COLUMN[k])) return reply(400, { error: `send ${Object.keys(THRESHOLD_COLUMN).join(', ')}` });
+  for (const k of keys) { const v = body[k], [lo, hi] = THRESHOLD_RANGE[k]; if (!(v === null || (Number.isInteger(v) && v >= lo && v <= hi))) return reply(400, { error: `${k} is a whole number from ${lo} to ${hi}, or empty` }); }
+  if ((await loadThresholds(supabase, businessId)).pending) return reply(503, { error: CAMPAIGNS_PENDING_ERROR, migration_pending: true });
+  must(await supabase.from('sales_settings').upsert({ business_id: businessId, ...Object.fromEntries(keys.map(k => [THRESHOLD_COLUMN[k], body[k]])) }, { onConflict: 'business_id' }).select('business_id'));
+  return reply(200, { thresholds: await loadThresholds(supabase, businessId) });
+}
+
+const send = (res, r) => res.status(r.status).json(r.body);
+const guard = fn => async (req, res) => { try { send(res, await fn(req)); } catch (e) { res.status(e.status || 500).json({ error: missing(e) ? CAMPAIGNS_PENDING_ERROR : e.message }); } };
+const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
+export const listCampaignsRoute = guard(req => listCampaigns(getSupabase(), req.params.businessId, { archived: req.query.archived === '1' }));
+export const getCampaignRoute = guard(req => getCampaign(getSupabase(), req.params.businessId, { id: req.params.id }));
+export const syncCampaignsRoute = guard(async req => reply(200, await syncCampaigns(getSupabase(), who(req))));
+export const updateCampaignRoute = guard(req => updateCampaign(getSupabase(), { ...who(req), id: req.params.id }));
+export const undoCampaignEventRoute = guard(req => undoCampaignEvent(getSupabase(), { ...who(req), eventId: req.params.id }));
+export const archiveCampaignRoute = guard(req => archiveCampaign(getSupabase(), { ...who(req), id: req.params.id }));
+export const restoreCampaignRoute = guard(req => archiveCampaign(getSupabase(), { ...who(req), id: req.params.id, restore: true }));
+export const recommendationsRoute = guard(req => recommendationsReply(getSupabase(), req.params.businessId));
+export const planRecommendationRoute = guard(req => planRecommendation(getSupabase(), who(req)));
+export const saveThresholdsRoute = guard(req => (hasRole(req, req.params.businessId, 'owner') ? saveThresholds(getSupabase(), who(req)) : reply(403, { error: 'Only the workspace owner sets the campaign thresholds' })));

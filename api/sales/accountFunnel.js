@@ -56,7 +56,12 @@ const idOf = key => key.slice(key.indexOf(':') + 1);
 // domain), targets (employees, employees_source, domain, employer_id), partners (employees, employees_source,
 // reach_employees, company_domain) } + visits, runs, people, calEvents, replies [{ apollo_message_id, contact_id,
 // reply_class }]. -> [company] sorted by name.
-export function accountFunnel(rows) {
+// sequence (campaign-tracking-v1 K3): the SAME funnel for one Apollo sequence - only its emails are read, a company is
+// in it when one of them reached it, and its first touch is its first email of that sequence (a call or a meeting
+// before it does not open the campaign's clock). Every step after that is the rule above, unchanged.
+export const sequenceRows = (rows, sequence) => ({ ...rows, delivered: (rows.delivered || []).filter(d => d.sequence_id === sequence), messages: (rows.messages || []).filter(m => m.sequence_id === sequence), replies: (rows.replies || []).filter(m => m.sequence_id === sequence) });
+export function accountFunnel(allRows, { sequence = null } = {}) {
+  const rows = sequence ? sequenceRows(allRows, sequence) : allRows;
   const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], visits = [], runs = [], people = [], replies = [], checks = [] } = rows;
   const oppById = new Map(opportunities.map(o => [o.id, o])), targetById = new Map(targets.map(t => [t.id, t])), partnerById = new Map(partners.map(g => [g.id, g]));
   const { companyOf, keyOf } = companyJoin(rows);
@@ -79,8 +84,13 @@ export function accountFunnel(rows) {
 
   const touched = new Map();
   const slot = key => { if (!touched.has(key)) touched.set(key, { keys: new Set([key]), ours: [], meetings: [] }); return touched.get(key); };
-  for (const [raw, entry] of touchIndex(rows)) { const s = slot(canon(raw)); s.keys.add(raw); s.ours.push(...entry.ours.filter(t => OUTREACH_KINDS.includes(t.kind))); if (entry.ours.some(t => !(t.kind === 'email' && t.what === 'Apollo'))) byId.add(canon(raw)); }
-  for (const [raw, list] of meetingIndex(rows)) { const s = slot(canon(raw)); s.keys.add(raw); s.meetings.push(...list); }
+  const apollo = t => t.kind === 'email' && t.what === 'Apollo';
+  for (const [raw, entry] of touchIndex(rows)) {
+    const ours = entry.ours.filter(t => (sequence ? apollo(t) : OUTREACH_KINDS.includes(t.kind)));
+    if (sequence && !ours.length) continue;
+    const s = slot(canon(raw)); s.keys.add(raw); s.ours.push(...ours); if (entry.ours.some(t => !apollo(t))) byId.add(canon(raw));
+  }
+  for (const [raw, list] of meetingIndex(rows)) { if (sequence && !touched.has(canon(raw))) continue; const s = slot(canon(raw)); s.keys.add(raw); s.meetings.push(...list); }
 
   // Q7: one company per normalised name; the best record leads.
   const groups = new Map();
@@ -128,7 +138,7 @@ export function accountFunnel(rows) {
     const aliases = new Set(members.flatMap(m => [...m.keys]));
     for (const m of members) if (normName(m.name)) aliases.add(`name:${normName(m.name)}`);
     const meetings = members.flatMap(m => m.meetings);
-    const dated = [...members.flatMap(m => m.ours).map(t => ({ day: laDay(t.at), kind: t.kind })), ...meetings.filter(m => m.source === 'calendar').map(m => ({ day: laDay(m.at), kind: 'meeting' }))].filter(t => t.day).sort((a, b) => a.day.localeCompare(b.day));
+    const dated = [...members.flatMap(m => m.ours).map(t => ({ day: laDay(t.at), kind: t.kind })), ...(sequence ? [] : meetings.filter(m => m.source === 'calendar').map(m => ({ day: laDay(m.at), kind: 'meeting' })))].filter(t => t.day).sort((a, b) => a.day.localeCompare(b.day));
     if (!dated.length) continue;
     const first = dated[0].day;
     const vr = [...new Map([...aliases].flatMap(a => visitsBy.get(a) || []).map(r => [r.id, r])).values()];

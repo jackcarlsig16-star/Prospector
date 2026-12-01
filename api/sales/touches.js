@@ -42,8 +42,8 @@ async function byIn(sb, b, table, cols, col, ids, order = 'id', build = q => q) 
   for (let i = 0; i < list.length; i += CHUNK) out.push(...await all(sb, b, table, cols, q => build(q).in(col, list.slice(i, i + CHUNK)), order));
   return out;
 }
-const DELIVERED = 'apollo_message_id, contact_id, account_id, mailbox, delivered_at';
-const MESSAGES = 'apollo_message_id, contact_id, delivered_at, replied, replied_at, replied_seen_at';
+const DELIVERED = 'apollo_message_id, contact_id, account_id, mailbox, delivered_at, delivered_day, sequence_id, step';
+const MESSAGES = 'apollo_message_id, contact_id, delivered_at, replied, reply_class, replied_at, replied_seen_at, sequence_id, step';
 const ACTIVITY = 'id, apollo_message_id, contact_id, event, occurred_at, user_agent, tracking_service';
 const TODOS = 'id, status, link_type, link_id, completed_at, owner_user_id, source_note_id';
 const OUTLOOK = 'graph_id, internet_message_id, user_id, occurred_at, external_domains';

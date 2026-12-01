@@ -1,8 +1,8 @@
 // company-plan-v1 (rulings 3, 5) - the ONE code table for a company's two axes, read by the Funnel and the Plan:
 //   KIND      employer | partner | other   - from the record type alone
 //   VERTICAL  one of the seven, or none    - a typed override first; a partner from its category; an employer from its
-//                                            Apollo industry text or its typed cohort text (hospitality is the only
-//                                            vertical either names today)
+//                                            Apollo industry (INDUSTRY_VERTICAL) or its typed cohort text (hospitality
+//                                            is the only vertical the cohort text names)
 // Nothing here is stored: the derivation is read-time, and a record with no rule that fits stays visible as a count
 // ("Employer · unclassified", "Partner · other", "Other · no record"). The lists are REVISABLE.
 export const VERTICALS = ['hospitality', 'real_estate', 'wealth_banks_credit_unions', 'government', 'brokers_consultants', 'peo_platforms', 'membership'];
@@ -18,6 +18,29 @@ export const VIA_WORD = { typed: 'typed', category: 'partner category', industry
 // The sequence-name rule cohort.js has always used for Hospitality; the same words read an employer's cohort text.
 export const HOSPITALITY_WORDS = /hospitality|hotel|motel/i;
 export const HOSPITALITY_INDUSTRIES = ['Hospitality', 'Hotels', 'Leisure, Travel & Tourism', 'Restaurants', 'Gambling & Casinos'];
+// campaign-tracking-v1 ruling 1: an employer's Apollo industry -> its vertical. Apollo stores ONE industry string per
+// company (LinkedIn's list), matched whole, whatever its case or "&" / "and". Three strings the ruling splits by what
+// the company sells - Insurance (carriers | brokerage), Human Resources (consulting | services), Computer Software
+// (HR products only) - cannot be told apart from the industry alone, so they name no vertical: INDUSTRY_AMBIGUOUS says
+// so and the company stays visible as unclassified. REVISABLE.
+export const INDUSTRY_VERTICAL = [
+  ['hospitality', HOSPITALITY_INDUSTRIES],
+  ['real_estate', ['Real Estate', 'Commercial Real Estate']],
+  ['wealth_banks_credit_unions', ['Banking', 'Financial Services', 'Investment Management', 'Capital Markets']],
+  ['government', ['Government Administration', 'Public Policy', 'Military', 'Public Safety']],
+  ['brokers_consultants', ['Management Consulting']],
+  ['peo_platforms', ['Staffing & Recruiting']],
+  ['membership', ['Nonprofit Organization Management', 'Non-profit', 'Civic & Social Organization', 'Civic & Social', 'Religious Institutions', 'Philanthropy']],
+];
+export const INDUSTRY_AMBIGUOUS = ['Insurance', 'Human Resources', 'Computer Software'];
+const industryKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+const BY_INDUSTRY = new Map(INDUSTRY_VERTICAL.flatMap(([vertical, list]) => list.map(i => [industryKey(i), vertical])));
+export const industryVertical = industry => BY_INDUSTRY.get(industryKey(industry)) || null;
+// A sequence's own name, when its companies do not settle its vertical (K2): the words a member would put in the name.
+export const SEQUENCE_NAME_VERTICAL = [
+  ['hospitality', HOSPITALITY_WORDS], ['peo_platforms', /\bpeos?\b/i], ['brokers_consultants', /\bbrokers?\b/i], ['real_estate', /\brealtors?\b|real estate/i],
+  ['wealth_banks_credit_unions', /credit unions?|\bbanks?\b|\bwealth\b/i], ['government', /\bgovernment\b/i], ['membership', /\bunions?\b|\bmembership\b/i],
+];
 // A partner's stored category, in order: the named ones first, then any finance category.
 export const CATEGORY_VERTICAL = [
   ['brokers_consultants', /benefits consultants|benefits brokers|\bcpas?\b|tax & law/i],
@@ -32,7 +55,6 @@ export const STATUS_CATEGORY = /current partners/i;
 export const categoryOf = list => list.filter(Boolean).find(c => !STATUS_CATEGORY.test(c)) || list.find(Boolean) || null;
 
 const words = s => String(s || '').replace(/^\s*\d+\.\s*/, '').trim();
-const same = (a, b) => words(a).toLowerCase() === b.toLowerCase();
 
 // A target is a partner when its kind says so or it carries a partner category; otherwise it is an employer.
 export const kindOf = ({ type, targetKind = null, category = null } = {}) => (type === 'employer' ? 'employer' : type === 'partner' ? 'partner' : type === 'target' ? (targetKind === 'partner' || words(category) ? 'partner' : 'employer') : 'other');
@@ -45,7 +67,8 @@ export function verticalOf({ kind, override = null, category = null, industry = 
     return hit ? { vertical: hit[0], via: 'category' } : { vertical: null, via: null };
   }
   if (kind === 'employer') {
-    if (HOSPITALITY_INDUSTRIES.some(i => same(industry, i))) return { vertical: 'hospitality', via: 'industry' };
+    const named = industryVertical(industry);
+    if (named) return { vertical: named, via: 'industry' };
     if (words(cohortText) && HOSPITALITY_WORDS.test(cohortText)) return { vertical: 'hospitality', via: 'cohort' };
   }
   return { vertical: null, via: null };
