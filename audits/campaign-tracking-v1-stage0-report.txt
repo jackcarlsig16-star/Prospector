@@ -1,0 +1,198 @@
+campaign-tracking-v1 Stage 0 - REPORT (read-only on HomeLover; 0 writes, 0 Claude, 0 Apollo)
+Spec: inbox/2026-11-30-2300-campaign-tracking-v1.txt (no REV) · HEAD fe00ea6 · run Nov 30, 2026 PT
+Script: scripts/verify/campaign-tracking-v1-stage0.mjs (declared: head counts of 6 tables, then one read of each; cap
+120,000 rows - actual 2,330; 4 s). Prints sequence ids, names, counts and mailbox DOMAINS only.
+
+VERDICT ON (b): the names ARE stored. No new Apollo call is needed -> continued to the Stage 1 migration FILE.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+WHAT THE SPEC'S GROUND TRUTH GETS WRONG (four things; each changes the build)
+1. sales_sequenced_accounts is NOT one row per account per sequence. Its key is (business_id, account_id): ONE row per
+   account, holding its FIRST sequence only (476 rows = 476 accounts). A campaign's accounts must be read from
+   sales_email_delivered (account_id on every row: 0 of 1,143 missing; 339 accounts, 1 of them in 2+ sequences).
+2. The names do not come from "the weekly counts fetch". emailCounts.js never calls /emailer_campaigns/search. The
+   sync's sequences adapter does (api/sales/adapters/sequences.js:19-27; first adapter of every sync run), and sync.js
+   stores what it returns as one sales_raw_snapshots row (entity 'sequences') per run.
+3. "The existing Pipeline › Campaigns tab (per-sequence steps and senders)" is two different things today:
+   · Pipeline › Campaigns = seif-campaign-v1's OUTREACH campaigns (campaigns Prospector schedules itself: tracks,
+     templates, contacts) - src/components/salesAnalytics/goals/campaigns/CampaignsView.js over GET goals/campaigns*
+     -> sales_outreach_campaigns. 0 rows today, so the tab is HIDDEN (SalesAnalyticsTab.js:84-90, :156).
+   · the per-sequence steps and senders table = Dashboard › Email's "Sequences" (SequenceLeaderboard.js inside
+     AnalyticsView.js:155), fed by GET /entities (the snapshot's names), /sequence-tags and goals/sequence-steps.
+   K4(a) "Pipeline › Campaigns becomes the campaign LIST" therefore lands on a tab another spec owns, and the routes
+   goals/campaigns, goals/campaigns/:id, goals/campaign-contacts/* are taken. QUESTION 2.
+4. sales_email_messages carries no account_id and no mailbox column: it has `sender` (an address, 373 of 373) and
+   contact_id. Its company is found through the contact (the K3 join does this already).
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(a) SEQUENCES IN THE DATA
+Rows: sales_email_delivered 1,143 · sales_email_messages 373 · sales_email_daily_counts 814 · sales_sequenced_accounts
+476 · sales_sequence_tags 17 · sales_mailbox_owners 4.
+16 distinct sequence ids: in delivered 8 · in messages 13 · in daily counts 16 · in sequenced_accounts 15. In all four:
+8. Only in daily counts: 1 ("Rental Rewards", Aug 28 - Sep 2, no message or account row kept).
+Rows with NO sequence id: 77 delivered rows to 74 people (one-off emails sent from Apollo) - not a campaign.
+The 8 sequences with delivered rows are the ones that sent on or after Oct 26 (FUNNEL_SINCE); the other 8 ran before it
+and have only the partial history: messages that were opened, clicked or replied, plus the daily counts. Their people
+and accounts below are therefore UNDERCOUNTS, and their daily-count totals are the only full "delivered". QUESTION 3.
+Per sequence (in: D delivered · M messages · C daily counts · S sequenced_accounts):
+    6aea794d6f2808000c64dc26 · "V2 Fintech - HomeLover 5-Step" (inactive, 5 steps) · in D M C S · 2026-11-04 → 2026-11-19 · delivered rows 376 · accounts 185 · people 285 · steps seen 1,2,3 · first-sequenced accounts 185
+        companies 185 (joined to a record 185) · kind employer 181 / partner 4 · vertical PEO · platforms 3 → below · name keyword "Other" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6a98a4b6403ad7000c4f5417 · "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)" (inactive, 5 steps) · in D M C S · 2026-09-03 → 2026-11-09 · delivered rows 249 · accounts 34 · people 234 · steps seen 1,2,3,4,5 · first-sequenced accounts 43
+        companies 37 (joined to a record 34) · kind employer 34 / other 3 · vertical none classified → none · name keyword "Car Rental" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Cyrus)
+    6ab2f7264fa7a9000c82fb3c · "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)" (inactive, 5 steps) · in D M C S · 2026-09-24 → 2026-11-09 · delivered rows 170 · accounts 13 · people 153 · steps seen 1,2,3,4,5 · first-sequenced accounts 3
+        companies 13 (joined to a record 13) · kind employer 13 · vertical none classified → none · name keyword "Wireless" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Cyrus)
+    6ab32aee61089b000c494696 · "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" (inactive, 5 steps) · in D M C S · 2026-10-02 → 2026-11-09 · delivered rows 104 · accounts 6 · people 87 · steps seen 1,2,3,4,5 · first-sequenced accounts 6
+        companies 6 (joined to a record 6) · kind employer 6 · vertical Hospitality 3 → majority = Hospitality · name keyword "Hospitality" → Hospitality
+        mailboxes 1 · domains homelover.ai · owner mapped (Cyrus)
+    6ada7950b1478c000cbd2473 · "V2 Retail - HomeLover 5-Step" (active, 6 steps) · in D M C S · 2026-11-03 → 2026-11-19 · delivered rows 74 · accounts 52 · people 53 · steps seen 1,2,3 · first-sequenced accounts 49
+        companies 52 (joined to a record 52) · kind employer 52 · vertical Hospitality 1 → below · name keyword "Retail" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6a91f8b15943a2001cb6165a · "HomeLover 5-Step - Fitness Employers / Gyms" (inactive, 5 steps) · in D M C S · 2026-08-28 → 2026-11-18 · delivered rows 48 · accounts 10 · people 107 · steps seen 1,2,3,4,5 · first-sequenced accounts 60
+        companies 43 (joined to a record 11) · kind other 32 / employer 11 · vertical none classified → none · name keyword "Fitness" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6aebc7434b7ab40015c56193 · "VP Total Rewards – Tech – Affordability Opener" (active, 5 steps) · in D M C S · 2026-11-04 → 2026-11-18 · delivered rows 32 · accounts 32 · people 32 · steps seen 1 · first-sequenced accounts 31
+        companies 32 (joined to a record 31) · kind employer 31 / other 1 · vertical none classified → none · name keyword "Other" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6aea8211d1b4d9001cb1f618 · "V2 Disability Services - HomeLover 5-Step" (active, 5 steps) · in D M C S · 2026-11-06 → 2026-11-17 · delivered rows 13 · accounts 8 · people 10 · steps seen 1,2,3 · first-sequenced accounts 8
+        companies 8 (joined to a record 8) · kind employer 8 · vertical none classified → none · name keyword "Other" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6aa4631c0ed8c000102a1b16 · "HomeLover 5-Step - Retail (A/B) Test Executive" (inactive, 5 steps) · in M C S · 2026-09-11 → 2026-10-23 · delivered rows 0 · accounts 0 · people 56 · steps seen 1,2,3,4 · first-sequenced accounts 44
+        companies 14 (joined to a record 1) · kind other 13 / employer 1 · vertical none classified → none · name keyword "Retail" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6a9a054274662a001c1fcbc8 · "HomeLover 5-Step - Retail (A)" (inactive, 5 steps) · in M C S · 2026-09-10 → 2026-09-23 · delivered rows 0 · accounts 0 · people 13 · steps seen 1,2 · first-sequenced accounts 15
+        companies 6 (joined to a record 4) · kind employer 4 / other 2 · vertical Hospitality 2 → below · name keyword "Retail" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6ab41f8e5ce3030020d38395 · "HomeLover 4-Step - SaaS HCOL (B)" (inactive, 4 steps) · in M C S · 2026-09-24 → 2026-10-23 · delivered rows 0 · accounts 0 · people 3 · steps seen 1,2,3 · first-sequenced accounts 15
+        companies 1 (joined to a record 0) · kind other 1 · vertical none classified → none · name keyword "SaaS" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6a9a353f842e92000c185020 · "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)" (inactive, 5 steps) · in M C S · 2026-09-16 → 2026-09-23 · delivered rows 0 · accounts 0 · people 1 · steps seen 1 · first-sequenced accounts 10
+        companies 1 (joined to a record 1) · kind employer 1 · vertical none classified → none · name keyword "Wireless" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Cyrus)
+    6ab301f867587a0014d66f00 · "HomeLover 3-Step - SaaS (Analytics HR)" (inactive, 3 steps) · in M C S · 2026-09-24 → 2026-10-23 · delivered rows 0 · accounts 0 · people 1 · steps seen 1 · first-sequenced accounts 4
+        companies 1 (joined to a record 0) · kind other 1 · vertical none classified → none · name keyword "SaaS" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6a90cfbf126ca8000c3d6c0e · "HomeLover 5-Step - Rental Rewards" (active, 5 steps) · in C · 2026-08-28 → 2026-09-02 · delivered rows 0 · accounts 0 · people 0 · steps seen — · first-sequenced accounts 0
+        companies 0 (joined to a record 0) · kind — · vertical none classified → none · name keyword "Other" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6ab54e2ad94b9500147840fc · "HomeLover 3-Step - *RETAIL* (Analytics HR)" (inactive, 4 steps) · in C S · 2026-09-24 → 2026-10-22 · delivered rows 0 · accounts 0 · people 0 · steps seen — · first-sequenced accounts 2
+        companies 0 (joined to a record 0) · kind — · vertical none classified → none · name keyword "Retail" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+    6ab4195014475b0010d64c69 · "HomeLover 4-Step - SaaS HCOL (A)" (inactive, 4 steps) · in C S · 2026-09-29 → 2026-10-14 · delivered rows 0 · accounts 0 · people 0 · steps seen — · first-sequenced accounts 1
+        companies 0 (joined to a record 0) · kind — · vertical none classified → none · name keyword "SaaS" → UNCLASSIFIED
+        mailboxes 1 · domains homelover.ai · owner mapped (Jack)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(b) SEQUENCE NAMES
+Stored: sales_raw_snapshots.payload (jsonb array; entity = 'sequences'), one row per sync run. Newest: Nov 30 22:07 UTC,
+32 sequences. 80 snapshots kept, the oldest Sep 30 (retention is 180 days).
+What the search call returns, as stored per sequence: id, name, active, archived, num_steps, created_at,
+is_performing_poorly, cohort (ours: cohortForSequenceName(name), computed at fetch) and Apollo's unique_* counters
+(unique_delivered, unique_opened, unique_clicked, unique_replied, unique_bounced, unique_hard_bounced,
+unique_spam_blocked, unique_unsubscribed, unique_scheduled, unique_demoed, *_unfiltered, *_tracked). No sender, no
+step bodies, no account list.
+Read today by: routes.js:102 (GET /entities), explorerRoutes.js:74, goalsReportRoutes.js:410, huddleLive.js:184,
+insightRules.js:323. No table has a sequence-name COLUMN.
+All 16 sequence ids in the data are named by the newest snapshot. 16 of its 32 sequences have no row here: the Apollo
+org is shared with another workspace's sequences, so a campaign row must be created only for a sequence with a stored
+send from a mailbox this workspace owns (the rule sequenceSteps.js already uses for `own`), never for every sequence
+the search returns. A sequence deleted in Apollo drops out of later snapshots: its name must be copied into
+sales_campaigns.name when the row is created (the migration has the column).
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(c) VERTICAL MAJORITY TODAY (K2 as written, through the funnel's own company join and the one code table)
+Over the 16 sequences: a majority (>= 50 % of the sequence's companies in one vertical) 1 · a tie 0 · a vertical seen
+but under 50 % 3 · no company classified 12.
+  · the one majority: "5-Step Hotel / Motels A/B Test" - Hospitality 3 of 6 companies (exactly 50 %; counted as a
+    majority here - the spec says "tie or < 50 %" falls through, so 50 % stays. Confirm.)
+  · under 50 %: V2 Fintech (PEO · platforms 3 of 185) · V2 Retail (Hospitality 1 of 52) · Retail (A) (Hospitality 2 of 6)
+What cohortForSequenceName adds: NOTHING. Its words are Retail, Hospitality, SaaS, Car Rental, Fitness, Wireless; over
+the stored names it reads Other 4 · Retail 4 · SaaS 3 · Wireless 2 · Car Rental 1 · Hospitality 1 · Fitness 1, and only
+Hospitality is one of the seven verticals - on the one sequence the majority already classified.
+The spec's extra words (PEO, broker, realtor, credit union, bank, wealth, government, union, membership), tried
+read-only over the 16 names: 0 matches on every one. 15 names match none of them.
+RESULT: with K2 as written, 15 of 16 campaigns file as "unclassified" on day one. The cause is upstream, not the rule:
+an EMPLOYER gets a vertical only when it is hospitality (verticals.js: industry or cohort text); the other six
+verticals are reached only by partners through their category. The sequences so far are employer sequences named for
+employer industries (Fintech, Retail, SaaS, Car Rental, Wireless, Fitness, Disability Services) that are not among the
+seven. QUESTION 1 - the one that decides whether the feature says anything.
+Kind (majority of the sequence's companies): employer in all 13 that have a company; 4 partner companies in one
+(V2 Fintech, 4 of 185). "Mixed" has no threshold in the spec. QUESTION 5.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(d) OWNER PER SEQUENCE via sales_mailbox_owners
+4 mailboxes mapped (domains homelover.ai, homelover.com). Every one of the 16 sequences sent from ONE mailbox, and all
+16 are mapped: 12 to Jack, 4 to Cyrus. Unmapped 0 · mixed 0 · no mailbox seen 0.
+sales_sequence_tags: 17 rows (14 on sequences with rows here) · audience employer 15 / channel_partner 2 · every row
+has a sender address (never rendered; the owner is the member id behind it).
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(e) WHICH READS TAKE A SEQUENCE FILTER TODAY
+Takes / groups by sequence already:
+  · goals/explorer split=sequence (explorerRoutes.js:65-84, explorerMath.js:60-92): delivered, bounces, opens, replies
+    and HUMAN opens per sequence per day or week, from sales_email_daily_counts + sales_email_activity (both carry
+    sequence_id). This is the campaign's "sends per week" series and its human-open read, as they stand.
+  · goals/sequence-steps (sequenceSteps.js): lifetime per-step delivered / opened / replied / bounced per sequence, the
+    sender as a member name, `own`. The "shape" line's steps and senders are here.
+Needs one added (none takes a sequence today):
+  · the account funnel - accountFunnel(rows) is pure over its rows, so a campaign's funnel is the SAME function over
+    delivered / messages narrowed to one sequence; but touches.js:45-46 (DELIVERED, MESSAGES) and
+    accountFunnelRoutes.js:41 do not select sequence_id, and loadAccountFunnel takes only cohort= and vertical=.
+    Needed: sequence_id in those selects + a `sequence` narrowing beside cohort / vertical. Visited after first send,
+    came back, identified, replied, meeting, client, audience (with unknown counted) all follow from that one change.
+  · the weekly registry - loadWeekly (weeklyRoutes.js:31-32) reads sales_email_daily_counts WITHOUT sequence_id in its
+    select (it only orders by it). Needed for K7's "delivered this week · replies" per campaign: the column in the
+    select, or reuse the explorer's split.
+  · funnelMath (funnelContext / funnelWindow; funnelRoutes.js:20-21): no sequence in the selects, no filter. Needed
+    only if a campaign shows the email funnel's windowed steps; the account funnel covers K3's list without it.
+  · touches.js meetingIndex: by company, no sequence - and none needed: "meetings on campaign accounts after first
+    send" is the account funnel's meeting step over the narrowed rows.
+  · replies by class: sales_email_messages has sequence_id and reply_class - a filter, no new read.
+Not available per sequence at all: people emailed BEFORE Oct 26 (see (a)); a campaign's own audience estimate.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(f) THE EXISTING CAMPAIGNS TAB - see "ground truth" 3 above.
+CampaignsView.js (+ CampaignContacts, CampaignTemplates, CampaignImport, ContactActions, campaignModel; a Jest suite):
+a list of outreach campaigns (name, status, sent by step, reply rate), then one campaign with Activate / Pause, its
+contacts with the import, and the tracks' templates; "Copy email" hands a step to the sender's own mailbox. It shows
+nothing about Apollo sequences. 0 campaigns, 0 contacts exist; the tab has never been visible on HomeLover.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+STAGE 1 MIGRATION FILE - written, NOT run, NOT committed (it goes in with Stage 1's code)
+supabase/migrations/20261208_campaign_tracking_v1_stage1.sql
+  · sales_campaigns (one row per sequence per workspace; name copied from the snapshot; vertical + vertical_via
+    (majority | name | typed) + vertical_typed; kind + kind_typed; owner_user_id + owner_typed; angle <= 140;
+    started_on; last_sent_on; status + status_typed; goal_id -> sales_plan_goals; note; archived_at)
+  · sales_campaign_events (the todo-events shape; by_user NULL for the sync's own writes)
+  · RLS as the plan tables: members SELECT (s5_read), anon nothing, no write policy
+  · thresholds: sales_settings is ONE row per workspace with a column per setting, so "settings rows" are four
+    nullable COLUMNS - campaign_live_days, campaign_min_people, campaign_quiet_days, campaign_audience_pct. NULL = the
+    default in code; nothing is seeded.
+  · a six-line proof.
+Checked against the live database first: neither table exists; sales_settings has none of the four columns; the
+sibling sales_plan_goals refuses anon. NOT dry-run: there is no local Postgres here, so the first execution is Jack's.
+No sequence table name is reused: sales_outreach_campaigns stays what it is.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+QUESTIONS FOR THE PLANNER (Stage 1 code waits on 1-3; 4-6 have a default I would build)
+1. VERTICALS: 15 of 16 campaigns would file "unclassified". Which is wanted - (a) accept it: unclassified is the honest
+   gap and the owner types each vertical once (16 picks); (b) give employers more derivations in the one code table
+   (Apollo industry -> vertical for the six that have none), which changes the Funnel and the Plan too; or (c) a
+   campaign keeps Apollo's cohort word (Retail, SaaS, Fintech…) as a second axis beside the seven? The spec's keyword
+   list changes nothing on today's names.
+2. THE TAB: Pipeline › Campaigns belongs to seif-campaign-v1 (hidden, 0 rows) and its routes are goals/campaigns*.
+   Does the sequence list replace it, sit beside it as its own tab, or take the name while the outreach one is
+   renamed? The new routes need a name either way (I would use goals/sequence-campaigns unless told otherwise).
+3. BEFORE OCT 26: 8 of the 16 sequences have no per-message rows, only daily counts and the opened / clicked / replied
+   subset. Backfill them as campaigns marked "partial history" (delivered from the daily counts; accounts, people and
+   the funnel steps shown as partial), or start the list at Oct 26?
+4. STATUS: "live if a send in 14 d" is clear; 'paused' and 'done' have no stated source. Default I would build: live =
+   a send within the window; paused = no send in the window while Apollo says the sequence is active; done = Apollo
+   says inactive or archived. Stored by the sync; a typed status wins.
+5. KIND "mixed": default I would build - the majority kind when it holds 80 % or more of the companies, else mixed
+   (the 80 a fifth settings number, or fixed?). Companies with no record count as neither.
+6. CREATION: in the sync, right after the email-counts step of the same run (the names are already in hand from the
+   sequences adapter), only for sequences with a stored send from a workspace mailbox. One-off emails with no
+   sequence id (77 rows) are never a campaign.
