@@ -596,7 +596,7 @@ test('rulings 3 + 5: the override wins, a partner reads its category, an employe
   assert.deepEqual(verticalOf({ kind: 'employer', cohortText: 'Retail & Hospitality' }), { vertical: 'hospitality', via: 'cohort' });
   assert.deepEqual(verticalOf({ kind: 'employer', cohortText: 'Government', industry: 'software' }), { vertical: null, via: null }, 'only hospitality has an industry rule today');
   assert.deepEqual(verticalOf({ kind: 'employer', override: 'real_estate', industry: 'Hotels' }), { vertical: 'real_estate', via: 'typed' }, 'the typed override wins over both');
-  assert.deepEqual(verticalOf({ kind: 'partner', industry: 'Hotels' }), { vertical: null, via: null }, 'a partner is never read by industry');
+  assert.deepEqual([verticalOf({ kind: 'partner', industry: 'Hotels' }), verticalOf({ kind: 'partner', industry: 'Hotels', category: 'Benefits Brokers' }), verticalOf({ kind: 'partner', industry: 'Retail' })], [{ vertical: 'hospitality', via: 'industry' }, { vertical: 'brokers_consultants', via: 'category' }, { vertical: null, via: null }], 'campaign-tracking 2b K1: a partner is read by its category first, then by an industry rule its kind shares');
   assert.deepEqual([verticalLabel({ kind: 'employer', vertical: null }), verticalLabel({ kind: 'partner', vertical: null }), verticalLabel({ kind: 'other', vertical: null })], ['Employer · unclassified', 'Partner · other', 'Other · no record']);
 
   const s = seed();
@@ -610,8 +610,8 @@ test('rulings 3 + 5: the override wins, a partner reads its category, an employe
   assert.deepEqual(Object.fromEntries(all.companies.filter(c => c.vertical).map(c => [c.name, [c.vertical, c.vertical_via]])), { Acme: ['hospitality', 'industry'], Echo: ['hospitality', 'cohort'], MetLife: ['government', 'typed'], 'Beta Co': ['membership', 'category'], 'Broker Co': ['brokers_consultants', 'category'] });
   const hosp = await loadAccountFunnel(sb, B, { now: NOW, vertical: 'hospitality' });
   assert.deepEqual([hosp.body.companies.map(c => c.name), hosp.body.rollup.approached, hosp.body.vertical], [['Acme', 'Echo'], 2, 'hospitality']);
-  assert.equal((await loadAccountFunnel(sb, B, { now: NOW, vertical: 'retail' })).status, 400);
-  assert.ok(VERTICALS.length === 7);
+  assert.equal((await loadAccountFunnel(sb, B, { now: NOW, vertical: 'crypto' })).status, 400);
+  assert.ok(VERTICALS.length === 14);
   const year = await loadAccountFunnel(sb, B, { now: NOW, cohort: '2026' });
   assert.equal(year.body.rollup.approached, all.rollup.approached, 'every first touch of the fixture is in 2026');
   assert.equal((await loadAccountFunnel(sb, B, { now: NOW, cohort: '2027' })).body.rollup.approached, 0);

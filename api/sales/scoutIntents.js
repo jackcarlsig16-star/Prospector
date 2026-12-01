@@ -310,9 +310,12 @@ export const campaignNamed = ask => { const m = /\b(?:the|our|did|is) ([a-z0-9][
 export const CAMPAIGN_SORTS = [[/\brepl(?:y|ies|ied)\b/, 'replies', c => c.metrics.replies.n], [/\bopen(?:s|ed)?\b/, 'human opens', c => c.metrics.human_opens.n], [/\bvisit(?:s|ed)?\b|\bsite\b/, 'companies that visited after', c => c.metrics.visited.n],
   [/\bmeetings?\b/, 'meetings', c => c.metrics.meetings.n], [/\bdelivered\b|\bsent\b|\bbiggest\b|\blargest\b|\bsize\b/, 'delivered', c => c.metrics.delivered]];
 const count = v => Number(v || 0).toLocaleString('en-US');
+// A whole campaign's count stands beside its base; a partial one prints its counts and says "partial" once (D1).
+const said = (c, key) => (c.partial ? count(c.words[key].n) : rateText(c.words[key]));
 export const campaignLine = c => [cleanText(c.name, 160), c.status, c.vertical_word || 'vertical unclassified', c.kind, c.owner ? `owner ${c.owner.name}` : 'no owner', `first send ${c.started_on || 'unknown'}`, `last send ${c.last_sent_on || 'unknown'}`,
-  `${count(c.metrics.accounts)} companies`, `${count(c.metrics.people)} people`, `delivered ${count(c.metrics.delivered)}`, `human opens ${rateText(c.words.human_opens)}`, `replies ${rateText(c.words.replies)}`, `visited after ${rateText(c.words.visited)}`, `meetings ${rateText(c.words.meetings)}`,
-  `audience ${c.words.audience}`, c.words.partial_base, c.shape?.steps ? `${c.shape.steps} steps${c.shape.days_between_steps != null ? `, ${c.shape.days_between_steps} days between` : ''}` : null, c.angle ? `angle: ${cleanText(c.angle, 140)}` : null, c.goal ? `counts toward ${cleanText(c.goal.name, 120)}` : null].filter(Boolean).join(' · ');
+  `${count(c.metrics.accounts)} companies`, `${count(c.metrics.people)} people`, `delivered ${count(c.metrics.delivered)}`, `human opens ${said(c, 'human_opens')}`, `replies ${said(c, 'replies')}`, `visited after ${said(c, 'visited')}`, `meetings ${said(c, 'meetings')}`,
+  c.partial ? `${c.words.replies.note} (${c.words.partial_base})` : null, `audience ${c.words.audience}`, c.verdict_line ? `verdict: ${c.verdict_line}` : null,
+  c.shape?.steps ? `${c.shape.steps} steps${c.shape.days_between_steps != null ? `, ${c.shape.days_between_steps} days between` : ''}` : null, c.angle ? `angle: ${cleanText(c.angle, 140)}` : null, c.goal ? `counts toward ${cleanText(c.goal.name, 120)}` : null].filter(Boolean).join(' · ');
 
 export const salesIntents = [
   { id: 'top_targets', example: 'my top targets', suggest: true, title: 'Top targets', rule: TOP_TARGETS_RULE, match: isTopTargets,

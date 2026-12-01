@@ -197,7 +197,9 @@ export async function touchesFor(sb, businessId, records) {
   return many ? records.map(one) : one(records);
 }
 
-// audience-funnel-v1 Q6 - the ONE meeting reader: key 'type:id' -> [{ at | null, source }]. A company has had a meeting
+// audience-funnel-v1 Q6 - the ONE meeting reader: key 'type:id' -> [{ at | null, source, ref }]. ref = where the meeting
+// lives ({ table, id }: a calendar event by its ical uid or graph id, a logged touch by its event id, a stage by the
+// employer's id) - what a typed meeting source is keyed by (campaign-tracking-v1 Stage 2b K3c). A company has had a meeting
 // when any of: an external calendar meeting (not cancelled; one meeting on two calendars counts once) whose attendee
 // domain is the record's domain ('calendar', at = its start) · a logged meeting touch ('logged') · an employer whose
 // stage is meeting or later ('stage', no date - a stage is where it stands, not when it met). The row says which.
@@ -205,7 +207,7 @@ export async function touchesFor(sb, businessId, records) {
 // calEvents { ical_uid, graph_id, external_domains, start_at, is_cancelled }.
 export function meetingIndex({ opportunities = [], targets = [], partners = [], partnerEvents = [], calEvents = [] }) {
   const by = new Map();
-  const add = (key, at, source) => { if (!by.has(key)) by.set(key, []); by.get(key).push({ at, source }); };
+  const add = (key, at, source, table, id) => { if (!by.has(key)) by.set(key, []); by.get(key).push({ at, source, ref: { table, id: String(id) } }); };
   const byDomain = new Map();
   const dom = v => String(v || '').trim().toLowerCase();
   for (const o of opportunities) if (dom(o.domain)) byDomain.set(dom(o.domain), `employer:${o.id}`);
@@ -216,9 +218,9 @@ export function meetingIndex({ opportunities = [], targets = [], partners = [], 
     const id = e.ical_uid || e.graph_id;
     if (e.is_cancelled || !e.start_at || seen.has(id)) continue;
     seen.add(id);
-    for (const key of new Set((e.external_domains || []).map(d => byDomain.get(dom(d))).filter(Boolean))) add(key, e.start_at, 'calendar');
+    for (const key of new Set((e.external_domains || []).map(d => byDomain.get(dom(d))).filter(Boolean))) add(key, e.start_at, 'calendar', 'microsoft_events', id);
   }
-  for (const e of partnerEvents) if (e.event === 'touch' && e.touch_type === 'meeting' && e.at) add(`partner:${e.goal_id}`, e.at, 'logged');
-  for (const o of opportunities) if (['same', 'forward'].includes(compareStages('meeting', o.stage))) add(`employer:${o.id}`, null, 'stage');
+  for (const e of partnerEvents) if (e.event === 'touch' && e.touch_type === 'meeting' && e.at) add(`partner:${e.goal_id}`, e.at, 'logged', 'sales_partner_events', e.id);
+  for (const o of opportunities) if (['same', 'forward'].includes(compareStages('meeting', o.stage))) add(`employer:${o.id}`, null, 'stage', 'sales_opportunities', o.id);
   return by;
 }

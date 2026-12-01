@@ -3,7 +3,8 @@ import { laDateString } from './laDate.js';
 import { accountFunnel, funnelRollup, sequenceRows } from './accountFunnel.js';
 import { funnelContext, funnelWindow, companyJoin, FUNNEL_SINCE } from './funnelMath.js';
 import { verticalForSequenceName } from './cohort.js';
-import { VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { PLAN_VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { bucketForName } from '../../src/constants/buckets.js';
 import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 
 // campaign-tracking-v1 Stage 1 - a campaign is an Apollo sequence seen in the data. Everything here is pure over rows
@@ -13,12 +14,27 @@ import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 // (sequenceSteps.js) - never a formula of its own. K5: the rules that rank what to run next, each with its counts and
 // its base. No model anywhere; no address anywhere (an owner is a member id).
 // The numbers the rules read when a workspace has typed none (Settings > Funnel model; REVISABLE).
-export const DEFAULT_THRESHOLDS = { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50 };
-export const THRESHOLD_COLUMN = { live_days: 'campaign_live_days', min_people: 'campaign_min_people', quiet_days: 'campaign_quiet_days', audience_pct: 'campaign_audience_pct' };
-export const THRESHOLD_RANGE = { live_days: [1, 180], min_people: [1, 100000], quiet_days: [1, 730], audience_pct: [0, 100] };
+// Stage 2b K4 / K9: the verdict's three numbers are the plan's own, counted in CONTACTS (people emailed); the two
+// Needs-attention numbers are the plan's too. Every one is the owner's to change.
+export const DEFAULT_THRESHOLDS = { live_days: 14, min_people: 50, quiet_days: 60, audience_pct: 50, verdict_min_contacts: 100, verdict_replies_per_100: 1, verdict_stop_contacts: 300, visitor_window_days: 7, visitor_untouched_days: 2 };
+export const THRESHOLD_COLUMN = { live_days: 'campaign_live_days', min_people: 'campaign_min_people', quiet_days: 'campaign_quiet_days', audience_pct: 'campaign_audience_pct',
+  verdict_min_contacts: 'campaign_verdict_min_contacts', verdict_replies_per_100: 'campaign_verdict_replies_per_100', verdict_stop_contacts: 'campaign_verdict_stop_contacts', visitor_window_days: 'visitor_window_days', visitor_untouched_days: 'visitor_untouched_days' };
+export const THRESHOLD_RANGE = { live_days: [1, 180], min_people: [1, 100000], quiet_days: [1, 730], audience_pct: [0, 100], verdict_min_contacts: [1, 100000], verdict_replies_per_100: [0.01, 100], verdict_stop_contacts: [1, 100000], visitor_window_days: [1, 90], visitor_untouched_days: [1, 90] };
+export const THRESHOLD_UNIT = { verdict_min_contacts: 'contacts', verdict_replies_per_100: 'replies per 100 contacts', verdict_stop_contacts: 'contacts' };
+// The one threshold that is not a whole number.
+export const THRESHOLD_DECIMAL = ['verdict_replies_per_100'];
+// K6: R6's evidence bonuses. No default anywhere - the owner types all five or R6 says nothing.
+export const EVIDENCE = ['proven', 'untested', 'too_little', 'keep_testing', 'not_working'];
+export const EVIDENCE_WORD = { proven: 'proven', untested: 'untested', too_little: 'too little data', keep_testing: 'keep testing', not_working: 'not working' };
+export const BONUS_COLUMN = Object.fromEntries(EVIDENCE.map(k => [k, `campaign_bonus_${k}`]));
+export const BONUS_RANGE = [-100, 100];
+export const BONUSES_NOT_SET = 'Bonuses not set: the owner types the five evidence bonuses in Settings › Funnel model, and the bucket scores appear.';
 // Rulings 5 and K2: a kind leads at four companies in five, a vertical at half - both of the companies that say one.
 export const KIND_SHARE = 0.8, VERTICAL_SHARE = 0.5;
 export const STATUSES = ['live', 'paused', 'done'];
+export const DRAFT = 'draft';
+export const VERDICTS = ['scale', 'keep_testing', 'stop_or_rewrite', 'too_small', 'partial_history', 'draft'];
+export const VERDICT_WORD = { scale: 'Scale', keep_testing: 'Keep testing', stop_or_rewrite: 'Stop or rewrite', too_small: 'Too small', partial_history: 'Partial history', draft: 'Draft' };
 export const CAMPAIGN_KINDS = ['employer', 'partner', 'mixed'];
 export const PARTIAL_NOTE = `Partial history before ${new Date(`${FUNNEL_SINCE}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}: only emails that were opened, clicked or replied are held per person; delivered is the daily count.`;
 
@@ -32,20 +48,40 @@ const tally = (list, key) => { const t = new Map(); for (const x of list) { cons
 const plural = (count, one, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 const monthWord = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-// K2. companies: the campaign's companies as accountFunnel returns them (kind, vertical). -> the derived vertical, how it
-// was reached (majority | name | null) and the count that says so; the derived kind.
+// K2. companies: the campaign's companies as accountFunnel returns them (kind, vertical). -> the bucket code its name
+// starts with, the derived vertical, how it was reached (code | majority | name | null) and the count that says so, the
+// derived kind and engine. Order: the code -> the majority of its companies -> the words of its name -> none.
 export function deriveCampaign({ name, companies = [] }) {
+  const bucket = bucketForName(name);
   const v = tally(companies, c => c.vertical), top = v[0] || null;
-  const majority = !!top && !(v[1] && v[1][1] === top[1]) && top[1] >= companies.length * VERTICAL_SHARE;
-  const named = majority ? null : verticalForSequenceName(name);
   const k = tally(companies.filter(c => c.kind === 'employer' || c.kind === 'partner'), c => c.kind), said = k.reduce((s, x) => s + x[1], 0);
+  const kind = bucket ? bucket.kind : !said ? null : k[0][1] >= said * KIND_SHARE ? k[0][0] : 'mixed';
+  const coded = bucket?.vertical || null;
+  const majority = !coded && !!top && !(v[1] && v[1][1] === top[1]) && top[1] >= companies.length * VERTICAL_SHARE;
+  const named = coded || majority ? null : verticalForSequenceName(name, kind);
   return {
-    vertical: majority ? top[0] : named, vertical_via: majority ? 'majority' : named ? 'name' : null,
-    vertical_why: majority ? `${n(top[1])} of ${plural(companies.length, 'company', 'companies')}` : named ? 'its name' : !top ? 'no company of it has a vertical' : `${VERTICAL_WORD[top[0]]} is ${n(top[1])} of ${n(companies.length)} companies, under half`,
-    kind: !said ? null : k[0][1] >= said * KIND_SHARE ? k[0][0] : 'mixed',
+    bucket_code: bucket?.code || null, engine: bucket?.engine || 'outbound',
+    vertical: coded || (majority ? top[0] : named), vertical_via: coded ? 'code' : majority ? 'majority' : named ? 'name' : null,
+    vertical_why: coded ? `its name starts with ${bucket.code}` : majority ? `${n(top[1])} of ${plural(companies.length, 'company', 'companies')}` : named ? 'its name' : !top ? 'no company of it has a vertical' : `${VERTICAL_WORD[top[0]]} is ${n(top[1])} of ${n(companies.length)} companies, under half`,
+    kind,
     counts: { companies: companies.length, by_vertical: Object.fromEntries(v), by_kind: Object.fromEntries(k) },
   };
 }
+
+// K4. One word per campaign, from the plan's rule over CONTACTS (people emailed): a draft has sent nothing; a campaign
+// with partial history has no rate (ruling 3); under the smallest base it is too small; at the scale rate or better it
+// scales; at the stop base or more and below the rate it stops; anything between keeps testing.
+export function verdictOf({ draft = false, partial = false, people = 0, replies = 0 }, t) {
+  if (draft) return 'draft';
+  if (partial) return 'partial_history';
+  if (people < t.verdict_min_contacts) return 'too_small';
+  if (replies * 100 >= t.verdict_replies_per_100 * people) return 'scale';
+  return people >= t.verdict_stop_contacts ? 'stop_or_rewrite' : 'keep_testing';
+}
+// The verdict with its numbers, as the list and the drawer say it.
+export const verdictLine = (verdict, { people = 0, replies = 0 } = {}) => (verdict === 'draft' ? 'No send yet - Draft'
+  : verdict === 'partial_history' ? `${plural(replies, 'reply', 'replies')} · ${n(people)} answered of ? delivered - ${VERDICT_WORD[verdict]}`
+    : `${plural(replies, 'reply', 'replies')} of ${plural(people, 'contact')} - ${VERDICT_WORD[verdict]}`);
 
 // What the stored sends say about one sequence. daily: its sales_email_daily_counts rows; owners: Map mailbox -> member
 // id. -> first and last send day, the member behind the mailbox that sent most, and whether a workspace mailbox sent it.
@@ -120,14 +156,14 @@ export const rateText = w => (w.note ? `${n(w.n)} · ${w.note}` : `${n(w.n)} ${w
 // nobody linked anywhere that is live, on a funnel-measured line, in the line's vertical when the line has one.
 export const servesLine = (c, line) => (c.goal_id === line.id ? 'linked' : !c.goal_id && c.status === 'live' && line.measure?.kind === 'funnel' && (!line.vertical || c.vertical === line.vertical) ? 'rule' : null);
 
-// The seven verticals as the rules read them. records: Map 'type:id' -> { kind, vertical } (classifyRecords);
+// The plan's verticals (every row but "general") as the rules read them. records: Map 'type:id' -> { kind, vertical } (classifyRecords);
 // sizes: Map 'type:id' -> employees (an employer, a target) or reach (a partner) | null; companies: the whole account
 // funnel. -> per vertical: known companies, the employers' employees and the partners' reach in the Funnel's shape
 // ({ sum, companies, known, unknown } each, never added), how many have been approached, how many have not.
 export function verticalFacts({ records, sizes = new Map(), companies = [] }) {
   const approachedKeys = new Set(companies.flatMap(c => c.aliases || [c.key]));
   const sized = keys => ({ sum: keys.reduce((s, key) => s + (sizes.get(key) || 0), 0), companies: keys.length, known: keys.filter(key => sizes.get(key)).length, unknown: keys.filter(key => !sizes.get(key)).length });
-  return VERTICALS.map(vertical => {
+  return PLAN_VERTICALS.map(vertical => {
     const known = [...records].filter(([, r]) => r.vertical === vertical).map(([key]) => key);
     return { vertical, word: VERTICAL_WORD[vertical], companies: known.length, audience: sized(known.filter(key => !key.startsWith('partner:'))), partner_reach: sized(known.filter(key => key.startsWith('partner:'))),
       approached: companies.filter(c => c.vertical === vertical).length, untouched: known.filter(key => !approachedKeys.has(key)).length };
@@ -139,50 +175,56 @@ export function verticalFacts({ records, sizes = new Map(), companies = [] }) {
 // company-level rows (id, name, vertical, parent_id, status, to_date, target, expected, measure); t: the thresholds.
 export const RULE_WORD = { R1: 'A vertical with audience and no live campaign', R2: 'A plan line behind pace with no live campaign', R3: 'The best campaign shape so far', R4: 'An approached vertical gone quiet', R5: 'Visitors who got no second step' };
 export const MAX_RECOMMENDATIONS = 5;
-export function recommendations({ campaigns = [], verticals = [], lines = [], thresholds: t = DEFAULT_THRESHOLDS, today }) {
+export function recommendations({ campaigns = [], drafts = [], verticals = [], lines = [], thresholds: t = DEFAULT_THRESHOLDS, today }) {
   const out = [];
+  // K5: a sequence built and never sent is no campaign to the rules, but a row whose vertical holds one says so.
+  const draftIn = v => drafts.find(d => v && d.vertical === v) || null;
+  const draftWords = d => (d ? ` A draft exists: “${d.name}”.` : '');
   const live = campaigns.filter(c => c.status === 'live');
   const lastIn = v => campaigns.filter(c => c.vertical === v && c.last_sent_on).map(c => c.last_sent_on).sort().pop() || null;
   const serves = v => { const l = lines.find(x => x.vertical === v) || lines.find(x => !x.vertical && !x.parent_id) || null; return l ? { id: l.id, name: l.name } : null; };
   const add = row => out.push({ rule_word: RULE_WORD[row.rule], serves: row.vertical ? serves(row.vertical) : null, vertical_word: row.vertical ? VERTICAL_WORD[row.vertical] : null, ...row });
+  const draftOf = d => (d ? { id: d.id, name: d.name } : null);
 
-  // Ruling 5: employees and reach are never added, so each is read against its own cut across the seven verticals.
+  // Ruling 5: employees and reach are never added, so each is read against its own cut across the verticals. A unit
+  // whose cut is 0 is no cut at all (Stage 2 choice 1): it is not tested and the sentence does not name it.
   const SIDES = [['partner_reach', 'reach'], ['audience', 'employees']];
   const cutOf = key => { const sized = verticals.map(v => v[key].sum).sort((a, b) => a - b); return sized.length ? sized[Math.max(0, Math.ceil((t.audience_pct / 100) * sized.length) - 1)] : 0; };
   const cuts = Object.fromEntries(SIDES.map(([key]) => [key, cutOf(key)]));
-  const meets = v => SIDES.filter(([key]) => v[key].sum > 0 && v[key].sum >= cuts[key]);
-  const larger = v => Math.max(v.audience.sum, v.partner_reach.sum);
+  const meets = v => SIDES.filter(([key]) => cuts[key] > 0 && v[key].sum >= cuts[key]);
+  const larger = v => Math.max(0, ...SIDES.filter(([key]) => cuts[key] > 0).map(([key]) => v[key].sum));
   const r1 = verticals.filter(v => meets(v).length && !live.some(c => c.vertical === v.vertical)).sort((a, b) => larger(b) - larger(a));
   for (const v of r1) {
     const last = lastIn(v.vertical);
     add({ rule: 'R1', vertical: v.vertical, suggestion: `A campaign for ${v.word}`,
-      why: `Because ${v.word} has ${plural(v.companies, 'known company', 'known companies')} - ${knownAudienceWords(v)} - ${meets(v).map(([key, word]) => `${word} at or above the ${n(t.audience_pct)}th percentile of the seven verticals (${n(cuts[key])})`).join(' and ')} - and ${last ? `no campaign there has sent since ${monthWord(last)}` : 'no campaign has been filed to it'}. Live means a send in the last ${plural(t.live_days, 'day')}.`,
+      why: `Because ${v.word} has ${plural(v.companies, 'known company', 'known companies')} - ${knownAudienceWords(v)} - ${meets(v).map(([key, word]) => `${word} at or above the ${n(t.audience_pct)}th percentile of the ${n(verticals.length)} verticals (${n(cuts[key])})`).join(' and ')} - and ${last ? `no campaign there has sent since ${monthWord(last)}` : 'no campaign has been filed to it'}. Live means a send in the last ${plural(t.live_days, 'day')}.${draftWords(draftIn(v.vertical))}`,
+      draft: draftOf(draftIn(v.vertical)),
       numbers: { companies: v.companies, employees: v.audience.sum, employees_unknown: v.audience.unknown, reach: v.partner_reach.sum, reach_unknown: v.partner_reach.unknown, cuts: { employees: cuts.audience, reach: cuts.partner_reach }, last_sent_on: last } });
   }
   const serving = l => live.filter(c => servesLine(c, l));
   for (const l of lines.filter(x => x.status === 'behind' && !serving(x).length)) {
     out.push({ rule: 'R2', rule_word: RULE_WORD.R2, vertical: l.vertical || null, vertical_word: l.vertical ? VERTICAL_WORD[l.vertical] : null, serves: { id: l.id, name: l.name }, suggestion: `A campaign for “${l.name}”`,
-      why: `Because “${l.name}” is behind pace - ${n(l.to_date)} of ${n(l.target)} to date where pace says ${n(Math.round(l.expected || 0))} - and ${live.length ? `none of the ${plural(live.length, 'live campaign')} counts toward it` : 'no campaign is live'}.`,
+      why: `Because “${l.name}” is behind pace - ${n(l.to_date)} of ${n(l.target)} to date where pace says ${n(Math.round(l.expected || 0))} - and ${live.length ? `none of the ${plural(live.length, 'live campaign')} counts toward it` : 'no campaign is live'}.${draftWords(draftIn(l.vertical))}`, draft: draftOf(draftIn(l.vertical)),
       numbers: { to_date: l.to_date, target: l.target, expected: l.expected, live: live.length } });
   }
   // A rate needs a whole base: a campaign with partial history holds only the people who opened, clicked or replied.
   const whole = campaigns.filter(c => !c.metrics.partial), based = whole.filter(c => c.metrics.people >= t.min_people);
   const left = campaigns.length - whole.length, leftOut = left ? ` ${plural(left, 'campaign')} with partial history ${left === 1 ? 'is' : 'are'} left out: the people held for ${left === 1 ? 'it' : 'them'} are the ones who answered.` : '';
   const rate = (c, key, base) => (c.metrics[base] ? c.metrics[key].n / c.metrics[base] : 0);
-  const byReply = [...based].sort((a, b) => rate(b, 'replies', 'people') - rate(a, 'replies', 'people'))[0];
-  const useReply = !!byReply && byReply.metrics.replies.n > 0;
-  const best = useReply ? byReply : [...based].sort((a, b) => rate(b, 'visited', 'accounts') - rate(a, 'visited', 'accounts'))[0];
+  // K4: the shape to repeat is a campaign whose verdict is Scale - the one with the highest reply rate.
+  const scale = based.filter(c => c.verdict === 'scale');
+  const best = [...scale].sort((a, b) => rate(b, 'replies', 'people') - rate(a, 'replies', 'people') || a.name.localeCompare(b.name))[0];
   if (campaigns.length && !based.length) {
     const most = Math.max(0, ...whole.map(c => c.metrics.people));
     add({ rule: 'R3', vertical: null, too_few: true, suggestion: 'No campaign shape to repeat yet', why: `Too few to rely on: the largest campaign with its whole history reached ${plural(most, 'person', 'people')}, and a rate is read from ${n(t.min_people)} people or more.${leftOut}`, numbers: { largest: most, min_people: t.min_people, partial_left_out: left } });
-  } else if (based.length && !useReply && !best.metrics.visited.n) {
-    add({ rule: 'R3', vertical: null, no_signal: true, suggestion: 'No campaign shape to repeat yet', why: `Because none of the ${plural(based.length, 'campaign')} that reached ${n(t.min_people)} people or more drew a counted reply or a visit after it.${leftOut}`, numbers: { based: based.length, min_people: t.min_people, partial_left_out: left } });
-  } else if (based.length) {
+  } else if (based.length && !best) {
+    add({ rule: 'R3', vertical: null, no_signal: true, suggestion: 'No campaign shape to repeat yet', why: `Because none of the ${plural(based.length, 'campaign')} that reached ${n(t.min_people)} people or more reads Scale: ${plural(t.verdict_replies_per_100, 'reply', 'replies')} per hundred contacts, from ${plural(t.verdict_min_contacts, 'contact')} up.${leftOut}`, numbers: { based: based.length, min_people: t.min_people, partial_left_out: left } });
+  } else if (best) {
     const where = [...verticals].sort((a, b) => b.untouched - a.untouched)[0];
     const shape = [best.shape?.steps ? plural(best.shape.steps, 'step') : null, best.shape?.days_between_steps != null ? `${plural(best.shape.days_between_steps, 'day')} between steps` : null].filter(Boolean).join(', ');
     add({ rule: 'R3', vertical: where?.untouched ? where.vertical : null, suggestion: where?.untouched ? `Repeat the shape of “${best.name}” in ${where.word}` : `Repeat the shape of “${best.name}”`,
-      why: `Because ${useReply ? `${n(best.metrics.replies.n)} of ${n(best.metrics.people)} people replied` : `${n(best.metrics.visited.n)} of ${plural(best.metrics.accounts, 'company', 'companies')} visited after it and none of the campaigns drew a reply`} - the best of ${plural(based.length, 'campaign')} that reached ${n(t.min_people)} people or more${shape ? ` (${shape})` : ''}${where?.untouched ? `; ${where.word} has the most known companies not yet approached, ${n(where.untouched)}` : ''}.${leftOut}`,
-      numbers: { campaign_id: best.id, by: useReply ? 'reply' : 'visited', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, untouched: where?.untouched || 0, partial_left_out: left } });
+      why: `Because ${n(best.metrics.replies.n)} of ${n(best.metrics.people)} people replied - the best of ${plural(scale.length, 'campaign')} that read${scale.length === 1 ? 's' : ''} Scale${shape ? ` (${shape})` : ''}${where?.untouched ? `; ${where.word} has the most known companies not yet approached, ${n(where.untouched)}` : ''}.${leftOut}`,
+      numbers: { campaign_id: best.id, by: 'reply', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, scale: scale.length, untouched: where?.untouched || 0, partial_left_out: left } });
   }
   const quietFrom = addDays(today, -t.quiet_days);
   for (const v of verticals.filter(x => x.approached > 0 && !r1.includes(x) && !(lastIn(x.vertical) >= quietFrom))) {
@@ -197,6 +239,32 @@ export function recommendations({ campaigns = [], verticals = [], lines = [], th
       numbers: { campaign_id: c.id, companies: c.metrics.visited_one_step, visited: c.metrics.visited.n } });
   }
   return out.slice(0, MAX_RECOMMENDATIONS).map((r, i) => ({ rank: i + 1, ...r }));
+}
+
+// K6 - R6, the plan's bucket score. For every vertical line split under a company-wide goal: share points = the
+// line's target as a share of its parent's, in points of a hundred, plus the owner's bonus for what the bucket's
+// campaigns have shown. evidence: proven (a campaign reads Scale) · not working (one reads Stop or rewrite, none Scale)
+// · keep testing · too little data (only Too small or Partial history) · untested (only drafts, or nothing).
+// Silent - no row, one sentence - until the owner has typed all five bonuses. bonuses: { proven, untested, ... }.
+export function evidenceOf(verdicts) {
+  if (verdicts.includes('scale')) return 'proven';
+  if (verdicts.includes('stop_or_rewrite')) return 'not_working';
+  if (verdicts.includes('keep_testing')) return 'keep_testing';
+  return verdicts.length ? 'too_little' : 'untested';
+}
+export function bucketScores({ lines = [], campaigns = [], drafts = [], bonuses = {} }) {
+  const set = EVIDENCE.every(k => Number.isFinite(bonuses?.[k]));
+  if (!set) return { set, note: BONUSES_NOT_SET, rows: [] };
+  const byId = new Map(lines.map(l => [l.id, l]));
+  const rows = lines.filter(l => l.vertical && l.target > 0 && byId.get(l.parent_id)?.target > 0 && !byId.get(l.parent_id).vertical).map(l => {
+    const parent = byId.get(l.parent_id), share = Math.round((100 * l.target) / parent.target);
+    const evidence = evidenceOf(campaigns.filter(c => c.vertical === l.vertical).map(c => c.verdict)), bonus = bonuses[evidence];
+    const draft = drafts.find(d => d.vertical === l.vertical) || null, word = VERTICAL_WORD[l.vertical];
+    return { rule: 'R6', vertical: l.vertical, vertical_word: word, serves: { id: l.id, name: l.name }, parent: { id: parent.id, name: parent.name }, share, bonus, evidence, score: share + bonus, draft: draft ? { id: draft.id, name: draft.name } : null,
+      suggestion: draft ? `Launch a first test: “${draft.name}”` : `Build a campaign for ${word}`,
+      why: `${n(share)} share + ${n(bonus)} ${EVIDENCE_WORD[evidence]} = ${n(share + bonus)}`, numbers: { target: l.target, parent_target: parent.target } };
+  });
+  return { set, note: null, rows: rows.sort((a, b) => b.score - a.score || a.vertical_word.localeCompare(b.vertical_word)).map((r, i) => ({ rank: i + 1, ...r })) };
 }
 
 // K6 "Draft a brief for Claude": the recommendation as text a member copies - the reason, the plan line, what is known

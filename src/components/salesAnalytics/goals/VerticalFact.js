@@ -5,7 +5,7 @@ import { labelStyle } from './goalsUi';
 import { VERTICALS, VERTICAL_WORD, VIA_WORD } from '../../../constants/verticals';
 
 // company-plan-v1 Q3 - the company window's Vertical: what the code table derives for this record (and from what), or
-// the typed override, which wins. A member picks one of the seven or gives the record back to the derivation; the
+// the typed override, which wins. A member picks one of the table's verticals or gives the record back to the derivation; the
 // change is one Activity line with Undo. The Plan and the Funnel read the same value.
 export default function VerticalFact({ businessId, row, vertical, canEdit, onChanged, onToast }) {
   const id = useId();

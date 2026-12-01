@@ -9,14 +9,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { accountFunnel, funnelRollup } from './accountFunnel.js';
-import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, recommendations, briefText, campaignWords, rateText, servesLine, RATE_PARTIAL, DEFAULT_THRESHOLDS, RULE_WORD, MAX_RECOMMENDATIONS, PARTIAL_NOTE } from './campaignMath.js';
+import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, recommendations, briefText, campaignWords, rateText, servesLine, verdictOf, verdictLine, bucketScores, evidenceOf, RATE_PARTIAL, VERDICT_WORD, BONUSES_NOT_SET, DEFAULT_THRESHOLDS, RULE_WORD, MAX_RECOMMENDATIONS, PARTIAL_NOTE } from './campaignMath.js';
 import { syncCampaigns, listCampaigns, getCampaign, updateCampaign, undoCampaignEvent, archiveCampaign, loadRecommendations, planRecommendation, saveThresholds, loadThresholds, planCampaigns, companyCampaigns, campaignsThisWeek, campaignSnapshot, forgetCampaigns, campaignReads, UNNAMED } from './campaignRoutes.js';
 import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 import { buildWeeklyEmail } from './teamEmails/weeklyEmail.js';
 import { parseAsk, mergeVocab } from '../scout/retrieve.js';
 import { VOCABULARY, OPENERS } from './scoutEntities.js';
 import { salesReads, salesIntents, campaignNamed } from './scoutIntents.js';
-import { verticalOf, industryVertical } from '../../src/constants/verticals.js';
+import { verticalOf, industryVertical, naicsVertical, nameVertical, headcountBand, VERTICALS, PLAN_VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { BUCKETS, bucketForName, ENGINES } from '../../src/constants/buckets.js';
+import { engineOf } from './engineMath.js';
+import { listMeetingSources, planMeetingSource, actMeetingSource, undoMeetingSourceEvent, meetingReads } from './meetingSources.js';
 import { verticalForSequenceName, cohortForSequenceName } from './cohort.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1';
@@ -36,24 +39,39 @@ test('K2 the vertical by itself: a majority of the companies, never a tie, never
   assert.deepEqual(d('Q1 push', [co('peo_platforms'), co(null), co(null)]), [null, null, 'PEO · platforms is 1 of 3 companies, under half', 'employer']);
   assert.deepEqual(d('JustWorks PEO quick', [co('hospitality'), co(null), co(null)]).slice(0, 3), ['peo_platforms', 'name', 'its name'], 'under half: the name decides');
   assert.deepEqual(d('Credit Union CFOs', []), ['wealth_banks_credit_unions', 'name', 'its name', null]);
-  assert.deepEqual(d('V2 Retail', [co(null), co(null)]), [null, null, 'no company of it has a vertical', 'employer']);
+  assert.deepEqual(d('V2 Retail', [co(null), co(null)]), ['retail', 'name', 'its name', 'employer'], 'K1: retail is a row now, so the name files it');
+  assert.deepEqual(d('Q4 push', [co(null), co(null)]), [null, null, 'no company of it has a vertical', 'employer']);
   assert.deepEqual([verticalForSequenceName('Hotel / Motels A/B'), verticalForSequenceName('Trade union outreach'), verticalForSequenceName('Realtors West'), verticalForSequenceName('Government HR'), verticalForSequenceName('SaaS HCOL'), cohortForSequenceName('SaaS HCOL')],
-    ['hospitality', 'membership', 'real_estate', 'government', null, 'SaaS']);
+    ['hospitality', 'membership', 'real_estate', 'government', 'tech', 'SaaS']);
   const kind = list => deriveCampaign({ name: '', companies: list }).kind;
   assert.deepEqual([kind([...Array(4).fill(co(null)), co(null, 'partner')]), kind([...Array(3).fill(co(null)), co(null, 'partner')]), kind([co(null, 'partner'), co(null, 'other')]), kind([co(null, 'other')])], ['employer', 'mixed', 'partner', null], 'a company with no record counts as neither');
 });
 
-test('ruling 1: an employer’s Apollo industry names its vertical, whole string and any case; Insurance and Human Resources read as brokers · consultants and Computer Software names none; a typed vertical still wins; a partner is read by its category only', () => {
+test('K1 the industry rule is kind-aware: the same string lands on the employer’s row or the partner’s; whole string, any case; a typed vertical still wins; a partner is read by its category first, then its industry', () => {
   const v = industry => verticalOf({ kind: 'employer', industry }).vertical;
   assert.deepEqual(['hospitality', 'Leisure, Travel & Tourism', 'real estate', 'Commercial Real Estate', 'banking', 'financial services', 'investment management', 'capital markets', 'government administration', 'public safety', 'management consulting', 'staffing and recruiting', 'Staffing & Recruiting', 'nonprofit organization management', 'religious institutions', 'philanthropy'].map(v),
-    ['hospitality', 'hospitality', 'real_estate', 'real_estate', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', 'government', 'government', 'brokers_consultants', 'peo_platforms', 'peo_platforms', 'membership', 'membership', 'membership']);
-  assert.deepEqual(['Insurance', 'insurance', 'Human Resources'].map(v), ['brokers_consultants', 'brokers_consultants', 'brokers_consultants'], 'Stage 1 ruling 1: the whole string goes to one side');
-  assert.deepEqual(['Computer Software', 'retail', 'investment banking', 'real estate investment', '', null].map(v), [null, null, null, null, null, null]);
-  assert.deepEqual(verticalOf({ kind: 'employer', industry: 'banking' }), { vertical: 'wealth_banks_credit_unions', via: 'industry' });
+    ['hospitality', 'hospitality', 'real_estate', 'real_estate', 'financial_services', 'financial_services', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', 'government', 'government', 'brokers_consultants', 'peo_platforms', 'peo_platforms', 'membership', 'membership', 'membership']);
+  const pv = industry => verticalOf({ kind: 'partner', industry }).vertical;
+  assert.deepEqual(['Insurance', 'Banking', 'Financial Services', 'Human Resources', 'Computer Software', 'Retail'].map(v), ['financial_services', 'financial_services', 'financial_services', 'brokers_consultants', 'tech', 'retail'], 'an employer');
+  assert.deepEqual(['Insurance', 'Banking', 'Financial Services', 'Human Resources', 'Computer Software', 'Retail'].map(pv), ['brokers_consultants', 'wealth_banks_credit_unions', 'wealth_banks_credit_unions', 'brokers_consultants', null, null], 'a partner: the employer-only rows never take one');
+  assert.deepEqual(['Health, Wellness & Fitness', 'sports', 'Supermarkets', 'apparel and fashion', 'Hospital & Health Care', 'individual & family services', 'Information Technology & Services', 'telecommunications', 'Aviation & Aerospace', 'mechanical or industrial engineering', 'Oil & Energy'].map(v),
+    ['fitness', 'fitness', 'retail', 'retail', 'healthcare', 'healthcare', 'tech', 'tech', 'manufacturing', 'manufacturing', 'manufacturing']);
+  assert.deepEqual(['investment banking', 'real estate investment', 'higher education', '', null].map(v), [null, null, null, null, null]);
+  assert.deepEqual(verticalOf({ kind: 'employer', industry: 'banking' }), { vertical: 'financial_services', via: 'industry' });
+  assert.deepEqual([verticalOf({ kind: 'partner', industry: 'banking', category: '3. Benefits Brokers' }), verticalOf({ kind: 'partner', industry: 'banking', category: 'Current Partners (active)' })], [{ vertical: 'brokers_consultants', via: 'category' }, { vertical: 'wealth_banks_credit_unions', via: 'industry' }], 'the category first');
   assert.deepEqual(verticalOf({ kind: 'employer', industry: 'banking', override: 'government' }), { vertical: 'government', via: 'typed' });
-  assert.deepEqual(verticalOf({ kind: 'employer', industry: 'retail', cohortText: 'Hotels West' }), { vertical: 'hospitality', via: 'cohort' });
-  assert.deepEqual(verticalOf({ kind: 'partner', industry: 'banking' }), { vertical: null, via: null });
-  assert.deepEqual([industryVertical('Financial  Services'), industryVertical('financial services & more'), industryVertical(undefined)], ['wealth_banks_credit_unions', null, null], 'the whole string, not a part of it');
+  assert.deepEqual(verticalOf({ kind: 'employer', industry: 'higher education', cohortText: 'Hotels West' }), { vertical: 'hospitality', via: 'cohort' });
+  assert.deepEqual(verticalOf({ kind: 'other', industry: 'banking' }), { vertical: null, via: null });
+  assert.deepEqual([industryVertical('Financial  Services', 'employer'), industryVertical('Financial  Services', 'partner'), industryVertical('Financial Services'), industryVertical('financial services & more', 'employer'), industryVertical(undefined)], ['financial_services', 'wealth_banks_credit_unions', null, null, null], 'the whole string, not a part of it; with no kind, only the rules both kinds share');
+  // NAICS: the longest prefix a row lists, by kind
+  const nv = (code, kind) => naicsVertical(code, kind);
+  assert.deepEqual([nv('721110', 'employer'), nv('445110', 'employer'), nv('452', 'employer'), nv('621111', 'employer'), nv('511210', 'employer'), nv('541511', 'employer'), nv('541110', 'employer'), nv('541110', 'partner'), nv('522110', 'employer'), nv('522110', 'partner'), nv('336411', 'employer'), nv('921', 'employer'), nv('531210', 'partner'), nv('531210', 'employer'), nv('611310', 'employer'), nv('713940', 'employer'), nv('813', 'employer'), nv('445110', 'partner'), nv('23', 'employer'), nv('', 'employer'), nv(null, 'employer')],
+    ['hospitality', 'retail', 'retail', 'healthcare', 'tech', 'tech', 'general', 'brokers_consultants', 'financial_services', 'wealth_banks_credit_unions', 'manufacturing', 'government', 'real_estate', null, 'general', 'general', 'general', null, null, null, null]);
+  // the words a name carries, by kind; the table's order decides a tie
+  const kw = (name, kind = 'employer') => nameVertical(name, kind);
+  assert.deepEqual([kw('Fitness Employers / Gyms'), kw('V2 Retail'), kw('Hospital systems West'), kw('V2 Disability Services'), kw('Human Services orgs'), kw('SaaS HCOL (A)'), kw('VP Total Rewards – Tech – Affordability Opener'), kw('V2 Fintech'), kw('Bank HR leaders'), kw('Bank HR leaders', 'partner'), kw('Aerospace & Manufacturing'), kw('Car Rental & Dealerships'), kw('Wireless / Cell Phone Companies'), kw('Hotel / Motels A/B'), kw('Credit Union CFOs'), kw('Rental Rewards'), kw('Hospitality groups'), kw('')],
+    ['fitness', 'retail', 'healthcare', 'healthcare', 'healthcare', 'tech', 'tech', 'financial_services', 'financial_services', 'wealth_banks_credit_unions', 'manufacturing', 'general', 'general', 'hospitality', 'wealth_banks_credit_unions', null, 'hospitality', null]);
+  assert.deepEqual([VERTICALS.length, PLAN_VERTICALS.includes('general'), PLAN_VERTICALS.length, VERTICAL_WORD.financial_services, [50, 100, 499, 500, 4999, 5000, 0, null].map(headcountBand)], [14, false, 13, 'Financial services', ['under_100', '100_499', '100_499', '500_4999', '500_4999', '5000_plus', null, null]], 'mid-market is a headcount band, never a vertical');
 });
 
 test('ruling 4 status and the send facts: live inside the window, paused while Apollo says active, done otherwise; the owner is the member behind the mailbox that sent most', () => {
@@ -128,14 +146,16 @@ test('K1 the sync files a campaign for every sequence a workspace mailbox sent -
   const sb = db();
   const first = await syncCampaigns(sb, { businessId: B, now: NOV20 });
   assert.deepEqual([first.created.map(c => [c.name, c.vertical, c.vertical_via, c.vertical_why, c.kind, c.status, c.started_on, c.last_sent_on, c.companies]), first.updated, first.unchanged, first.not_ours], [[
-    ['Retail (A)', null, null, 'no company of it has a vertical', null, 'done', '2026-10-12', '2026-10-19', 1],
+    ['Retail (A)', 'retail', 'name', 'its name', null, 'done', '2026-10-12', '2026-10-19', 1],
     ['Hotels 5-Step', 'hospitality', 'majority', '2 of 3 companies', 'employer', 'paused', '2026-11-02', '2026-11-05', 3],
-    ['V2 Fintech', 'wealth_banks_credit_unions', 'majority', '1 of 2 companies', 'employer', 'live', '2026-11-10', '2026-11-11', 2],
+    ['V2 Fintech', 'financial_services', 'majority', '1 of 2 companies', 'employer', 'live', '2026-11-10', '2026-11-11', 2],
+    ['Never sent', null, null, 'no company of it has a vertical', null, 'draft', null, null, 0],
   ], [], 0, 1]);
-  assert.deepEqual(sb.db.sales_campaigns.map(c => [c.sequence_id, c.owner_user_id, c.vertical_typed, c.archived_at ?? null]), [['S0', JACK, false, null], ['S1', JACK, false, null], ['S2', CY, false, null]]);
-  assert.deepEqual(sb.db.sales_campaign_events.map(e => [e.kind, e.by_user, e.after.companies]), [['create', null, 1], ['create', null, 3], ['create', null, 2]]);
+  assert.deepEqual([first.drafts, first.created.map(c => [c.bucket_code, c.engine, c.verdict])], [1, [[null, 'outbound', 'partial_history'], [null, 'outbound', 'too_small'], [null, 'outbound', 'too_small'], [null, 'outbound', 'draft']]], 'K5: the sequence the snapshot lists with no send is filed as a draft; every row carries its engine and its verdict');
+  assert.deepEqual(sb.db.sales_campaigns.map(c => [c.sequence_id, c.owner_user_id, c.vertical_typed, c.archived_at ?? null]), [['S0', JACK, false, null], ['S1', JACK, false, null], ['S2', CY, false, null], ['SX', null, false, null]]);
+  assert.deepEqual(sb.db.sales_campaign_events.map(e => [e.kind, e.by_user, e.after.companies]), [['create', null, 1], ['create', null, 3], ['create', null, 2], ['create', null, 0]]);
   const again = await syncCampaigns(sb, { businessId: B, now: NOV20 });
-  assert.deepEqual([again.created.length, again.updated.length, again.unchanged, sb.db.sales_campaigns.length, sb.db.sales_campaign_events.length], [0, 0, 3, 3, 3]);
+  assert.deepEqual([again.created.length, again.updated.length, again.unchanged, sb.db.sales_campaigns.length, sb.db.sales_campaign_events.length], [0, 0, 4, 4, 4]);
   // a sequence the snapshot no longer names still files, and says so
   campaignReads.rows = async () => ({ ...rows(), delivered: [...rows().delivered, d('m20', 'c1', 'a1', '2026-11-18', 'S7', 1)] });
   assert.deepEqual((await syncCampaigns(sb, { businessId: B, now: NOV20 })).created.map(c => [c.name, c.status]), [[UNNAMED, 'live']]);
@@ -156,9 +176,9 @@ test('a typed field wins over every later sync; null gives it back to the deriva
   assert.deepEqual([synced.updated.map(u => [u.name, u.changed]), [row('S0').name, row('S0').vertical, row('S0').kind, row('S0').status, row('S0').owner_user_id]], [[['Retail (A) v2', ['name']]], ['Retail (A) v2', 'membership', 'partner', 'paused', CY]]);
   // null hands each field back and reads it again now
   const back = await put('S0', { vertical: null, kind: null, status: null, owner_user_id: null });
-  assert.deepEqual([back.status, [row('S0').vertical, row('S0').vertical_via, row('S0').vertical_typed, row('S0').kind, row('S0').kind_typed, row('S0').status, row('S0').status_typed, row('S0').owner_user_id, row('S0').owner_typed]], [200, [null, null, false, null, false, 'paused', false, JACK, false]]);
+  assert.deepEqual([back.status, [row('S0').vertical, row('S0').vertical_via, row('S0').vertical_typed, row('S0').kind, row('S0').kind_typed, row('S0').status, row('S0').status_typed, row('S0').owner_user_id, row('S0').owner_typed]], [200, ['retail', 'name', false, null, false, 'paused', false, JACK, false]]);
   assert.equal((await put('S0', { angle: 'Rent reporting' })).body.unchanged, true);
-  for (const [body, why] of [[{ vertical: 'retail' }, 'an unknown vertical'], [{ kind: 'other' }, 'an unknown kind'], [{ status: 'asleep' }, 'an unknown status'], [{ owner_user_id: VIC }, 'a Viewer owns nothing'], [{ angle: 'x'.repeat(141) }, 'a long angle'],
+  for (const [body, why] of [[{ vertical: 'crypto' }, 'an unknown vertical'], [{ kind: 'other' }, 'an unknown kind'], [{ status: 'asleep' }, 'an unknown status'], [{ owner_user_id: VIC }, 'a Viewer owns nothing'], [{ angle: 'x'.repeat(141) }, 'a long angle'],
     [{ note: `write to ${box('seif')}` }, 'an address in a note'], [{ goal_id: id(51) }, 'the vision line is not a goal'], [{ goal_id: id(999) }, 'a goal that is not there'], [{ name: 'Mine' }, 'the name is Apollo’s']]) assert.equal((await put('S1', body)).status, 400, why);
   assert.equal((await put('S1', { angle: 'x', expect_updated_at: '2020-01-01T00:00:00Z' })).status, 409);
   // undo
@@ -173,7 +193,7 @@ test('a typed field wins over every later sync; null gives it back to the deriva
   // archive never deletes; an archived campaign takes no typed change
   const gone = await archiveCampaign(sb, { ...as(CY), id: row('S2').id });
   assert.deepEqual([gone.status, !!row('S2').archived_at, (await put('S2', { angle: 'x' })).status, (await archiveCampaign(sb, { ...as(CY), id: row('S2').id })).status, (await archiveCampaign(sb, { ...as(CY), id: row('S2').id, restore: true })).status, row('S2').archived_at], [200, true, 404, 409, 200, null]);
-  assert.equal(sb.db.sales_campaigns.length, 3);
+  assert.equal(sb.db.sales_campaigns.length, 4);
 });
 
 test('the routes: the list carries each campaign’s numbers with their bases and a status read again from the last send; one campaign carries its steps, its accounts and its events; no address anywhere', async () => {
@@ -182,9 +202,9 @@ test('the routes: the list carries each campaign’s numbers with their bases an
   await syncCampaigns(sb, { businessId: B, now: NOV20 });
   const list = (await listCampaigns(sb, B, { now: NOV20 })).body;
   assert.deepEqual(list.campaigns.map(c => [c.name, c.vertical_word, c.kind, c.owner.name, c.status, c.partial, c.metrics.accounts, c.metrics.people, c.metrics.delivered, c.metrics.replies, c.metrics.visited]), [
-    ['V2 Fintech', 'Wealth · banks · credit unions', 'employer', 'Cyrus', 'live', false, 2, 2, 2, { n: 0, of: 2 }, { n: 0, of: 2 }],
+    ['V2 Fintech', 'Financial services', 'employer', 'Cyrus', 'live', false, 2, 2, 2, { n: 0, of: 2 }, { n: 0, of: 2 }],
     ['Hotels 5-Step', 'Hospitality', 'employer', 'Jack', 'paused', false, 3, 3, 4, { n: 1, of: 3 }, { n: 2, of: 3 }],
-    ['Retail (A)', null, null, 'Jack', 'done', true, 1, 1, 8, { n: 0, of: 1 }, { n: 0, of: 1 }]]);
+    ['Retail (A)', 'Retail', null, 'Jack', 'done', true, 1, 1, 8, { n: 0, of: 1 }, { n: 0, of: 1 }]]);
   assert.deepEqual([list.thresholds.live_days, list.thresholds.min_people, list.thresholds.set, list.today], [14, 50, {}, '2026-11-20']);
   // three weeks on, nobody has synced: V2 Fintech is no longer live, and the list says so
   assert.equal((await listCampaigns(sb, B, { now: Date.parse('2026-12-11T20:00:00Z') })).body.campaigns.find(c => c.name === 'V2 Fintech').status, 'done');
@@ -199,7 +219,8 @@ test('the routes: the list carries each campaign’s numbers with their bases an
 });
 
 // ── K5: each rule on a fixture, with the numbers it names ────────────────────────────────────────────────────────────
-const camp = (name, over = {}) => ({ id: name, name, vertical: null, status: 'done', last_sent_on: '2026-09-01', goal_id: null, angle: null, shape: { steps: 5, days_between_steps: 3 },
+const judged = c => ({ ...c, verdict: verdictOf({ partial: !!c.metrics.partial, people: c.metrics.people, replies: c.metrics.replies.n }, DEFAULT_THRESHOLDS) });
+const camp = (name, over = {}) => judged({ id: name, name, vertical: null, status: 'done', last_sent_on: '2026-09-01', goal_id: null, angle: null, shape: { steps: 5, days_between_steps: 3 },
   metrics: { people: 10, accounts: 8, replies: { n: 0, of: 10 }, visited: { n: 0, of: 8 }, visited_one_step: 0 }, ...over });
 const sized = (sum, unknown = 0) => ({ sum, companies: (sum ? 1 : 0) + unknown, known: sum ? 1 : 0, unknown });
 const vfact = (vertical, word, { audience = 0, size_unknown = 0, reach = 0, ...over } = {}) => ({ vertical, word, companies: 0, approached: 0, untouched: 0, ...over, audience: sized(audience, size_unknown), partner_reach: sized(reach) });
@@ -214,16 +235,22 @@ test('K5 R1-R5 each fire on a fixture and say why in counts with their bases; "t
   const r1 = recommendations({ campaigns: [camp('Hotels', { vertical: 'hospitality', status: 'live', last_sent_on: '2026-11-18' }), camp('Brokers Oct', { vertical: 'brokers_consultants', last_sent_on: '2026-10-08' })], verticals, lines, thresholds: T, today: TODAY });
   assert.deepEqual(r1.filter(r => r.rule === 'R1').map(r => [r.rank, r.suggestion, r.serves.name, r.numbers.employees, r.numbers.cuts.employees]), [[1, 'A campaign for Brokers · consultants', 'Brokers', 190000, 700], [2, 'A campaign for PEO · platforms', 'Meetings with target accounts', 800, 700], [3, 'A campaign for Government', 'Meetings with target accounts', 700, 700]]);
   assert.deepEqual(r1[0].numbers, { companies: 41, employees: 190000, employees_unknown: 3, reach: 0, reach_unknown: 0, cuts: { employees: 700, reach: 0 }, last_sent_on: '2026-10-08' });
-  assert.equal(r1[0].why, 'Because Brokers · consultants has 41 known companies - 190,000 employees · 3 unknown - employees at or above the 50th percentile of the seven verticals (700) - and no campaign there has sent since Oct 2026. Live means a send in the last 14 days.');
+  assert.equal(r1[0].why, 'Because Brokers · consultants has 41 known companies - 190,000 employees · 3 unknown - employees at or above the 50th percentile of the 7 verticals (700) - and no campaign there has sent since Oct 2026. Live means a send in the last 14 days.');
   // Stage 1 ruling 5: a vertical that holds partners and employers says reach and employees as two numbers, never one sum
-  const both = recommendations({ campaigns: [], verticals: SEVEN({ peo_platforms: { companies: 42, audience: 800, reach: 6930794 }, government: { companies: 2, audience: 700 } }), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R1');
-  assert.deepEqual([both.map(r => r.vertical), both[0].why, both[0].numbers.reach, both[0].numbers.employees], [['peo_platforms', 'government'],
-    'Because PEO · platforms has 42 known companies - reach 6,930,794 (partners) · employees 800 - reach at or above the 100th percentile of the seven verticals (6,930,794) and employees at or above the 100th percentile of the seven verticals (800) - and no campaign has been filed to it. Live means a send in the last 14 days.'.replace(/100th/g, '50th').replace('(6,930,794) and', '(0) and').replace('verticals (800)', 'verticals (0)'), 6930794, 800]);
+  const both = recommendations({ campaigns: [], verticals: SEVEN({ peo_platforms: { companies: 42, audience: 800, reach: 6930794 }, hospitality: { companies: 9, audience: 900, reach: 400 }, government: { companies: 2, audience: 700, reach: 500 }, membership: { companies: 3, audience: 600, reach: 300 }, real_estate: { companies: 4, reach: 350 } }), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R1');
+  assert.deepEqual([both.map(r => r.vertical), both[0].why, both[0].numbers.reach, both[0].numbers.employees, both[0].numbers.cuts], [['peo_platforms', 'hospitality', 'government', 'membership', 'real_estate'],
+    'Because PEO · platforms has 42 known companies - reach 6,930,794 (partners) · employees 800 - reach at or above the 50th percentile of the 7 verticals (350) and employees at or above the 50th percentile of the 7 verticals (600) - and no campaign has been filed to it. Live means a send in the last 14 days.', 6930794, 800, { employees: 600, reach: 350 }]);
+  assert.match(both[3].why, /^Because Membership has 3 known companies - reach 300 \(partners\) · employees 600 - employees at or above the 50th percentile of the 7 verticals \(600\) - and/, 'a unit under its cut is not named');
+  assert.match(both[4].why, /^Because Real estate has 4 known companies - reach 350 \(partners\) - reach at or above the 50th percentile of the 7 verticals \(350\) - and/, 'reach alone qualifies when its cut is above zero');
+  // Stage 2 choice 1: a unit whose median is 0 is no cut - not tested, not named; a vertical never qualifies on it
+  const zero = recommendations({ campaigns: [], verticals: SEVEN({ peo_platforms: { companies: 42, audience: 800, reach: 6930794 }, government: { companies: 2, audience: 700 }, hospitality: { companies: 2, audience: 900 }, membership: { companies: 2, audience: 600 }, real_estate: { companies: 4, reach: 350 } }), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R1');
+  assert.deepEqual([zero.map(r => r.vertical), zero.every(r => !/reach at or above|\(0\)/.test(r.why)), zero[1].numbers.cuts], [['hospitality', 'peo_platforms', 'government', 'membership'], true, { employees: 600, reach: 0 }]);
+  assert.deepEqual(recommendations({ campaigns: [], verticals: SEVEN({ real_estate: { companies: 4, reach: 350 }, government: { companies: 2, audience: 700 } }), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R1'), [], 'both medians are 0: R1 says nothing');
   assert.ok(!/7,?731,?594|6,?931,?594/.test(JSON.stringify(both)), 'reach and employees are never added');
   assert.ok(!r1.some(r => r.rule === 'R1' && r.vertical === 'hospitality'), 'a vertical with a live campaign is left alone');
   assert.ok(!r1.some(r => r.rule === 'R1' && ['real_estate', 'membership', 'wealth_banks_credit_unions'].includes(r.vertical)), 'the median itself is in (Government, 700); a vertical with no known audience is never suggested');
   const strict = recommendations({ campaigns: [], verticals, lines, thresholds: { ...T, audience_pct: 100, live_days: 7 }, today: TODAY }).filter(r => r.rule === 'R1');
-  assert.deepEqual([strict.map(r => r.vertical), /100th percentile of the seven verticals \(190,000\)/.test(strict[0].why), /no campaign has been filed to it\. Live means a send in the last 7 days\.$/.test(strict[0].why)], [['brokers_consultants'], true, true]);
+  assert.deepEqual([strict.map(r => r.vertical), /100th percentile of the 7 verticals \(190,000\)/.test(strict[0].why), /no campaign has been filed to it\. Live means a send in the last 7 days\.$/.test(strict[0].why)], [['brokers_consultants'], true, true]);
   // R2: a plan line behind pace that no live campaign serves
   const behind = [{ id: 'L1', name: 'Meetings with target accounts', vertical: null, parent_id: null, status: 'behind', to_date: 2, target: 31, expected: 6.4, measure: { kind: 'funnel' } }, { id: 'L3', name: 'Hospitality', vertical: 'hospitality', parent_id: 'L1', status: 'behind', to_date: 0, target: 10, expected: 2, measure: { kind: 'funnel' } }];
   const r2 = recommendations({ campaigns: [camp('Hotels', { vertical: 'hospitality', status: 'live', last_sent_on: '2026-11-18' })], verticals: SEVEN(), lines: behind, thresholds: T, today: TODAY }).filter(r => r.rule === 'R2');
@@ -235,18 +262,19 @@ test('K5 R1-R5 each fire on a fixture and say why in counts with their bases; "t
   assert.deepEqual([few.length, few[0].too_few, few[0].why, few[0].numbers], [1, true, 'Too few to rely on: the largest campaign with its whole history reached 32 people, and a rate is read from 50 people or more.', { largest: 32, min_people: 50, partial_left_out: 0 }]);
   const big = [camp('Fintech', { metrics: { people: 285, accounts: 185, replies: { n: 3, of: 285 }, visited: { n: 20, of: 185 }, visited_one_step: 0 } }), camp('Car Rental', { angle: 'Retention', metrics: { people: 234, accounts: 34, replies: { n: 5, of: 234 }, visited: { n: 2, of: 34 }, visited_one_step: 0 } }), camp('Small', { metrics: { people: 12, accounts: 12, replies: { n: 6, of: 12 }, visited: { n: 6, of: 12 }, visited_one_step: 0 } })];
   const r3 = recommendations({ campaigns: big, verticals: SEVEN({ real_estate: { untouched: 14 }, membership: { untouched: 3 } }), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
-  assert.deepEqual([r3.suggestion, r3.why, r3.numbers.by, r3.vertical], ['Repeat the shape of “Car Rental” in Real estate', 'Because 5 of 234 people replied - the best of 2 campaigns that reached 50 people or more (5 steps, 3 days between steps); Real estate has the most known companies not yet approached, 14.', 'reply', 'real_estate']);
-  assert.equal(recommendations({ campaigns: big, verticals: SEVEN(), lines, thresholds: { ...T, min_people: 10 }, today: TODAY }).find(r => r.rule === 'R3').suggestion, 'Repeat the shape of “Small”', 'the base is the setting');
+  assert.deepEqual([r3.suggestion, r3.why, r3.numbers.by, r3.vertical], ['Repeat the shape of “Car Rental” in Real estate', 'Because 5 of 234 people replied - the best of 2 campaigns that read Scale (5 steps, 3 days between steps); Real estate has the most known companies not yet approached, 14.', 'reply', 'real_estate']);
+  assert.equal(recommendations({ campaigns: big, verticals: SEVEN(), lines, thresholds: { ...T, min_people: 300 }, today: TODAY }).find(r => r.rule === 'R3').too_few, true, 'the base is the setting');
+  assert.equal(recommendations({ campaigns: big, verticals: SEVEN(), lines, thresholds: { ...T, min_people: 10 }, today: TODAY }).find(r => r.rule === 'R3').suggestion, 'Repeat the shape of “Car Rental”', 'K4: a campaign that is Too small is never the shape to repeat, whatever its rate');
   // a campaign with partial history is never the shape to repeat: its people are the ones who answered
   const withOld = [...big, camp('Old gyms', { metrics: { partial: true, people: 107, accounts: 39, replies: { n: 40, of: 107 }, visited: { n: 9, of: 39 }, visited_one_step: 0 } })];
   const r3old = recommendations({ campaigns: withOld, verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
   assert.deepEqual([r3old.suggestion, r3old.numbers.partial_left_out, r3old.why.endsWith(' 1 campaign with partial history is left out: the people held for it are the ones who answered.')], ['Repeat the shape of “Car Rental”', 1, true]);
   const onlyOld = recommendations({ campaigns: [withOld[3]], verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
   assert.deepEqual([onlyOld.too_few, onlyOld.numbers], [true, { largest: 0, min_people: 50, partial_left_out: 1 }]);
-  const silent = recommendations({ campaigns: big.map(c => ({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people }, visited: { n: 0, of: c.metrics.accounts } } })), verticals: SEVEN({ real_estate: { untouched: 14 } }), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
-  assert.deepEqual([silent.no_signal, silent.vertical, silent.why], [true, null, 'Because none of the 2 campaigns that reached 50 people or more drew a counted reply or a visit after it.']);
-  const noReply = recommendations({ campaigns: big.map(c => ({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people } } })), verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
-  assert.deepEqual([noReply.numbers.by, noReply.why], ['visited', 'Because 20 of 185 companies visited after it and none of the campaigns drew a reply - the best of 2 campaigns that reached 50 people or more (5 steps, 3 days between steps).']);
+  const silent = recommendations({ campaigns: big.map(c => judged({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people }, visited: { n: 0, of: c.metrics.accounts } } })), verticals: SEVEN({ real_estate: { untouched: 14 } }), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
+  assert.deepEqual([silent.no_signal, silent.vertical, silent.why], [true, null, 'Because none of the 2 campaigns that reached 50 people or more reads Scale: 1 reply per hundred contacts, from 100 contacts up.']);
+  const noReply = recommendations({ campaigns: big.map(c => judged({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people } } })), verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
+  assert.deepEqual([noReply.no_signal, noReply.suggestion], [true, 'No campaign shape to repeat yet'], 'visits alone never make a shape to repeat: the verdict reads replies');
   // R4: approached, and quiet past the setting
   const r4 = recommendations({ campaigns: [camp('PEO Sept', { vertical: 'peo_platforms', last_sent_on: '2026-09-10' }), camp('Gov Nov', { vertical: 'government', last_sent_on: '2026-11-01' })], verticals: SEVEN({ peo_platforms: { approached: 21 }, government: { approached: 4 }, membership: { approached: 1 } }), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R4');
   assert.deepEqual(r4.map(r => [r.suggestion, r.why]), [['Go back to PEO · platforms', 'Because 21 companies in PEO · platforms have been approached and its last campaign sent on 2026-09-10, more than 60 days ago.'], ['Go back to Membership', 'Because 1 company in Membership has been approached and no campaign is filed to it (quiet is 60 days without a send).']]);
@@ -273,27 +301,39 @@ test('K5 R1-R5 each fire on a fixture and say why in counts with their bases; "t
 test('the rules over the routes: the verticals as the records and the Funnel know them, the brief on every row, Plan it = one to-do on the plan line through applyTodo; the thresholds are the owner’s and empty is the default', async () => {
   const line = { id: id(50), name: 'Meetings', level: 'company', vertical: null, parent_id: null, status: 'behind', to_date: 0, target: 31, expected: 4, measure: { kind: 'funnel', key: 'meeting' } };
   stub([line, { ...line, id: id(52), level: 'quarter', name: 'Q4' }]);
-  const sb = db();
+  // 13 verticals and three companies with a size: the cut is read at the 90th percentile here so one vertical clears it
+  const sb = db({ sales_settings: [{ business_id: B, campaign_audience_pct: 90 }] });
   await syncCampaigns(sb, { businessId: B, now: NOV20 });
   const facts = verticalFacts({ records: new Map([['employer:1', { kind: 'employer', vertical: 'hospitality' }], ['employer:2', { kind: 'employer', vertical: 'hospitality' }], ['partner:9', { kind: 'partner', vertical: 'brokers_consultants' }]]), sizes: new Map([['employer:1', 100], ['partner:9', 9000]]), companies: [{ key: 'employer:1', aliases: ['employer:1'], vertical: 'hospitality' }] });
   assert.deepEqual(facts.filter(v => v.companies).map(v => [v.vertical, v.companies, v.audience.sum, v.audience.unknown, v.partner_reach.sum, v.approached, v.untouched]), [['hospitality', 2, 100, 1, 0, 1, 1], ['brokers_consultants', 1, 0, 0, 9000, 0, 1]]);
   const r = await loadRecommendations(sb, B, { now: NOV20 });
-  assert.deepEqual(r.verticals.filter(v => v.companies).map(v => [v.word, v.companies, v.audience.sum, v.partner_reach.sum, v.approached, v.untouched]), [['Hospitality', 2, 1200, 0, 2, 0], ['Wealth · banks · credit unions', 1, 5000, 0, 1, 0], ['Brokers · consultants', 1, 0, 9000, 0, 1]]);
-  assert.deepEqual(r.recommendations.map(x => [x.rule, x.vertical, x.serves?.name ?? null]), [['R1', 'brokers_consultants', 'Meetings'], ['R1', 'hospitality', 'Meetings'], ['R3', null, null], ['R5', 'hospitality', 'Meetings']]);
+  assert.deepEqual(r.verticals.filter(v => v.companies).map(v => [v.word, v.companies, v.audience.sum, v.partner_reach.sum, v.approached, v.untouched]), [['Hospitality', 2, 1200, 0, 2, 0], ['Brokers · consultants', 1, 0, 9000, 0, 1], ['Financial services', 1, 5000, 0, 1, 0]]);
+  assert.deepEqual(r.recommendations.map(x => [x.rule, x.vertical, x.serves?.name ?? null]), [['R1', 'hospitality', 'Meetings'], ['R3', null, null], ['R5', 'hospitality', 'Meetings']]);
+  assert.match(r.recommendations[0].why, /employees at or above the 90th percentile of the 13 verticals \(1,200\) - and no campaign there has sent since Nov 2026\./, 'reach is not named: its cut is 0 (one partner holds all of it)');
+  assert.deepEqual([r.verticals.length, r.verticals.some(v => v.vertical === 'general'), r.drafts.map(x => [x.name, x.status, x.verdict_word, x.steps])], [13, false, [['Never sent', 'draft', 'Draft', null]]]);
   assert.ok(r.recommendations.every(x => x.brief.startsWith('Campaign brief - ') && x.brief.includes(x.why)) && r.recommendations.find(x => x.rule === 'R3').too_few);
   assert.ok(!r.recommendations.some(x => x.rule === 'R2'), 'V2 Fintech is live and the company-wide line is a funnel line: it is served');
   noAddress(r.recommendations, 'the recommendations');
-  const planned = await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'brokers_consultants' } });
+  const planned = await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'hospitality' } });
   assert.deepEqual([planned.status, planned.body.todo.text, planned.body.todo.link_type, planned.body.todo.link_id, sb.db.sales_week_goals.map(t => [t.kind, t.status, t.owner_user_id, t.origin, t.week_start, t.due_date]), sb.db.sales_todo_events.map(e => [e.kind, e.origin, e.actor_user_id])],
-    [201, 'Plan a campaign: A campaign for Brokers · consultants', 'plan_goal', id(50), [['todo', 'open', CY, 'plan', '2026-11-16', '2026-11-20']], [['create', 'plan', CY]]]);
-  assert.deepEqual([(await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'government' } })).status, (await planRecommendation(sb, { ...as(CY), body: { rule: 'R3' } })).status, sb.db.sales_week_goals.length, sb.db.sales_campaigns.length], [409, 400, 1, 3], 'a row that is not on the list plans nothing; nothing is created in Apollo or in the campaigns');
+    [201, 'Plan a campaign: A campaign for Hospitality', 'plan_goal', id(50), [['todo', 'open', CY, 'plan', '2026-11-16', '2026-11-20']], [['create', 'plan', CY]]]);
+  assert.deepEqual([(await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'government' } })).status, (await planRecommendation(sb, { ...as(CY), body: { rule: 'R3' } })).status, sb.db.sales_week_goals.length, sb.db.sales_campaigns.length], [409, 400, 1, 4], 'a row that is not on the list plans nothing; nothing is created in Apollo or in the campaigns');
   // thresholds
-  assert.deepEqual(await loadThresholds(sb, B), { ...DEFAULT_THRESHOLDS, set: {} });
-  const saved = await saveThresholds(sb, { businessId: B, body: { live_days: 30, min_people: 2 } });
-  assert.deepEqual([saved.status, saved.body.thresholds], [200, { live_days: 30, min_people: 2, quiet_days: 60, audience_pct: 50, set: { live_days: 30, min_people: 2 } }]);
+  const NONE = { proven: null, untested: null, too_little: null, keep_testing: null, not_working: null };
+  assert.deepEqual(await loadThresholds(sb, B), { ...DEFAULT_THRESHOLDS, audience_pct: 90, set: { audience_pct: 90 }, bonuses: NONE });
+  assert.deepEqual([DEFAULT_THRESHOLDS.verdict_min_contacts, DEFAULT_THRESHOLDS.verdict_replies_per_100, DEFAULT_THRESHOLDS.verdict_stop_contacts, DEFAULT_THRESHOLDS.visitor_window_days, DEFAULT_THRESHOLDS.visitor_untouched_days], [100, 1, 300, 7, 2], 'the plan’s own figures');
+  const saved = await saveThresholds(sb, { businessId: B, body: { live_days: 30, min_people: 2, verdict_min_contacts: 2 } });
+  assert.deepEqual([saved.status, saved.body.thresholds], [200, { ...DEFAULT_THRESHOLDS, live_days: 30, min_people: 2, verdict_min_contacts: 2, audience_pct: 90, set: { live_days: 30, min_people: 2, audience_pct: 90, verdict_min_contacts: 2 }, bonuses: NONE }]);
   const after = await loadRecommendations(sb, B, { now: NOV20 });
-  assert.deepEqual([after.campaigns.find(c => c.name === 'Hotels 5-Step').status, after.recommendations.find(x => x.rule === 'R3').too_few ?? false, after.recommendations.find(x => x.rule === 'R3').numbers.campaign_id === sb.db.sales_campaigns.find(c => c.sequence_id === 'S1').id], ['live', false, true], 'the settings move the reading: a 30-day window makes Hotels live, a base of 2 reads a rate');
+  assert.deepEqual([after.campaigns.find(c => c.name === 'Hotels 5-Step').status, after.recommendations.find(x => x.rule === 'R3').too_few ?? false, after.recommendations.find(x => x.rule === 'R3').numbers.campaign_id === sb.db.sales_campaigns.find(c => c.sequence_id === 'S1').id], ['live', false, true], 'the settings move the reading: a 30-day window makes Hotels live, a base of 2 contacts reads its 1 reply of 3 as Scale');
+  assert.deepEqual(after.campaigns.map(c => [c.name, c.verdict, c.verdict_line]), [['V2 Fintech', 'keep_testing', '0 replies of 2 contacts - Keep testing'], ['Hotels 5-Step', 'scale', '1 reply of 3 contacts - Scale'], ['Retail (A)', 'partial_history', '0 replies · 1 answered of ? delivered - Partial history']]);
   assert.deepEqual([(await saveThresholds(sb, { businessId: B, body: { live_days: null } })).body.thresholds.live_days, (await saveThresholds(sb, { businessId: B, body: { live_days: 0 } })).status, (await saveThresholds(sb, { businessId: B, body: { min_people: 2.5 } })).status, (await saveThresholds(sb, { businessId: B, body: { tolerance: 3 } })).status, (await saveThresholds(sb, { businessId: B, body: {} })).status], [14, 400, 400, 400, 400]);
+  // the one decimal threshold, and the five bonuses: no default, a whole number inside the range, R6 silent until all five
+  assert.deepEqual([(await saveThresholds(sb, { businessId: B, body: { verdict_replies_per_100: 2.5 } })).body.thresholds.verdict_replies_per_100, (await saveThresholds(sb, { businessId: B, body: { verdict_replies_per_100: 0 } })).status, (await saveThresholds(sb, { businessId: B, body: { bonus_proven: 500 } })).status, (await saveThresholds(sb, { businessId: B, body: { bonus_proven: 2.5 } })).status], [2.5, 400, 400, 400]);
+  const four = await saveThresholds(sb, { businessId: B, body: { bonus_proven: 25, bonus_untested: 15, bonus_too_little: 10, bonus_keep_testing: 5 } });
+  assert.deepEqual([four.body.thresholds.bonuses, (await loadRecommendations(sb, B, { now: NOV20 })).buckets], [{ proven: 25, untested: 15, too_little: 10, keep_testing: 5, not_working: null }, { set: false, note: BONUSES_NOT_SET, rows: [] }]);
+  assert.deepEqual((await saveThresholds(sb, { businessId: B, body: { bonus_not_working: -10 } })).body.thresholds.bonuses.not_working, -10);
+  assert.deepEqual((await loadRecommendations(sb, B, { now: NOV20 })).buckets, { set: true, note: null, rows: [] }, 'all five typed, and no vertical line is split under a company goal here');
 });
 
 // ── Stage 2: the Stage 1 rulings in words, and the reads the screens, Scout and the emails share ─────────────────────
@@ -327,7 +367,7 @@ test('Stage 2 reads: the list carries the words and this week; the plan band’s
     ['Retail (A)', { n: 0, base: null, note: RATE_PARTIAL }, '1 answered of ? delivered', '0 employees · 1 unknown', { week_start: '2026-11-16', delivered: 0, replies: 0 }]]);
   // the week of Nov 9: V2 Fintech delivered 2
   const week = await campaignsThisWeek(sb, B, { now: Date.parse('2026-11-13T20:00:00Z') });
-  assert.deepEqual(week, { week_start: '2026-11-09', live: 2, delivered: 2, replies: 0, rows: [{ name: 'V2 Fintech', vertical_word: 'Wealth · banks · credit unions', delivered: 2, replies: 0 }, { name: 'Hotels 5-Step', vertical_word: 'Hospitality', delivered: 0, replies: 0 }] });
+  assert.deepEqual(week, { week_start: '2026-11-09', live: 2, delivered: 2, replies: 0, rows: [{ name: 'V2 Fintech', vertical_word: 'Financial services', delivered: 2, replies: 0 }, { name: 'Hotels 5-Step', vertical_word: 'Hospitality', delivered: 0, replies: 0 }] });
   // the plan band: V2 Fintech is live and unlinked -> the company-wide line by rule; Hotels (paused) only once a member links it to the vertical line under it
   const s1 = sb.db.sales_campaigns.find(c => c.sequence_id === 'S1');
   const before = (await planCampaigns(sb, B, { year: 2026, now: NOV20 })).body;
@@ -347,7 +387,7 @@ test('Stage 2 reads: the list carries the words and this week; the plan band’s
   await assert.rejects(companyCampaigns(sb, B, { type: 'employer', id: O1, now: NOV20 + 11 * 60e3 }), /not read again/, 'past the window it reads again');
   stub([top, hotels]);
   const snap = await campaignSnapshot(sb, B, { now: NOV20 });
-  assert.deepEqual(snap.map(c => [c.name, c.vertical_word, c.status, c.partial, c.accounts, c.people, c.delivered, c.replies, c.visited, c.employees, c.partner_reach]), [['V2 Fintech', 'Wealth · banks · credit unions', 'live', false, 2, 2, 2, 0, 0, 5000, 0], ['Hotels 5-Step', 'Hospitality', 'paused', false, 3, 3, 4, 1, 2, 1200, 0], ['Retail (A)', null, 'done', true, 1, 1, 8, 0, 0, 0, 0]]);
+  assert.deepEqual(snap.map(c => [c.name, c.vertical_word, c.status, c.partial, c.accounts, c.people, c.delivered, c.replies, c.visited, c.employees, c.partner_reach]), [['V2 Fintech', 'Financial services', 'live', false, 2, 2, 2, 0, 0, 5000, 0], ['Hotels 5-Step', 'Hospitality', 'paused', false, 3, 3, 4, 1, 2, 1200, 0], ['Retail (A)', 'Retail', 'done', true, 1, 1, 8, 0, 0, 0, 0]]);
   campaignReads.rows = async () => { throw new Error('down'); };
   assert.deepEqual([await campaignsThisWeek(sb, B, { now: NOV20 }), await campaignSnapshot(sb, B, { now: NOV20 })], [null, null], 'a failure costs the email and the snapshot nothing');
   noAddress([list, week, before, band, mine, snap], 'a Stage 2 read');
@@ -378,12 +418,182 @@ test('K4e Scout: a campaign question reads the campaign list and nothing else - 
   assert.deepEqual([running.items.map(i => i.title), running.read, /3 filed · 1 live · 1 paused · 1 done · 1 with partial history · live = a send in the last 14 days/.test(running.items[0].text)], [['Campaigns', 'V2 Fintech', 'How a campaign is read'], 'goals/campaigns · 3 campaigns · 1 shown (live)', true]);
   const named = await run('how did the Hotels campaign do');
   assert.deepEqual([campaignNamed(parse('how did the Hotels campaign do')), named.items.map(i => i.title).slice(1, -1)], [['hotels'], ['Hotels 5-Step']]);
-  assert.match(named.items[1].text, /^campaign · Hotels 5-Step · paused · Hospitality · employer · owner Jack · first send 2026-11-02 · last send 2026-11-05 · 3 companies · 3 people · delivered 4 · human opens 1 of 4 delivered · replies 1 of 3 people · visited after 2 of 3 companies · meetings 0 of 3 companies · audience 1,200 employees · 1 unknown · 2 steps, 3 days between$/);
+  assert.match(named.items[1].text, /^campaign · Hotels 5-Step · paused · Hospitality · employer · owner Jack · first send 2026-11-02 · last send 2026-11-05 · 3 companies · 3 people · delivered 4 · human opens 1 of 4 delivered · replies 1 of 3 people · visited after 2 of 3 companies · meetings 0 of 3 companies · audience 1,200 employees · 1 unknown · verdict: 1 reply of 3 contacts - Too small · 2 steps, 3 days between$/);
   const most = await run('which campaign got the most replies');
   assert.deepEqual([most.items.map(i => i.title).slice(1, -1), most.read, / ranked by replies, a count$/.test(most.items[0].text)], [['Hotels 5-Step', 'Retail (A)', 'V2 Fintech'], 'goals/campaigns · 3 campaigns · 3 shown · by replies', true]);
   const old = most.items.find(i => i.title === 'Retail (A)').text;
-  assert.ok(old.includes('replies 0 · rate not comparable · partial history') && old.includes('1 answered of ? delivered') && !/replies 0 of/.test(old));
+  assert.ok(old.includes('replies 0 · visited after 0 · meetings 0 · rate not comparable · partial history (1 answered of ? delivered)') && !/replies 0 of/.test(old) && old.split('rate not comparable').length === 2, 'D1: a partial campaign says so once');
   assert.match((await run('how did the Zebra campaign do')).items[0].text, /no campaign is named like "zebra"/);
   assert.ok(most.items.every(i => i.entity === 'campaign') && typeof OPENERS.campaign === 'function');
   noAddress([running, named, most], 'a Scout campaign row');
+});
+
+// ── Stage 2b.1: bucket codes, the engine, the verdict, drafts, R6, a meeting's source ─────────────────────────────────
+test('K2 a bucket code at the head of a name files the campaign before any other rule: 16 codes, bracketed or bare; a bare code with no hyphen only in capitals; the code names the kind and the engine too', () => {
+  assert.deepEqual([BUCKETS.length, new Set(BUCKETS.map(b => b.code)).size, BUCKETS.every(b => ENGINES.includes(b.engine) && ['employer', 'partner'].includes(b.kind) && (b.vertical === null || VERTICALS.includes(b.vertical))), BUCKETS.filter(b => !b.vertical).map(b => b.code)], [16, 16, true, ['INB-VIS', 'INT-NEW']]);
+  const code = name => bucketForName(name)?.code ?? null;
+  assert.deepEqual(['[EMP-FIT] Gyms West', '[emp-fit] gyms', 'EMP-FIT Gyms', 'emp-fit: gyms', 'EMP-FIT – Gyms', 'FS-BANK', '[RE] Agents', '[re] agents', 'RE Agents West', 'GOV HR leaders', 'Re-engage old leads', 're engagement', 'Gov Wellness — 20-Min Ask', 'EMP-FITNESS x', '[EMP-FIT gyms', 'EMP-FIT] gyms', 'HomeLover 5-Step - Fitness', 'V2 EMP-FIT gyms', '', null].map(code),
+    ['EMP-FIT', 'EMP-FIT', 'EMP-FIT', 'EMP-FIT', 'EMP-FIT', 'FS-BANK', 'RE', 'RE', 'RE', 'GOV', null, null, null, null, null, null, null, null, null, null]);
+  const d = (name, companies = []) => { const r = deriveCampaign({ name, companies }); return [r.bucket_code, r.vertical, r.vertical_via, r.vertical_why, r.kind, r.engine]; };
+  // the code beats a majority that says otherwise, and beats the words of the name
+  assert.deepEqual(d('[EMP-FIT] Retail stores', [co('retail'), co('retail'), co('retail')]), ['EMP-FIT', 'fitness', 'code', 'its name starts with EMP-FIT', 'employer', 'outbound']);
+  assert.deepEqual(d('PRT-BRK Brokers Q1', [co(null), co(null)]), ['PRT-BRK', 'brokers_consultants', 'code', 'its name starts with PRT-BRK', 'partner', 'partner']);
+  assert.deepEqual(d('[PRT-RR] Rental Rewards'), ['PRT-RR', 'membership', 'code', 'its name starts with PRT-RR', 'partner', 'partner']);
+  // INB-VIS and INT-NEW name no vertical: the accounts decide, then the name; the kind and the engine are still the code's
+  assert.deepEqual(d('INB-VIS warm visitors', [co('tech'), co('tech'), co(null)]), ['INB-VIS', 'tech', 'majority', '2 of 3 companies', 'employer', 'visitor']);
+  assert.deepEqual(d('[INT-NEW] new benefits leaders - retail', [co(null)]), ['INT-NEW', 'retail', 'name', 'its name', 'employer', 'outbound']);
+  assert.deepEqual(d('INB-VIS warm visitors'), ['INB-VIS', null, null, 'no company of it has a vertical', 'employer', 'visitor']);
+  // no code: the majority, then the name by the campaign's kind, then none; every sequence is outbound
+  assert.deepEqual(d('Bank HR leaders', [co(null, 'partner'), co(null, 'partner')]), [null, 'wealth_banks_credit_unions', 'name', 'its name', 'partner', 'outbound']);
+  assert.deepEqual(d('Bank HR leaders', [co(null), co(null)]), [null, 'financial_services', 'name', 'its name', 'employer', 'outbound']);
+  assert.deepEqual(d('HomeLover 5-Step - Rental Rewards'), [null, null, null, 'no company of it has a vertical', null, 'outbound']);
+});
+
+test('K2 over the sync: a renamed sequence files by its code on the next sync; a typed vertical still wins over the code; the row stores the code and the rule that fired', async () => {
+  stub();
+  const sb = db();
+  await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  const row = seq => sb.db.sales_campaigns.find(c => c.sequence_id === seq);
+  assert.deepEqual([row('S1').bucket_code ?? null, row('S1').vertical, row('S1').vertical_via, row('S1').engine], [null, 'hospitality', 'majority', 'outbound']);
+  await updateCampaign(sb, { ...as(CY), id: row('S2').id, body: { vertical: 'government' } });
+  sb.db.sales_raw_snapshots[0].payload = SNAPSHOT.map(x => (x.id === 'S1' ? { ...x, name: '[EMP-FIT] Hotels 5-Step' } : x.id === 'S2' ? { ...x, name: 'EMP-RET V2 Fintech' } : x.id === 'SX' ? { ...x, name: '[PRT-BRK] Brokers first test' } : x));
+  const synced = await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  assert.deepEqual(synced.updated.map(u => [u.name, [...u.changed].sort(), u.vertical, u.vertical_via, u.vertical_why]), [
+    ['[EMP-FIT] Hotels 5-Step', ['bucket_code', 'name', 'vertical', 'vertical_via'], 'fitness', 'code', 'its name starts with EMP-FIT'],
+    ['EMP-RET V2 Fintech', ['bucket_code', 'name'], 'government', 'typed', 'its name starts with EMP-RET'],
+    ['[PRT-BRK] Brokers first test', ['bucket_code', 'engine', 'kind', 'name', 'vertical', 'vertical_via'], 'brokers_consultants', 'code', 'its name starts with PRT-BRK']]);
+  assert.deepEqual([[row('S1').bucket_code, row('S1').vertical, row('S1').vertical_via, row('S1').kind], [row('S2').bucket_code, row('S2').vertical, row('S2').vertical_via, row('S2').vertical_typed], [row('SX').bucket_code, row('SX').status, row('SX').kind, row('SX').engine, row('SX').verdict]],
+    [['EMP-FIT', 'fitness', 'code', 'employer'], ['EMP-RET', 'government', 'typed', true], ['PRT-BRK', 'draft', 'partner', 'partner', 'draft']]);
+  assert.deepEqual(sb.db.sales_campaign_events.filter(e => e.kind === 'sync').map(e => e.after.bucket_code), ['EMP-FIT', 'EMP-RET', 'PRT-BRK']);
+  // handing the vertical back reads the code
+  await updateCampaign(sb, { ...as(CY), id: row('S2').id, body: { vertical: null } });
+  assert.deepEqual([row('S2').vertical, row('S2').vertical_via, row('S2').vertical_typed], ['retail', 'code', false]);
+  const list = (await listCampaigns(sb, B, { now: NOV20 })).body;
+  assert.deepEqual([list.campaigns.map(c => [c.name, c.bucket_code, c.engine, c.engine_word]), list.drafts.map(c => [c.name, c.bucket_code, c.vertical_word, c.kind, c.engine_word, c.verdict, c.verdict_line, c.active_in_apollo])],
+    [[['EMP-RET V2 Fintech', 'EMP-RET', 'outbound', 'Outbound'], ['[EMP-FIT] Hotels 5-Step', 'EMP-FIT', 'outbound', 'Outbound'], ['Retail (A)', null, 'outbound', 'Outbound']], [['[PRT-BRK] Brokers first test', 'PRT-BRK', 'Brokers · consultants', 'partner', 'Partner', 'draft', 'No send yet - Draft', true]]]);
+  noAddress(list, 'the list with its drafts');
+});
+
+test('K5 drafts: a sequence the snapshot lists with no send is filed as a draft - no number, no place in a rate or a median; its first send makes it a campaign on the next sync; R1 and R2 say a draft exists; one draft reads as itself', async () => {
+  stub();
+  const sb = db({ sales_settings: [{ business_id: B, campaign_audience_pct: 90 }] });
+  sb.db.sales_raw_snapshots[0].payload = [...SNAPSHOT.filter(x => x.id !== 'SX'), { id: 'SX', name: 'Hotel groups - first test', active: false, archived: false, num_steps: 4, created_at: '2026-11-12T10:00:00Z' }];
+  const first = await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  const draftRow = sb.db.sales_campaigns.find(c => c.sequence_id === 'SX');
+  assert.deepEqual([first.drafts, draftRow.status, draftRow.vertical, draftRow.vertical_via, draftRow.started_on ?? null, draftRow.owner_user_id ?? null, draftRow.verdict], [1, 'draft', 'hospitality', 'name', null, null, 'draft']);
+  const list = (await listCampaigns(sb, B, { now: NOV20 })).body;
+  assert.deepEqual([list.campaigns.length, list.campaigns.some(c => c.status === 'draft'), list.drafts.map(x => [x.name, x.vertical_word, x.steps, x.built_on, x.active_in_apollo, 'metrics' in x])], [3, false, [['Hotel groups - first test', 'Hospitality', 4, '2026-11-12', false, false]]]);
+  const one = (await getCampaign(sb, B, { id: draftRow.id, now: NOV20 })).body;
+  assert.deepEqual([one.draft, one.campaign.status, one.accounts, one.steps, one.senders, one.events.map(e => e.kind)], [true, 'draft', [], [], [], ['create']]);
+  const r = await loadRecommendations(sb, B, { now: NOV20 });
+  const r1 = r.recommendations.find(x => x.rule === 'R1');
+  assert.deepEqual([r1.vertical, r1.draft?.name, r1.why.endsWith(' A draft exists: “Hotel groups - first test”.'), r.campaigns.length, r.drafts.length], ['hospitality', 'Hotel groups - first test', true, 3, 1]);
+  stub([{ id: id(50), year: 2026, name: 'Meetings', level: 'company', vertical: null, parent_id: null, status: 'on_pace', measure: { kind: 'funnel', key: 'meeting' } }]);
+  const planned = await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'hospitality' } });
+  assert.equal(planned.body.todo.text, 'Plan a campaign: A campaign for Hospitality - the draft “Hotel groups - first test” is built');
+  // the draft sends: the next sync makes it a campaign with dates, an owner and a verdict
+  campaignReads.rows = async () => ({ ...rows(), delivered: [...rows().delivered, d('m30', 'c1', 'a1', '2026-11-19', 'SX', 1)] });
+  sb.db.sales_email_daily_counts.push({ business_id: B, day: '2026-11-19', mailbox: box('jack'), sequence_id: 'SX', step: 1, delivered: 1, hard_bounced: 0, spam_blocked: 0, opened: 0, replied: 0 });
+  const sent = await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  const now = sb.db.sales_campaigns.find(c => c.sequence_id === 'SX');
+  assert.deepEqual([sent.drafts, sent.created.length, now.id === draftRow.id, now.status, now.started_on, now.owner_user_id, now.verdict, now.vertical, now.vertical_via], [0, 0, true, 'live', '2026-11-19', JACK, 'too_small', 'hospitality', 'majority']);
+  assert.deepEqual([(await listCampaigns(sb, B, { now: NOV20 })).body.drafts.length, (await listCampaigns(sb, B, { now: NOV20 })).body.campaigns.length], [0, 4]);
+});
+
+test('K3a the engine, in order: typed, a partner referral, a visit before our first touch, a first email, else none; the funnel says it per company and whether the first email was a sequence step', () => {
+  assert.deepEqual([engineOf({ typed: 'referral', sourceKinds: ['partner_referral'], inboundBefore: true, firstKind: 'email' }), engineOf({ sourceKinds: ['website', 'partner_referral'], inboundBefore: true, firstKind: 'email' }), engineOf({ sourceKinds: ['website'], inboundBefore: true, firstKind: 'email' }),
+    engineOf({ firstKind: 'email' }), engineOf({ firstKind: 'call' }), engineOf({ firstKind: 'meeting' }), engineOf({ typed: 'direct', firstKind: 'call' }), engineOf()],
+    [{ engine: 'referral', via: 'typed' }, { engine: 'partner', via: 'source' }, { engine: 'visitor', via: 'visit' }, { engine: 'outbound', via: 'email' }, { engine: null, via: null }, { engine: null, via: null }, { engine: null, via: null }, { engine: null, via: null }]);
+  const base = rows();
+  const mine = { ...base, opportunities: base.opportunities.map(o => (o.id === O4 ? { ...o, source_kind: 'partner_referral' } : o.id === O3 ? { ...o, engine: 'network', engine_typed: true, source_kind: 'partner_referral' } : o.id === O1 ? { ...o, engine: 'visitor', engine_typed: false } : o)) };
+  const by = Object.fromEntries(accountFunnel(mine).map(c => [c.name, [c.engine, c.engine_via, c.first_touch_kind, c.first_touch_sequence]]));
+  assert.deepEqual(by, { 'Bank B': ['visitor', 'visit', 'email', true], 'Hotel A': ['outbound', 'email', 'email', true], 'Hotel D': ['partner', 'source', 'email', true], 'Plain C': ['network', 'typed', 'email', true], 'Zeta Corp': ['outbound', 'email', 'email', true] },
+    'Bank B was on the site on Nov 1, before its first email on Nov 10; a stored engine nobody typed (Hotel A) is not read back - the derivation is');
+  // an email of ours that is not an Apollo step, and a first touch that is a call
+  const other = { ...base, delivered: base.delivered.filter(x => x.account_id !== 'a1'), messages: base.messages.filter(m => m.contact_id !== 'c1'), replies: [], outlook: [{ graph_id: 'g1', internet_message_id: 'i1', user_id: JACK, occurred_at: '2026-11-01T17:00:00Z', external_domains: ['hotela.test'] }],
+    partners: base.partners, partnerEvents: [{ id: id(70), goal_id: G1, event: 'touch', at: '2026-11-03T18:00:00Z', touch_type: 'call', by_user: JACK, meta: null }] };
+  const f = Object.fromEntries(accountFunnel(other).map(c => [c.name, [c.engine, c.first_touch_kind, c.first_touch_sequence]]));
+  assert.deepEqual([f['Hotel A'], f['Broker Co']], [['outbound', 'email', false], [null, 'call', null]]);
+});
+
+test('K4 the verdict, counted in contacts with the settings’ numbers: draft, partial history, too small, scale, stop or rewrite, keep testing - each with its line', () => {
+  const T2 = DEFAULT_THRESHOLDS, v = (people, replies, over = {}) => verdictOf({ people, replies, ...over }, T2);
+  assert.deepEqual([v(99, 50), v(100, 1), v(100, 0), v(107, 4), v(285, 0), v(299, 2), v(300, 2), v(300, 3), v(1460, 1), v(107, 4, { partial: true }), v(0, 0, { draft: true }), v(500, 9, { draft: true, partial: true })],
+    ['too_small', 'scale', 'keep_testing', 'scale', 'keep_testing', 'keep_testing', 'stop_or_rewrite', 'scale', 'stop_or_rewrite', 'partial_history', 'draft', 'draft']);
+  // the settings move every boundary
+  const typed = { ...T2, verdict_min_contacts: 50, verdict_replies_per_100: 2.5, verdict_stop_contacts: 200 };
+  assert.deepEqual([verdictOf({ people: 60, replies: 1 }, typed), verdictOf({ people: 80, replies: 2 }, typed), verdictOf({ people: 200, replies: 4 }, typed), verdictOf({ people: 40, replies: 9 }, typed)], ['keep_testing', 'scale', 'stop_or_rewrite', 'too_small']);
+  assert.deepEqual([verdictLine('scale', { people: 107, replies: 4 }), verdictLine('too_small', { people: 1, replies: 1 }), verdictLine('partial_history', { people: 107, replies: 4 }), verdictLine('draft'), Object.keys(VERDICT_WORD).length],
+    ['4 replies of 107 contacts - Scale', '1 reply of 1 contact - Too small', '4 replies · 107 answered of ? delivered - Partial history', 'No send yet - Draft', 6]);
+});
+
+test('K6 R6: share points from the line’s target against its parent’s plus the owner’s bonus for what the bucket has shown; silent until all five bonuses are typed; a draft makes it "Launch a first test"', () => {
+  const lines = [{ id: 'L0', name: 'Covered lives', vertical: null, parent_id: null, target: 20000 }, { id: 'L1', name: 'Fitness lives', vertical: 'fitness', parent_id: 'L0', target: 10000 }, { id: 'L2', name: 'Retail lives', vertical: 'retail', parent_id: 'L0', target: 5000 },
+    { id: 'L3', name: 'Hospitality lives', vertical: 'hospitality', parent_id: 'L0', target: 3000 }, { id: 'L4', name: 'Tech lives', vertical: 'tech', parent_id: 'L0', target: 1500 }, { id: 'L5', name: 'Healthcare lives', vertical: 'healthcare', parent_id: 'L0', target: 500 },
+    { id: 'L6', name: 'No target', vertical: 'government', parent_id: 'L0', target: null }, { id: 'L7', name: 'A quarter', vertical: null, parent_id: 'L0', target: 5000 }, { id: 'L8', name: 'Under a vertical line', vertical: 'fitness', parent_id: 'L1', target: 100 }];
+  const c = (vertical, verdict) => ({ vertical, verdict });
+  const campaigns = [c('fitness', 'scale'), c('fitness', 'stop_or_rewrite'), c('retail', 'stop_or_rewrite'), c('retail', 'keep_testing'), c('hospitality', 'too_small'), c('hospitality', 'partial_history'), c('tech', 'keep_testing'), c('tech', 'too_small')];
+  const drafts = [{ id: 'd1', name: 'Hospitals first test', vertical: 'healthcare' }, { id: 'd2', name: 'Gyms v2', vertical: 'fitness' }];
+  assert.deepEqual([evidenceOf(['scale', 'stop_or_rewrite']), evidenceOf(['stop_or_rewrite', 'keep_testing']), evidenceOf(['keep_testing', 'too_small']), evidenceOf(['too_small', 'partial_history']), evidenceOf([])], ['proven', 'not_working', 'keep_testing', 'too_little', 'untested']);
+  const BONUS = { proven: 25, untested: 15, too_little: 10, keep_testing: 5, not_working: -10 };
+  for (const missing of Object.keys(BONUS)) assert.deepEqual(bucketScores({ lines, campaigns, drafts, bonuses: { ...BONUS, [missing]: null } }), { set: false, note: BONUSES_NOT_SET, rows: [] }, `silent without ${missing}`);
+  assert.deepEqual(bucketScores({ lines, campaigns, drafts }), { set: false, note: BONUSES_NOT_SET, rows: [] });
+  const r6 = bucketScores({ lines, campaigns, drafts, bonuses: BONUS });
+  assert.deepEqual(r6.rows.map(r => [r.rank, r.vertical, r.share, r.bonus, r.evidence, r.score, r.why, r.suggestion, r.serves.name]), [
+    [1, 'fitness', 50, 25, 'proven', 75, '50 share + 25 proven = 75', 'Launch a first test: “Gyms v2”', 'Fitness lives'],
+    [2, 'hospitality', 15, 10, 'too_little', 25, '15 share + 10 too little data = 25', 'Build a campaign for Hospitality', 'Hospitality lives'],
+    [3, 'healthcare', 3, 15, 'untested', 18, '3 share + 15 untested = 18', 'Launch a first test: “Hospitals first test”', 'Healthcare lives'],
+    [4, 'retail', 25, -10, 'not_working', 15, '25 share + -10 not working = 15', 'Build a campaign for Retail', 'Retail lives'],
+    [5, 'tech', 8, 5, 'keep_testing', 13, '8 share + 5 keep testing = 13', 'Build a campaign for Tech', 'Tech lives']]);
+  assert.ok(r6.set && r6.rows.every(r => r.rule === 'R6' && r.parent.name === 'Covered lives'), 'a line with no target, a line with no vertical and a line under a vertical line score nothing');
+});
+
+test('K3c a meeting’s source: listed with its company and the derived engine; plan says what would change and writes nothing; act writes one row and one event and refuses a stale stamp; clear hands it back; undo puts back what it replaced', async () => {
+  const base = rows();
+  meetingReads.rows = async () => ({ ...base, opportunities: base.opportunities.map(o => (o.id === O1 ? { ...o, stage: 'meeting' } : o)),
+    calEvents: [{ id: id(80), graph_id: 'g-80', ical_uid: 'ical-80', external_domains: ['bankb.test'], start_at: '2026-11-13T18:00:00Z', is_cancelled: false }, { id: id(81), graph_id: 'g-81', ical_uid: 'ical-80', external_domains: ['bankb.test'], start_at: '2026-11-13T18:00:00Z', is_cancelled: false }, { id: id(82), graph_id: 'g-82', ical_uid: null, external_domains: ['hoteld.test'], start_at: '2026-11-14T18:00:00Z', is_cancelled: true }],
+    partnerEvents: [{ id: id(70), goal_id: G1, event: 'touch', at: '2026-11-03T18:00:00Z', touch_type: 'meeting', by_user: JACK, meta: null }] });
+  const sb = db({ sales_meeting_sources: [], sales_meeting_source_events: [] });
+  const list = (await listMeetingSources(sb, B)).body;
+  assert.deepEqual(list.meetings.map(m => [m.company.name, m.meeting_table, m.meeting_id, m.where, m.day, m.derived, m.source, m.typed, m.says]), [
+    ['Bank B', 'microsoft_events', 'ical-80', 'calendar meeting', '2026-11-13', 'visitor', 'visitor', false, 'source: visitor · derived'],
+    ['Broker Co', 'sales_partner_events', id(70), 'logged meeting', '2026-11-03', null, null, false, 'source: none derived'],
+    ['Hotel A', 'sales_opportunities', O1, 'stage at Meeting or later', null, 'outbound', 'outbound', false, 'source: outbound · derived']], 'one meeting on two calendars counts once; a cancelled one never');
+  assert.deepEqual(list.by_source, { visitor: 1, outbound: 1, partner: 0, friends_family: 0, network: 0, referral: 0, none: 1 });
+  const body = { meeting_table: 'microsoft_events', meeting_id: 'ical-80', source: 'referral' };
+  const plan = await planMeetingSource(sb, { businessId: B, body });
+  assert.deepEqual([plan.status, plan.body.from, plan.body.to, plan.body.unchanged, plan.body.confirm, sb.db.sales_meeting_sources.length, sb.db.sales_meeting_source_events.length],
+    [200, { source: 'visitor', typed: false, says: 'source: visitor · derived' }, { source: 'referral', typed: true, says: 'typed: referral' }, false, { ...body, expect: null }, 0, 0]);
+  const act = await actMeetingSource(sb, { ...as(CY), body: plan.body.confirm });
+  assert.deepEqual([act.status, act.body.source.source, act.body.source.says, act.body.event.kind, sb.db.sales_meeting_sources.map(r => [r.meeting_table, r.meeting_id, r.source, r.typed_by]), sb.db.sales_meeting_source_events.map(e => [e.kind, e.before.source, e.after.source, e.by_user])],
+    [200, 'referral', 'typed: referral', 'set', [['microsoft_events', 'ical-80', 'referral', CY]], [['set', null, 'referral', CY]]]);
+  const after = (await listMeetingSources(sb, B)).body;
+  assert.deepEqual([after.meetings[0].source, after.meetings[0].typed, after.meetings[0].says, after.meetings[0].typed_by, after.meetings[0].derived, after.by_source.referral, after.by_source.visitor], ['referral', true, 'typed: referral', 'Cyrus', 'visitor', 1, 0]);
+  // the stamp the first plan returned is stale now; the same value again changes nothing
+  assert.deepEqual([(await actMeetingSource(sb, { ...as(CY), body: { ...body, source: 'network', expect: null } })).status, (await actMeetingSource(sb, { ...as(CY), body: { ...body, expect: act.body.source.stamp } })).body.unchanged, sb.db.sales_meeting_source_events.length], [409, true, 1]);
+  // refusals
+  for (const [bad, status] of [[{ ...body, source: 'direct' }, 400], [{ ...body, meeting_table: 'sales_goals' }, 400], [{ ...body, meeting_id: '' }, 400], [{ ...body, meeting_id: 'ical-nope' }, 404], [{ meeting_table: 'microsoft_events', meeting_id: 'g-82', source: 'referral' }, 404]])
+    assert.equal((await planMeetingSource(sb, { businessId: B, body: bad })).status, status, JSON.stringify(bad));
+  assert.equal((await actMeetingSource(sb, { ...as(CY), body })).status, 400, 'act needs the stamp plan returned');
+  // undo puts the derived source back; a second undo is refused
+  const undone = await undoMeetingSourceEvent(sb, { ...as(CY), eventId: act.body.event.id, now: NOV20 + 5000 });
+  assert.deepEqual([undone.status, undone.body.source.source, undone.body.event.kind, (await listMeetingSources(sb, B)).body.meetings[0].says, sb.db.sales_meeting_sources.length, (await undoMeetingSourceEvent(sb, { ...as(CY), eventId: act.body.event.id })).status, (await undoMeetingSourceEvent(sb, { ...as(CY), eventId: undone.body.event.id })).status, (await undoMeetingSourceEvent(sb, { ...as(CY), eventId: 'x' })).status],
+    [200, null, 'undo', 'source: visitor · derived', 1, 409, 409, 404], 'the row stays, its source empty: nothing is deleted');
+  // type again, then clear = back to derived, one 'clear' event; an undo of a change that was typed over is refused
+  const p2 = (await planMeetingSource(sb, { businessId: B, body: { ...body, source: 'partner' } })).body.confirm;
+  const a2 = await actMeetingSource(sb, { ...as(JACK), body: p2, now: NOV20 + 10000 });
+  const cleared = await actMeetingSource(sb, { ...as(JACK), body: { ...body, source: null, expect: a2.body.source.stamp }, now: NOV20 + 20000 });
+  assert.deepEqual([a2.body.source.source, cleared.body.event.kind, cleared.body.source.source, cleared.body.source.says, (await undoMeetingSourceEvent(sb, { ...as(JACK), eventId: a2.body.event.id })).status], ['partner', 'clear', null, 'source: visitor · derived', 409]);
+  noAddress([list, plan.body, act.body, after, undone.body], 'a meeting source');
+});
+
+test('Stage 2b: no address, no model and no threshold typed into a sentence in the new files', () => {
+  for (const file of ['./engineMath.js', './meetingSources.js', '../../src/constants/buckets.js', '../../src/constants/verticals.js']) {
+    const src = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.ok(!/@/.test(src) && !/anthropic|claude-|proxy\/anthropic/i.test(src), `${file}: an address or a model`);
+    const strings = [...src.matchAll(/`(?:[^`\\]|\\.)*`/g)].map(m => m[0].replace(/\$\{[^}]*\}/g, '')).filter(x => /\d/.test(x));
+    assert.deepEqual(strings, [], `${file}: a digit inside a sentence`);
+  }
+  const math = fs.readFileSync(new URL('./campaignMath.js', import.meta.url), 'utf8');
+  assert.ok(!/people < \d|>= \d{2,}|< \d{2,}/.test(math.replace(/DEFAULT_THRESHOLDS = \{[^}]*\}/, '').replace(/THRESHOLD_RANGE = \{[^}]*\}/, '').replace(/BONUS_RANGE = \[[^\]]*\]/, '')), 'a verdict or rule boundary typed as a number');
 });

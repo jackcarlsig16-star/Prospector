@@ -1022,6 +1022,11 @@ app.post('/api/sales/:businessId/goals/outreach-contacts/:id/:action', salesModu
 // campaign-tracking-v1 Stage 1 - a campaign = an Apollo sequence seen in the data (literal paths before :id).
 app.get('/api/sales/:businessId/goals/campaigns', salesModuleRoute('./api/sales/campaignRoutes.js', 'listCampaignsRoute', 'goals/campaigns'));
 app.post('/api/sales/:businessId/goals/campaigns/sync', salesModuleRoute('./api/sales/campaignRoutes.js', 'syncCampaignsRoute', 'goals/campaigns/sync POST'));
+// campaign-tracking-v1 Stage 2b K3c - a meeting's source (plan -> act -> undo; literal paths before :id).
+app.get('/api/sales/:businessId/goals/meeting-sources', salesModuleRoute('./api/sales/meetingSources.js', 'listMeetingSourcesRoute', 'goals/meeting-sources'));
+app.post('/api/sales/:businessId/goals/meeting-sources/plan', salesModuleRoute('./api/sales/meetingSources.js', 'planMeetingSourceRoute', 'goals/meeting-sources/plan POST'));
+app.post('/api/sales/:businessId/goals/meeting-sources/act', salesModuleRoute('./api/sales/meetingSources.js', 'actMeetingSourceRoute', 'goals/meeting-sources/act POST'));
+app.post('/api/sales/:businessId/goals/meeting-sources/events/:id/undo', salesModuleRoute('./api/sales/meetingSources.js', 'undoMeetingSourceEventRoute', 'goals/meeting-sources/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/campaigns/meta', salesModuleRoute('./api/sales/campaignRoutes.js', 'campaignMetaRoute', 'goals/campaigns/meta'));
 app.get('/api/sales/:businessId/goals/campaigns/plan', salesModuleRoute('./api/sales/campaignRoutes.js', 'planCampaignsRoute', 'goals/campaigns/plan'));
 app.get('/api/sales/:businessId/goals/campaigns/company', salesModuleRoute('./api/sales/campaignRoutes.js', 'companyCampaignsRoute', 'goals/campaigns/company'));

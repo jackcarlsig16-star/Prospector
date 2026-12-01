@@ -3,7 +3,7 @@ import { laDateString } from './laDate.js';
 import { cohortOf, funnelRollup } from './accountFunnel.js';
 import { METRICS } from './weeklyMetrics.js';
 import { STAGE_ORDER } from './pipelineStages.js';
-import { VERTICALS, VERTICAL_WORD, kindOf, verticalOf } from '../../src/constants/verticals.js';
+import { PLAN_VERTICALS, VERTICAL_WORD, kindOf, verticalOf } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
 
 // company-plan-v1 Stage 1 - the plan, pure over rows the route loads. A goal line stores a name, a measure, a period, a
@@ -203,8 +203,10 @@ export function verticalCard(rows, companies, { year, today }) {
   const actual = vertical => Object.fromEntries(Object.keys(FUNNEL_MEASURES).map(key => [key, funnelToDate(companies, { ...{ period_start: period.start, period_end: period.end }, vertical, measure_key: key }, today).value]));
   const lines = rows.filter(r => r.level === 'company' && r.measure);
   const one = (vertical, mine) => ({ vertical, word: vertical ? VERTICAL_WORD[vertical] : 'Go-to-market overall', owner: mine.find(r => r.owner)?.owner || null, lines: mine.length, ...actual(vertical), status: mine[0]?.status || null, status_word: mine[0]?.status_word || null });
-  const list = [one(null, lines.filter(r => !r.vertical)), ...VERTICALS.map(v => one(v, lines.filter(r => r.vertical === v)))];
-  return { rows: list, unowned: list.slice(1).filter(r => !r.owner).length, of: VERTICALS.length };
+  // Every vertical the plan names; "general" only once a line is typed to it (K1).
+  const shown = [...PLAN_VERTICALS, ...(lines.some(r => r.vertical === 'general') ? ['general'] : [])];
+  const list = [one(null, lines.filter(r => !r.vertical)), ...shown.map(v => one(v, lines.filter(r => r.vertical === v)))];
+  return { rows: list, unowned: list.slice(1).filter(r => !r.owner).length, of: shown.length };
 }
 
 // P37: the investor version carries no person, no obstacle, no note and no internal score - by rule, on every key of

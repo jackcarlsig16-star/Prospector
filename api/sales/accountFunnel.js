@@ -7,6 +7,7 @@ import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { CLIENT_STATUSES } from '../../src/constants/clients.js';
 import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf } from '../../src/constants/verticals.js';
+import { engineOf } from './engineMath.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
 // The page, the email, the CSV, Scout and the snapshot all read this - never a second computation.
@@ -138,7 +139,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     const aliases = new Set(members.flatMap(m => [...m.keys]));
     for (const m of members) if (normName(m.name)) aliases.add(`name:${normName(m.name)}`);
     const meetings = members.flatMap(m => m.meetings);
-    const dated = [...members.flatMap(m => m.ours).map(t => ({ day: laDay(t.at), kind: t.kind })), ...(sequence ? [] : meetings.filter(m => m.source === 'calendar').map(m => ({ day: laDay(m.at), kind: 'meeting' })))].filter(t => t.day).sort((a, b) => a.day.localeCompare(b.day));
+    const dated = [...members.flatMap(m => m.ours).map(t => ({ day: laDay(t.at), kind: t.kind, apollo: apollo(t) })), ...(sequence ? [] : meetings.filter(m => m.source === 'calendar').map(m => ({ day: laDay(m.at), kind: 'meeting' })))].filter(t => t.day).sort((a, b) => a.day.localeCompare(b.day));
     if (!dated.length) continue;
     const first = dated[0].day;
     const vr = [...new Map([...aliases].flatMap(a => visitsBy.get(a) || []).map(r => [r.id, r])).values()];
@@ -164,9 +165,13 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
       category: categoryOf(classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null))),
       industry: classed.map(m => m.rec.apollo_firmographics?.industry).find(Boolean), cohortText: stageRec?.cohort,
     });
+    // K3a: the engine, and whether the first email was an Apollo sequence step or another email of ours.
+    const { engine, via: engineVia } = engineOf({ typed: classed.map(m => m.rec).find(r => r.engine_typed && r.engine)?.engine, sourceKinds: classed.map(m => m.rec.source_kind).filter(Boolean), inboundBefore: vr.some(r => r.day < first), firstKind: dated[0].kind });
+    const meetingRefs = [...new Map(meetings.filter(m => m.ref && (m.source !== 'calendar' || laDay(m.at) >= first)).map(m => [`${m.ref.table}:${m.ref.id}`, { ...m.ref, kind: m.source, day: m.at ? laDay(m.at) : null }])).values()];
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
       kind, vertical, vertical_via: via, constituency: verticalLabel({ kind, vertical }),
+      engine, engine_via: engineVia, first_touch_sequence: dated[0].kind === 'email' ? dated.some(t => t.day === first && t.kind === 'email' && t.apollo) : null, meeting_refs: meetingRefs,
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
       people_emailed: new Set(members.flatMap(m => [...(contactsOf.get(m.key) || [])])).size,

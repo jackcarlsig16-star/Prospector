@@ -339,7 +339,7 @@ test('Q3: the company window’s Vertical - the derived value and what it came f
   const derived = { typed: null, derived: 'hospitality', derived_via: 'cohort', via: 'cohort', value: 'hospitality', word: 'Hospitality', kind: 'employer' };
   const { rerender } = render(<VerticalFact businessId="b1" row={row} vertical={derived} canEdit onChanged={onChanged} onToast={onToast} />);
   expect(text('[data-vertical-fact]')).toContain('derived · Hospitality · from its cohort text');
-  expect([...screen.getByLabelText('Vertical').options].map(o => o.textContent)).toEqual(['Hospitality (derived)', 'Hospitality', 'Real estate', 'Wealth · banks · credit unions', 'Government', 'Brokers · consultants', 'PEO · platforms', 'Membership']);
+  expect([...screen.getByLabelText('Vertical').options].map(o => o.textContent)).toEqual(['Hospitality (derived)', 'Hospitality', 'Real estate', 'Wealth · banks · credit unions', 'Government', 'Brokers · consultants', 'PEO · platforms', 'Membership', 'Fitness', 'Retail', 'Healthcare', 'Financial services', 'Tech', 'Manufacturing', 'General']);
   fireEvent.change(screen.getByLabelText('Vertical'), { target: { value: 'real_estate' } });
   await waitFor(() => expect(goalsApi.setVertical).toHaveBeenCalledWith('b1', { type: 'employer', id: 'o1', vertical: 'real_estate', expect: null }));
   await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ text: 'Hotel A: vertical Real estate', undo: expect.any(Function) })));

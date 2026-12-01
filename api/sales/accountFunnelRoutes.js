@@ -32,9 +32,9 @@ export async function loadAccountFunnelRows(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
   const [touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks] = await Promise.all([
     loadTouchRows(supabase, businessId),
-    all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics'),
-    all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics'),
-    all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics', q => q.eq('goal_type', 'partnership')),
+    all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed'),
+    all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed'),
+    all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed', q => q.eq('goal_type', 'partnership')),
     all('web_visits', 'id, company_key, company_name, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, unique_visitors_7d'),
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),

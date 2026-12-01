@@ -4,7 +4,7 @@ import { SA } from '../../theme';
 // a glyph; the color is never the only signal.
 export const peopleWord = count => `${Number(count || 0).toLocaleString('en-US')} ${count === 1 ? 'person' : 'people'}`;
 export const KIND_WORD = { employer: 'Employers', partner: 'Partners', mixed: 'Mixed' };
-export const VIA_WORD = { majority: 'derived from the majority of its companies', name: 'derived from its name', typed: 'typed by a member' };
+export const VIA_WORD = { code: 'filed by the bucket code its name starts with', majority: 'derived from the majority of its companies', name: 'derived from its name', typed: 'typed by a member' };
 const STATUS = { live: ['●', SA.good, 'Live'], paused: ['‖', SA.warn, 'Paused'], done: ['✓', SA.muted, 'Done'] };
 
 export function StatusPill({ status }) {

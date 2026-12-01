@@ -9,7 +9,8 @@ import { num, md } from '../plan/planText';
 import { StatusPill, VIA_WORD, KIND_WORD, peopleWord } from './campaignParts';
 
 // campaign-tracking-v1 K4a - one campaign's drawer, read by GET goals/campaigns/:id: its numbers as the server words
-// them (a count beside its base, or the partial-history words in place of a rate), the weekly sends, the shape, the
+// them (a count beside its base; a partial campaign says so ONCE, in the banner, and its tiles print the count and a
+// dash), the weekly sends, the shape, the
 // fields a member types (each write is one event with Undo; empty hands the field back to the derivation), the plan
 // line it counts toward, the per-step counts and who sent it (members by the mailbox map - never a mailbox), and its
 // companies with each one's funnel row. No number is computed here.
@@ -23,12 +24,12 @@ const h = { ...lbl, margin: 0 };
 const pct = r => (r == null ? '—' : `${(r * 100).toFixed(1)}%`);
 const openRecord = a => window.dispatchEvent(new CustomEvent(OPEN_PIPELINE_RECORD, { detail: { key: `${a.type}-${a.id}` } }));
 
-function Tile({ label, value, under, warn }) {
+function Tile({ label, value, under }) {
   return (
     <div style={{ background: SA.inset, border: `1px solid ${SA.border}`, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
       <div style={{ ...lbl, fontSize: 9.5 }}>{label}</div>
       <div style={{ ...numStyle, fontSize: 17, fontWeight: 600, color: SA.text }}>{value}</div>
-      {under && <div style={{ fontSize: 11.5, lineHeight: 1.35, color: warn ? SA.warn : SA.muted }}>{under}</div>}
+      {under && <div style={{ fontSize: 11.5, lineHeight: 1.35, color: SA.muted }}>{under}</div>}
     </div>
   );
 }
@@ -108,7 +109,7 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: 8 }}>
             <Tile label="Companies" value={num(m.accounts)} under={`${peopleWord(m.people)} emailed`} />
             <Tile label="Delivered" value={num(m.delivered)} under={c.partial ? 'the daily count' : null} />
-            {METRICS.map(([key, label]) => <Tile key={key} label={label} value={num(w[key].n)} under={w[key].note || w[key].base} warn={!!w[key].note} />)}
+            {METRICS.map(([key, label]) => <Tile key={key} label={label} value={num(w[key].n)} under={w[key].base || '—'} />)}
             <Tile label="Clients" value={num(m.clients.n)} under={m.verbal_yes ? `+ ${num(m.verbal_yes)} verbal yes` : null} />
           </div>
           <div data-campaign-audience style={{ fontSize: 13, color: SA.soft }}><span style={h}>Audience reached</span> <span style={{ ...numStyle, color: SA.text, marginLeft: 6 }}>{w.audience}</span></div>

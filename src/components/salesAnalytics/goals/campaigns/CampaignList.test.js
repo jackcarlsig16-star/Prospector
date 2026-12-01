@@ -130,7 +130,7 @@ test('the drawer: the numbers as worded, delivered per week, the shape, Steps wi
   expect(screen.queryByRole('complementary')).toBeNull();
 });
 
-test('a partial campaign’s drawer prints the ruling’s words on every rate and the base "n answered of ? delivered"', async () => {
+test('a partial campaign’s drawer says so ONCE, in the banner with the base "n answered of ? delivered"; every tile prints its count and a dash (D1)', async () => {
   goalsApi.campaign.mockResolvedValue(ONE(GYMS, { partial_note: LIST().partial_note }));
   view();
   await waitFor(() => expect(row('c2')).toBeTruthy());
@@ -138,8 +138,10 @@ test('a partial campaign’s drawer prints the ruling’s words on every rate an
   const d = await screen.findByRole('complementary', { name: `Campaign ${GYMS.name}` });
   await waitFor(() => expect(d.querySelector('[data-campaign-partial]')).toBeTruthy());
   expect(d.querySelector('[data-campaign-partial]').textContent).toBe(`rate not comparable · partial history · 107 answered of ? delivered. ${LIST().partial_note}`);
-  expect(within(d).getByRole('region', { name: 'Numbers' }).textContent).toContain('Replies4rate not comparable · partial history');
-  expect(within(d).getByRole('region', { name: 'Numbers' }).textContent).not.toMatch(/4of|of 107/);
+  const numbers = within(d).getByRole('region', { name: 'Numbers' });
+  expect([...numbers.querySelectorAll('div[style*="border-radius: 10px"]')].map(t => t.textContent)).toEqual(['Companies39107 people emailed', 'Delivered782the daily count', 'Human opens128—', 'Clicks3—', 'Replies4—', 'Visited after0—', 'Came back0—', 'Meetings0—', 'Clients0']);
+  expect(numbers.textContent.split('rate not comparable').length).toBe(2);
+  expect(numbers.textContent).not.toMatch(/4of|of 107/);
 });
 
 test('a typed vertical: one PUT with the row’s stamp, "Vertical saved." with Undo, Undo takes that one event back; empty hands it back to the derivation; a Viewer cannot type', async () => {
