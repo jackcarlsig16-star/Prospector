@@ -5,6 +5,7 @@ import { goalsApi } from './goalsApi';
 import { fetchInsights } from '../salesApi';
 import { RULE_IDS, actionFor } from '../InsightsPanel';
 import { HOME_TILES, PulseGrid, md, agoOf } from './PulseTiles';
+import PlanPulse from './plan/PlanPulse';
 import { EMAIL_SITE_TILE, emailSiteMetric } from './funnelModel';
 import { cardStyle, labelStyle, numStyle, ErrorNote, Chip, fmt } from './goalsUi';
 import ExplorerView from './ExplorerView';
@@ -65,7 +66,7 @@ function Insights({ data, error, syncedAgo, onOpenEmail }) {
   );
 }
 
-export default function HomeView({ businessId, period, owner, canEdit, lookup, onOpenEmail, onOpenMap, onOpenActions }) {
+export default function HomeView({ businessId, period, owner, canEdit, lookup, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan }) {
   const [pulse, setPulse] = useState(null);
   const [error, setError] = useState('');
   const [emailSite, setEmailSite] = useState(null);
@@ -100,6 +101,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
         <span data-home-meta style={{ color: SA.muted, ...numStyle }}>{meta || (error ? '' : 'Loading…')}</span>
       </div>
       {error && <ErrorNote message={error} />}
+      <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
       {pulse && (
         <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />
       )}

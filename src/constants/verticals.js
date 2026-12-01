@@ -23,6 +23,7 @@ export const CATEGORY_VERTICAL = [
   ['brokers_consultants', /benefits consultants|benefits brokers/i],
   ['peo_platforms', /\bpeos?\b|perk marketplaces?|\bhr\s*\/\s*payroll|benefits admin|financial wellness|rental rewards/i],
   ['membership', /membership orgs?/i],
+  ['government', /public sector|\bhfas?\b/i],
   ['wealth_banks_credit_unions', /\bbank|credit unions?|wealth|financ/i],
 ];
 

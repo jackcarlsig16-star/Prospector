@@ -1,0 +1,68 @@
+company-plan-v1 Stage 2 - numbered deviations from the plan boards (specs/design/plan: Plan · PlanGoal · PlanPhone).
+Side-by-sides: .screenshots/company-plan-v1/stage2/sidebyside-{Plan,PlanGoal,PlanPhone}.png (boards beside what was
+built, drawn over a fixture: the real route functions over invented lines). PlanEmail is Stage 3.
+
+THE PAGE (Plan)
+ 1. The app's own shell (left nav, search bar) sits around the page; the board draws the page alone with a "Dashboard"
+    title and a Home sub-tab. Home is its own nav item since app-shell-v2, so the sub-tabs read Email · Scorecard ·
+    Sources · Calls · Funnel · Plan.
+ 2. The year control is the kit's labelled select ("YEAR 2027"), not a bare "2027 ▾" ghost button.
+ 3. The line under the vision also prints "On pace = within 10% of the pace line (tolerance)" - the one percentage on
+    the page, the owner-set tolerance (the spec's landmine allows only that one).
+ 4. A row with no target still prints its to-date (it is read, so it exists); the board prints "—" there. Goal "—",
+    the dashed bar and the amber "No target yet" pill are as drawn. (P11)
+ 5. A funnel measure's week row reads Goal "—" and the status "Not paced" (ruling 1: no weekly target); the board,
+    drawn before that ruling, shows week rows with goals and On pace / Done.
+ 6. A vertical owner's line sits under its company goal BEFORE the quarters, tagged with its vertical.
+ 7. The band adds one amber line per level when the children's targets do not add up to the plan
+    ("Verticals: children add to 100 of 240 · unallocated 140") - Q2's line, not on the board.
+ 8. The compact funnel's Client cell prints "+ n verbal yes" under the count (ruling 2); "Open the Funnel" opens the
+    Funnel tab on all accounts, not pre-filtered to the plan year.
+ 9. "On pace for ~n" is not in a tree row (as on the board); it is the bar's tooltip, and printed on the phone card,
+    the drill-down and Home's pulse.
+10. A rate measure (a Scorecard rate) prints its own value as a share ("97.1%"). Pace and status never print one.
+11. "Meetings held · Team" (an owner called Team) is not built: an owner is a member or nobody.
+12. The feature chips read the feature names from the route ("Today verbs", not "Today's Draft email verb"). The Scout
+    chip is a label, not a link - Scout lives in the app shell and has no open event.
+
+OWNERS AND VERTICALS
+13. Every vertical with no owner reads "No owner · Assign · Invite"; the board's "Owner to be named" (Claire's row) is
+    not a separate state - nothing stores which vertical waits for an invite (Q1: members only, no placeholder rows).
+    Invite opens Admin (Members & Access), where invites are sent.
+14. Assign is a member select in the row, then the "+ Goal for <vertical>" panel with the owner set and "Under" on the
+    first company goal (ruling C-7). Only the workspace owner sees Assign and Invite.
+15. The overall row's owner and status are those of the first company line with no vertical ("—" when there is none).
+
+EDIT PANEL (PlanGoal A)
+16. "Measured by" and "Period" are shown as fixed text on an existing line (ruling C-7); the dropdowns are offered only
+    when a line is added. A new line's period is the year.
+17. The typed split's boxes appear after "Typed" is picked and Save applies it (save, then split); the board shows the
+    three boxes filled with "adds up to".
+18. "+ Attach a feature" is a select; a count you confirm has "+1 confirmed" with its note under To date; a yes / no
+    line has "Mark done".
+19. The measure list (PlanGoal's middle column) is the select's three groups, not a separate card.
+
+DRILL-DOWN (PlanGoal B)
+20. The drill opens above the tree (the tree stays under it), not as its own screen.
+21. The weekday tiles are the line's own number per day for funnel and outcome measures; a Scorecard measure has no
+    daily series, so its tiles read "—" with one sentence saying so.
+22. "Open Today with this filter ▸" is "Open Today ▸": Today has no goal filter. The list here IS the filter's result.
+23. To-do rows are read-only lines (text · company · verb · why); the board's check circles are not drawn - a to-do
+    is finished on Today.
+24. The "How pace and status read" card is one sentence under the three numbers plus the legend under the tree.
+
+PHONE (PlanPhone)
+25. The children rows end with a ⋯ (or ▸ on this week's row) for Edit / drill; the board draws none.
+26. Export CSV is beside the year select (it fits at 390), not inside a ⋯.
+
+ELSEWHERE
+27. Home's pulse is a card above the tiles when a goal exists; the tiles stay. (C7 says "falls back to today's tiles
+    when none" - I did not remove the tiles when there is one.)
+28. The company window's Vertical is a line under the facts strip (a select with what the derivation says), not a new
+    cell in the facts strip.
+29. Settings › Plan (the tolerance, Q4) is a new Settings sub-view; no board draws it.
+30. The 2026 remainder shows the Scorecard goals typed for this week only (one row today), above the empty tree.
+
+FUNNEL (the two deferred)
+ 7 → done: "101 with partial history before Oct 26" is a chip in the What-is-missing strip.
+15 → done: the Gaps panel is five rows (count · name · sentence · "Affects <number>" · CSV), one opened at a time.

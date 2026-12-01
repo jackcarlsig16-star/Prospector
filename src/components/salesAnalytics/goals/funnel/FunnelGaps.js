@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { SA } from '../../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
 import { labelStyle, numStyle, h3Style, inputStyle, ErrorNote } from '../goalsUi';
-import { ToggleChip } from '../../../../ui/Chip';
 import Button from '../../../../ui/Button';
 import StatusPill from '../../../../ui/StatusPill';
 import ComposePanel from '../priorities/ComposePanel';
@@ -25,6 +24,14 @@ const HELP = {
   visited_untouched: 'Companies on the site that we have never emailed, called, met or messaged.',
   people_no_company: 'Emailed people whose company matched no record. Link turns the name into a target.',
   inconsistent: 'Companies with a visit row that stores more visitors than visits. Listed only; the visitor counts are under review.',
+};
+// D24: the roll-up number each kind of gap changes.
+const AFFECTS = {
+  audience_unknown: R => `Employer audience · ${num(R.audience.sum)}`,
+  touch_unknown: R => `Companies approached · ${num(R.approached)}`,
+  visited_untouched: R => `Companies approached · ${num(R.approached)} (these are not in it yet)`,
+  people_no_company: R => `People emailed · ${num(R.people_emailed)}`,
+  inconsistent: R => `Visited after we reached out · ${num(R.steps.find(x => x.key === 'visited').n)}`,
 };
 const SHOWN = 50;
 const th = { ...labelStyle, textAlign: 'left', padding: '8px 10px', whiteSpace: 'nowrap' };
@@ -93,20 +100,28 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
         <h3 style={h3Style}>Gaps</h3>
         <span data-funnel-gaps-count style={{ fontSize: 13, color: SA.soft, ...numStyle }}>{plural(g.total, 'gap')} in the funnel’s inputs</span>
       </div>
-      <div role="group" aria-label="Gap kind" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {KINDS.map(k => <ToggleChip key={k} pressed={kind === k} count={g.counts[k]} onClick={() => { setKind(k); setAll(false); setNote(''); setError(''); }}>{data.gap_words[k]}</ToggleChip>)}
-      </div>
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, color: SA.muted, flex: '1 1 260px' }}>
-          {HELP[kind]}
-          {kind === 'touch_unknown' && ` ${plural(g.email_rows_no_record, 'email row lands', 'email rows land')} on no record.`}
-          {kind === 'visited_untouched' && ` Since ${md(g.since)}; ${num(g.visited_untouched_noise)} marked as noise, listed last.`}
-        </span>
-        {kind === 'audience_unknown' && canEdit && isAdmin && list.length > 0 && (
-          <Button size="sm" disabled={!!busy} title="The free lookup only (name search, then the visit row's number). No enrich credit is spent." onClick={fillAll}>{busy === 'fill' ? 'Looking up…' : 'Fill all (free lookup)'}</Button>
-        )}
-        <Button size="sm" variant="tertiary" disabled={!list.length} onClick={() => exportWidgetCsv(`funnel_gap_${kind}`, list, GAP_CSV[kind])}>Export CSV</Button>
-      </div>
+      {/* D23 / D24: five rows, one per kind - its count, its name, one sentence, the roll-up number it changes, a CSV and the one way in. */}
+      <ul data-funnel-gap-kinds style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
+        {KINDS.map(k => (
+          <li key={k} data-gap-kind={k} style={{ display: 'flex', gap: '6px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
+            <button type="button" aria-expanded={kind === k} aria-label={`${data.gap_words[k]} ${g.counts[k]}`} onClick={() => { setKind(k); setAll(false); setNote(''); setError(''); }}
+              style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8, background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', color: SA.text, flex: '0 0 230px', textAlign: 'left' }}>
+              <span aria-hidden="true" style={{ color: SA.muted, width: 10 }}>{kind === k ? '▾' : '▸'}</span>
+              <b style={{ fontWeight: 600, fontSize: 16, ...numStyle, minWidth: 34 }}>{num(g.counts[k])}</b><span style={{ fontWeight: 600 }}>{data.gap_words[k]}</span>
+            </button>
+            <span style={{ color: SA.muted, flex: '1 1 300px', minWidth: 0 }}>
+              {HELP[k]}
+              {k === 'touch_unknown' && ` ${plural(g.email_rows_no_record, 'email row lands', 'email rows land')} on no record.`}
+              {k === 'visited_untouched' && ` Since ${md(g.since)}; ${num(g.visited_untouched_noise)} marked as noise, listed last.`}
+            </span>
+            <span data-gap-affects style={{ color: SA.soft, ...numStyle, whiteSpace: 'nowrap' }}>Affects {AFFECTS[k](data.rollup)}</span>
+            {k === 'audience_unknown' && canEdit && isAdmin && g.counts[k] > 0 && (
+              <Button size="sm" disabled={!!busy} title="The free lookup only (name search, then the visit row's number). No enrich credit is spent." onClick={fillAll}>{busy === 'fill' ? 'Looking up…' : 'Fill all (free lookup)'}</Button>
+            )}
+            <Button size="sm" variant="tertiary" disabled={!g.counts[k]} aria-label={`Export ${data.gap_words[k]} as CSV`} onClick={() => exportWidgetCsv(`funnel_gap_${k}`, g.lists[k], GAP_CSV[k])}>CSV</Button>
+          </li>
+        ))}
+      </ul>
       {error && <ErrorNote message={error} />}
       {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
       {!list.length ? <span data-funnel-gap-empty style={{ fontSize: 13, color: SA.muted }}>Nothing missing here.</span> : narrow ? (

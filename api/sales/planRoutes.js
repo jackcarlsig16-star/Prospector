@@ -1,4 +1,4 @@
-import { getSupabase, isDate, laMonday } from './goalsShared.js';
+import { getSupabase, isDate, laMonday, addDays } from './goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { laDateString } from './laDate.js';
@@ -12,7 +12,7 @@ import { saveTarget, targetsFor } from './goalsReportRoutes.js';
 import { logFlow } from './flowEvents.js';
 import { RECORD_TABLE, ownerPerson } from './companyFields.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
-import { buildPlan, verticalCard, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords,
+import { buildPlan, verticalCard, funnelToDate, outcomeToDate, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords,
   LEVELS, CHILD_LEVEL, MEASURE_KINDS, OUTCOME_KEY, DEFAULT_TOLERANCE_PCT, TOLERANCE_MAX_PCT, STATUS_WORD, STATUS_GLYPH, WEEK_FUNNEL_NOTE, NOT_FORECAST } from './planMath.js';
 
 // company-plan-v1 Stage 1 (C1, C2, C5; rulings 1, 4, 6) - the plan's routes, all under /api/sales/:businessId/goals/plan
@@ -72,14 +72,14 @@ const weekOfYear = today => Math.floor((Date.parse(`${laMonday(today)}T00:00:00Z
 
 // Everything the lines read from, loaded once: the account funnel's companies, the registry's weekly series back to the
 // first Scorecard line that has opened (never more than a year of weeks), and the Scorecard's goals for the week rows.
-async function planContext(supabase, businessId, goals, { now, tolerancePct, names }) {
+async function planContext(supabase, businessId, goals, { now, tolerancePct, names, funnel = true }) {
   const today = laDateString(new Date(now));
   const scored = goals.filter(g => g.measure_kind === 'scorecard');
   const opened = scored.map(g => g.period_start).filter(d => d <= today).sort()[0];
   const span = opened ? Math.min(YEAR_WEEKS, Math.round((Date.parse(laMonday(today)) - Date.parse(laMonday(opened))) / (7 * 864e5)) + 1) : 0;
   const weekStarts = [...new Set(scored.filter(g => g.level === 'week').map(g => g.period_start))];
   const [companies, weekly, weekGoals, events] = await Promise.all([
-    planReads.companies(supabase, businessId),
+    funnel ? planReads.companies(supabase, businessId) : [],
     span ? planReads.weekly(supabase, businessId, { span, now }) : null,
     targetsFor(supabase, businessId, 'week', weekStarts),
     goalEvents(supabase, businessId, goals.map(g => g.id)),
@@ -107,6 +107,31 @@ export async function loadPlan(supabase, businessId, { year = null, now = Date.n
     can: { add_goal: role === 'owner', set_tolerance: role === 'owner', set_vertical: role !== 'viewer' },
     wording: { to_date: "Every 'to date' is read from the Scorecard or the Funnel, never typed.", week_funnel: WEEK_FUNNEL_NOTE, not_forecast: NOT_FORECAST },
   });
+}
+
+// GET plan/lines (Viewer+): the measured company lines of this year and next, names only - what "Counts toward" on a
+// to-do picks from. Nothing is computed.
+export async function planLines(supabase, businessId, { now = Date.now() } = {}) {
+  const year = Number(laDateString(new Date(now)).slice(0, 4));
+  const goals = (await liveGoals(supabase, businessId, null)).filter(g => [year, year + 1].includes(g.year) && g.level === 'company' && g.measure_kind);
+  return reply(200, { lines: goals.sort((a, b) => a.year - b.year || String(a.created_at).localeCompare(String(b.created_at))).map(g => ({ id: g.id, year: g.year, name: g.name, vertical_word: g.vertical ? VERTICAL_WORD[g.vertical] : null })) });
+}
+
+// GET plan/pulse (Viewer+), C7 / P35: the current week's row of the first company goal of this year - its current
+// month, quarter or the goal itself when no narrower row exists - read exactly as the page reads it. null when there
+// is no goal, so Home keeps today's tiles.
+export async function planPulse(supabase, businessId, { now = Date.now() } = {}) {
+  const today = laDateString(new Date(now));
+  const goals = await liveGoals(supabase, businessId, Number(today.slice(0, 4)));
+  const first = goals.filter(g => g.level === 'company' && !g.parent_id && g.measure_kind)[0];
+  if (!first) return reply(200, { pulse: null });
+  const chain = [first];
+  for (let i = 0; i < chain.length; i++) chain.push(...goals.filter(g => g.parent_id === chain[i].id && g.level !== 'company'));
+  const [tolerance, members] = await Promise.all([loadTolerance(supabase, businessId), loadMembers(supabase, businessId)]);
+  const rows = buildPlan(chain, await planContext(supabase, businessId, chain, { now, tolerancePct: tolerance.pct, names: new Map(members.map(m => [m.userId, m.firstName || 'A member'])), funnel: chain[0].measure_kind === 'funnel' }));
+  const current = rows.filter(r => r.current);
+  const row = ['week', 'month', 'quarter', 'company'].map(level => current.find(r => r.level === level)).find(Boolean) || rows[0];
+  return reply(200, { pulse: { goal: { id: first.id, name: first.name }, row, year: first.year, today } });
 }
 
 // C5: what the monthly snapshot keeps of the plan - every year that has a line, as the page reads it that day. null
@@ -354,10 +379,19 @@ export async function listEvents(supabase, { businessId, id }) {
 export async function goalTodos(supabase, { businessId, id, now = Date.now() }) {
   const goal = await findGoal(supabase, businessId, id);
   if (!goal) return reply(404, { error: 'That line is gone - reload' });
-  const [today, rows] = await Promise.all([planReads.today(supabase, businessId, { now }), planReads.records(supabase, businessId)]);
+  const [today, rows, stageMoves] = await Promise.all([planReads.today(supabase, businessId, { now }), planReads.records(supabase, businessId),
+    selectAllPages(() => supabase.from('sales_opportunity_events').select('id, opportunity_id, to_stage, changed_at').eq('business_id', businessId).eq('event_type', 'stage_change').order('changed_at').order('id'))]);
   const shown = today.view.groups.flatMap(g => g.rows);
-  const list = todosForGoal(goal, shown, { links: new Map(today.todos.map(t => [t.id, { link_type: t.link_type, link_id: t.link_id }])), records: classifyRecords(rows) });
-  return reply(200, { goal_id: goal.id, n: list.length, linked: list.filter(t => t.counts === 'linked').length, todos: list.map(t => ({ key: t.key, id: t.id, text: t.text, verb: t.verb || null, company: t.company ? { type: t.company.type, id: t.company.id, name: t.company.name } : null, owner_user_id: t.owner_user_id || null, due: t.due || null, counts: t.counts, why: t.why })) });
+  const list = todosForGoal(goal, shown, { links: new Map(today.todos.map(t => [t.id, { link_type: t.link_type, link_id: t.link_id }])), records: classifyRecords({ ...rows, stageMoves }) });
+  // P33: the line's own number on each weekday of its current week (a week row: that week) - the same readers over one
+  // day. A Scorecard measure has no daily series, so its tiles read empty rather than a second computation.
+  const day0 = laDateString(new Date(now)), monday = goal.level === 'week' ? goal.period_start : laMonday(day0);
+  const measure = measureOf(goal);
+  const companies = measure?.kind === 'funnel' ? await planReads.companies(supabase, businessId) : [];
+  const confirms = measure?.kind === 'outcome_confirm' ? (await goalEvents(supabase, businessId, [(await sourceLine(supabase, businessId, goal)).id])).values().next().value || [] : [];
+  const days = [0, 1, 2, 3, 4].map(i => { const d = addDays(monday, i), one = { ...goal, period_start: d, period_end: d };
+    return { day: d, today: d === day0, value: d > day0 ? null : measure?.kind === 'funnel' ? funnelToDate(companies, one, day0).value : measure?.kind === 'outcome_confirm' ? outcomeToDate(confirms, one).value : null }; });
+  return reply(200, { goal_id: goal.id, days, n: list.length, linked: list.filter(t => t.counts === 'linked').length, todos: list.map(t => ({ key: t.key, id: t.id, text: t.text, verb: t.verb || null, company: t.company ? { type: t.company.type, id: t.company.id, name: t.company.name } : null, owner_user_id: t.owner_user_id || null, due: t.due || null, counts: t.counts, why: t.why })) });
 }
 
 // PUT plan/settings { tolerance_pct } (Owner; empty = back to the shipped default).
@@ -412,6 +446,9 @@ export const markDoneRoute = route(markDone, req => ({ id: req.params.id }));
 export const undoEventRoute = route(undoEvent, req => ({ eventId: req.params.id }));
 export const listEventsRoute = route(listEvents, req => ({ id: req.params.id }));
 export const goalTodosRoute = route(goalTodos, req => ({ id: req.params.id }));
+const read = fn => async (req, res) => { try { const r = await fn(getSupabase(), req.params.businessId); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ error: e.message }); } };
+export const planLinesRoute = read(planLines);
+export const planPulseRoute = read(planPulse);
 export const setVerticalRoute = route(setVertical, () => ({}));
 export async function saveSettingsRoute(req, res) {
   if (!hasRole(req, req.params.businessId, 'owner')) return res.status(403).json({ error: 'Only the workspace owner sets the tolerance' });

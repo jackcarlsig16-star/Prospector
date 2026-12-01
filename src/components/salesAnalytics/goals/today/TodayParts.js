@@ -78,7 +78,8 @@ export const MoreButton = ({ row, open, onClick, buttonRef }) => <button type="b
 
 // The ⋯ menu: Reassign, Snooze and Due change in place (a second list inside the same menu), Open, Drop.
 // onPick({ verb, args, say }) - the caller sends it through Scout's plan.
-export function RowMenu({ row, anchor, today, members, initial = null, canFive = false, onPick, onClose }) {
+// company-plan-v1 Q6: "Counts toward ▸ <goal>" links the to-do to one line of the plan (lines = the plan's company lines).
+export function RowMenu({ row, anchor, today, members, initial = null, canFive = false, lines = [], onPick, onClose }) {
   const [sub, setSub] = useState(initial);
   const [pos, setPos] = useState(null);
   const ref = useRef(null);
@@ -103,6 +104,7 @@ export function RowMenu({ row, anchor, today, members, initial = null, canFive =
       {row.kind === 'todo' && item('Snooze', () => setSub('snooze'))}
       {row.kind === 'todo' && item('Due', () => setSub('due'), row.due ? dayWords(row.due) : 'no date')}
       {row.kind === 'todo' && canFive && item('Add to this week’s five', () => onPick({ verb: 'five_add', args: {}, say: {} }))}
+      {row.kind === 'todo' && lines.length > 0 && item('Counts toward', () => setSub('counts'), '▸')}
       {row.kind === 'reply' && item('Add to-do', () => onPick({ verb: 'reply_todos', args: {}, say: {} }))}
       {row.company?.id && <><div className="td-sepr" /><a role="menuitem" className="td-mi" href={companyWindowUrl({ type: row.company.type, id: row.company.id })} style={{ textDecoration: 'none' }}>Open <em>{row.company.name}</em></a></>}
       {row.kind === 'todo' && <><div className="td-sepr" />{item('Drop', () => onPick({ verb: 'task_drop', args: {}, say: {} }), null, 'td-mi--bad')}</>}
@@ -110,8 +112,9 @@ export function RowMenu({ row, anchor, today, members, initial = null, canFive =
   );
   const body = sub === 'assign'
     ? [...members.map(m => [m.name.split(/\s+/)[0], m.id]), ['Unassigned', null]].map(([name, id]) => item(name, () => onPick({ verb: 'assign', args: { owner_user_id: id }, say: { ownerName: id ? name : null } }), (row.owner_user_id || null) === id ? 'now' : null))
+    : sub === 'counts' ? lines.map(l => item(`${l.name}${l.vertical_word && l.vertical_word !== l.name ? ` · ${l.vertical_word}` : ''}`, () => onPick({ verb: 'plan_count', args: { goal_id: l.id }, say: {} }), String(l.year)))
     : sub === 'snooze' ? dateList('snooze', snoozeChoices(today)) : sub === 'due' ? dateList('task_due', dueChoices(today)) : root;
-  const title = { assign: 'Reassign', snooze: 'Snooze', due: 'Due' }[sub];
+  const title = { assign: 'Reassign', snooze: 'Snooze', due: 'Due', counts: 'Counts toward' }[sub];
   // position: fixed, so the card's overflow never clips it; it stays inside the list (and its landmark).
   return (
     <div ref={ref} className="td-menu" data-today-menu={sub || 'root'} style={pos || { left: -9999, top: 0 }}>

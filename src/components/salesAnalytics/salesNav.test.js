@@ -66,7 +66,7 @@ test('priorities-v2 D9: the Priorities sub-view is labelled Map; its id stays pr
 });
 
 test('dashboard-v3 A2: Dashboard = Home · Email · Scorecard · Sources (ids overview · analytics · scorecard · sources); no Sequenced', () => {
-  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel']]);
+  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']]);
 });
 
 test('company-panel-v3 Copy link: Pipeline > Companies with ?open=<type>-<id>; only a real record key opens', () => {
@@ -81,7 +81,7 @@ test('homelover-team-emails-v1: Sales › Settings opens on Team emails', () => 
   expect(normalizeNav('settings')).toEqual({ tab: 'settings', view: 'team-emails' });
   expect(normalizeNav('settings', 'bogus')).toEqual({ tab: 'settings', view: 'team-emails' });
   // fathom-notes-v1 follow-up (S-1): one Connections page (the user menu's); an old Settings › Connections link lands on Team emails.
-  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model']]);
+  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['plan', 'Plan']]);
   expect(normalizeNav('settings', 'funnel-model')).toEqual({ tab: 'settings', view: 'funnel-model' });
   expect(normalizeNav('settings', 'connections')).toEqual({ tab: 'settings', view: 'team-emails' });
 });

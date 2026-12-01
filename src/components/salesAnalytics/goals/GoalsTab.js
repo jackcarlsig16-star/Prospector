@@ -19,6 +19,8 @@ import CampaignsView from './campaigns/CampaignsView';
 import SourcesView from './SourcesView';
 import CallsView from './CallsView';
 import FunnelView from './funnel/FunnelView';
+import PlanView from './plan/PlanView';
+import PlanSettings from './plan/PlanSettings';
 import FunnelModelSettings from './FunnelModelSettings';
 import ClientsView from './ClientsView';
 import TopTargetsView from './topTargets/TopTargetsView';
@@ -241,11 +243,13 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         </>}
 
         {overview && <HomeView businessId={businessId} period={period} owner={owner === 'team' ? null : owner} canEdit={canEdit} lookup={lookup}
-          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} />}
+          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} onOpenPlan={() => onNav('dashboard', 'plan')} />}
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}
         {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} />}
+        {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} />}
+        {section === 'settings' && view === 'plan' && me && <PlanSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'dashboard' && view === 'analytics' && analytics}
         {section === 'dashboard' && view === 'scorecard' && me && <ScorecardView businessId={businessId} isOwner={isOwner} canEdit={canEdit} toolsSlot={toolsSlot} />}

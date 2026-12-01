@@ -579,14 +579,23 @@ const planCount = {
   async plan(sb, ctx, targets, args) {
     const goal = UUID.test(String(args.goal_id || '')) ? must(await sb.from('sales_plan_goals').select('id, name, measure_kind, archived_at').eq('business_id', ctx.businessId).eq('id', args.goal_id).maybeSingle()) : null;
     if (!goal || goal.archived_at || !goal.measure_kind) return { cant: { reason: 'Pick the goal on the Plan first - a to-do counts toward one line of it.', nearest: 'plan_count' } };
-    const to = `counts toward ${cleanText(goal.name, 120)}`;
+    // C-5: a to-do holds ONE link, so the card shows both sides - what it was linked to and the goal it now counts toward.
+    const now = `now: ${cleanText(goal.name, 120)}`;
+    const TABLE = { employer: ['sales_opportunities', 'organization'], target: ['sales_targets', 'name'], partner: ['sales_goals', 'name'] };
+    const was = async todo => {
+      if (!todo.link_type) return 'was: no link';
+      if (todo.link_type === 'plan_goal') { const g = must(await sb.from('sales_plan_goals').select('name').eq('business_id', ctx.businessId).eq('id', todo.link_id).maybeSingle()); return `was: ${cleanText(g?.name || 'another goal', 120)}`; }
+      const [table, col] = TABLE[todo.link_type] || [];
+      const rec = table ? must(await sb.from(table).select(col).eq('business_id', ctx.businessId).eq('id', todo.link_id).maybeSingle()) : null;
+      return `was: ${cleanText(rec?.[col] || `a ${todo.link_type}`, 120)}`;
+    };
     const rows = [];
     for (const t of targets) {
       const todo = await todoOf(sb, ctx, t);
       if (!todo || todo.status !== 'open') { rows.push(block(t, GONE)); continue; }
-      const row = { ...base(t, taskTitle(todo)), kind: 'task', from: !todo.link_type ? 'no link' : todo.link_type === 'plan_goal' ? 'another goal' : `linked to ${todo.link_type === 'employer' ? 'an employer' : `a ${todo.link_type}`}`, to };
+      const row = { ...base(t, taskTitle(todo)), kind: 'task', from: await was(todo), to: now };
       if (todo.link_type === 'plan_goal' && todo.link_id === goal.id) rows.push({ ...row, skipped: 'already counts toward it' });
-      else rows.push({ ...row, ...(todo.link_type && todo.link_type !== 'plan_goal' ? { note: 'replaces its link to the record' } : {}), exec: { todo: todo.id, link: { link_type: 'plan_goal', link_id: goal.id }, before: { link_type: todo.link_type || null, link_id: todo.link_id || null } } });
+      else rows.push({ ...row, ...(todo.link_type && todo.link_type !== 'plan_goal' ? { note: 'Undo puts the record link back' } : {}), exec: { todo: todo.id, link: { link_type: 'plan_goal', link_id: goal.id }, before: { link_type: todo.link_type || null, link_id: todo.link_id || null } } });
     }
     return { rows };
   },

@@ -20,6 +20,8 @@ export const CHILD_LEVEL = { company: 'quarter', quarter: 'month', month: 'week'
 export const MEASURE_KINDS = ['outcome_confirm', 'outcome_date', 'funnel', 'scorecard'];
 export const OUTCOME_KEY = { outcome_confirm: 'confirm', outcome_date: 'by_date' };
 export const FUNNEL_MEASURES = { approached: 'Companies approached', audience: 'Audience approached', returned: 'Came back', meeting: 'Meetings', client: 'Clients signed' };
+// P12: the short tag a row carries.
+const FUNNEL_TAG = { approached: 'approached', audience: 'audience', returned: 'came back', meeting: 'meetings', client: 'clients' };
 // Q4: how far from the pace line still reads "On pace". The owner sets it once in Settings › Plan; this is what a
 // workspace that has not set one reads (a UI band, REVISABLE - not a business figure).
 export const DEFAULT_TOLERANCE_PCT = 10;
@@ -60,7 +62,7 @@ export function splitEven(target, n, adds = true) {
 // (counts that add up; never a rate, a level or a typed weekly number - W4), and the tag that says where it is read from.
 export function measureOf(goal) {
   const { measure_kind: kind, measure_key: key } = goal;
-  if (kind === 'funnel') return FUNNEL_MEASURES[key] ? { kind, key, unit: 'count', adds: true, paced: true, tag: `Funnel · ${FUNNEL_MEASURES[key].toLowerCase()}`, source: 'Read from the Funnel' } : null;
+  if (kind === 'funnel') return FUNNEL_MEASURES[key] ? { kind, key, unit: 'count', adds: true, paced: true, tag: `Funnel · ${FUNNEL_TAG[key]}`, source: 'Read from the Funnel' } : null;
   if (kind === 'scorecard') { const x = METRICS.find(m => m.key === key); return x ? { kind, key, unit: x.unit, adds: x.unit === 'count' && x.kind !== 'stock', paced: x.unit === 'count' && x.kind === 'flow', level: x.kind === 'stock', goal_key: x.goalKey, tag: `Scorecard · ${x.name.toLowerCase()}`, source: 'Read from the Scorecard' } : null; }
   if (kind === 'outcome_confirm') return { kind, key: OUTCOME_KEY[kind], unit: 'count', adds: true, paced: true, tag: 'Outcome', source: 'Counted from its confirmations' };
   if (kind === 'outcome_date') return { kind, key: OUTCOME_KEY[kind], unit: 'yes_no', adds: false, paced: false, tag: 'Outcome', source: 'Marked done by a member' };
@@ -211,21 +213,30 @@ export function investorPlan(value) {
 
 // ── Q6: the to-dos that move a line ─────────────────────────────────────────
 // records: { opportunities, targets, partners } -> Map 'type:id' -> { kind, vertical, stage } from the one code table.
-export function classifyRecords({ opportunities = [], targets = [], partners = [] }) {
+// stageMoves: an employer's stage_change events -> contacted_on, the first LA day it stood at Contacted or later.
+export function classifyRecords({ opportunities = [], targets = [], partners = [], stageMoves = [] }) {
   const out = new Map();
-  const put = (type, r, extra) => { const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category }); out.set(`${type}:${r.id}`, { kind, ...verticalOf({ kind, override: r.vertical, industry: r.apollo_firmographics?.industry, ...extra }), stage: type === 'employer' ? r.stage || null : null }); };
+  const contactedOn = new Map();
+  for (const e of [...stageMoves].sort((a, b) => String(a.changed_at).localeCompare(String(b.changed_at)))) if (STAGE_ORDER.indexOf(e.to_stage) >= AT_CONTACTED && !contactedOn.has(e.opportunity_id)) contactedOn.set(e.opportunity_id, laDateString(new Date(e.changed_at)));
+  const put = (type, r, extra) => { const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category }); out.set(`${type}:${r.id}`, { kind, ...verticalOf({ kind, override: r.vertical, industry: r.apollo_firmographics?.industry, ...extra }), stage: type === 'employer' ? r.stage || null : null, contacted_on: type === 'employer' ? contactedOn.get(r.id) || null : null }); };
   for (const r of opportunities) put('employer', r, { cohortText: r.cohort });
   for (const r of targets) put('target', r, { category: r.suggested_category });
   for (const r of partners) put('partner', r, { category: r.category });
   return out;
 }
+const AT_CONTACTED = STAGE_ORDER.indexOf('contacted');
 const BOOK_MEETING = /\bbook\b[^.]{0,40}\b(?:meeting|call)\b/i;
 const AT_MEETING = STAGE_ORDER.indexOf('meeting');
+// Ruling C-8: an approached / audience line takes a Draft email to-do, a to-do on a company that moved to Contacted or
+// later inside the line's period, and a to-do with a person on an employer that has not been contacted yet (the one
+// Mark contacted finishes). test -> the words of the reason, or false.
+const approach = (t, rec, goal) => (t.verb === 'draft_email' ? 'a Draft email to-do'
+  : rec?.contacted_on && rec.contacted_on >= goal.period_start && rec.contacted_on <= goal.period_end ? 'its company moved to Contacted in this period'
+    : t.person && rec?.kind === 'employer' && STAGE_ORDER.indexOf(rec.stage || 'target') < AT_CONTACTED ? 'a person to mark contacted' : false);
 export const STEP_RULE = {
-  approached: { words: 'a Draft email to-do', test: t => t.verb === 'draft_email' },
-  audience: { words: 'a Draft email to-do', test: t => t.verb === 'draft_email' },
-  meeting: { words: 'a Prep call or book-a-meeting to-do', test: t => t.verb === 'prep_call' || BOOK_MEETING.test(t.text || '') },
-  client: { words: 'any to-do on a company at Meeting or later', test: (t, rec) => !!rec?.stage && STAGE_ORDER.indexOf(rec.stage) >= AT_MEETING },
+  approached: { test: approach }, audience: { test: approach },
+  meeting: { test: t => (t.verb === 'prep_call' ? 'a Prep call to-do' : BOOK_MEETING.test(t.text || '') ? 'a book-a-meeting to-do' : false) },
+  client: { test: (t, rec) => (!!rec?.stage && STAGE_ORDER.indexOf(rec.stage) >= AT_MEETING ? 'any to-do on a company at Meeting or later' : false) },
 };
 // rows: Today's rows (key, kind 'todo', id, text, verb, company { type, id }); links: Map to-do id -> { link_type,
 // link_id }. -> the to-dos explicitly linked to the goal first, then the ones the rule finds; each says why. Never a guess.
@@ -237,7 +248,7 @@ export function todosForGoal(goal, rows, { links = new Map(), records = new Map(
   const byRule = !rule ? [] : todos.filter(r => {
     if (seen.has(r.id) || links.get(r.id)?.link_type === 'plan_goal' || !r.company?.id) return false;
     const rec = records.get(`${r.company.type}:${r.company.id}`);
-    return (!goal.vertical || rec?.vertical === goal.vertical) && rule.test(r, rec);
+    return (!goal.vertical || rec?.vertical === goal.vertical) && !!rule.test(r, rec, goal);
   });
-  return [...linked.map(r => ({ ...r, counts: 'linked', why: 'Linked to this goal' })), ...byRule.map(r => ({ ...r, counts: 'rule', why: `By rule: ${rule.words}${goal.vertical ? ` in ${VERTICAL_WORD[goal.vertical]}` : ''}` }))];
+  return [...linked.map(r => ({ ...r, counts: 'linked', why: 'Linked to this goal' })), ...byRule.map(r => ({ ...r, counts: 'rule', why: `By rule: ${rule.test(r, records.get(`${r.company.type}:${r.company.id}`), goal)}${goal.vertical ? ` in ${VERTICAL_WORD[goal.vertical]}` : ''}` }))];
 }

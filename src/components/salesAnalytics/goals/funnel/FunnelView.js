@@ -262,6 +262,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
             <h3 style={h3Style}>What is missing</h3>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {Object.entries(data.gaps.counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} data-missing={k} style={{ fontSize: 12, color: SA.text, border: `1px dashed ${SA.warn}`, borderRadius: 999, padding: '2px 10px', ...numStyle }}><b style={{ fontWeight: 600 }}>{num(n)}</b> {data.gap_words[k].toLowerCase()}</span>)}
+              {R.partial_history && <span data-missing="partial_history" title={R.partial_history.note} style={{ fontSize: 12, color: SA.text, border: `1px dashed ${SA.warn}`, borderRadius: 999, padding: '2px 10px', ...numStyle }}><b style={{ fontWeight: 600 }}>{num(R.partial_history.companies)}</b> with partial history before {md(data.since)}</span>}
               {clientsMissing > 0 && <span data-missing="client" style={{ fontSize: 12, color: SA.bad, border: `1px solid ${SA.bad}`, borderRadius: 999, padding: '2px 10px' }}>{plural(clientsMissing, 'client')} with no employee count</span>}
             </div>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: SA.muted }}>

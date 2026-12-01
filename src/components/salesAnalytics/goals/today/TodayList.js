@@ -49,6 +49,9 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
       .catch(e => { if (mine === seq.current) setError(e.message); });
   }, [businessId, owner, chip, source, q]);
   useEffect(() => { load(); }, [load]);
+  // company-plan-v1 Q6: the plan's lines a to-do can count toward (none = no menu item).
+  const [planLines, setPlanLines] = useState([]);
+  useEffect(() => { let on = true; goalsApi.planLines(businessId).then(l => on && setPlanLines(l || [])).catch(() => {}); return () => { on = false; }; }, [businessId]);
   useEffect(() => { window.addEventListener(TODOS_CHANGED, load); return () => window.removeEventListener(TODOS_CHANGED, load); }, [load]);
   const actions = useTodayActions({ businessId, onChanged: load });
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -236,7 +239,7 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
       {empty}
       {rows.length > 0 && (compact ? phone : table)}
       <section className="td-card td-rule" aria-label="How this is ranked"><span className="td-lbl">How this is ranked</span><span className="td-note">{data.rule}</span></section>
-      {menuRow && <RowMenu key={`${menu.key}:${menu.sub || ''}`} row={menuRow} anchor={menu.anchor} today={today} members={members} initial={menu.sub} canFive={canFive} onPick={p => pick(menuRow, p)} onClose={closeMenu} />}
+      {menuRow && <RowMenu key={`${menu.key}:${menu.sub || ''}`} row={menuRow} anchor={menu.anchor} today={today} members={members} initial={menu.sub} canFive={canFive} lines={canEdit ? planLines : []} onPick={p => pick(menuRow, p)} onClose={closeMenu} />}
       {compact && panel}
       {review && canEdit && <NoteReview businessId={businessId} noteId={review.noteId} extractNow={review.extractNow} onClose={() => setReview(null)}
         onAccepted={(n, note, out) => { setReview(null); setCopied({ text: `From ${note.title ? `“${note.title}”` : 'the notes'}: ${acceptSummary(n, out)}` }); load(); }} />}

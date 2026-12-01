@@ -9,7 +9,7 @@ import { dueWords, doneWords, nextMonday, snoozeChoices, bulkDates, scoutRow, to
 // fold, Everything else collapsed, chips / source / search, the five strip, the check circle and the ⋯ menu through
 // Scout's plan -> act -> undo, the bulk-date card, the empty states, the Viewer, the phone list, and Fix the list.
 // Made-up rows; names, titles and companies only - no address or phone anywhere.
-jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayFixes: jest.fn(), todayWork: jest.fn() } }));
+jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayFixes: jest.fn(), todayWork: jest.fn(), planLines: jest.fn() } }));
 jest.mock('./NoteReview', () => ({ noteId, extractNow, onAccepted, onClose }) => <div data-review-stub>{noteId} · {extractNow ? 'extract now' : 'review'}<button type="button" onClick={() => onAccepted(1, { title: 'Northwind weekly' }, {})}>stub accept</button><button type="button" onClick={onClose}>stub close</button></div>);
 jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose-stub>{row.name} · {row.to} · {row.prefill.subject} · {row.prefill.body}</div>);
 jest.mock('../../../scout/scoutApi', () => ({ scoutApi: { plan: jest.fn(), act: jest.fn(), undo: jest.fn() } }));
@@ -43,7 +43,7 @@ const show = async (props = {}) => { const r = render(<TodayList businessId="b1"
 const rowOf = text => screen.getByText(text).closest('[data-today-row]');
 const CARD = (verb, rows) => ({ plan_id: 'pl1', verb, rows: rows.map(t => ({ key: t, kind: 'task', title: t, from: 'open', to: 'done', skipped: null, note: null })), summary: { will: rows.length, skipped: 0 }, to: null, when: null });
 const ACTED = (rows, line) => ({ plan_id: 'pl1', rows: rows.map(t => ({ key: t, title: t, ok: true, error: null })), done: rows.length, failed: 0, line, can_undo: true });
-beforeEach(() => { jest.clearAllMocks(); goalsApi.today.mockResolvedValue(view()); try { localStorage.clear(); } catch { /* none */ } });
+beforeEach(() => { jest.clearAllMocks(); goalsApi.today.mockResolvedValue(view()); goalsApi.planLines.mockResolvedValue([]); try { localStorage.clear(); } catch { /* none */ } });
 
 test('model: due words, done lines, dates, the nine sources, the query', () => {
   expect(dueWords({ kind: 'todo', overdue: true, late_days: 3 }, TODAY)).toEqual({ text: '3 d late', tone: 'bad' });

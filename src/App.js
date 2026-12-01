@@ -38,7 +38,7 @@ import BusinessDetailPage from './components/BusinessDetailPage';
 import TaskDrawer from './components/salesAnalytics/tasks/TaskDrawer';
 import HkShell from './hk/HkShell';
 import { parseHkHash } from './hk/hkScreens';
-import { OPEN_CONNECTIONS } from './components/salesAnalytics/goals/goalsApi';
+import { OPEN_CONNECTIONS, OPEN_ADMIN } from './components/salesAnalytics/goals/goalsApi';
 import { isSupabaseEnabled } from './utils/supabase';
 
 // Stage-change debug logger — remove once root cause is confirmed
@@ -1184,6 +1184,12 @@ export default function App({ me }) {
     const open=()=>setPage("connections");
     window.addEventListener(OPEN_CONNECTIONS,open);
     return()=>window.removeEventListener(OPEN_CONNECTIONS,open);
+  },[]);
+  // company-plan-v1 Q1: the Plan's "Invite" beside a vertical with no owner opens Admin (Members & Access).
+  useEffect(()=>{
+    const open=()=>setPage("admin");
+    window.addEventListener(OPEN_ADMIN,open);
+    return()=>window.removeEventListener(OPEN_ADMIN,open);
   },[]);
   useEffect(()=>{
     if(RENAMED_PAGES[page]) setPage(RENAMED_PAGES[page]);

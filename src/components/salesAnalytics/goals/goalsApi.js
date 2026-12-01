@@ -29,6 +29,7 @@ export const OPEN_ATTENTION = 'prospector:open-attention';
 // one-plus-button-v1 - the header "+" added a record: Pipeline › Companies opens with that row highlighted and its window open.
 export const OPEN_PIPELINE_RECORD = 'prospector:open-pipeline-record'; // detail { key: '<type>-<id>', section?, from? (the Pipeline view to go back to when the window closes) }
 export const OPEN_CONNECTIONS = 'prospector:open-connections';
+export const OPEN_ADMIN = 'prospector:open-admin';
 
 async function call(businessId, path, { method = 'GET', body } = {}) {
   const res = await fetch(`/api/sales/${businessId}/goals${path}`, {
@@ -73,7 +74,24 @@ export const goalsApi = {
   // fathom-notes-v1 REV 2 - the Calls log, and the one record a call is about (record = { type, id } or null).
   // audience-funnel-v1 - the account funnel (one read: per-company rows, the roll-up, tiers, gaps), the owner's tier
   // writes, and the email as it would be sent (nothing is sent).
-  accountFunnel: (id, cohort) => call(id, `/account-funnel?${q({ cohort })}`),
+  accountFunnel: (id, cohort, vertical) => call(id, `/account-funnel?${q({ cohort, vertical })}`),
+  // company-plan-v1 - the plan: its lines with their to-date, pace and status (read on the server, never typed here),
+  // the writes of a line, the to-dos that move it, the owner's tolerance and a record's typed vertical.
+  plan: (id, year) => call(id, `/plan?${q({ year })}`),
+  planLines: id => call(id, '/plan/lines').then(d => d.lines),
+  planPulse: id => call(id, '/plan/pulse').then(d => d.pulse),
+  createPlanGoal: (id, body) => call(id, '/plan', { method: 'POST', body }).then(d => d.goal),
+  updatePlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}`, { method: 'PATCH', body }),
+  archivePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/archive`, { method: 'POST' }),
+  restorePlanGoal: (id, goalId) => call(id, `/plan/${goalId}/restore`, { method: 'POST' }),
+  splitPlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}/split`, { method: 'POST', body }),
+  confirmPlanGoal: (id, goalId, note) => call(id, `/plan/${goalId}/confirm`, { method: 'POST', body: { note: note || null } }),
+  donePlanGoal: (id, goalId, done) => call(id, `/plan/${goalId}/done`, { method: 'POST', body: { done } }),
+  undoPlanEvent: (id, eventId) => call(id, `/plan/events/${eventId}/undo`, { method: 'POST' }),
+  planGoalEvents: (id, goalId) => call(id, `/plan/${goalId}/events`).then(d => d.events),
+  planGoalTodos: (id, goalId) => call(id, `/plan/${goalId}/todos`),
+  savePlanSettings: (id, body) => call(id, '/plan/settings', { method: 'PUT', body }).then(d => d.tolerance),
+  setVertical: (id, body) => call(id, '/plan/vertical', { method: 'PATCH', body }),
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
   deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),
   // the polish: a member's check of one company in one step (Undo = flowUndo below), and the owner's model settings

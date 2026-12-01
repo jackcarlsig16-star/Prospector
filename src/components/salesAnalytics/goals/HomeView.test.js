@@ -5,7 +5,7 @@ import { goalsApi } from './goalsApi';
 import { fetchInsights } from '../salesApi';
 import { FUNNEL } from './funnelFixture';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn() } }));
+jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn(), planPulse: jest.fn(() => Promise.resolve(null)) } }));
 jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./ExplorerView', () => ({ __esModule: true, default: ({ canEdit, context }) => <section aria-label="Explorer" data-explorer={context} data-can-edit={String(!!canEdit)} /> }));
@@ -40,6 +40,7 @@ const INS = {
   dismissed: [], not_enough_data: ['R2 x'], computed_at: '2026-11-05T17:00:00Z',
 };
 beforeEach(() => {
+  goalsApi.planPulse.mockResolvedValue(null);
   goalsApi.pulse.mockResolvedValue(PULSE);
   goalsApi.funnel.mockResolvedValue({ ready: false });
   fetchInsights.mockResolvedValue(INS);

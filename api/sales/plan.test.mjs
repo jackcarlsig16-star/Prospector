@@ -69,7 +69,7 @@ test('to date is never summed from children: a parent reads the whole workspace 
   // the same parent with no children, and with children that claim more: its to-date does not move
   assert.equal(buildPlan([goals[0]], ctx)[0].to_date, 4);
   assert.equal(buildPlan([goals[0], g(7, { parent_id: id(1), vertical: 'government', target: 9999 })], ctx)[0].to_date, 4);
-  assert.deepEqual([by['Goal 1'].to_date_source, by['Goal 1'].measure.tag, by['Goal 2'].vertical_word, by['Goal 2'].owner.name, by['Goal 3'].gaps], ['Read from the Funnel', 'Funnel · companies approached', 'Hospitality', 'Cyrus', ['no_owner']]);
+  assert.deepEqual([by['Goal 1'].to_date_source, by['Goal 1'].measure.tag, by['Goal 2'].vertical_word, by['Goal 2'].owner.name, by['Goal 3'].gaps], ['Read from the Funnel', 'Funnel · approached', 'Hospitality', 'Cyrus', ['no_owner']]);
   // ruling 1: a funnel measure's week row has a to-date and no goal
   assert.deepEqual([by['Week of Jan 4'].target, by['Week of Jan 4'].target_note, by['Week of Jan 4'].gaps, by['Week of Jan 4'].status], [null, WEEK_FUNNEL_NOTE, [], 'no_pace']);
   // ruling 2: clients = signed; the verbal yes rides beside it
@@ -370,9 +370,35 @@ test('C5 + C6: the snapshot keeps the plan as the page reads it (nothing when th
   const all = await run('how are we doing against the plan');
   assert.match(all.items[0].text, /^2027 plan as of 2027-02-19 · no vision line yet · 1 goal lines · 1 behind · 0 with no target · 6 of 7 verticals have no owner · on pace = within 10 % \(tolerance\)$/);
   assert.deepEqual(all.items.slice(1).map(i => i.text), [
-    'Goal 1 · Funnel · companies approached · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 4 · goal 100 · on pace for ~29 · Behind · children add to 1 of 100 · unallocated 99',
-    '› Goal 2 · Funnel · companies approached · Hospitality · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 2 · goal 1 · on pace for ~15 · Done']);
+    'Goal 1 · Funnel · approached · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 4 · goal 100 · on pace for ~29 · Behind · children add to 1 of 100 · unallocated 99',
+    '› Goal 2 · Funnel · approached · Hospitality · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 2 · goal 1 · on pace for ~15 · Done']);
   assert.deepEqual([(await run("what's behind")).items.slice(1).map(i => i.title), (await run("Cyrus's goals", { member: { id: CY, name: 'Cyrus' } })).items.length - 1, (await run('my goals', { mine: true })).items.length - 1], [['Goal 1'], 2, 0]);
   assert.equal((await intent.run(sb, { businessId: B, auth: { user: { id: JACK } }, ask: ask('how are we doing against the plan'), now: NOV30, today: '2026-11-30' })).items[0].title, '2027 plan', 'before the year opens, the plan that has lines');
   assert.ok(!/@/.test(JSON.stringify([all, snap])));
+});
+
+test('rulings C-3 + C-8: Public Sector & HFAs is government; an approached line also takes a to-do on a company that moved to Contacted in the period and a person still to mark contacted', async () => {
+  const { verticalOf } = await import('../../src/constants/verticals.js');
+  assert.deepEqual([verticalOf({ kind: 'partner', category: '12. Public Sector & HFAs' }).vertical, verticalOf({ kind: 'partner', category: 'CPA, Tax & Law' }).vertical], ['government', null]);
+  const records = classifyRecords({
+    opportunities: [{ id: id(1), stage: 'contacted' }, { id: id(2), stage: 'responded' }, { id: id(3), stage: 'target' }, { id: id(4), stage: 'contacted' }],
+    stageMoves: [{ opportunity_id: id(1), to_stage: 'contacted', changed_at: '2027-02-03T20:00:00Z' }, { opportunity_id: id(1), to_stage: 'responded', changed_at: '2027-02-09T20:00:00Z' }, { opportunity_id: id(2), to_stage: 'contacted', changed_at: '2026-12-15T20:00:00Z' }, { opportunity_id: id(3), to_stage: 'lost', changed_at: '2027-02-04T20:00:00Z' }],
+  });
+  assert.deepEqual([1, 2, 3, 4].map(n => records.get(`employer:${id(n)}`).contacted_on), ['2027-02-03', '2026-12-15', null, null]);
+  const row = (n, over) => ({ key: `todo:${id(50 + n)}`, kind: 'todo', id: id(50 + n), text: `To-do ${n}`, verb: 'next_steps', person: null, company: { type: 'employer', id: id(n) }, ...over });
+  const rows = [row(1), row(2), row(3, { person: { key: 'p', name: 'Pat' } }), row(4, { person: { key: 'q', name: 'Quinn' } }), row(4, { id: id(60), key: `todo:${id(60)}`, verb: 'draft_email' })];
+  const line = { id: id(900), measure_kind: 'funnel', measure_key: 'approached', vertical: null, period_start: '2027-02-01', period_end: '2027-02-28' };
+  assert.deepEqual(todosForGoal(line, rows, { records }).map(t => [Number(t.id.slice(-2)), t.why]), [[51, 'By rule: its company moved to Contacted in this period'], [53, 'By rule: a person to mark contacted'], [60, 'By rule: a Draft email to-do']]);
+  assert.deepEqual(todosForGoal({ ...line, measure_key: 'audience', period_start: '2026-12-01', period_end: '2026-12-31' }, rows, { records }).map(t => Number(t.id.slice(-2))), [52, 53, 60]);
+  // C-5: the card of "Counts toward" shows what the to-do was linked to and the goal it now counts toward
+  const { salesVerbs, salesWrites } = await import('./scoutVerbs.js');
+  const sb = db({ sales_plan_goals: [g(1, { name: 'Approach employers' })], sales_opportunities: [{ id: id(7), business_id: B, organization: 'Hotel A' }] });
+  salesWrites.todoLoad = async (s, b, tid) => ({ id: tid, kind: 'todo', status: 'open', text: 'Send the deck', prospect_contact_id: null, ...(tid === id(71) ? { link_type: 'employer', link_id: id(7) } : tid === id(72) ? { link_type: 'plan_goal', link_id: id(1) } : { link_type: null, link_id: null }) });
+  const verb = salesVerbs.find(v => v.id === 'plan_count');
+  const plan = await verb.plan(sb, { businessId: B }, [71, 72, 73].map(n => ({ key: `todos:${id(n)}`, entity: 'todos', id: id(n), title: 'Send the deck' })), { goal_id: id(1) });
+  assert.deepEqual(plan.rows.map(r => [r.from, r.to, r.skipped || r.note || null, r.exec?.before || null]), [
+    ['was: Hotel A', 'now: Approach employers', 'Undo puts the record link back', { link_type: 'employer', link_id: id(7) }],
+    ['was: Approach employers', 'now: Approach employers', 'already counts toward it', null],
+    ['was: no link', 'now: Approach employers', null, { link_type: null, link_id: null }]]);
+  assert.ok((await verb.plan(sb, { businessId: B }, [], { goal_id: id(99) })).cant);
 });
