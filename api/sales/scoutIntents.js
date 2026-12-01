@@ -1,3 +1,4 @@
+import { ENGINE_WORD } from '../../src/constants/buckets.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { normName } from './normName.js';
 import { addDays, laMonday } from './goalsShared.js';
@@ -283,6 +284,9 @@ export async function agendaRead(sb, { businessId, auth, today, now }, { from, t
 
 // audience-funnel-v1 T7: "how many accounts have we approached", "what audience have we reached", "which accounts
 // returned to the site after we emailed them", "Hilton's funnel" - the account funnel route's own numbers.
+// The engine an ask names, if it names one (the six engines' own words).
+const ENGINE_ASK = [['friends_family', /friends (?:and|&) family/], ['referral', /\breferr?al/], ['network', /\bnetwork\b/], ['visitor', /\b(?:visitor|inbound)\b/], ['partner', /\bpartner(?:s)?\b/], ['outbound', /\boutbound\b/]];
+export const engineAsked = ask => { const t = String(ask?.q || '').toLowerCase(); return ENGINE_ASK.find(([, re]) => re.test(t))?.[0] || null; };
 export const ACCOUNT_FUNNEL_RULE = 'Account funnel: a company is approached once we email, call, meet or message it; the audience is the employees of approached companies with a known headcount; a visit counts only on or after our first touch; returned = visits in two or more weeks.';
 const ACCOUNT_FUNNEL_ASK = /\b(?:accounts|companies) (?:have we|we have|we\Wve) (?:approached|reached(?: out to)?)\b|\baudience\b[^.?!]{0,40}\b(?:reached|approached)\b|\b(?:accounts|companies)\b[^.?!]{0,20}\b(?:returned|came back|come back)\b|\baccount funnel\b|\b[a-z0-9][a-z0-9 .&-]*(?:\Ws|s\W) funnel\b/;
 export const isAccountFunnel = ask => ACCOUNT_FUNNEL_ASK.test(String(ask.q || '').toLowerCase()) && !/\b(?:referral|email|weekly)\b/.test(String(ask.q || '').toLowerCase());
@@ -369,12 +373,14 @@ export const salesIntents = [
   // carried companies ("... my tasks for them") never re-open the brief. brief = the one record, for the brief header.
   { id: 'account_funnel', example: 'which accounts returned to the site after we emailed them', title: 'Account funnel', rule: ACCOUNT_FUNNEL_RULE, match: isAccountFunnel,
     async run(sb, { businessId, now, ask }) {
-      const r = await salesReads.loadAccountFunnel(sb, businessId, { cohort: 'all', now });
+      // campaign-tracking-v1 K3: "the visitor funnel", "accounts from partners" - the same read, narrowed by engine.
+      const engine = engineAsked(ask);
+      const r = await salesReads.loadAccountFunnel(sb, businessId, { cohort: 'all', ...(engine ? { engine } : {}), now });
       if (r.status !== 200) return { read: `goals/account-funnel (${r.status})`, items: [] };
       const { rollup: R, companies } = r.body;
       const named = (ask?.company || []).map(n => companies.find(c => normName(c.name) === normName(n)) || companies.find(c => normName(c.name).includes(normName(n)))).filter(Boolean);
       if (named.length) return { read: 'goals/account-funnel?cohort=all', items: named.map(c => ({ entity: 'funnel', id: `account:${c.key}`, title: `${cleanText(c.name, 160)} funnel`, text: `account funnel · ${accountFunnelLine(c)}` })) };
-      const items = [{ entity: 'funnel', id: 'account_funnel:rollup', title: 'Account funnel', text: `account funnel, all time · companies approached ${R.approached} · employer audience ${R.audience.sum.toLocaleString('en-US')} employees over ${R.audience.known} companies (${R.audience.unknown} with unknown headcount left out) · partner reach (channel, kept apart) ${R.partner_reach.sum.toLocaleString('en-US')} over ${R.partner_reach.known} partners (${R.partner_reach.unknown} unknown) · people emailed ${R.people_emailed} · ${R.steps.map(s => `${s.label.toLowerCase()} ${s.n} = ${share(s.of_approached)} of approached`).join(' · ')}${R.partial_history ? ` · ${R.partial_history.note}` : ''}` }];
+      const items = [{ entity: 'funnel', id: 'account_funnel:rollup', title: 'Account funnel', text: `account funnel, all time${engine ? ` · engine ${ENGINE_WORD[engine].toLowerCase()}` : ''} · companies approached ${R.approached} · employer audience ${R.audience.sum.toLocaleString('en-US')} employees over ${R.audience.known} companies (${R.audience.unknown} with unknown headcount left out) · partner reach (channel, kept apart) ${R.partner_reach.sum.toLocaleString('en-US')} over ${R.partner_reach.known} partners (${R.partner_reach.unknown} unknown) · people emailed ${R.people_emailed} · ${R.steps.map(s => `${s.label.toLowerCase()} ${s.n} = ${share(s.of_approached)} of approached`).join(' · ')}${R.partial_history ? ` · ${R.partial_history.note}` : ''}` }];
       const returned = companies.filter(c => c.returned).sort((a, b) => (b.employees || 0) - (a.employees || 0) || a.name.localeCompare(b.name));
       for (const c of returned.slice(0, 25)) items.push({ entity: 'funnel', id: `account:${c.key}`, title: cleanText(c.name, 160), text: `returned to the site after we reached out · ${accountFunnelLine(c)}` });
       items.push({ entity: 'funnel', id: 'account_funnel:how', title: 'How the account funnel is computed', text: `${ACCOUNT_FUNNEL_RULE} Visitor counts are not used: ${r.body.wording.inconsistent}. No likelihood is shown until an owner types the tiers.` });

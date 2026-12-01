@@ -6,7 +6,7 @@ import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { CLIENT_STATUSES } from '../../src/constants/clients.js';
-import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf } from '../../src/constants/verticals.js';
+import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf, storedVertical } from '../../src/constants/verticals.js';
 import { engineOf } from './engineMath.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
@@ -132,6 +132,10 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     checkBy.set(`${canon(`${e.record_type}:${e.record_id}`)}|${e.meta.step}`, { id: e.id, verdict: e.meta.verdict, by: e.by_user || null, at: e.at });
   }
 
+  // K7a: a company with no record has no row to hold a headcount, so the sequenced account of the same normalised name
+  // is read here (stored rows, 0 credits); two different numbers under one name say nothing.
+  const seqSize = new Map();
+  for (const a of rows.sequenced || []) { const k = normName(a.name || ''), v = whole(a.employees); if (!k || !v) continue; seqSize.set(k, seqSize.has(k) && seqSize.get(k) !== v ? 0 : v); }
   const out = [];
   for (const members of groups.values()) {
     members.sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type] || a.key.localeCompare(b.key));
@@ -161,21 +165,22 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     const classed = members.filter(m => m.rec);
     const kind = kindOf({ type: lead.type, targetKind: lead.rec?.kind, category: lead.rec?.suggested_category });
     const { vertical, via } = verticalOf({
-      kind, override: classed.map(m => m.rec.vertical).find(Boolean),
+      kind, override: classed.map(m => storedVertical(m.rec).override).find(Boolean), filled: classed.map(m => storedVertical(m.rec).filled).find(Boolean),
       category: categoryOf(classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null))),
       industry: classed.map(m => m.rec.apollo_firmographics?.industry).find(Boolean), cohortText: stageRec?.cohort,
     });
     // K3a: the engine, and whether the first email was an Apollo sequence step or another email of ours.
-    const { engine, via: engineVia } = engineOf({ typed: classed.map(m => m.rec).find(r => r.engine_typed && r.engine)?.engine, sourceKinds: classed.map(m => m.rec.source_kind).filter(Boolean), inboundBefore: vr.some(r => r.day < first), firstKind: dated[0].kind });
+    const engineFacts = { sourceKinds: classed.map(m => m.rec.source_kind).filter(Boolean), inboundBefore: vr.some(r => r.day < first), firstKind: dated[0].kind };
+    const { engine, via: engineVia } = engineOf({ typed: classed.map(m => m.rec).find(r => r.engine_typed && r.engine)?.engine, ...engineFacts });
     const meetingRefs = [...new Map(meetings.filter(m => m.ref && (m.source !== 'calendar' || laDay(m.at) >= first)).map(m => [`${m.ref.table}:${m.ref.id}`, { ...m.ref, kind: m.source, day: m.at ? laDay(m.at) : null }])).values()];
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
       kind, vertical, vertical_via: via, constituency: verticalLabel({ kind, vertical }),
-      engine, engine_via: engineVia, first_touch_sequence: dated[0].kind === 'email' ? dated.some(t => t.day === first && t.kind === 'email' && t.apollo) : null, meeting_refs: meetingRefs,
+      engine, engine_via: engineVia, engine_derived: engineOf(engineFacts).engine, first_touch_sequence: dated[0].kind === 'email' ? dated.some(t => t.day === first && t.kind === 'email' && t.apollo) : null, meeting_refs: meetingRefs,
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
       people_emailed: new Set(members.flatMap(m => [...(contactsOf.get(m.key) || [])])).size,
-      employees: headcount ? whole(headcount.rec.employees) : null, employees_source: headcount ? headcount.rec.employees_source || null : null,
+      employees: headcount ? whole(headcount.rec.employees) : lead.type === 'name' ? seqSize.get(normName(lead.name)) || null : null, employees_source: headcount ? headcount.rec.employees_source || null : lead.type === 'name' && seqSize.get(normName(lead.name)) ? 'apollo' : null,
       partner_reach: partner ? whole(lead.rec.reach_employees) ?? whole(lead.rec.employees) : null,
       visited_after_touch: after.length > 0, visit_days: days.size, visit_weeks: weeks.size, returned: weeks.size >= 2,
       distinct_visitors: consistent.length ? consistent.reduce((m, r) => Math.max(m, r.unique_visitors_7d || 0), 0) : null,

@@ -58,7 +58,7 @@ export async function loadTouchRows(sb, b, only = null) {
     all(sb, b, 'sales_goals', 'id, name, last_touch_at', q => q.eq('goal_type', 'partnership')),
     all(sb, b, 'sales_prospect_state', 'contact_id, company, opportunity_id, goal_id, status, updated_at', q => q, 'contact_id'),
     all(sb, b, 'partner_contacts', 'id, apollo_contact_id, goal_id'),
-    all(sb, b, 'sales_sequenced_accounts', 'account_id, name', q => q, 'account_id'),
+    all(sb, b, 'sales_sequenced_accounts', 'account_id, name, employees', q => q, 'account_id'),
     sb.from('sales_mailbox_owners').select('mailbox_email, user_id').eq('business_id', b).then(r => r.data || []),
   ]);
   const join = { opportunities, targets, partners, prospects, partnerContacts, sequenced, mailboxes };

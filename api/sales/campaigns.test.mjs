@@ -151,7 +151,7 @@ test('K1 the sync files a campaign for every sequence a workspace mailbox sent -
     ['V2 Fintech', 'financial_services', 'majority', '1 of 2 companies', 'employer', 'live', '2026-11-10', '2026-11-11', 2],
     ['Never sent', null, null, 'no company of it has a vertical', null, 'draft', null, null, 0],
   ], [], 0, 1]);
-  assert.deepEqual([first.drafts, first.created.map(c => [c.bucket_code, c.engine, c.verdict])], [1, [[null, 'outbound', 'partial_history'], [null, 'outbound', 'too_small'], [null, 'outbound', 'too_small'], [null, 'outbound', 'draft']]], 'K5: the sequence the snapshot lists with no send is filed as a draft; every row carries its engine and its verdict');
+  assert.deepEqual([first.drafts, first.created.map(c => [c.bucket_code, c.engine, c.verdict])], [1, [[null, 'outbound', 'too_small'], [null, 'outbound', 'too_small'], [null, 'outbound', 'too_small'], [null, 'outbound', 'draft']]], 'K5: the sequence the snapshot lists with no send is filed as a draft; every row carries its engine and its verdict');
   assert.deepEqual(sb.db.sales_campaigns.map(c => [c.sequence_id, c.owner_user_id, c.vertical_typed, c.archived_at ?? null]), [['S0', JACK, false, null], ['S1', JACK, false, null], ['S2', CY, false, null], ['SX', null, false, null]]);
   assert.deepEqual(sb.db.sales_campaign_events.map(e => [e.kind, e.by_user, e.after.companies]), [['create', null, 1], ['create', null, 3], ['create', null, 2], ['create', null, 0]]);
   const again = await syncCampaigns(sb, { businessId: B, now: NOV20 });
@@ -259,18 +259,18 @@ test('K5 R1-R5 each fire on a fixture and say why in counts with their bases; "t
   assert.deepEqual(r2b.map(r => [r.serves.name, r.why]), [['Hospitality', 'Because “Hospitality” is behind pace - 0 of 10 to date where pace says 2 - and none of the 1 live campaign counts toward it.']], 'a campaign linked to a line serves it whatever its vertical');
   // R3: the best shape by reply rate over the base; under the base it says too few
   const few = recommendations({ campaigns: [camp('Small', { metrics: { people: 32, accounts: 32, replies: { n: 9, of: 32 }, visited: { n: 9, of: 32 }, visited_one_step: 0 } })], verticals: SEVEN(), lines, thresholds: T, today: TODAY }).filter(r => r.rule === 'R3');
-  assert.deepEqual([few.length, few[0].too_few, few[0].why, few[0].numbers], [1, true, 'Too few to rely on: the largest campaign with its whole history reached 32 people, and a rate is read from 50 people or more.', { largest: 32, min_people: 50, partial_left_out: 0 }]);
+  assert.deepEqual([few.length, few[0].too_few, few[0].why, few[0].numbers], [1, true, 'Too few to rely on: the largest campaign reached 32 people, and a rate is read from 50 people or more.', { largest: 32, min_people: 50, partial_held: 0 }]);
   const big = [camp('Fintech', { metrics: { people: 285, accounts: 185, replies: { n: 3, of: 285 }, visited: { n: 20, of: 185 }, visited_one_step: 0 } }), camp('Car Rental', { angle: 'Retention', metrics: { people: 234, accounts: 34, replies: { n: 5, of: 234 }, visited: { n: 2, of: 34 }, visited_one_step: 0 } }), camp('Small', { metrics: { people: 12, accounts: 12, replies: { n: 6, of: 12 }, visited: { n: 6, of: 12 }, visited_one_step: 0 } })];
   const r3 = recommendations({ campaigns: big, verticals: SEVEN({ real_estate: { untouched: 14 }, membership: { untouched: 3 } }), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
   assert.deepEqual([r3.suggestion, r3.why, r3.numbers.by, r3.vertical], ['Repeat the shape of “Car Rental” in Real estate', 'Because 5 of 234 people replied - the best of 2 campaigns that read Scale (5 steps, 3 days between steps); Real estate has the most known companies not yet approached, 14.', 'reply', 'real_estate']);
   assert.equal(recommendations({ campaigns: big, verticals: SEVEN(), lines, thresholds: { ...T, min_people: 300 }, today: TODAY }).find(r => r.rule === 'R3').too_few, true, 'the base is the setting');
   assert.equal(recommendations({ campaigns: big, verticals: SEVEN(), lines, thresholds: { ...T, min_people: 10 }, today: TODAY }).find(r => r.rule === 'R3').suggestion, 'Repeat the shape of “Car Rental”', 'K4: a campaign that is Too small is never the shape to repeat, whatever its rate');
-  // a campaign with partial history is never the shape to repeat: its people are the ones who answered
-  const withOld = [...big, camp('Old gyms', { metrics: { partial: true, people: 107, accounts: 39, replies: { n: 40, of: 107 }, visited: { n: 9, of: 39 }, visited_one_step: 0 } })];
+  // A-3: a campaign with partial history is read on held rows - a whole-history Scale leads it; alone, it is the shape, labelled
+  const withOld = [...big, judged(camp('Old gyms', { metrics: { partial: true, people: 107, accounts: 39, replies: { n: 40, of: 107 }, visited: { n: 9, of: 39 }, visited_one_step: 0 } }))];
   const r3old = recommendations({ campaigns: withOld, verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
-  assert.deepEqual([r3old.suggestion, r3old.numbers.partial_left_out, r3old.why.endsWith(' 1 campaign with partial history is left out: the people held for it are the ones who answered.')], ['Repeat the shape of “Car Rental”', 1, true]);
-  const onlyOld = recommendations({ campaigns: [withOld[3]], verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
-  assert.deepEqual([onlyOld.too_few, onlyOld.numbers], [true, { largest: 0, min_people: 50, partial_left_out: 1 }]);
+  assert.deepEqual([r3old.suggestion, r3old.numbers.partial_held, r3old.numbers.held, r3old.why.endsWith(' 1 campaign with partial history is read on held rows: the people held are the ones who answered, so its rate is not comparable.')], ['Repeat the shape of “Car Rental”', 1, false, true]);
+  const onlyOld = recommendations({ campaigns: [withOld[withOld.length - 1]], verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
+  assert.deepEqual([onlyOld.suggestion, onlyOld.numbers.held, onlyOld.why.startsWith('Because 40 of 107 people held replied (on held rows) - the best of 1 campaign that reads Scale')], ['Repeat the shape of “Old gyms”', true, true]);
   const silent = recommendations({ campaigns: big.map(c => judged({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people }, visited: { n: 0, of: c.metrics.accounts } } })), verticals: SEVEN({ real_estate: { untouched: 14 } }), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
   assert.deepEqual([silent.no_signal, silent.vertical, silent.why], [true, null, 'Because none of the 2 campaigns that reached 50 people or more reads Scale: 1 reply per hundred contacts, from 100 contacts up.']);
   const noReply = recommendations({ campaigns: big.map(c => judged({ ...c, metrics: { ...c.metrics, replies: { n: 0, of: c.metrics.people } } })), verticals: SEVEN(), lines, thresholds: T, today: TODAY }).find(r => r.rule === 'R3');
@@ -320,13 +320,13 @@ test('the rules over the routes: the verticals as the records and the Funnel kno
   assert.deepEqual([(await planRecommendation(sb, { ...as(CY), body: { rule: 'R1', vertical: 'government' } })).status, (await planRecommendation(sb, { ...as(CY), body: { rule: 'R3' } })).status, sb.db.sales_week_goals.length, sb.db.sales_campaigns.length], [409, 400, 1, 4], 'a row that is not on the list plans nothing; nothing is created in Apollo or in the campaigns');
   // thresholds
   const NONE = { proven: null, untested: null, too_little: null, keep_testing: null, not_working: null };
-  assert.deepEqual(await loadThresholds(sb, B), { ...DEFAULT_THRESHOLDS, audience_pct: 90, set: { audience_pct: 90 }, bonuses: NONE });
+  assert.deepEqual(await loadThresholds(sb, B), { ...DEFAULT_THRESHOLDS, audience_pct: 90, set: { audience_pct: 90 }, bonuses: NONE, attribution_days: 30 });
   assert.deepEqual([DEFAULT_THRESHOLDS.verdict_min_contacts, DEFAULT_THRESHOLDS.verdict_replies_per_100, DEFAULT_THRESHOLDS.verdict_stop_contacts, DEFAULT_THRESHOLDS.visitor_window_days, DEFAULT_THRESHOLDS.visitor_untouched_days], [100, 1, 300, 7, 2], 'the plan’s own figures');
   const saved = await saveThresholds(sb, { businessId: B, body: { live_days: 30, min_people: 2, verdict_min_contacts: 2 } });
-  assert.deepEqual([saved.status, saved.body.thresholds], [200, { ...DEFAULT_THRESHOLDS, live_days: 30, min_people: 2, verdict_min_contacts: 2, audience_pct: 90, set: { live_days: 30, min_people: 2, audience_pct: 90, verdict_min_contacts: 2 }, bonuses: NONE }]);
+  assert.deepEqual([saved.status, saved.body.thresholds], [200, { ...DEFAULT_THRESHOLDS, live_days: 30, min_people: 2, verdict_min_contacts: 2, audience_pct: 90, set: { live_days: 30, min_people: 2, audience_pct: 90, verdict_min_contacts: 2 }, bonuses: NONE, attribution_days: 30 }]);
   const after = await loadRecommendations(sb, B, { now: NOV20 });
   assert.deepEqual([after.campaigns.find(c => c.name === 'Hotels 5-Step').status, after.recommendations.find(x => x.rule === 'R3').too_few ?? false, after.recommendations.find(x => x.rule === 'R3').numbers.campaign_id === sb.db.sales_campaigns.find(c => c.sequence_id === 'S1').id], ['live', false, true], 'the settings move the reading: a 30-day window makes Hotels live, a base of 2 contacts reads its 1 reply of 3 as Scale');
-  assert.deepEqual(after.campaigns.map(c => [c.name, c.verdict, c.verdict_line]), [['V2 Fintech', 'keep_testing', '0 replies of 2 contacts - Keep testing'], ['Hotels 5-Step', 'scale', '1 reply of 3 contacts - Scale'], ['Retail (A)', 'partial_history', '0 replies · 1 answered of ? delivered - Partial history']]);
+  assert.deepEqual(after.campaigns.map(c => [c.name, c.verdict, c.verdict_line]), [['V2 Fintech', 'keep_testing', '0 replies of 2 contacts - Keep testing'], ['Hotels 5-Step', 'scale', '1 reply of 3 contacts - Scale'], ['Retail (A)', 'too_small', 'Too small · 0 of 1 held']]);
   assert.deepEqual([(await saveThresholds(sb, { businessId: B, body: { live_days: null } })).body.thresholds.live_days, (await saveThresholds(sb, { businessId: B, body: { live_days: 0 } })).status, (await saveThresholds(sb, { businessId: B, body: { min_people: 2.5 } })).status, (await saveThresholds(sb, { businessId: B, body: { tolerance: 3 } })).status, (await saveThresholds(sb, { businessId: B, body: {} })).status], [14, 400, 400, 400, 400]);
   // the one decimal threshold, and the five bonuses: no default, a whole number inside the range, R6 silent until all five
   assert.deepEqual([(await saveThresholds(sb, { businessId: B, body: { verdict_replies_per_100: 2.5 } })).body.thresholds.verdict_replies_per_100, (await saveThresholds(sb, { businessId: B, body: { verdict_replies_per_100: 0 } })).status, (await saveThresholds(sb, { businessId: B, body: { bonus_proven: 500 } })).status, (await saveThresholds(sb, { businessId: B, body: { bonus_proven: 2.5 } })).status], [2.5, 400, 400, 400]);
@@ -367,7 +367,9 @@ test('Stage 2 reads: the list carries the words and this week; the plan band’s
     ['Retail (A)', { n: 0, base: null, note: RATE_PARTIAL }, '1 answered of ? delivered', '0 employees · 1 unknown', { week_start: '2026-11-16', delivered: 0, replies: 0 }]]);
   // the week of Nov 9: V2 Fintech delivered 2
   const week = await campaignsThisWeek(sb, B, { now: Date.parse('2026-11-13T20:00:00Z') });
-  assert.deepEqual(week, { week_start: '2026-11-09', live: 2, delivered: 2, replies: 0, rows: [{ name: 'V2 Fintech', vertical_word: 'Financial services', delivered: 2, replies: 0 }, { name: 'Hotels 5-Step', vertical_word: 'Hospitality', delivered: 0, replies: 0 }] });
+  assert.deepEqual(week, { week_start: '2026-11-09', engine: null, live: 2, delivered: 2, replies: 0, rows: [{ name: 'V2 Fintech', vertical_word: 'Financial services', engine: 'outbound', engine_word: 'Outbound', delivered: 2, replies: 0 }, { name: 'Hotels 5-Step', vertical_word: 'Hospitality', engine: 'outbound', engine_word: 'Outbound', delivered: 0, replies: 0 }],
+    by_engine: [{ engine: 'outbound', word: 'Outbound', live: 2, delivered: 2 }], delivery: { delivered: 2, hard_bounced: 0, spam_blocked: 0, words: '0 hard bounces · 0 spam-blocked of 2 delivered' } });
+  assert.deepEqual([(await campaignsThisWeek(sb, B, { engine: 'visitor', now: Date.parse('2026-11-13T20:00:00Z') })).live, (await planCampaigns(sb, B, { year: 2026, engine: 'telepathy', now: NOV20 })).status], [0, 400], 'engine= narrows the weekly group and the plan band');
   // the plan band: V2 Fintech is live and unlinked -> the company-wide line by rule; Hotels (paused) only once a member links it to the vertical line under it
   const s1 = sb.db.sales_campaigns.find(c => c.sequence_id === 'S1');
   const before = (await planCampaigns(sb, B, { year: 2026, now: NOV20 })).body;
@@ -519,12 +521,12 @@ test('K3a the engine, in order: typed, a partner referral, a visit before our fi
 test('K4 the verdict, counted in contacts with the settings’ numbers: draft, partial history, too small, scale, stop or rewrite, keep testing - each with its line', () => {
   const T2 = DEFAULT_THRESHOLDS, v = (people, replies, over = {}) => verdictOf({ people, replies, ...over }, T2);
   assert.deepEqual([v(99, 50), v(100, 1), v(100, 0), v(107, 4), v(285, 0), v(299, 2), v(300, 2), v(300, 3), v(1460, 1), v(107, 4, { partial: true }), v(0, 0, { draft: true }), v(500, 9, { draft: true, partial: true })],
-    ['too_small', 'scale', 'keep_testing', 'scale', 'keep_testing', 'keep_testing', 'stop_or_rewrite', 'scale', 'stop_or_rewrite', 'partial_history', 'draft', 'draft']);
+    ['too_small', 'scale', 'keep_testing', 'scale', 'keep_testing', 'keep_testing', 'stop_or_rewrite', 'scale', 'stop_or_rewrite', 'scale', 'draft', 'draft']);
   // the settings move every boundary
   const typed = { ...T2, verdict_min_contacts: 50, verdict_replies_per_100: 2.5, verdict_stop_contacts: 200 };
   assert.deepEqual([verdictOf({ people: 60, replies: 1 }, typed), verdictOf({ people: 80, replies: 2 }, typed), verdictOf({ people: 200, replies: 4 }, typed), verdictOf({ people: 40, replies: 9 }, typed)], ['keep_testing', 'scale', 'stop_or_rewrite', 'too_small']);
-  assert.deepEqual([verdictLine('scale', { people: 107, replies: 4 }), verdictLine('too_small', { people: 1, replies: 1 }), verdictLine('partial_history', { people: 107, replies: 4 }), verdictLine('draft'), Object.keys(VERDICT_WORD).length],
-    ['4 replies of 107 contacts - Scale', '1 reply of 1 contact - Too small', '4 replies · 107 answered of ? delivered - Partial history', 'No send yet - Draft', 6]);
+  assert.deepEqual([verdictLine('scale', { people: 107, replies: 4 }), verdictLine('too_small', { people: 1, replies: 1 }), verdictLine('scale', { people: 107, replies: 4, partial: true }), verdictLine('draft'), Object.keys(VERDICT_WORD).length],
+    ['4 replies of 107 contacts - Scale', '1 reply of 1 contact - Too small', 'Scale · 4 of 107 held', 'No send yet - Draft', 6]);
 });
 
 test('K6 R6: share points from the line’s target against its parent’s plus the owner’s bonus for what the bucket has shown; silent until all five bonuses are typed; a draft makes it "Launch a first test"', () => {

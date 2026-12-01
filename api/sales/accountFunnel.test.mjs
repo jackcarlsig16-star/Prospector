@@ -134,7 +134,8 @@ test('T1: replies, the meeting reader (Q6), clients, and one name on two records
 test('T2: the audience leaves unknown headcounts out and counts them; partner reach is its own line', async () => {
   const list = await load(), R = funnelRollup(list);
   assert.equal(R.approached, 6);
-  assert.deepEqual(R.audience, { sum: 47200, companies: 5, known: 3, unknown: 2 });
+  // campaign-tracking-v1 K7a: Zeta Corp has no record, so its size is the sequenced account's of the same name (700)
+  assert.deepEqual(R.audience, { sum: 47900, companies: 5, known: 4, unknown: 1 });
   assert.deepEqual(R.partner_reach, { sum: 5000, companies: 1, known: 1, unknown: 0 });
   assert.deepEqual(R.steps.map(s => [s.key, s.n]), [['visited', 2], ['returned', 1], ['identified', 1], ['replied', 1], ['meeting', 2], ['client', 1]]);
   assert.deepEqual(R.steps.map(s => s.key), STEP_KEYS);
@@ -146,7 +147,7 @@ test('T2: the audience leaves unknown headcounts out and counts them; partner re
   assert.deepEqual(R.inbound_before, { companies: 1, also_after: 1, only_before: 0 });
   assert.deepEqual(R.meeting_sources, { calendar: 1, logged: 1, stage: 1 });
   assert.equal(R.visitors.pending, true);
-  assert.equal(R.gaps.audience_unknown, 2);
+  assert.equal(R.gaps.audience_unknown, 1);
   assert.equal(R.gaps.no_record, 1);
   assert.equal(R.gaps.folded, 1);
   assert.equal(R.partial_history.note, PARTIAL_HISTORY_NOTE);
@@ -295,7 +296,7 @@ test('T7: Scout reads the account funnel for its four asks and names one company
   try {
     const all = await intent.run(sb, { businessId: B, now: NOW, ask: { q: 'what audience have we reached', company: [] } });
     assert.equal(all.read, 'goals/account-funnel?cohort=all');
-    assert.match(all.items[0].text, /companies approached 6 · employer audience 47,200 employees over 3 companies \(2 with unknown headcount left out\) · partner reach \(channel, kept apart\) 5,000/);
+    assert.match(all.items[0].text, /companies approached 6 · employer audience 47,900 employees over 4 companies \(1 with unknown headcount left out\) · partner reach \(channel, kept apart\) 5,000/);
     assert.ok(all.items.some(i => i.title === 'Acme' && /returned to the site/.test(i.text)));
     assert.match(all.items[all.items.length - 1].text, /No likelihood is shown until an owner types the tiers/);
     const one = await intent.run(sb, { businessId: B, now: NOW, ask: { q: "Acme's funnel", company: ['acme'] } });
@@ -323,7 +324,7 @@ test('T9: the five gap lists come off the one funnel - unknown audience, name-on
   const everyone = accountFunnel(rows);
   const g = funnelGaps(rows, everyone);
   assert.deepEqual(Object.keys(g.lists), GAP_KINDS);
-  assert.deepEqual(g.lists.audience_unknown.map(c => c.name), ['Beta Co', 'Zeta Corp'], 'a partner with a reach and every employer with a headcount are known');
+  assert.deepEqual(g.lists.audience_unknown.map(c => c.name), ['Beta Co'], 'a partner with a reach, every employer with a headcount and a no-record company its sequenced account sizes are known');
   assert.deepEqual(g.lists.people_no_company.map(c => [c.name, c.type, c.id]), [['Zeta Corp', 'name', null]]);
   assert.ok(g.lists.touch_unknown.some(c => c.name === 'Zeta Corp'));
   assert.deepEqual(g.lists.visited_untouched.map(c => [c.name, c.type, c.id, c.visit_weeks, c.noise]), [['delta', 'employer', O2, 1, false]], 'Delta was on the site and never approached; Acme and Beta were approached');
@@ -332,7 +333,7 @@ test('T9: the five gap lists come off the one funnel - unknown audience, name-on
   assert.equal(g.total, GAP_KINDS.reduce((n, k) => n + g.lists[k].length, 0));
   // a cohort narrows the approached lists, never the visited-never-touched one
   const oct = funnelGaps(rows, cohortOf(everyone, '2026-10'), everyone);
-  assert.deepEqual(oct.lists.audience_unknown.map(c => c.name), ['Zeta Corp']);
+  assert.deepEqual(oct.lists.audience_unknown.map(c => c.name), []);
   assert.equal(oct.lists.visited_untouched.length, 1);
   const body = (await loadAccountFunnel(sb, B, { now: NOW })).body;
   assert.equal(body.gaps.total, g.total);
@@ -392,14 +393,14 @@ test('T5: one flow in both versions; the investor version is counts only with Co
   assert.ok(inv.text.includes('Acme · 1,000 employees\n'));
   assert.equal(/Funnel gaps/.test(inv.text), false);
   assert.ok(int.html.includes(`${ORIGIN}/?tab=dashboard&amp;view=funnel`));
-  assert.ok(/Funnel gaps: audience unknown 2 · /.test(int.text));
+  assert.ok(/Funnel gaps: audience unknown 1 · /.test(int.text));
   assert.ok(int.text.includes('Acme · 1,000 employees · 2 visit weeks · 0 identified · contacted · first touch Nov 2'));
   assert.equal(cohortWords('2026-11'), 'first touched in Nov 2026');
   assert.equal(cohortWords('2026-11-01_2026-11-15'), 'first touched Nov 1 – Nov 15');
   // the audience line names how many it is known for when that is under half (design ruling 3)
   assert.equal(audienceWords({ sum: 950, companies: 5, known: 1, unknown: 4 }), 'audience known for 1 of 5');
   assert.equal(audienceWords({ sum: 620802, companies: 23, known: 20, unknown: 3 }), '620,802 employees · 3 unknown');
-  assert.ok(inv.text.includes('6  Companies approached · 47,200 employees + 2 size unknown'), 'the headline always prints its sum');
+  assert.ok(inv.text.includes('6  Companies approached · 47,900 employees + 1 size unknown'), 'the headline always prints its sum');
 
   // a typed tier: labelled typed, the observed rate beside its base, the expected audience labelled as the model
   const rule = { all: [{ field: 'visited_after_touch', op: 'is', value: true }] };
@@ -551,10 +552,10 @@ test('the estimate: none until an owner picks a rule; quartiles of the known siz
   assert.equal((await saveModelSettings(sb, { businessId: B, body: { range_rule: 'quartiles' } })).status, 200);
   const q = (await loadAccountFunnel(sb, B, { now: NOW })).body, e = q.rollup.estimate;
   // known employer sizes 200, 1000, 46000 (Echo, Acme, MetLife); two of unknown size (Beta Co, Zeta Corp)
-  assert.deepEqual([e.floor, e.known, e.unknown, e.each.low, e.each.high, e.low, e.high], [47200, 3, 2, 200, 1000, 47600, 49200]);
-  assert.equal(q.rollup.audience.sum, 47200, 'the counted audience is unchanged');
+  assert.deepEqual([e.floor, e.known, e.unknown, e.each.low, e.each.high, e.low, e.high], [47900, 4, 1, 200, 1000, 48100, 48900]);
+  assert.equal(q.rollup.audience.sum, 47900, 'the counted audience is unchanged');
   assert.equal(e.label, 'estimate · quartiles of the known sizes');
-  assert.ok(buildFunnelEmail(q, { version: 'internal' }).text.includes('estimate · quartiles of the known sizes: 47,600 to 49,200 with the 2 employers of unknown size.'));
+  assert.ok(buildFunnelEmail(q, { version: 'internal' }).text.includes('estimate · quartiles of the known sizes: 48,100 to 48,900 with the 1 employer of unknown size.'));
   assert.equal(/estimate ·/.test(buildFunnelEmail(q, { version: 'investor' }).text), false);
   await saveModelSettings(sb, { businessId: B, body: { investor_estimate: true } });
   assert.ok(/estimate ·/.test(buildFunnelEmail((await loadAccountFunnel(sb, B, { now: NOW })).body, { version: 'investor' }).text));

@@ -66,7 +66,7 @@ export function buildFunnelEmail(body, { version = 'internal' } = {}) {
   const also = ['identified', 'replied', 'meeting', 'client'].map(step).map(s => ({ label: s.label, n: s.n, line: s.key === 'client' ? outsideLine : s.n ? audienceWords(s.audience) : '' }));
   // A-1: the counted floor is the number; the estimate is a labelled line beside it, internal only unless switched on.
   const est = R.estimate && !R.estimate.unavailable && (!investor || ms.investor_estimate) ? R.estimate : null;
-  const estLine = est ? `${est.label}: ${num(est.low)} to ${num(est.high)} with the ${num(est.unknown)} employers of unknown size. A model, never added into the ${num(R.audience.sum)} counted.` : null;
+  const estLine = est ? `${est.label}: ${num(est.low)} to ${num(est.high)} with the ${num(est.unknown)} ${est.unknown === 1 ? 'employer' : 'employers'} of unknown size. A model, never added into the ${num(R.audience.sum)} counted.` : null;
   const reach = R.partner_reach;
   const partnerHead = `${plural(reach.companies, 'partner')} · reach ${num(reach.sum)} · known for ${num(reach.known)}`;
   const partnerSteps = `Visited after ${num(visited.partner_reach.sum)} · came back ${num(returned.partner_reach.sum)} · meeting ${num(step('meeting').partner_reach.sum)}`;

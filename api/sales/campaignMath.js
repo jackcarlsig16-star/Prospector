@@ -68,20 +68,27 @@ export function deriveCampaign({ name, companies = [] }) {
   };
 }
 
-// K4. One word per campaign, from the plan's rule over CONTACTS (people emailed): a draft has sent nothing; a campaign
-// with partial history has no rate (ruling 3); under the smallest base it is too small; at the scale rate or better it
-// scales; at the stop base or more and below the rate it stops; anything between keeps testing.
-export function verdictOf({ draft = false, partial = false, people = 0, replies = 0 }, t) {
+// K4. One word per campaign, from the plan's rule over CONTACTS (people emailed): a draft has sent nothing; under the
+// smallest base it is too small; at the scale rate or better it scales; at the stop base or more and below the rate it
+// stops; anything between keeps testing. A-3: a campaign with partial history takes the same rule over the rows we
+// hold - its line and its label say "held", and its rate column still prints RATE_PARTIAL (ruling 3 forbade a
+// comparable rate, not a verdict with its base). 'partial_history' is no longer produced; a row stored before this
+// rule holds it until the next sync.
+export const HELD_WORD = 'on held rows';
+export function verdictOf({ draft = false, people = 0, replies = 0 }, t) {
   if (draft) return 'draft';
-  if (partial) return 'partial_history';
   if (people < t.verdict_min_contacts) return 'too_small';
   if (replies * 100 >= t.verdict_replies_per_100 * people) return 'scale';
   return people >= t.verdict_stop_contacts ? 'stop_or_rewrite' : 'keep_testing';
 }
 // The verdict with its numbers, as the list and the drawer say it.
-export const verdictLine = (verdict, { people = 0, replies = 0 } = {}) => (verdict === 'draft' ? 'No send yet - Draft'
-  : verdict === 'partial_history' ? `${plural(replies, 'reply', 'replies')} · ${n(people)} answered of ? delivered - ${VERDICT_WORD[verdict]}`
+export const verdictLine = (verdict, { people = 0, replies = 0, partial = false } = {}) => (verdict === 'draft' ? 'No send yet - Draft'
+  : partial ? `${VERDICT_WORD[verdict]} · ${n(replies)} of ${n(people)} held`
     : `${plural(replies, 'reply', 'replies')} of ${plural(people, 'contact')} - ${VERDICT_WORD[verdict]}`);
+
+// K8. Bounces and spam blocks as the daily counts hold them, with the base they stand on. rows: sales_email_daily_counts.
+export const deliveryOf = (rows = []) => { const sum = key => rows.reduce((s, r) => s + (r[key] || 0), 0); return { delivered: sum('delivered'), hard_bounced: sum('hard_bounced'), spam_blocked: sum('spam_blocked') }; };
+export const deliveryWords = d => `${plural(d.hard_bounced, 'hard bounce')} · ${n(d.spam_blocked)} spam-blocked of ${n(d.delivered)} delivered`;
 
 // What the stored sends say about one sequence. daily: its sales_email_daily_counts rows; owners: Map mailbox -> member
 // id. -> first and last send day, the member behind the mailbox that sent most, and whether a workspace mailbox sent it.
@@ -207,24 +214,25 @@ export function recommendations({ campaigns = [], drafts = [], verticals = [], l
       why: `Because “${l.name}” is behind pace - ${n(l.to_date)} of ${n(l.target)} to date where pace says ${n(Math.round(l.expected || 0))} - and ${live.length ? `none of the ${plural(live.length, 'live campaign')} counts toward it` : 'no campaign is live'}.${draftWords(draftIn(l.vertical))}`, draft: draftOf(draftIn(l.vertical)),
       numbers: { to_date: l.to_date, target: l.target, expected: l.expected, live: live.length } });
   }
-  // A rate needs a whole base: a campaign with partial history holds only the people who opened, clicked or replied.
-  const whole = campaigns.filter(c => !c.metrics.partial), based = whole.filter(c => c.metrics.people >= t.min_people);
-  const left = campaigns.length - whole.length, leftOut = left ? ` ${plural(left, 'campaign')} with partial history ${left === 1 ? 'is' : 'are'} left out: the people held for ${left === 1 ? 'it' : 'them'} are the ones who answered.` : '';
+  // A-3: a campaign with partial history is read on the rows we hold (the people who opened, clicked or replied), and
+  // says so. One with its whole history is the shape to repeat ahead of one read on held rows.
+  const based = campaigns.filter(c => c.metrics.people >= t.min_people);
+  const held = campaigns.filter(c => c.metrics.partial).length, heldNote = held ? ` ${plural(held, 'campaign')} with partial history ${held === 1 ? 'is' : 'are'} read ${HELD_WORD}: the people held are the ones who answered, so ${held === 1 ? 'its' : 'their'} rate is not comparable.` : '';
   const rate = (c, key, base) => (c.metrics[base] ? c.metrics[key].n / c.metrics[base] : 0);
   // K4: the shape to repeat is a campaign whose verdict is Scale - the one with the highest reply rate.
   const scale = based.filter(c => c.verdict === 'scale');
-  const best = [...scale].sort((a, b) => rate(b, 'replies', 'people') - rate(a, 'replies', 'people') || a.name.localeCompare(b.name))[0];
+  const best = [...scale].sort((a, b) => Number(!!a.metrics.partial) - Number(!!b.metrics.partial) || rate(b, 'replies', 'people') - rate(a, 'replies', 'people') || a.name.localeCompare(b.name))[0];
   if (campaigns.length && !based.length) {
-    const most = Math.max(0, ...whole.map(c => c.metrics.people));
-    add({ rule: 'R3', vertical: null, too_few: true, suggestion: 'No campaign shape to repeat yet', why: `Too few to rely on: the largest campaign with its whole history reached ${plural(most, 'person', 'people')}, and a rate is read from ${n(t.min_people)} people or more.${leftOut}`, numbers: { largest: most, min_people: t.min_people, partial_left_out: left } });
+    const most = Math.max(0, ...campaigns.map(c => c.metrics.people));
+    add({ rule: 'R3', vertical: null, too_few: true, suggestion: 'No campaign shape to repeat yet', why: `Too few to rely on: the largest campaign reached ${plural(most, 'person', 'people')}, and a rate is read from ${n(t.min_people)} people or more.${heldNote}`, numbers: { largest: most, min_people: t.min_people, partial_held: held } });
   } else if (based.length && !best) {
-    add({ rule: 'R3', vertical: null, no_signal: true, suggestion: 'No campaign shape to repeat yet', why: `Because none of the ${plural(based.length, 'campaign')} that reached ${n(t.min_people)} people or more reads Scale: ${plural(t.verdict_replies_per_100, 'reply', 'replies')} per hundred contacts, from ${plural(t.verdict_min_contacts, 'contact')} up.${leftOut}`, numbers: { based: based.length, min_people: t.min_people, partial_left_out: left } });
+    add({ rule: 'R3', vertical: null, no_signal: true, suggestion: 'No campaign shape to repeat yet', why: `Because none of the ${plural(based.length, 'campaign')} that reached ${n(t.min_people)} people or more reads Scale: ${plural(t.verdict_replies_per_100, 'reply', 'replies')} per hundred contacts, from ${plural(t.verdict_min_contacts, 'contact')} up.${heldNote}`, numbers: { based: based.length, min_people: t.min_people, partial_held: held } });
   } else if (best) {
     const where = [...verticals].sort((a, b) => b.untouched - a.untouched)[0];
     const shape = [best.shape?.steps ? plural(best.shape.steps, 'step') : null, best.shape?.days_between_steps != null ? `${plural(best.shape.days_between_steps, 'day')} between steps` : null].filter(Boolean).join(', ');
     add({ rule: 'R3', vertical: where?.untouched ? where.vertical : null, suggestion: where?.untouched ? `Repeat the shape of “${best.name}” in ${where.word}` : `Repeat the shape of “${best.name}”`,
-      why: `Because ${n(best.metrics.replies.n)} of ${n(best.metrics.people)} people replied - the best of ${plural(scale.length, 'campaign')} that read${scale.length === 1 ? 's' : ''} Scale${shape ? ` (${shape})` : ''}${where?.untouched ? `; ${where.word} has the most known companies not yet approached, ${n(where.untouched)}` : ''}.${leftOut}`,
-      numbers: { campaign_id: best.id, by: 'reply', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, scale: scale.length, untouched: where?.untouched || 0, partial_left_out: left } });
+      why: `Because ${n(best.metrics.replies.n)} of ${n(best.metrics.people)} people ${best.metrics.partial ? 'held ' : ''}replied${best.metrics.partial ? ` (${HELD_WORD})` : ''} - the best of ${plural(scale.length, 'campaign')} that read${scale.length === 1 ? 's' : ''} Scale${shape ? ` (${shape})` : ''}${where?.untouched ? `; ${where.word} has the most known companies not yet approached, ${n(where.untouched)}` : ''}.${heldNote}`,
+      numbers: { campaign_id: best.id, by: 'reply', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, scale: scale.length, untouched: where?.untouched || 0, held: !!best.metrics.partial, partial_held: held } });
   }
   const quietFrom = addDays(today, -t.quiet_days);
   for (const v of verticals.filter(x => x.approached > 0 && !r1.includes(x) && !(lastIn(x.vertical) >= quietFrom))) {
@@ -246,6 +254,8 @@ export function recommendations({ campaigns = [], drafts = [], verticals = [], l
 // campaigns have shown. evidence: proven (a campaign reads Scale) · not working (one reads Stop or rewrite, none Scale)
 // · keep testing · too little data (only Too small or Partial history) · untested (only drafts, or nothing).
 // Silent - no row, one sentence - until the owner has typed all five bonuses. bonuses: { proven, untested, ... }.
+// A-4: the parent is whichever company-wide line the vertical line sits under, and every row NAMES it (share_of) -
+// today that is the meetings line; a covered-lives line takes over the moment the vertical lines sit under it.
 export function evidenceOf(verdicts) {
   if (verdicts.includes('scale')) return 'proven';
   if (verdicts.includes('stop_or_rewrite')) return 'not_working';
@@ -260,7 +270,7 @@ export function bucketScores({ lines = [], campaigns = [], drafts = [], bonuses 
     const parent = byId.get(l.parent_id), share = Math.round((100 * l.target) / parent.target);
     const evidence = evidenceOf(campaigns.filter(c => c.vertical === l.vertical).map(c => c.verdict)), bonus = bonuses[evidence];
     const draft = drafts.find(d => d.vertical === l.vertical) || null, word = VERTICAL_WORD[l.vertical];
-    return { rule: 'R6', vertical: l.vertical, vertical_word: word, serves: { id: l.id, name: l.name }, parent: { id: parent.id, name: parent.name }, share, bonus, evidence, score: share + bonus, draft: draft ? { id: draft.id, name: draft.name } : null,
+    return { rule: 'R6', vertical: l.vertical, vertical_word: word, serves: { id: l.id, name: l.name }, parent: { id: parent.id, name: parent.name }, share_of: `share of: ${parent.name}`, share, bonus, evidence, score: share + bonus, draft: draft ? { id: draft.id, name: draft.name } : null,
       suggestion: draft ? `Launch a first test: “${draft.name}”` : `Build a campaign for ${word}`,
       why: `${n(share)} share + ${n(bonus)} ${EVIDENCE_WORD[evidence]} = ${n(share + bonus)}`, numbers: { target: l.target, parent_target: parent.target } };
   });

@@ -349,7 +349,7 @@ test('the typed vertical: a member sets it on a record, it is one flow event, a 
   for (const bad of [{ type: 'visitor', id: id(1), vertical: 'hospitality' }, { type: 'employer', id: 'x', vertical: 'hospitality' }, { type: 'employer', id: id(1), vertical: 'crypto' }]) assert.equal((await setVertical(sb, { businessId: B, userId: CY, body: bad })).status, 400);
   assert.equal((await setVertical(sb, { businessId: B, userId: CY, body: { type: 'employer', id: id(9), vertical: 'hospitality' } })).status, 404);
   const set = await setVertical(sb, { businessId: B, userId: CY, body: { type: 'employer', id: id(1), vertical: 'real_estate', expect: null } });
-  assert.deepEqual([set.status, sb.db.sales_opportunities[0].vertical, sb.db.sales_flow_events.map(e => [e.kind, e.text, e.prev, e.meta.set, e.by_user])], [200, 'real_estate', [['vertical_set', 'Vertical: derived → Real estate', { vertical: null }, { vertical: 'real_estate' }, CY]]]);
+  assert.deepEqual([set.status, sb.db.sales_opportunities[0].vertical, sb.db.sales_flow_events.map(e => [e.kind, e.text, e.prev, e.meta.set, e.by_user])], [200, 'real_estate', [['vertical_set', 'Vertical: derived → Real estate', { vertical: null, vertical_via: null }, { vertical: 'real_estate', vertical_via: null }, CY]]]);
   assert.equal((await setVertical(sb, { businessId: B, userId: CY, body: { type: 'employer', id: id(1), vertical: 'hospitality', expect: null } })).status, 409);
   assert.equal((await setVertical(sb, { businessId: B, userId: CY, body: { type: 'employer', id: id(1), vertical: 'real_estate' } })).body.unchanged, true);
   await setVertical(sb, { businessId: B, userId: CY, body: { type: 'employer', id: id(1), vertical: null, expect: 'real_estate' } });

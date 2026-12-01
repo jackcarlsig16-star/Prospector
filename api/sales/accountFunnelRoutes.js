@@ -15,6 +15,7 @@ import { campaignSnapshot } from './campaignRoutes.js';
 import { buildFunnelEmail, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
 import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
+import { ENGINES, ENGINE_WORD } from '../../src/constants/buckets.js';
 import { validateRule, usesPending, tierOf, tierTable, SUGGESTED_TIERS, RULE_FIELDS, PENDING_FIELDS, MIN_OBSERVED_BASE, TIER_NAME_MAX, TIER_NOTE_MAX, VISITORS_PENDING } from './funnelTiers.js';
 
 // audience-funnel-v1 Stage 1 - GET goals/account-funnel?cohort=all|YYYY|YYYY-MM|<from>_<to>&vertical=<one of the seven> (Viewer+): the per-company funnel
@@ -32,9 +33,9 @@ export async function loadAccountFunnelRows(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
   const [touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks] = await Promise.all([
     loadTouchRows(supabase, businessId),
-    all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed'),
-    all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed'),
-    all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed', q => q.eq('goal_type', 'partnership')),
+    all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, signed_date, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
+    all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
+    all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via', q => q.eq('goal_type', 'partnership')),
     all('web_visits', 'id, company_key, company_name, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, unique_visitors_7d'),
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
@@ -78,8 +79,11 @@ export function audienceEstimate(companies, rule) {
 export const loadTiers = async (supabase, businessId) => must(await supabase.from('sales_funnel_tiers').select(TIER_COLS).eq('business_id', businessId).order('sort').order('tier'));
 
 export const COHORT_ERROR = 'cohort must be all, YYYY, YYYY-MM, or <from>_<to> as YYYY-MM-DD';
-export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', vertical = null, now = Date.now() } = {}) {
+// engine= (campaign-tracking-v1 K3): one of the six engines, or 'none' for the companies no rule gives one.
+export const ENGINE_FILTERS = [...ENGINES, 'none'];
+export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', vertical = null, engine = null, now = Date.now() } = {}) {
   if (vertical != null && !VERTICALS.includes(vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}` });
+  if (engine != null && !ENGINE_FILTERS.includes(engine)) return reply(400, { error: `engine must be one of ${ENGINE_FILTERS.join(', ')}` });
   const [rows, tiers, model, members, clientList, last] = await Promise.all([
     loadAccountFunnelRows(supabase, businessId), loadTiers(supabase, businessId), loadModelSettings(supabase, businessId),
     loadMembers(supabase, businessId).catch(() => []), listClients(supabase, { businessId }),
@@ -88,7 +92,10 @@ export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', 
   const everyone = accountFunnel(rows);
   const inCohort = cohortOf(everyone, cohort);
   if (!inCohort) return reply(400, { error: COHORT_ERROR });
-  const companies = vertical ? inCohort.filter(c => c.vertical === vertical) : inCohort;
+  const inVertical = vertical ? inCohort.filter(c => c.vertical === vertical) : inCohort;
+  const companies = engine ? inVertical.filter(c => (c.engine || 'none') === engine) : inVertical;
+  // The chips: how many of the cohort (and vertical) stand under each engine, whichever one is picked.
+  const engines = ENGINE_FILTERS.map(e => ({ engine: e, word: e === 'none' ? 'No engine' : ENGINE_WORD[e], approached: inVertical.filter(c => (c.engine || 'none') === e).length })).filter(e => e.approached || e.engine === engine);
   // Transcript ruling A2 (AUDIT visitor-counts-reconcile R5): no distinct-visitor number leaves the server, and a tier
   // whose rule reads one is hidden, not shown as off. The stored rows and the pure functions keep them.
   const { visitors, ...rollup } = funnelRollup(companies);
@@ -101,12 +108,12 @@ export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', 
   rollup.estimate = audienceEstimate(companies, model.range_rule);
   // company-plan ruling 2: a client is a SIGNED client. The ones not signed yet are one labelled count beside the Client
   // step - in this funnel or outside it - and are never added to it; a vertical's read leaves the outside ones out.
-  const beside = vertical ? [] : outside;
+  const beside = vertical || engine ? [] : outside;
   const verbal = rollup.verbal_yes + beside.filter(c => !c.signed).length;
   const clients = { signed: rollup.steps.find(s => s.key === 'client').n, verbal_yes: verbal, verbal_yes_outside: beside.filter(c => !c.signed).length, signed_outside: beside.filter(c => c.signed).length, verbal_words: verbalYesWords(verbal) };
   const company = ({ aliases, distinct_visitors, ...c }) => { const t = tierOf(c, tiers); return { ...c, tier: t?.tier || null, tier_likelihood_pct: t?.likelihood_pct == null ? null : Number(t.likelihood_pct) }; };
   return reply(200, {
-    today: laDateString(new Date(now)), cohort, vertical, clients, vertical_words: { ...VERTICAL_WORD, ...UNCLASSIFIED_WORD }, cohorts: [...new Set(everyone.map(c => c.cohort_month))].sort(), since: FUNNEL_SINCE, visits_since: VISITS_SINCE,
+    today: laDateString(new Date(now)), cohort, vertical, engine, engines, engine_words: ENGINE_WORD, clients, vertical_words: { ...VERTICAL_WORD, ...UNCLASSIFIED_WORD }, cohorts: [...new Set(everyone.map(c => c.cohort_month))].sort(), since: FUNNEL_SINCE, visits_since: VISITS_SINCE,
     rollup, tiers: tierOut, suggested_tiers: tiers.length ? [] : SUGGESTED_TIERS.filter(t => !usesPending(t.rule)),
     companies: companies.map(company),
     gaps: funnelGaps(rows, companies, everyone), gap_words: GAP_WORD,
@@ -220,7 +227,7 @@ export async function writeFunnelSnapshot(supabase, businessId, { now = Date.now
 
 const ownerOnly = (req, res) => { if (hasRole(req, req.params.businessId, 'owner')) return true; send(res, reply(403, { error: 'Only an owner can change the funnel model' })); return false; };
 export async function accountFunnelRoute(req, res) {
-  try { send(res, await loadAccountFunnel(getSupabase(), req.params.businessId, { cohort: req.query.cohort ? String(req.query.cohort) : 'all', vertical: req.query.vertical ? String(req.query.vertical) : null })); }
+  try { send(res, await loadAccountFunnel(getSupabase(), req.params.businessId, { cohort: req.query.cohort ? String(req.query.cohort) : 'all', vertical: req.query.vertical ? String(req.query.vertical) : null, engine: req.query.engine ? String(req.query.engine) : null })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function funnelEmailPreviewRoute(req, res) {

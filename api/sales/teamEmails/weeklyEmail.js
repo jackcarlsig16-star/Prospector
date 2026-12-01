@@ -100,9 +100,13 @@ ${dataTable(['Member', ...MEMBER_COLS.map(c => c[1])], MEMBER_WIDTHS, memberRows
   const campaignRows = campaigns?.rows || [];
   const campaignHead = campaigns ? `Campaigns live · ${fmt(campaigns.live)}` : '';
   const campaignSum = campaigns ? `${fmt(campaigns.delivered)} delivered this week · ${plural(campaigns.replies, 'reply', 'replies')}` : '';
+  // campaign-tracking-v1 Stage 2b.2: the split by engine and K8's delivery line, both as the campaign read words them.
+  const engineSum = campaigns?.by_engine?.length ? `By engine: ${campaigns.by_engine.map(e => `${e.word} ${fmt(e.live)} live · ${fmt(e.delivered)} delivered`).join(' · ')}` : '';
+  const deliverySum = campaigns?.delivery ? `Delivery this week: ${campaigns.delivery.words}` : '';
   const campaignHtml = !campaigns ? '' : `<tr><td style="padding:24px 0 0">
 <div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${GROUP_HUE.Outbound}">${esc(campaignHead)}<span style="color:${DARK.faint};letter-spacing:.04em;text-transform:none;font-weight:400"> · ${esc(campaignSum)}</span></div>
 ${campaignRows.length ? dataTable(CAMPAIGN_HEADS, CAMPAIGN_WIDTHS, campaignRows.map(c => [`<div style="font:600 13px ${SANS};color:${DARK.text};line-height:1.3">${esc(c.name)}</div>`, c.vertical_word ? esc(c.vertical_word) : `<span style="color:${DARK.faint}">unclassified</span>`, big(fmt(c.delivered)), big(fmt(c.replies))])) : small('No campaign has sent inside the live window.')}
+${[engineSum, deliverySum].filter(Boolean).map(line => `<div style="font:12px ${SANS};color:${DARK.muted};margin-top:8px">${esc(line)}</div>`).join('')}
 <div style="font:13px ${SANS};margin-top:10px">${dlink(CAMPAIGNS_URL, 'Open Campaigns →')}</div></td></tr>`;
   const groupHtml = ([g, list]) => `<tr><td style="padding:24px 0 0">
 <div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${GROUP_HUE[g]}">${esc(g)}${g === 'LinkedIn' ? `<span style="color:${DARK.faint};letter-spacing:.04em;text-transform:none;font-weight:400"> · typed by a member</span>` : ''}</div>
@@ -139,7 +143,7 @@ ${campaignHtml}
   const text = [
     eyebrow.toUpperCase(), title, `${dayWords} ${rule}`, `Open the Scorecard → ${SCORECARD_URL}`,
     ...groups.flatMap(([g, list]) => ['', `${g.toUpperCase()}${g === 'LinkedIn' ? ' · typed by a member' : ''}`, line(['Metric', 'Last week', 'This week', 'Change', 'Goal', `${weekly.weeks.length} weeks`]), ...list.map(textRow), ...(g === 'Outbound' ? memberText : [])]),
-    ...(campaigns ? ['', `${campaignHead.toUpperCase()} · ${campaignSum}`, ...(campaignRows.length ? campaignRows.map(c => `${c.name} · ${c.vertical_word || 'unclassified'} · ${fmt(c.delivered)} delivered · ${plural(c.replies, 'reply', 'replies')}`) : ['No campaign has sent inside the live window.'])] : []),
+    ...(campaigns ? ['', `${campaignHead.toUpperCase()} · ${campaignSum}`, ...(campaignRows.length ? campaignRows.map(c => `${c.name} · ${c.vertical_word || 'unclassified'}${c.engine_word ? ` · ${c.engine_word}` : ''} · ${fmt(c.delivered)} delivered · ${plural(c.replies, 'reply', 'replies')}`) : ['No campaign has sent inside the live window.']), ...[engineSum, deliverySum].filter(Boolean)] : []),
     '', `Each strip is the last ${weekly.weeks.length} weeks, oldest first; · is a week with no number. ▲ moved the good way · ▼ the bad way, against the same point last week.`,
     '', '—', FOOTER_WORDS,
   ].join('\n');

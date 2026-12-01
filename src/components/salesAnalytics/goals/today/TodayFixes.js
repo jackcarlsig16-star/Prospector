@@ -35,12 +35,13 @@ export default function TodayFixes({ businessId, canEdit, onCount }) {
         <div key={fix.id} className="td-fix" data-today-fix={fix.id}>
           <b className={fix.id.startsWith('feed:') ? 'td-bad' : undefined}>{fix.title}</b>
           <span className="td-note">{fix.note}</span>
-          {canEdit && fix.action && (
+          {fix.action && (canEdit || fix.action.href) && (
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {fix.action.needs === 'date' && dating === fix.id
                 ? <>{bulkDates(data.today || new Date().toISOString().slice(0, 10)).map(d => <button key={d} type="button" className="td-btn" onClick={() => run(fix, { date: d }, { date: d })}>{dayWords(d)}</button>)}
                   <input type="date" className="td-date" aria-label="Pick a date" style={{ margin: 0 }} onChange={e => e.target.value && run(fix, { date: e.target.value }, { date: e.target.value })} /></>
-                : <button type="button" className="td-btn" disabled={s?.kind === 'busy'} onClick={() => (fix.action.needs === 'date' ? setDating(fix.id) : run(fix))} data-today-fix-run>{fix.action.label}</button>}
+                : fix.action.href ? <a className="td-btn" href={fix.action.href} data-today-fix-open>{fix.action.label}</a>
+                  : <button type="button" className="td-btn" disabled={s?.kind === 'busy'} onClick={() => (fix.action.needs === 'date' ? setDating(fix.id) : run(fix))} data-today-fix-run>{fix.action.label}</button>}
             </span>
           )}
         </div>

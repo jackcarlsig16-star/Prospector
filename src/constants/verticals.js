@@ -36,7 +36,9 @@ export const PLAN_VERTICALS = VERTICALS.filter(v => v !== 'general');
 export const KINDS = ['employer', 'partner', 'other'];
 export const KIND_WORD = { employer: 'Employer', partner: 'Partner', other: 'Other' };
 export const UNCLASSIFIED_WORD = { employer: 'Employer · unclassified', partner: 'Partner · other', other: 'Other · no record' };
-export const VIA_WORD = { typed: 'typed', category: 'partner category', industry: 'Apollo industry', cohort: 'cohort text' };
+export const VIA_WORD = { typed: 'typed', category: 'partner category', industry: 'Apollo industry', cohort: 'cohort text', naics: 'NAICS sector', sic: 'SIC code', campaign: 'campaign name' };
+// K7: the sources a FILL may write beside a record's vertical (vertical_via). A stored vertical with no via is typed.
+export const FILL_VIAS = ['industry', 'naics', 'sic', 'cohort', 'campaign'];
 // The headcount bands (the plan's own cut-offs). "Mid-market" is a band, never a vertical.
 export const HEADCOUNT_BANDS = [{ id: 'under_100', word: 'Under 100', min: 0 }, { id: '100_499', word: '100–499', min: 100 }, { id: '500_4999', word: '500–4,999', min: 500 }, { id: '5000_plus', word: '5,000+', min: 5000 }];
 export const headcountBand = employees => (Number(employees) > 0 ? [...HEADCOUNT_BANDS].reverse().find(b => Number(employees) >= b.min).id : null);
@@ -73,25 +75,45 @@ export const categoryOf = list => list.filter(Boolean).find(c => !STATUS_CATEGOR
 
 const words = s => String(s || '').replace(/^\s*\d+\.\s*/, '').trim();
 
+// K7: an employer's typed cohort text -> the vertical, read in this order (REVISABLE). Text that fits no row names none.
+export const COHORT_VERTICAL = [
+  ['hospitality', /restaurant|\bqsr\b|coffee|hospitality|hotel|motel/i],
+  ['government', /government/i],
+  ['membership', /associations? & groups?/i],
+  ['healthcare', /health ?care|life sciences/i],
+  ['manufacturing', /manufactur|aerospace|\benergy\b|automotive/i],
+  ['financial_services', /financ|banking|insurance/i],
+  ['tech', /\btechnology|software/i],
+  ['fitness', /fitness/i],
+  ['general', /education & nonprofit/i],
+];
+export const cohortVertical = text => (words(text) ? COHORT_VERTICAL.find(([, re]) => re.test(words(text)))?.[0] || null : null);
+
 // A target is a partner when its kind says so or it carries a partner category; otherwise it is an employer.
 export const kindOf = ({ type, targetKind = null, category = null } = {}) => (type === 'employer' ? 'employer' : type === 'partner' ? 'partner' : type === 'target' ? (targetKind === 'partner' || words(category) ? 'partner' : 'employer') : 'other');
 
-// { kind, override?, category?, industry?, cohortText? } -> { vertical: id | null, via: 'typed' | 'category' | 'industry' | 'cohort' | null }
-export function verticalOf({ kind, override = null, category = null, industry = null, cohortText = null } = {}) {
+// { kind, override?, category?, industry?, cohortText?, filled? } -> { vertical: id | null, via: 'typed' | 'category' | 'industry' | 'cohort' | 'naics' | 'sic' | 'campaign' | null }
+// filled = { vertical, via }: what a K7 fill stored on the record. It is read last - a typed value and every rule over
+// the record's own fields come first.
+export function verticalOf({ kind, override = null, category = null, industry = null, cohortText = null, filled = null } = {}) {
+  const stored = filled && VERTICALS.includes(filled.vertical) && FILL_VIAS.includes(filled.via) ? { vertical: filled.vertical, via: filled.via } : { vertical: null, via: null };
   if (VERTICALS.includes(override)) return { vertical: override, via: 'typed' };
   if (kind === 'partner') {
     const hit = words(category) && !STATUS_CATEGORY.test(category) && CATEGORY_VERTICAL.find(([, re]) => re.test(words(category)));
     if (hit) return { vertical: hit[0], via: 'category' };
     const named = industryVertical(industry, 'partner');
-    return named ? { vertical: named, via: 'industry' } : { vertical: null, via: null };
+    return named ? { vertical: named, via: 'industry' } : stored;
   }
   if (kind === 'employer') {
     const named = industryVertical(industry, 'employer');
     if (named) return { vertical: named, via: 'industry' };
     if (words(cohortText) && HOSPITALITY_WORDS.test(cohortText)) return { vertical: 'hospitality', via: 'cohort' };
   }
-  return { vertical: null, via: null };
+  return stored;
 }
+
+// What a record's two stored columns say: a vertical with no via is the member's typed one; with one, a fill's.
+export const storedVertical = r => (r?.vertical && r.vertical_via ? { override: null, filled: { vertical: r.vertical, via: r.vertical_via } } : { override: r?.vertical || null, filled: null });
 
 // The chip a company stands under: its vertical's words, else what its kind is called when nothing classifies it.
 export const verticalLabel = ({ kind, vertical }) => (vertical ? VERTICAL_WORD[vertical] : UNCLASSIFIED_WORD[kind] || UNCLASSIFIED_WORD.other);

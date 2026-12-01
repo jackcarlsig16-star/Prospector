@@ -472,18 +472,19 @@ export async function setVertical(supabase, { businessId, userId, body = {}, now
   if (!RECORD_TABLE[type] || !UUID.test(String(id || ''))) return reply(400, { error: 'type and id must name a record' });
   if (vertical != null && !VERTICALS.includes(vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}, or empty` });
   const table = RECORD_TABLE[type];
-  const rec = must(await supabase.from(table).select('id, vertical').eq('business_id', businessId).eq('id', id).maybeSingle());
+  const rec = must(await supabase.from(table).select('id, vertical, vertical_via').eq('business_id', businessId).eq('id', id).maybeSingle());
   if (!rec) return reply(404, { error: 'That record is not in this workspace' });
-  const before = rec.vertical ?? null;
+  // A vertical a fill wrote (it carries a via) is not a typed one: typing over it drops the via, Undo puts both back.
+  const before = rec.vertical ?? null, was = { vertical: before, vertical_via: rec.vertical_via ?? null };
   if ('expect' in body && (body.expect ?? null) !== before) return reply(409, { error: 'The vertical changed since you opened this - reload', vertical: before });
-  if (before === vertical) return reply(200, { type, id, vertical, unchanged: true });
-  must(await supabase.from(table).update({ vertical }).eq('business_id', businessId).eq('id', id).select('id'));
+  if (before === vertical && !was.vertical_via) return reply(200, { type, id, vertical, unchanged: true });
+  must(await supabase.from(table).update({ vertical, vertical_via: null }).eq('business_id', businessId).eq('id', id).select('id'));
   try {
-    const event = await logFlow(supabase, { businessId, recordType: type, recordId: id, kind: 'vertical_set', text: `Vertical: ${before ? VERTICAL_WORD[before] : 'derived'} → ${vertical ? VERTICAL_WORD[vertical] : 'derived'}`, prev: { vertical: before }, set: { vertical }, byUser: userId, now: new Date(now) });
+    const event = await logFlow(supabase, { businessId, recordType: type, recordId: id, kind: 'vertical_set', text: `Vertical: ${before ? VERTICAL_WORD[before] : 'derived'} → ${vertical ? VERTICAL_WORD[vertical] : 'derived'}`, prev: was, set: { vertical, vertical_via: null }, byUser: userId, now: new Date(now) });
     forgetFunnel(businessId);
     return reply(200, { type, id, vertical, event: { id: event.id, at: event.at } });
   } catch (e) {
-    must(await supabase.from(table).update({ vertical: before }).eq('business_id', businessId).eq('id', id).select('id'));
+    must(await supabase.from(table).update(was).eq('business_id', businessId).eq('id', id).select('id'));
     if (/sales_flow_events_kind_check|violates check constraint/.test(e.message)) return reply(503, { error: TOLERANCE_PENDING_ERROR, migration_pending: true });
     return reply(e.status || 500, { error: e.message });
   }

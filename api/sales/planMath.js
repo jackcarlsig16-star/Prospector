@@ -3,7 +3,7 @@ import { laDateString } from './laDate.js';
 import { cohortOf, funnelRollup } from './accountFunnel.js';
 import { METRICS } from './weeklyMetrics.js';
 import { STAGE_ORDER } from './pipelineStages.js';
-import { PLAN_VERTICALS, VERTICAL_WORD, kindOf, verticalOf } from '../../src/constants/verticals.js';
+import { PLAN_VERTICALS, VERTICAL_WORD, kindOf, verticalOf, storedVertical } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
 
 // company-plan-v1 Stage 1 - the plan, pure over rows the route loads. A goal line stores a name, a measure, a period, a
@@ -228,7 +228,7 @@ export function classifyRecords({ opportunities = [], targets = [], partners = [
   const out = new Map();
   const contactedOn = new Map();
   for (const e of [...stageMoves].sort((a, b) => String(a.changed_at).localeCompare(String(b.changed_at)))) if (STAGE_ORDER.indexOf(e.to_stage) >= AT_CONTACTED && !contactedOn.has(e.opportunity_id)) contactedOn.set(e.opportunity_id, laDateString(new Date(e.changed_at)));
-  const put = (type, r, extra) => { const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category }); out.set(`${type}:${r.id}`, { kind, ...verticalOf({ kind, override: r.vertical, industry: r.apollo_firmographics?.industry, ...extra }), stage: type === 'employer' ? r.stage || null : null, contacted_on: type === 'employer' ? contactedOn.get(r.id) || null : null }); };
+  const put = (type, r, extra) => { const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category }); out.set(`${type}:${r.id}`, { kind, ...verticalOf({ kind, ...storedVertical(r), industry: r.apollo_firmographics?.industry, ...extra }), stage: type === 'employer' ? r.stage || null : null, contacted_on: type === 'employer' ? contactedOn.get(r.id) || null : null }); };
   for (const r of opportunities) put('employer', r, { cohortText: r.cohort });
   for (const r of targets) put('target', r, { category: r.suggested_category });
   for (const r of partners) put('partner', r, { category: r.category });

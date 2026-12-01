@@ -23,7 +23,7 @@ export const FIXES_MAX = 5;
 export const BATCH = 25; // Scout's card holds 25 rows; a fix says so when it has more
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
-export const todayReads = { openTodosFor, listScores, peopleActivity, dataKeysRan };
+export const todayReads = { openTodosFor, listScores, peopleActivity, dataKeysRan, visitors: (...a) => import('./visitorAttention.js').then(m => m.loadVisitorAttention(...a)) };
 
 export function parseTodayQuery(q = {}, meId = null) {
   const chips = String(q.chips || '').split(',').map(s => s.trim());
@@ -72,7 +72,8 @@ export async function linkableRecords(supabase, businessId) {
 const FEEDS = [['apollo', 'Apollo sync'], ['visitors', 'Site visitors']];
 const todoRow = r => ({ entity: 'todos', id: r.id, title: r.text });
 // A4 - worst first, never more than five. A healthy feed never counts toward the number on the button.
-export function buildFixes({ team, mine, todos, records, feeds = [] }) {
+export const COMPANIES_ATTENTION_URL = kind => `/?tab=pipeline&view=companies&attention=${kind}`;
+export function buildFixes({ team, mine, todos, records, feeds = [], visitors = null }) {
   const rows = v => v.groups.flatMap(g => g.rows);
   const teamRows = rows(team), myRows = rows(mine);
   const replies = teamRows.filter(r => r.kind === 'reply');
@@ -87,6 +88,8 @@ export function buildFixes({ team, mine, todos, records, feeds = [] }) {
     ...feeds.filter(f => f.failed).map(f => ({ id: `feed:${f.id}`, n: 1, title: `${f.label} failed`, note: f.line, action: null })),
     calls.length && { id: 'reviews', n: calls.length, title: `${calls.length} call${calls.length === 1 ? '' : 's'} to review`, note: 'Recorded calls whose notes are stored and waiting: nothing reaches a record until a member accepts.',
       action: { label: 'Review', review: calls[0].note_id } },
+    // K9: the visitors nobody answered - each row opens the Companies list on those records.
+    ...(visitors ? ['visited_never', 'visited_since'].filter(k => visitors[k].n).map(k => ({ id: k, n: visitors[k].n, title: visitors[k].title, note: k === 'visited_never' ? 'Companies with a record that came to the site and have had no email, call, meeting or LinkedIn message from us.' : 'They came back to the site after our last touch and nothing has gone out since.', action: { label: 'Open in Companies', href: COMPANIES_ATTENTION_URL(k) } })) : []),
     replies.length && { id: 'replies', n: replies.length, title: `${replies.length} repl${replies.length === 1 ? 'y has' : 'ies have'} no to-do`, note: 'People wrote back and nothing on the list answers them.',
       action: { label: `Add ${Math.min(replies.length, BATCH)} to-do${replies.length === 1 ? '' : 's'}`, verb: 'reply_todos', rows: replies.slice(0, BATCH).map(r => ({ entity: 'people', id: r.person.key, title: r.person.name, company: r.company?.id ? { type: r.company.type, id: r.company.id, name: r.company.name } : null })) } },
     unowned.length && { id: 'unowned', n: unowned.length, title: `${unowned.length} to-do${unowned.length === 1 ? ' has' : 's have'} no owner`, note: `They show under Team only, so nobody’s Today has them.${more(unowned)}`,
@@ -101,11 +104,12 @@ export function buildFixes({ team, mine, todos, records, feeds = [] }) {
 
 export async function fixes(supabase, { businessId, userId, now = Date.now(), reviews = false }) {
   const { attention } = await import('./attentionRoutes.js');
-  const [t, records, att, note] = await Promise.all([
+  const [t, records, att, note, visitors] = await Promise.all([
     loadToday(supabase, businessId, { now, reviews }),
     linkableRecords(supabase, businessId),
     attention(supabase, { businessId, userId, now }).catch(e => ({ sources: [], error: e.message })),
     supabase.from('sales_call_notes').select('id, call_date').eq('business_id', businessId).order('call_date', { ascending: false }).limit(1).then(must),
+    todayReads.visitors(supabase, businessId, { now }).catch(() => null),
   ]);
   const made = note[0] ? must(await supabase.from('sales_week_goals').select('id').eq('business_id', businessId).eq('source_note_id', note[0].id)).length : 0;
   const feeds = [
@@ -113,7 +117,7 @@ export async function fixes(supabase, { businessId, userId, now = Date.now(), re
     { id: 'call_notes', label: 'Call-note intake', status: note[0] ? 'ok' : 'none', failed: false, line: note[0] ? `Last note ${note[0].call_date} · ${made} to-do${made === 1 ? '' : 's'} made` : 'No call notes yet', last_at: note[0]?.call_date || null },
   ];
   const mine = buildFiltered(t, { owner: userId });
-  return { ...buildFixes({ team: t.view, mine, todos: t.todos, records, feeds }), today: t.view.today };
+  return { ...buildFixes({ team: t.view, mine, todos: t.todos, records, feeds, visitors }), today: t.view.today };
 }
 // The same material under another filter (no second read).
 function buildFiltered(t, filter) {

@@ -14,6 +14,9 @@ import { buildWeekly, memberRows, pinsMade, weekList, weeklyWindows, clampWeeks,
 // PUT goals/weekly/manual (Member): the ONE write path of a typed number (W5 - last write wins, who and when kept).
 const reply = (status, body) => ({ status, body });
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
+import { deliveryOf, deliveryWords } from './campaignMath.js';
+// Tests swap this.
+export const weeklyReads = { visitors: (...a) => import('./visitorAttention.js').then(m => m.loadVisitorAttention(...a)) };
 export const NOTE_MAX = 140;
 
 // email-by-member-v1 M2 - ?member=team (default) | <user id> | unassigned | all. A member's read is the SAME registry
@@ -55,12 +58,17 @@ export async function loadWeekly(supabase, businessId, { weeks, member = 'team',
     const scoped = who.id === UNASSIGNED.id ? memberRows({ rows, counts }, loose) : memberRows({ rows, counts }, m => !!m && ownerOf.get(m) === who.id, who.id);
     return buildWeekly(ctxOf(scoped.rows, scoped.counts), { today, weeks: n, keys: MEMBER_KEYS });
   };
-  const frame = { members: senders, unassigned_mailboxes: unassigned };
+  // K8: bounces and spam blocks over the weeks read, per member by the mailbox map (never a mailbox), with their base.
+  const deliveryFor = keep => { const d = deliveryOf(counts.filter(r => keep(r.mailbox))); return { ...d, words: deliveryWords(d), since: list[0] }; };
+  const keepOf = w => (w.id === UNASSIGNED.id ? loose : m => !!m && ownerOf.get(m) === w.id);
+  // K9: "contacted within 48 h · n of m this week" - the visitor attention read's own count; the page never waits on it.
+  const inbound = await weeklyReads.visitors(supabase, businessId, { now }).then(v => v.within).catch(() => null);
+  const frame = { members: senders, unassigned_mailboxes: unassigned, delivery: deliveryFor(() => true), inbound_within: inbound };
   if (member === 'team' || member == null || member === '') return reply(200, { ...team(), member: { id: 'team', name: 'Team' }, ...frame });
   if (member === 'all') {
     const t = team();
     const whos = [...senders, ...(unassigned ? [UNASSIGNED] : [])];
-    return reply(200, { ...t, ...frame, rows: [...whos.map(w => ({ ...w, metrics: one(w).metrics })), { id: 'team', name: 'Team', metrics: t.metrics.filter(x => MEMBER_KEYS.includes(x.key)) }] });
+    return reply(200, { ...t, ...frame, rows: [...whos.map(w => ({ ...w, metrics: one(w).metrics, delivery: deliveryFor(keepOf(w)) })), { id: 'team', name: 'Team', delivery: deliveryFor(() => true), metrics: t.metrics.filter(x => MEMBER_KEYS.includes(x.key)) }] });
   }
   const found = members.find(x => x.userId === member);
   if (member !== UNASSIGNED.id && !found) return reply(400, { error: 'member must be team, all, unassigned or a member of this workspace' });

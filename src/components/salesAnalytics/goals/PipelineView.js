@@ -35,7 +35,7 @@ import PinControl from './topTargets/PinControl';
 import { TT_CSS } from './topTargets/topTargetsStyles';
 import { PRIORITY_TYPES } from './companyPanelModel';
 import {
-  EMPTY_FILTERS, activeFilterCount, channelFromParam, companiesView, inChannel, ownersOf, stagesOf, readWindowParam, readVisitorParam, windowParam,
+  EMPTY_FILTERS, activeFilterCount, channelFromParam, companiesView, inChannel, ownersOf, stagesOf, readWindowParam, readVisitorParam, readAttentionParam, windowParam,
   readHidden, writeHidden, readSort, writeSort, readCollapsed, writeCollapsed, prioritySetLabel, PRIORITY_GROUPS, priorityGroup,
 } from './companiesModel';
 
@@ -77,6 +77,7 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
   const [pendingVisitor, setPendingVisitor] = useState(readVisitorParam); // FIX touch-truth T3: ?visitors=<company_key> resolves against the loaded rows
   const [channel, setChannel] = useState(() => (readVisitorParam() ? 'website' : channelFromParam(new URLSearchParams(window.location.search).get('channel'))));
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [pendingAttention, setPendingAttention] = useState(readAttentionParam); // campaign-tracking-v1 K9: ?attention=<kind> resolves against the attention route
   const [pendingWindow, setPendingWindow] = useState(readWindowParam); // visitor-trend-v1 T2: ?window=<start>_<end> resolves against the trend route
   const [hidden, setHidden] = useState(readHidden);
   const [sort, setSort] = useState(readSort);
@@ -145,13 +146,22 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
     return () => { live = false; };
   }, [businessId, pendingWindow]);
   useEffect(() => {
+    if (!pendingAttention) return undefined;
+    let live = true;
+    goalsApi.visitorsAttention(businessId)
+      .then(a => { if (!live || !a[pendingAttention]) return; setFilters(f => ({ ...f, attention: { kind: pendingAttention, title: a[pendingAttention].title, record_keys: a[pendingAttention].rows.map(r => r.key) } })); })
+      .catch(() => {}).finally(() => { if (live) setPendingAttention(null); });
+    return () => { live = false; };
+  }, [businessId, pendingAttention]);
+  useEffect(() => {
     if (pendingWindow) return;
     const url = new URL(window.location.href);
     if (filters.window) url.searchParams.set('window', windowParam(filters.window)); else url.searchParams.delete('window');
+    if (filters.attention) url.searchParams.set('attention', filters.attention.kind); else if (!pendingAttention) url.searchParams.delete('attention');
     if (filters.visitor) url.searchParams.set('visitors', filters.visitor.key);
     else if (!visitorsOpen && !pendingVisitor) url.searchParams.delete('visitors');
     window.history.replaceState(window.history.state, '', url);
-  }, [filters.window, filters.visitor, pendingWindow, pendingVisitor, visitorsOpen]);
+  }, [filters.window, filters.visitor, filters.attention, pendingWindow, pendingVisitor, pendingAttention, visitorsOpen]);
   // A bar on the 30-day chart: that window's companies (companiesView shows them whatever the channel), the report closed
   // so the list is what's on screen.
   const pickWindow = w => { setFilters(f => ({ ...f, window: w })); setChannel('website'); setVisitorsOpen(false); load(); };

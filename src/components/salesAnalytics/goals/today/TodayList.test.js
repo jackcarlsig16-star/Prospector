@@ -623,3 +623,13 @@ test('Fix the list: "n calls to review → Review" asks the list to open the new
   await waitFor(() => expect(document.querySelector('[data-review-stub]')).toHaveTextContent('n9 · review'));
   expect(scoutApi.plan).not.toHaveBeenCalled();
 });
+
+test('Fix the list: a visitor row is a link to Companies on its records - a Viewer follows it too, and no Scout card opens', async () => {
+  goalsApi.todayFixes.mockResolvedValue({ n: 1, today: TODAY, feeds: [], items: [{ id: 'visited_never', n: 3, title: 'Visited, never approached · 3 in 7 days', note: 'Companies with a record that came to the site.', action: { label: 'Open in Companies', href: '/?tab=pipeline&view=companies&attention=visited_never' } }] });
+  render(<TodayFixes businessId="b1" canEdit={false} />);
+  const fix = await screen.findByText('Visited, never approached · 3 in 7 days');
+  const link = within(fix.closest('[data-today-fix]')).getByRole('link', { name: 'Open in Companies' });
+  expect(link).toHaveAttribute('href', '/?tab=pipeline&view=companies&attention=visited_never');
+  expect(within(fix.closest('[data-today-fix]')).queryByRole('button')).toBeNull();
+  expect(scoutApi.plan).not.toHaveBeenCalled();
+});
