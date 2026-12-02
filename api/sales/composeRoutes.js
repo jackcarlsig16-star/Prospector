@@ -4,7 +4,7 @@ import { MODELS, estimateCostUsd } from '../../src/config/models.js';
 import { laDateString } from './laDate.js';
 import { cleanText, scrubAddresses, hasPii } from './scrubText.js';
 import { companyBrief, BRIEF_TYPES } from './companyBrief.js';
-import { lintDraft, mergeRules } from './composeLint.js';
+import { lintDraft, mergeRules, stripRefs } from './composeLint.js';
 import { composeContext, contextMarkdown } from './companyContext.js';
 
 // intent-score-v1 S7 Write email - AI-first, never sends. ONE STANDARD call per draft (callType intent_compose, the
@@ -35,7 +35,7 @@ const firstName = n => String(n || '').trim().split(/\s+/)[0] || null;
 export function composeSystem({ prompt, rules, signOff, context = null }) {
   const voice = [...(context?.voice || []).map(v => `- ${v}`), ...(context?.profile ? [`- The sender's own style, learned from their sent mail: ${context.profile}`] : [])];
   const own = !!context?.lines?.length;
-  return `${prompt}${voice.length ? `\n\nVOICE (how we write):\n${voice.join('\n')}` : ''}${rules.ask ? `\n\nTHE ASK: ${rules.ask}` : ''}\n\nHARD RULES (checked by code; a draft that breaks one is rejected):\n- Every factual claim must trace to a Brief line${own ? ' (B) or one of our own lines (C)' : ''}; return each claim with the ref it came from.\n- Numbers only from the Brief or these proof points: ${rules.proof_points.length ? rules.proof_points.join(' | ') : `(none - use no numbers except the ${rules.ask_minutes}-minute ask)`}.\n- A "visits (page loads)" number counts visits, never people: write "97 visits", never "97 employees" or "97 people"; only the "distinct visitors" line counts people.\n- A Brief line marked "(research — context, not a claim)" is background about them: use no number from it.\n- Never these phrases: ${rules.banned_claims.join(', ')}.\n- No pricing. Hyphens, never em or en dashes. At most ${rules.max_words} words in the body.\n- The last line of the body is exactly "${signOff || 'the sender first name'}".\n- No email address or phone number anywhere.\n\nReturn ONLY a JSON object: { "subject": string, "body": string, "why_this_company": string (one line), "claims": [{ "claim": string, "brief_ref": "B3"${own ? ' or "C1"' : ''} }] }.`;
+  return `${prompt}${voice.length ? `\n\nVOICE (how we write):\n${voice.join('\n')}` : ''}${rules.ask ? `\n\nTHE ASK: ${rules.ask}` : ''}\n\nHARD RULES (checked by code; a draft that breaks one is rejected):\n- Every factual claim must trace to a Brief line${own ? ' (B) or one of our own lines (C)' : ''}; return each claim with the ref it came from. Refs go in "claims" only: never write a ref like (B3) or (C1) in the subject or the body.\n- Numbers only from the Brief or these proof points: ${rules.proof_points.length ? rules.proof_points.join(' | ') : `(none - use no numbers except ${rules.ask_minutes ? `the ${rules.ask_minutes}-minute ask` : 'the ones THE ASK names'})`}.\n- A "visits (page loads)" number counts visits, never people: write "97 visits", never "97 employees" or "97 people"; only the "distinct visitors" line counts people.\n- A Brief line marked "(research — context, not a claim)" is background about them: use no number from it.\n- Never these phrases: ${rules.banned_claims.join(', ')}.\n- No pricing. Hyphens, never em or en dashes. At most ${rules.max_words} words in the body.\n- The last line of the body is exactly "${signOff || 'the sender first name'}".\n- No email address or phone number anywhere.\n\nReturn ONLY a JSON object: { "subject": string, "body": string, "why_this_company": string (one line), "claims": [{ "claim": string, "brief_ref": "B3"${own ? ' or "C1"' : ''} }] }.`;
 }
 
 export function parseDraft(text) {
@@ -44,7 +44,7 @@ export function parseDraft(text) {
   let j;
   try { j = JSON.parse(m[0]); } catch { throw Object.assign(new Error('The model returned an unreadable draft - try again'), { status: 502 }); }
   return {
-    subject: cleanText(String(j.subject || ''), 200), body: scrubAddresses(String(j.body || '')).replace(/\r/g, '').split('\n').map(l => l.trim()).join('\n').trim().slice(0, 4000), why: cleanText(String(j.why_this_company || ''), 400),
+    subject: cleanText(stripRefs(j.subject), 200), body: scrubAddresses(stripRefs(j.body)).replace(/\r/g, '').split('\n').map(l => l.trim()).join('\n').trim().slice(0, 4000), why: cleanText(String(j.why_this_company || ''), 400),
     claims: (Array.isArray(j.claims) ? j.claims : []).slice(0, 40).map(c => ({ claim: cleanText(String(c?.claim || ''), 300), brief_ref: Array.isArray(c?.brief_ref) ? c.brief_ref.map(String).join(', ') : typeof c?.brief_ref === 'string' ? c.brief_ref.trim() : null })),
   };
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { cleanText, hasPii } from './scrubText.js';
+import { askMinutesOf } from './composeLint.js';
 import { VERTICALS, VERTICAL_WORD, kindOf, verticalOf, storedVertical } from '../../src/constants/verticals.js';
 
 // company-context-v1 - what a workspace knows about itself, one fact per row (sales_company_context), read by every
@@ -85,11 +86,12 @@ async function senderVoice(supabase, userId) {
 }
 
 // What composeEmail and the pasted-draft lint both read: the workspace rules with the proof points and the never rows
-// folded in, the C lines, the voice block and the footer that says whose voice wrote.
+// folded in, the C lines, the voice block and the footer that says whose voice wrote. ONE ask source (follow-up F-4):
+// an active ask row replaces the settings' ask_minutes with the minutes it names (none when it names none).
 export async function composeContext(supabase, { businessId, userId = null, userName = null, type = null, id = null, rules }) {
   const [rows, record, profile] = await Promise.all([loadContextRows(supabase, businessId), recordSegment(supabase, { businessId, type, id }), senderVoice(supabase, userId)]);
   const c = contextFor(rows, record);
-  const merged = { ...rules, proof_points: [...rules.proof_points, ...c.proof_points], banned_claims: [...new Set([...rules.banned_claims, ...c.never])], ask: c.ask };
+  const merged = { ...rules, proof_points: [...rules.proof_points, ...c.proof_points], banned_claims: [...new Set([...rules.banned_claims, ...c.never])], ask: c.ask, ...(c.ask ? { ask_minutes: askMinutesOf(c.ask) } : {}) };
   const name = first(userName) || 'this member';
   return { rules: merged, record, context: { lines: c.lines, voice: c.voice, profile, footer: c.footer },
     voice: profile ? { source: 'profile', line: `voice profile of ${name}${c.voice.length ? ' + company voice' : ''}` } : { source: 'company', line: `no voice profile for ${name} — company voice` } };
@@ -249,6 +251,26 @@ export async function fileProposals(supabase, { businessId, userId, items, sourc
     filed.push(row);
   }
   return { proposed: filed.map(r => publicRow(r)), skipped, batch_id: filed.length ? batch : null, decline_days: win.days };
+}
+
+// follow-up F-2: the import is lossy by design (the model splits, merges and drops), so the page lists the source
+// lines no returned row covers. A source line = a line of the pasted text that reads as a fact (a heading is not one);
+// it is covered when one row holds 60% of its words, or a row of 4+ words sits 80% inside it (a split line).
+export const SOURCE_LINES_MAX = 200;
+const STOP = new Set('the and for with that this from are our its their your not any who has have can all one but they them you was were will than into when what which also each per out'.split(' '));
+const wordsOf = s => [...new Set(String(s || '').toLowerCase().match(/[a-z0-9]+/g) || [])].filter(w => w.length > 2 && !STOP.has(w));
+const share = (a, b) => (a.length ? a.filter(w => b.has(w)).length / a.length : 0);
+export function linesNotImported(text, rows) {
+  const have = (Array.isArray(rows) ? rows : []).map(r => wordsOf(r?.text)).filter(w => w.length).map(w => ({ list: w, set: new Set(w) }));
+  const out = [];
+  String(text || '').split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\s+/g, ' ').trim(), w = wordsOf(line);
+    const fact = w.length && !/^#/.test(line) && !/:$/.test(line) && line !== line.toUpperCase() && (line.split(' ').length >= 3 || /[.?!)"”]$/.test(line));
+    if (!fact) return;
+    const set = new Set(w);
+    if (!have.some(h => share(w, h.set) >= 0.6 || (h.list.length >= 4 && share(h.list, set) >= 0.8))) out.push({ n: i + 1, text: line.slice(0, TEXT_MAX) });
+  });
+  return out.slice(0, SOURCE_LINES_MAX);
 }
 
 // X5: what an accepted call note says about us. our_proof_points: [{ text, evidence }] · objections_heard:

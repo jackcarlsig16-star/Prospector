@@ -155,3 +155,21 @@ test('Scout opens a row: ?open=context:<id> on mount, or the open event while th
   delete Element.prototype.scrollIntoView;
   window.history.replaceState(null, '', '/');
 });
+
+test('follow-up F-2: after an import the page lists "n source lines not imported" with the lines; a line goes to the Add a row box; Hide puts the list away', async () => {
+  goalsApi.importCompanyContext.mockResolvedValue({ proposed: [{}, {}], skipped: { invalid: 0, pii: 0, duplicate: 0, declined: 0 }, decline_days: 90, cost_usd: 0.05, not_imported: [{ n: 6, text: 'Internal use only: the founder reads replies before any pilot starts.' }, { n: 7, text: 'Example: a 400-person hotel group launched in a day.' }] });
+  render(<CompanyContextSettings businessId="b1" canPropose />);
+  await screen.findByRole('heading', { name: 'Company context' });
+  expect(document.querySelector('[data-import-missed]')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Text to import'), { target: { value: 'pasted text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Proposed 2 rows for review · 2 source lines not imported, listed below · cost $0.0500.');
+  const box = document.querySelector('[data-import-missed]');
+  expect(within(box).getByText('2 source lines not imported')).toBeInTheDocument();
+  expect([...box.querySelectorAll('[data-missed-line]')].map(li => [li.getAttribute('data-missed-line'), li.firstChild.textContent])).toEqual([['6', 'Internal use only: the founder reads replies before any pilot starts.'], ['7', 'Example: a 400-person hotel group launched in a day.']]);
+  fireEvent.click(within(box).getByRole('button', { name: 'Use source line 7 as a new row' }));
+  expect(screen.getByLabelText('New row text')).toHaveValue('Example: a 400-person hotel group launched in a day.');
+  expect(goalsApi.planCompanyContext).not.toHaveBeenCalled();
+  fireEvent.click(within(box).getByRole('button', { name: 'Hide' }));
+  expect(document.querySelector('[data-import-missed]')).toBeNull();
+});

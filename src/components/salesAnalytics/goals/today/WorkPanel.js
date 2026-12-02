@@ -77,6 +77,7 @@ function Draft({ draft: t, phone, bodyRef, copied, onRetry, onCopy, onCompose })
       <div className="td-kv"><span className="td-note">To</span><span data-work-to>{[to.name, to.title].filter(Boolean).join(' · ')}{to.name ? ', ' : ''}{to.company}</span><span className="td-note">Subject</span><span style={{ color: 'var(--sa-text)' }} data-work-subject>{t.subject}</span></div>
       <textarea ref={bodyRef} className="td-draft" aria-label="Draft body" value={text} onChange={e => setText(e.target.value)} rows={phone ? 12 : 13} style={phone ? { fontSize: 15 } : undefined} data-work-body />
       {t.lint && !t.lint.ok && <span className="td-note" data-work-lint>{t.lint.issues} rule {t.lint.issues === 1 ? 'issue' : 'issues'} - Open in Write email shows {t.lint.issues === 1 ? 'it' : 'them'}.</span>}
+      {(t.voice || t.footer) && <span className="td-note" data-work-wrote>{t.voice && <span data-work-voice>{t.voice}</span>}{t.voice && t.footer ? ' · ' : ''}{t.footer && <span data-work-footer>{t.footer}</span>}</span>}
       {phone && <div style={{ display: 'flex', gap: 6 }}>{tone('shorter')}{tone('warmer')}{again}</div>}
       <div style={{ display: 'flex', gap: phone ? 8 : 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`td-btn td-btn--pri${big}`} onClick={() => onCopy(`Subject: ${t.subject}\n\n${text}\n`, 'Draft')} data-work-copy>{copied ? '✓ Copied' : 'Copy'}</button>

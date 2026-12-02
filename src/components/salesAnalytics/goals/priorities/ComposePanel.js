@@ -7,7 +7,7 @@ import { inputStyle, numStyle, ErrorNote } from '../goalsUi';
 // intent-score-v1 S7 - the Write email side panel: subject + body + the "why this company" line from ONE Claude call
 // (POST goals/compose/:type/:id), the hard-rule lint result, [Copy] [Open in Outlook as draft] (mailto, no address,
 // never sends) [Regenerate] [Lint again] (POST goals/compose/lint on the edited text). Edits stay in the panel.
-const ISSUE_LABEL = { claim_unmatched: 'Claim not in the Brief', number_unverified: 'Number not in the Brief', banned_claim: 'Banned phrase', pricing: 'Pricing', dash: 'Dashes', sign_off: 'Sign-off', length: 'Too long', address: 'Address in the draft', subject_missing: 'No subject', body_missing: 'No body' };
+const ISSUE_LABEL = { claim_unmatched: 'Claim not in the Brief', ref_in_body: 'Ref in the email', usage_note_missed: 'Usage note missed', number_unverified: 'Number not in the Brief', banned_claim: 'Banned phrase', pricing: 'Pricing', dash: 'Dashes', sign_off: 'Sign-off', length: 'Too long', address: 'Address in the draft', subject_missing: 'No subject', body_missing: 'No body' };
 
 export default function ComposePanel({ businessId, row, onClose, onToast }) {
   const [state, setState] = useState({ loading: true, error: '', draft: null, lint: null, cost: null, cap: null, claims: [] });

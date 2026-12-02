@@ -105,6 +105,7 @@ export default function CompanyContextSettings({ businessId, canPropose }) {
   const [segment, setSegment] = useState('any');
   const [retired, setRetired] = useState(false);
   const [text, setText] = useState('');
+  const [missed, setMissed] = useState(null);
   const [draft, setDraft] = useState({ kind: 'proof_point', segment: 'all', text: '' });
   const [flashId, setFlashId] = useState(() => readOpenKey('context'));
   const load = useCallback(() => goalsApi.companyContext(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
@@ -125,8 +126,9 @@ export default function CompanyContextSettings({ businessId, canPropose }) {
   const add = async () => { if (await onOp({ op: canEdit ? 'add' : 'propose', ...draft, text: draft.text.trim() }, canEdit ? 'Added. Drafts read it from now on.' : 'Proposed. It waits for an owner or admin.')) setDraft(d => ({ ...d, text: '' })); };
   const runImport = async () => {
     const ok = await act(() => goalsApi.importCompanyContext(businessId, text), r => {
+      setMissed(r.not_imported?.length ? r.not_imported : null);
       const s = r.skipped, left = [s.duplicate && `${num(s.duplicate)} already on file`, s.declined && `${num(s.declined)} declined in the last ${num(r.decline_days)} days`, s.pii && `${num(s.pii)} holding an address or phone`, s.invalid && `${num(s.invalid)} that could not be read`].filter(Boolean);
-      return `Proposed ${plural(r.proposed.length, 'row')} for review${left.length ? ` · left out: ${left.join(', ')}` : ''}${r.cost_usd != null ? ` · cost $${r.cost_usd.toFixed(4)}` : ''}.`;
+      return `Proposed ${plural(r.proposed.length, 'row')} for review${left.length ? ` · left out: ${left.join(', ')}` : ''}${r.not_imported?.length ? ` · ${plural(r.not_imported.length, 'source line')} not imported, listed below` : ''}${r.cost_usd != null ? ` · cost $${r.cost_usd.toFixed(4)}` : ''}.`;
     });
     if (ok) setText('');
   };
@@ -157,6 +159,23 @@ export default function CompanyContextSettings({ businessId, canPropose }) {
             <span data-import-use style={{ ...small, ...numStyle, color: tooLong ? SA.warn : SA.muted }}>{num(text.length)} of {num(data.import.text_max)} characters · {num(data.import.used)} of {num(data.import.max)} imports used today{capLeft <= 0 ? ' · the cap is reached' : ''}{busy && text ? ' · a long text can take a few minutes' : ''}</span>
           </span>
         </form>
+      )}
+
+      {missed && (
+        <section data-import-missed aria-labelledby="h-import-missed" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
+          <span style={{ display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <b id="h-import-missed" style={{ fontSize: 14, fontWeight: 600, color: SA.text }}>{plural(missed.length, 'source line')} not imported</b>
+            <button type="button" className="ui-link" style={{ fontSize: 13 }} onClick={() => setMissed(null)}>Hide</button>
+          </span>
+          <span style={small}>The import returned no row for these lines of the text. An import splits, merges and drops lines; add any that matter by hand. This list is gone when the page reloads.</span>
+          <ol style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }} tabIndex={0} aria-label="Source lines not imported">
+            {missed.map(l => (
+              <li key={l.n} value={l.n} data-missed-line={l.n} style={{ fontSize: 13, color: SA.text, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+                {l.text} <button type="button" className="ui-link" style={{ fontSize: 13 }} aria-label={`Use source line ${l.n} as a new row`} onClick={() => { setDraft(d => ({ ...d, text: l.text.slice(0, data.text_max) })); document.querySelector('[data-context-add] textarea')?.focus(); }}>Use as a new row</button>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>

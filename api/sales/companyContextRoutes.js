@@ -5,7 +5,7 @@ import { MODELS, estimateCostUsd } from '../../src/config/models.js';
 import { laDateString } from './laDate.js';
 import { scrubAddresses } from './scrubText.js';
 import { loadMembers } from './teamEmails/send.js';
-import { CONTEXT_SEGMENTS, TEXT_MAX, PROPOSALS_MAX, ADMIN_OPS, CONTEXT_PENDING_ERROR, DECLINE_DAYS_DEFAULT, DECLINE_DAYS_RANGE, contextMissing, listContext, planContext, actContext, undoContextEvent, fileProposals, declineWindow } from './companyContext.js';
+import { CONTEXT_SEGMENTS, TEXT_MAX, PROPOSALS_MAX, ADMIN_OPS, CONTEXT_PENDING_ERROR, DECLINE_DAYS_DEFAULT, DECLINE_DAYS_RANGE, contextMissing, listContext, planContext, actContext, undoContextEvent, fileProposals, declineWindow, linesNotImported } from './companyContext.js';
 
 // company-context-v1 X2 - Settings › Company context, all under /api/sales/:businessId/goals/company-context
 // (salesGate: a Viewer reads, a Member writes; the role each write needs is checked here):
@@ -14,7 +14,8 @@ import { CONTEXT_SEGMENTS, TEXT_MAX, PROPOSALS_MAX, ADMIN_OPS, CONTEXT_PENDING_E
 //                                          sentence for the confirm card, the stamp to send back. Writes nothing.
 //   POST  company-context/act              the same body + expect -> the write: one row, one event. 409 if it moved.
 //   POST  company-context/events/:id/undo  puts back what that change replaced; a created row is retired.
-//   POST  company-context/import           { text } -> ONE model call proposes rows -> they are filed 'proposed'.
+//   POST  company-context/import           { text } -> ONE model call proposes rows -> they are filed 'proposed';
+//                                          not_imported = the source lines no returned row covers.
 //   PUT   company-context/settings         { context_import_cap?, context_decline_days? } - the owner's two numbers.
 // add · edit · retire · restore · accept · decline · import: Owner + Admin (an edit, rulings 2020). propose: any Member -
 // the row waits as 'proposed' for an owner or admin, and its author may take it back. The model never writes an active
@@ -91,14 +92,15 @@ export async function importContext(supabase, { businessId, userId, body = {}, n
   const use = await importUse(supabase, businessId, now);
   if (use.used >= use.max) return reply(429, { error: `Import cap reached (${use.max} per day for this workspace)`, ...use });
   const model = MODELS.STANDARD;
-  const data = await importDeps.call({ system: IMPORT_SYSTEM, messages: [{ role: 'user', content: `<text>\n${scrubAddresses(body.text)}\n</text>` }], max_tokens: IMPORT_MAX_TOKENS, model, thinking: false, stream: true, timeoutMs: IMPORT_TIMEOUT_MS, supabase, businessId, userId, callType: IMPORT_CALL_TYPE });
+  const text = scrubAddresses(body.text);
+  const data = await importDeps.call({ system: IMPORT_SYSTEM, messages: [{ role: 'user', content: `<text>\n${text}\n</text>` }], max_tokens: IMPORT_MAX_TOKENS, model, thinking: false, stream: true, timeoutMs: IMPORT_TIMEOUT_MS, supabase, businessId, userId, callType: IMPORT_CALL_TYPE });
   if (data.stop_reason === 'max_tokens') return reply(502, { error: 'The reply was cut off - paste a shorter text' });
   const out = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   let raw;
   try { raw = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { return reply(502, { error: 'Could not read the AI reply - try again' }); }
   const filed = await fileProposals(supabase, { businessId, userId, items: raw?.rows, source: 'import', origin: 'import', now });
   const cost = estimateCostUsd(data.usage?.model || model, data.usage) ?? null;
-  return reply(200, { ...filed, cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, import: { used: use.used + 1, max: use.max } });
+  return reply(200, { ...filed, not_imported: linesNotImported(text, raw?.rows), cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, import: { used: use.used + 1, max: use.max } });
 }
 
 const send = (res, r) => res.status(r.status).json(r.body);

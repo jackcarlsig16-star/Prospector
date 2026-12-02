@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { segmentOf, segmentOfRecord, segmentsFor, contextFor, contextMarkdown, voiceSummary, composeContext, listContext, planContext, actContext, undoContextEvent, fileProposals, callContextItems, proposeFromCall, readFields, CONTEXT_SEGMENTS, VOICE_WORDS_MAX } from './companyContext.js';
+import { segmentOf, segmentOfRecord, segmentsFor, contextFor, contextMarkdown, voiceSummary, composeContext, listContext, planContext, actContext, undoContextEvent, fileProposals, callContextItems, proposeFromCall, readFields, linesNotImported, CONTEXT_SEGMENTS, VOICE_WORDS_MAX } from './companyContext.js';
 import { importContext, importUse, importDeps, contextBoard, saveContextSettings, mayUndo, IMPORT_CAP_DEFAULT, IMPORT_CALL_TYPE } from './companyContextRoutes.js';
 import { ADMIN_OPS, LINES_BY_KIND, LINES_MAX, DECLINE_DAYS_DEFAULT, declineWindow } from './companyContext.js';
 import { lintDraft, mergeRules, refsOf } from './composeLint.js';
@@ -340,4 +340,36 @@ test('the import reads its reply as a stream: text deltas joined across any chun
   assert.equal(cut.type, 'error');
   const plain = await readMessageStream(response(new TextEncoder().encode(JSON.stringify({ type: 'error', error: { message: 'invalid x-api-key' } })), { type: 'application/json', ok: false }));
   assert.equal(plain.error.message, 'invalid x-api-key');
+});
+
+// company-context-v1 follow-up (Dec 1 live findings) - fixtures only.
+test('F-2: after an import the reply lists the source lines no returned row covers - a heading is not a line, a split or reworded line is covered, an address never comes back', async () => {
+  const text = ['ABOUT', 'HomeLover is a housing benefit that employers offer to their people for free.', '', 'Proof points:', 'A search of 2,600+ down payment assistance programs; closing credits from the realtor and lender network.', `Internal use only: the founder reads replies at founder${at}homelover.test before any pilot starts.`, 'Example: a 400-person hotel group launched in a day.', '# Voice', 'Lead with free.'].join('\n');
+  const rows = [{ kind: 'about', text: 'HomeLover is a housing benefit employers offer their people for free' }, { kind: 'proof_point', text: 'A search of 2,600+ down payment assistance programs' }, { kind: 'proof_point', text: 'Closing credits from the realtor and lender network' }, { kind: 'voice', text: 'Lead with free.' }];
+  assert.deepEqual(linesNotImported(text.replace(`founder${at}homelover.test`, '[address]'), rows), [{ n: 6, text: 'Internal use only: the founder reads replies at [address] before any pilot starts.' }, { n: 7, text: 'Example: a 400-person hotel group launched in a day.' }]);
+  assert.deepEqual(linesNotImported(text, []).map(l => l.n), [2, 5, 6, 7, 9], 'nothing returned: every fact line, no heading');
+  assert.deepEqual(linesNotImported('', rows), []);
+  const db = fakeSupabase(seed());
+  importDeps.call = async args => { db.db.business_anthropic_usage.push({ id: randomUUID(), business_id: B, call_type: args.callType, created_at: new Date(NOW).toISOString() }); return { stop_reason: 'end_turn', usage: { input_tokens: 500, output_tokens: 200 }, content: [{ type: 'text', text: JSON.stringify({ rows: rows.map(r => ({ ...r, segment: 'all', confidence: 'stated' })) }) }] }; };
+  const r = await importContext(db, { businessId: B, userId: JACK, body: { text }, now: NOW });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.proposed.length, r.body.not_imported.map(l => l.n)], [4, [6, 7]]);
+  assert.ok(!JSON.stringify(r.body.not_imported).includes(at), 'the line comes back as the model saw it: no address');
+});
+
+test('F-4: one ask source - an active ask row sets the minutes (its own number, or none), a retired or proposed one does not; with no ask row the setting is read', async () => {
+  const set = { compose_rules: { ask_minutes: 25 } };
+  const ctx = async (context, rules) => (await composeContext(fakeSupabase(seed(context)), { businessId: B, userId: CYRUS, userName: 'Cyrus Y', type: 'target', id: HOTEL, rules: mergeRules(rules) })).rules;
+  assert.deepEqual([(await ctx([], set.compose_rules)).ask_minutes, (await ctx([], set.compose_rules)).ask], [25, null], 'no ask row: the setting');
+  assert.deepEqual([(await ctx([row('ask', 'a 20-minute intro call')], set.compose_rules)).ask_minutes], [20], 'the typed ask row wins over the setting');
+  assert.equal((await ctx([row('ask', 'who owns benefits?')], set.compose_rules)).ask_minutes, null, 'an ask with no minutes: none, never the setting or a default');
+  assert.equal((await ctx([row('ask', 'a 20-minute intro call', 'all', { status: 'proposed' }), row('ask', 'a 40-minute call', 'all', { status: 'retired' })], set.compose_rules)).ask_minutes, 25);
+  const db = fakeSupabase(seed([row('ask', 'a 20-minute intro call')], { sales_settings: [{ business_id: B, compose_prompt: null, compose_rules: set.compose_rules, context_import_cap: 2, buyer_titles: [], score_weights: null, saved_views: [] }] }));
+  const calls = [];
+  const call = async args => { calls.push(args); return { stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 200 }, content: [{ type: 'text', text: JSON.stringify({ subject: 'Quick idea', body: 'Hi,\n\nGot 20 minutes next week? [Tue 10am]\n\nCyrus', why_this_company: 'w', claims: [] }) }] }; };
+  const r = await composeEmail(db, { businessId: B, userId: CYRUS, userName: 'Cyrus Y', type: 'target', id: HOTEL, now: NOW, call });
+  assert.ok(calls[0].system.includes('THE ASK: a 20-minute intro call') && calls[0].system.includes('except the 20-minute ask') && !calls[0].system.includes('25-minute'));
+  assert.deepEqual(r.body.lint.issues, []);
+  const old = await lintPasted(db, { businessId: B, userName: 'Cyrus Y', type: 'target', id: HOTEL, body: { subject: 's', body: 'Hi,\n\nGot 25 minutes? [Tue 10am]\n\nCyrus' }, now: NOW });
+  assert.deepEqual(old.body.lint.issues.map(i => i.rule), ['number_unverified'], 'the setting no longer rides beside the ask row');
 });

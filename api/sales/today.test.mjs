@@ -221,7 +221,12 @@ test('work: Draft email is ONE call (the Write-email call) addressed to the row\
   assert.equal(calls.length, 1); assert.equal(log.filter(l => l[0] === 'call').length, 0);
   assert.deepEqual(calls[0].slice(1, 4), ['employer', CO.cloud, { person_key: 'prospect:p1', name: 'Dana Mayer', title: 'VP People' }]);
   assert.match(calls[0][4], /GROUNDS[\s\S]*\[G1\] Dana Mayer: 2 sent, 1 opened/);
-  assert.deepEqual(r.body.draft, { to: { name: 'Dana Mayer', title: 'VP People', company: 'Cloudflare' }, tone: null, subject: 'An idea for Dana', body: 'Hi Dana,\n\nWorth 15 minutes?\n\nAna', lint: { ok: true, issues: 0 } });
+  assert.deepEqual(r.body.draft, { to: { name: 'Dana Mayer', title: 'VP People', company: 'Cloudflare' }, tone: null, subject: 'An idea for Dana', body: 'Hi Dana,\n\nWorth 15 minutes?\n\nAna', lint: { ok: true, issues: 0 }, voice: null, footer: null });
+  // follow-up F-5: the voice line and the precedence footer of the Write-email reply ride on the draft
+  const said = { voice: { source: 'company', line: 'no voice profile for Ana — company voice' }, context: { lines: [], footer: 'our lines: Fitness first, then Employers, then All · about us 6 of 6 · angle 3 of 3 · proof point 10 of 10 · objection 5 of 5' } };
+  const withLines = deps({ compose: async () => ({ status: 200, body: { draft: { subject: 'S', body: 'Hi Dana,\n\nAna', why: 'w' }, lint: { ok: true, issues: [] }, cost_usd: 0.01, cap: { used: 3, max: 30 }, extra: null, ...said } }) });
+  const f = await work(sbNotes(), { businessId: B, auth, key: keyOf('Email the People team'), body: {}, now: NOW, deps: withLines.d });
+  assert.deepEqual([f.body.draft.voice, f.body.draft.footer], [said.voice.line, said.context.footer]);
   assert.deepEqual(r.body.steps.map(s => [s.text, s.ground, s.source]), [['Follow up on the visit', 'G1', 'model']]);
   assert.equal(r.body.steps[0].based_on, r.body.grounds[0].text);
   assert.deepEqual(r.body.usage, { calls: 1, cost_usd: 0.0131, cap: { used: 3, max: 30 } });

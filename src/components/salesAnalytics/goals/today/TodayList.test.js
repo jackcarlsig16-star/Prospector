@@ -349,6 +349,25 @@ test('D33 the three panes of Draft email: steps with what each is based on, the 
   expect(readLine({ grounds: [] }, { company: null })).toBe('The to-do');
 });
 
+test('follow-up F-5: under the draft the panel says whose voice wrote and which of our lines it was handed; a draft with neither shows no line', async () => {
+  const voice = 'voice profile of Jack + company voice', footer = 'our lines: Fitness first, then Employers, then All · about us 6 of 6 · angle 3 of 3 · proof point 10 of 10 · objection 5 of 5';
+  goalsApi.todayWork.mockResolvedValue(WORK({ draft: { ...WORK().draft, voice, footer } }));
+  const first = await show();
+  fireEvent.click(verbOf('Email the People team'));
+  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
+  expect(panel().querySelector('[data-work-voice]')).toHaveTextContent(voice);
+  expect(panel().querySelector('[data-work-footer]')).toHaveTextContent(footer);
+  expect(panel().querySelector('[data-work-wrote]')).toHaveTextContent(`${voice} · ${footer}`);
+  expect(panel().querySelector('[data-work-body]').compareDocumentPosition(panel().querySelector('[data-work-wrote]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  first.unmount();
+  goalsApi.todayWork.mockResolvedValue(WORK({ draft: { ...WORK().draft, voice: 'no voice profile for Jack — company voice', footer: null } }));
+  await show();
+  fireEvent.click(verbOf('Email the People team'));
+  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
+  expect(panel().querySelector('[data-work-wrote]')).toHaveTextContent(/^no voice profile for Jack — company voice$/);
+  expect(panel().querySelector('[data-work-footer]')).toBeNull();
+});
+
 test('D37 Copy never marks done: the line offers Done; Shorter / Warmer / Try again re-call with the tone; Open in Write email opens the panel with THAT draft, as edited', async () => {
   goalsApi.todayWork.mockResolvedValue(WORK());
   scoutApi.plan.mockResolvedValue(CARD('task_done', ['Email the People team']));

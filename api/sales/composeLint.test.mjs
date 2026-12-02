@@ -3,7 +3,7 @@
 // Brief or the proof points, a banned phrase, pricing, an em / en dash, a wrong sign-off, length, an address.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lintDraft, mergeRules, DEFAULT_COMPOSE_RULES, RESEARCH_MARK } from './composeLint.js';
+import { lintDraft, mergeRules, DEFAULT_COMPOSE_RULES, RESEARCH_MARK, stripRefs, usageNotes, askMinutesOf } from './composeLint.js';
 import { composeSystem, parseDraft } from './composeRoutes.js';
 
 const REFS = [{ ref: 'B1', text: 'Quarry Labs · target · stage researching · 800 employees' }, { ref: 'B2', text: 'Visited 6 times in 7 d · pages /pricing' }, { ref: 'B3', text: 'Why HomeLover: Big relocation program' }];
@@ -107,4 +107,44 @@ test('P3: "97 visits" passes, "97 employees" / "97 Flowserve employees" / "97 pe
   const same = [{ ref: 'B1', text: 'visits (page loads) in 7 d: 12' }, { ref: 'B2', text: 'distinct visitors in 7 d: 12' }];
   assert.deepEqual(lintDraft({ subject: 's', body: '12 people visited.\n\nAna', refs: same, signOff: 'Ana' }).issues, [], 'the same number on both lines is a people count too');
   assert.match(composeSystem({ prompt: 'p', rules: DEFAULT_COMPOSE_RULES, signOff: 'Ana' }), /counts visits, never people[\s\S]*use no number from it/);
+});
+
+// company-context-v1 follow-up (Dec 1 live findings) - fixture replies, no model call.
+test('F-1: refs never in the body - the renderer strips "(C…)" from the subject and the body, a placeholder stays; a ref left in a pasted draft is ref_in_body, and its digits are not a number finding', () => {
+  const reply = JSON.stringify({ subject: 'A benefit for Solidcore (C1)', body: 'Hi Dana,\n\nHomeLover is free for the company and its people (C1). 40 employers already offer it (C3, C13) and coaches rent near the studio [B2].\n\nWorth 15 minutes? [Tue 10am] [Thu 2pm]\n\nJack', why_this_company: 'w', claims: [{ claim: 'free', brief_ref: 'C1' }, { claim: '40 employers', brief_ref: 'C3, C13' }] });
+  const d = parseDraft(reply);
+  assert.equal(d.subject, 'A benefit for Solidcore');
+  assert.equal(d.body, 'Hi Dana,\n\nHomeLover is free for the company and its people. 40 employers already offer it and coaches rent near the studio.\n\nWorth 15 minutes? [Tue 10am] [Thu 2pm]\n\nJack');
+  assert.deepEqual(d.claims.map(c => c.brief_ref), ['C1', 'C3, C13'], 'the claims list keeps its refs');
+  assert.equal(stripRefs('See (Ref: B3 & C2) and (see below) and (C4x)'), 'See and (see below) and (C4x)');
+  const own = [{ ref: 'C1', kind: 'about', text: 'HomeLover is free for the company and its people' }, { ref: 'C3', kind: 'proof_point', text: '40 employers offer HomeLover today' }, { ref: 'C13', kind: 'proof_point', text: 'Live in a day' }];
+  const lint = body => lintDraft({ subject: 'Quick idea', body: `${body}\n\nWorth 15 minutes? [Tue 10am]\n\nJack`, claims: [{ claim: '40 employers', brief_ref: 'C3' }], refs: REFS, own, rules: { ...mergeRules(null), proof_points: ['40 employers offer HomeLover today'] }, signOff: 'Jack' }).issues;
+  assert.deepEqual(lint('40 employers already offer it.'), []);
+  const flagged = lint('40 employers already offer it (C3, C13). Per C1 it is free.');
+  assert.deepEqual(flagged.map(i => i.rule), ['ref_in_body'], 'its own class: 13 and 1 are not number_unverified');
+  assert.match(flagged[0].detail, /^C3, C13, C1 are written in the draft/);
+  assert.deepEqual(lint('Vitamin C9 and (C77) sit in the draft.').map(i => i.rule), ['ref_in_body', 'number_unverified'], 'a bracketed ref is flagged whatever it names; C9 names no line, so its 9 is a number');
+  assert.ok(composeSystem({ prompt: 'p', rules: DEFAULT_COMPOSE_RULES, signOff: 'Jack' }).includes('Refs go in "claims" only'));
+});
+
+test('F-3: a cited row that says \'Say "X"\' or "Always say X" requires X in the draft - usage_note_missed; an uncited row, a "never say" and prose that merely holds "say" ask for nothing', () => {
+  assert.deepEqual(usageNotes('The median homeowner\'s net worth is about 38 times a renter\'s. (Federal Reserve) Say "roughly 40x" in prose.'), [['roughly 40x']]);
+  assert.deepEqual(usageNotes('In prose say "free" or "zero cost" rather than "$0." Always say partners, not resellers.'), [['free', 'zero cost'], ['partners']]);
+  assert.deepEqual(usageNotes('Never say "cheap". Do not say "matched". The tools say honestly whether now is the time; if not, they say wait.'), []);
+  const own = [{ ref: 'C1', kind: 'proof_point', text: 'The median homeowner\'s net worth is about 38 times a renter\'s. Say "roughly 40x" in prose.' }, { ref: 'C2', kind: 'about', text: 'Free for the company. Say "free" or "zero cost" rather than "$0."' }];
+  const lint = (body, refs) => lintDraft({ subject: 'Quick idea', body: `${body}\n\nWorth 15 minutes? [Tue 10am]\n\nJack`, claims: refs.map(r => ({ claim: 'x', brief_ref: r })), refs: REFS, own, rules: { ...mergeRules(null), proof_points: [own[0].text] }, signOff: 'Jack' }).issues;
+  assert.deepEqual(lint('Homeowners hold roughly 40x the net worth of renters.', ['C1']), []);
+  const missed = lint('Homeowners hold 38 times the net worth of renters.', ['C1']);
+  assert.deepEqual(missed.map(i => [i.rule, i.detail]), [['usage_note_missed', 'C1 says to say "roughly 40x" - the draft does not']]);
+  assert.deepEqual(lint('Homeowners hold 38 times the net worth of renters.', []), [], 'not cited, not required');
+  assert.deepEqual(lint('It is Zero Cost to you.', ['C2']), [], 'either phrase, any case');
+  assert.deepEqual(lint('It costs you nothing.', ['C1, C2']).map(i => i.detail), ['C1 says to say "roughly 40x" - the draft does not', 'C2 says to say "free" or "zero cost" - the draft does not']);
+});
+
+test('F-4: the minutes an ask row names; with none set the number rule names THE ASK and the lint knows no minutes', () => {
+  assert.deepEqual([askMinutesOf('a 20-minute intro call'), askMinutesOf('"worth a 10-minute look?", "could we grab 20 minutes next week?"'), askMinutesOf('30 min'), askMinutesOf('who owns benefits?'), askMinutesOf(null)], [20, 10, 30, null, null]);
+  const none = { ...DEFAULT_COMPOSE_RULES, ask: 'who owns benefits?', ask_minutes: null };
+  assert.ok(composeSystem({ prompt: 'p', rules: none, signOff: 'Jack' }).includes('(none - use no numbers except the ones THE ASK names)'));
+  assert.deepEqual(rules({ rules: none }), ['number_unverified'], 'the 15 of the old constant is no longer known');
+  assert.deepEqual(rules({ rules: { ...none, ask: 'a 15-minute call', ask_minutes: 15 } }), []);
 });

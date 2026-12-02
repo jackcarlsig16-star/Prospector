@@ -202,7 +202,7 @@ export async function work(supabase, { businessId, auth, key, body = {}, busines
     out.usage = { calls: 1, cost_usd: r.body.cost_usd ?? null, cap: r.body.cap || null };
     const about = { to: to ? { name: to.name, title: to.title, company: c.name } : { name: null, title: null, company: c.name }, tone: body.tone || null };
     out.draft = hasPii(`${d.subject}\n${d.body}`) ? { ...about, withheld: true, reason: 'Draft withheld: it held an address or phone shape. Try again.' }
-      : { ...about, subject: d.subject, body: d.body, lint: r.body.lint ? { ok: r.body.lint.ok, issues: r.body.lint.issues.length } : null };
+      : { ...about, subject: d.subject, body: d.body, lint: r.body.lint ? { ok: r.body.lint.ok, issues: r.body.lint.issues.length } : null, voice: r.body.voice?.line || null, footer: r.body.context?.footer || null };
     if (!out.steps.length) out.note = NOTHING;
     return reply(200, out);
   }
