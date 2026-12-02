@@ -109,7 +109,7 @@ test('gatherInputs: one pass -> inputs per live record with the NAMED rule, the 
   assert.equal(ixlT.duplicate_of, `employer:${ID.ixl}`);
   const quarry = inputs.find(i => i.name === 'Quarry Labs');
   assert.equal(quarry.visit.visits_7d, 6, 'the latest pull row, not the older one');
-  assert.deepEqual([...quarry.people].sort((x, y) => x.title.localeCompare(y.title)), [{ title: 'Engineer', is_buyer: false }, { title: 'VP People', is_buyer: true }]);
+  assert.deepEqual([...quarry.people].sort((x, y) => x.title.localeCompare(y.title)), [{ title: 'Engineer', is_buyer: false, created_at: null }, { title: 'VP People', is_buyer: true, created_at: null }]);
   assert.equal(quarry.meta.researched, 'fresh');
   assert.ok(!ADDRESS.test(JSON.stringify(inputs)), 'no address in the inputs');
 });

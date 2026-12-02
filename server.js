@@ -912,6 +912,8 @@ app.post('/api/sales/:businessId/goals/scores/recompute', salesModuleRoute('./ap
 app.post('/api/sales/:businessId/goals/headcount/fill', salesModuleRoute('./api/sales/headcountRun.js', 'fillHeadcountsRoute', 'goals/headcount/fill POST'));
 app.get('/api/sales/:businessId/goals/headcount/status', salesModuleRoute('./api/sales/headcountRun.js', 'headcountStatusRoute', 'goals/headcount/status'));
 app.get('/api/sales/:businessId/goals/scores/export.csv', salesModuleRoute('./api/sales/scoresRoutes.js', 'exportScoresRoute', 'goals/scores/export.csv'));
+app.get('/api/sales/:businessId/goals/scores/qualification', salesModuleRoute('./api/sales/scoresRoutes.js', 'qualificationRoute', 'goals/scores/qualification'));
+app.get('/api/sales/:businessId/goals/scores/qualification.csv', salesModuleRoute('./api/sales/scoresRoutes.js', 'qualificationCsvRoute', 'goals/scores/qualification.csv'));
 app.get('/api/sales/:businessId/goals/brief/:type/:id', salesModuleRoute('./api/sales/companyBrief.js', 'briefRoute', 'goals/brief/:type/:id'));
 // intent-score-v1 Stage 3 - one company's score (S4), saved share views (S5), Write email + its lint + the day's cap (S7).
 app.get('/api/sales/:businessId/goals/scores/views', salesModuleRoute('./api/sales/scoresRoutes.js', 'listViewsRoute', 'goals/scores/views'));

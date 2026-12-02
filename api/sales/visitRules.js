@@ -8,10 +8,13 @@ import { normalizeDomain } from '../../src/constants/partnerDomains.js';
 // Nothing here reads or writes the database. Thresholds and the noise lists
 // are REVISABLE until Brad agrees (D10).
 export const VISITOR_DOMAINS = ['homelover.ai', 'homelover.com'];
-export const US_500_FILTERS = {
-  organization_num_employees_ranges: ['501,1000', '1001,2000', '2001,5000', '5001,10000', '10001,'],
-  organization_locations: ['United States'],
+// qualification-score-v1 S3: the visitor search carries no headcount (probed Dec 2), so the US 500+ search runs as two
+// size bands; a company's band is the search that returned it. Together they are the old US 500+ filter.
+export const SIZE_BAND_FILTERS = {
+  '500_10k': { organization_num_employees_ranges: ['501,1000', '1001,2000', '2001,5000', '5001,10000'], organization_locations: ['United States'] },
+  '10k_plus': { organization_num_employees_ranges: ['10001,'], organization_locations: ['United States'] },
 };
+export const SIZE_BANDS = Object.keys(SIZE_BAND_FILTERS);
 export const PHONE_FIELDS = ['phone', 'primary_phone', 'sanitized_phone'];
 export const SEED_SKIP = ['SimpliBorrow', 'Embrace Home Loans', 'Lovable', 'Apollo'];
 // homelover-flow-v1 F2: intent words, never time words (time appears only as Due).
@@ -47,7 +50,15 @@ export function mergeResults(json) {
   return [...byId.values()];
 }
 
-export function toVisit(row, us500) {
+// Apollo's HQ place for the company (accounts rows carry organization_*; organizations rows carry neither).
+export const placeOf = row => ({
+  hq_country: cleanText(String(row.organization_country || row.country || ''), 60) || null,
+  hq_city: cleanText(String(row.organization_city || row.city || ''), 80) || null,
+  hq_state: cleanText(String(row.organization_state || row.state || ''), 60) || null,
+});
+
+// band: '500_10k' | '10k_plus' from the band searches; true (tests, injected us_ids) = US 500+ with no band.
+export function toVisit(row, band) {
   const isa = row.intent_signal_account || {};
   const aggs = Array.isArray(isa.domain_aggregates) ? isa.domain_aggregates : [];
   const pv = isa.website_visitor_metrics?.page_view_aggregates || {};
@@ -72,7 +83,7 @@ export function toVisit(row, us500) {
     linkedin_url: typeof row.linkedin_url === 'string' ? row.linkedin_url.slice(0, 300) : null,
     naics_codes: strs(row.naics_codes), sic_codes: strs(row.sic_codes), revenue: num(row.organization_revenue),
     headcount_growth: { six_month: num(row.organization_headcount_six_month_growth), twelve_month: num(row.organization_headcount_twelve_month_growth), twenty_four_month: num(row.organization_headcount_twenty_four_month_growth) },
-    us_500: !!us500, first_visit: firsts[0] || null, last_visit: lasts[lasts.length - 1] || null,
+    us_500: !!band, size_band: SIZE_BANDS.includes(band) ? band : null, ...placeOf(row), first_visit: firsts[0] || null, last_visit: lasts[lasts.length - 1] || null,
     visits_1d: num(pv.one_day_count), visits_7d: num(pv.seven_day_count) ?? num(isa.total_visits),
     unique_visitors_7d: num(isa.unique_visitors) ?? aggs.reduce((n, a) => n + (num(a.unique_visitors) || 0), 0),
     weekly: [...weeks].sort().map(([week_start, count]) => ({ week_start, count })),

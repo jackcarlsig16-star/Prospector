@@ -68,6 +68,11 @@ export const CATEGORY_VERTICAL = [
   ['government', /public sector|\bhfas?\b/i],
   ['wealth_banks_credit_unions', /\bbank|credit unions?|wealth|financ/i],
 ];
+// qualification-score-v1 rulings 1245 #4: a mortgage or lending company is partner track, never a qualified employer.
+// Banks and credit unions are not on it - they are an employer vertical.
+export const LENDING_WORDS = ['mortgage', 'lending', 'lender'];
+export const LENDING_NAME = new RegExp(`\\b(${LENDING_WORDS.join('|')})s?\\b`, 'i');
+
 // "Current Partners (active)" says where a partner stands, not what it sells into: it never names a vertical, and a
 // company that also carries a real category is read by that one.
 export const STATUS_CATEGORY = /current partners/i;

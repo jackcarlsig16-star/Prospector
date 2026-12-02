@@ -9,6 +9,7 @@ import { DEFAULT_WEIGHTS, UPSIDE_TEAMS, scoreCompany, dedupeCompanies } from './
 import { VISITOR_ROLE } from './visitorPeopleMove.js';
 import { fitBlock } from './fitRadar.js';
 import { touchesFor, TOUCH_KIND_WORD } from './touches.js';
+import { qualifyBook } from './qualificationRun.js';
 
 // intent-score-v1 S2 - the inputs gatherer (ONE pass over the workspace with selectAllPages, no model, no Apollo), the
 // recompute runner that writes sales_company_scores + today's sales_company_score_days row, and the trigger hook the
@@ -53,13 +54,13 @@ async function fitRows(supabase, businessId) {
 export async function gatherInputs(supabase, businessId, { now = Date.now() } = {}) {
   const all = (t, cols, build = x => x) => selectAllPages(() => build(supabase.from(t).select(cols).eq('business_id', businessId)).order('id'));
   const [partners, opps, targets, visits, skip, research, people, settings, prospects, messages, events, partnerEvents, oppEvents, doneTodos, overrides, members, marks, acceptedSignals, partnerVisitors, fitByKey] = await Promise.all([
-    all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, category, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
-    all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
-    all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
-    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, unique_visitors_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from'),
+    all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, category, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
+    all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
+    all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
+    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, unique_visitors_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, weekly, hq_country, size_band'),
     all('sales_visit_skip', 'company_key'),
     all('research_runs', 'entity_type, entity_id, status, result, created_at', x => x.eq('status', 'done')),
-    all('sales_people', 'title, source_kind, opportunity_id, target_id, archived_at', x => x.eq('source_kind', 'web_visit').is('archived_at', null)),
+    all('sales_people', 'title, source_kind, opportunity_id, target_id, archived_at, created_at', x => x.eq('source_kind', 'web_visit').is('archived_at', null)),
     supabase.from('sales_settings').select('*').eq('business_id', businessId).maybeSingle().then(must),
     selectAllPages(() => supabase.from('sales_prospect_state').select('contact_id, company, opportunity_id, goal_id').eq('business_id', businessId).order('contact_id')),
     selectAllPages(() => supabase.from('sales_email_messages').select('contact_id, apollo_message_id, delivered_at, replied, replied_at, reply_class, num_opens, num_clicks, last_opened_at, last_clicked_at').eq('business_id', businessId).order('apollo_message_id')),
@@ -100,7 +101,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
     const k = p.opportunity_id ? `employer:${p.opportunity_id}` : p.target_id ? `target:${p.target_id}` : null;
     if (!k) continue;
     if (!peopleBy.has(k)) peopleBy.set(k, []);
-    peopleBy.get(k).push({ title: p.title || null, is_buyer: isBuyer(p.title) });
+    peopleBy.get(k).push({ title: p.title || null, is_buyer: isBuyer(p.title), created_at: p.created_at || null });
   }
   for (const c of partnerVisitors) {
     const k = `partner:${c.goal_id}`;
@@ -149,6 +150,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
       source: { kind: r.source_kind || 'unknown', via_upside: viaUpside, named: viaUpside && isNamedReferral(r), campaign_replied: !!heat?.replied, partner_id: r.source_partner_id || null, partner_name: partnerName.get(r.source_partner_id) || null },
       visit, people: peopleBy.get(key) || [], research, heat, override,
       fit_record: fitRow, us_footprint: fitRow?.us_footprint || research?.result?.us_footprint || null,
+      kind: c.type === 'partner' ? 'partner' : c.type === 'employer' ? 'employer' : r.kind || 'employer', vertical: r.vertical || null,
       meta: {
         name: c.name, owner_user_id: r.owner_user_id || null, owner: names.get(r.owner_user_id) || null, owner_team: r.owner_team || null,
         co_owner_name: r.co_owner_name || null, no_double_touch: r.no_double_touch === true, stage: c.stage, employees: r.employees ?? null, employees_source: r.employees_source || null, kind: r.kind || null,
@@ -175,7 +177,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
     ],
     visits, prospects, messages, partnerEvents, oppEvents, doneTodos, marks, signals: acceptedSignals, targets: targets.map(t => ({ id: t.id, status: t.status, decided_at: t.decided_at || null })), partnerNames: partnerName,
   };
-  return { inputs, weights, names, settings: settings || null, dated };
+  return { inputs, weights, names, settings: settings || null, dated, visits };
 }
 
 // One company's score row as the table stores it. homelover-flow-v1 F3: components.axes (the six fit axes) and
@@ -196,10 +198,11 @@ const inFlight = new Map();
 // sales_company_score_days (older than SNAPSHOT_KEEP_DAYS dropped), only = { type, id } limits the write to one company.
 export async function recomputeScores(supabase, { businessId, trigger = 'manual', now = Date.now(), only = null } = {}) {
   if (!TRIGGERS.includes(trigger)) throw Object.assign(new Error(`trigger must be one of ${TRIGGERS.join('|')}`), { status: 400 });
-  const { inputs, weights, settings } = await gatherInputs(supabase, businessId, { now });
+  const { inputs, weights, settings, visits } = await gatherInputs(supabase, businessId, { now });
   const chosen = only ? inputs.filter(i => i.type === only.type && i.id === only.id) : inputs;
   if (only && !chosen.length) throw Object.assign(new Error(`${only.type} not found`), { status: 404 });
-  const rows = chosen.map(i => scoreRow(i, weights, { businessId, now, fitSettings: settings?.fit_settings || null }));
+  const book = qualifyBook({ inputs, visits, settings, now });
+  const rows = chosen.map(i => ({ ...scoreRow(i, weights, { businessId, now, fitSettings: settings?.fit_settings || null }), ...book.columns(i) }));
   const today = laDateString(new Date(now));
   for (let i = 0; i < rows.length; i += 200) must(await supabase.from('sales_company_scores').upsert(rows.slice(i, i + 200), { onConflict: 'business_id,company_type,company_id' }).select('company_id'));
   const days = rows.map(r => ({ business_id: businessId, company_type: r.company_type, company_id: r.company_id, day: today, score: r.score, band: r.band }));
@@ -213,11 +216,12 @@ export async function recomputeScores(supabase, { businessId, trigger = 'manual'
       removed += 1;
     }
     must(await supabase.from('sales_company_score_days').delete().eq('business_id', businessId).lt('day', laDateString(new Date(now - SNAPSHOT_KEEP_DAYS * DAY))));
+    await book.writeSiblings(supabase, businessId);
   }
   const ranked = rows.filter(r => !r.flagged_out && !r.duplicate_of);
   const counts = { companies: rows.length, ranked: ranked.length, removed, closed: rows.filter(r => r.closed).length, live: rows.filter(r => r.flagged_out).length, duplicates: rows.filter(r => r.duplicate_of).length };
   for (const b of ['P1', 'P2', 'P3', 'P4']) counts[b] = ranked.filter(r => r.band === b).length;
-  return { ran: true, trigger, computed_at: new Date(now).toISOString(), counts, rows };
+  return { ran: true, trigger, computed_at: new Date(now).toISOString(), counts, rows, qualification: only ? null : book.summary };
 }
 
 export async function lastComputedAt(supabase, businessId) {

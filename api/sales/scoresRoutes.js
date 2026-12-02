@@ -10,6 +10,8 @@ import { breakdownLines } from './intentScore.js';
 import { dueMap, inFitFilter } from './fitLevel.js';
 import { FIT_LEVELS, DUE_LEVELS } from '../../src/constants/fitLevels.js';
 import { headcountCsv, headcountSourceWord, SIZE_BUCKETS, sizeBucketOf } from '../../src/constants/headcount.js';
+import { qualSummary, qualCsv } from './qualification.js';
+import { loadQualItems } from './qualificationRun.js';
 
 // intent-score-v1 Stage 2 - GET goals/scores (the ranked rows + components under the S3 filters, with yesterday's band
 // for the ▲ / ▼ markers), POST goals/scores/recompute (owner / admin, optional one company), GET goals/scores/export.csv.
@@ -160,7 +162,7 @@ export async function recomputeRoute(req, res) {
   if (!one && !hasRole(req, req.params.businessId, 'admin')) return res.status(403).json({ error: 'Only an owner or admin can recompute every score' });
   try {
     const r = await recomputeScores(getSupabase(), { businessId: req.params.businessId, trigger: 'manual', only: one ? { type, id } : null });
-    res.status(200).json({ ran: true, counts: r.counts, computed_at: r.computed_at, ...(one ? { row: r.rows[0] ? { score: r.rows[0].score, band: r.rows[0].band } : null } : {}) });
+    res.status(200).json({ ran: true, counts: r.counts, computed_at: r.computed_at, ...(r.qualification ? { qualification: r.qualification } : {}), ...(one ? { row: r.rows[0] ? { score: r.rows[0].score, band: r.rows[0].band } : null } : {}) });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 }
 
@@ -238,5 +240,22 @@ export async function exportScoresRoute(req, res) {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="priorities-${r.body.today}.csv"`);
     res.send(scoresCsv(r.body.rows, r.body.live));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+}
+
+// qualification-score-v1 D6 / D7: GET goals/scores/qualification -> the tier table (companies + real lives per tier,
+// NQ by reason, always-on); GET goals/scores/qualification.csv -> one row per visiting company, titles only.
+export async function qualificationRoute(req, res) {
+  try {
+    const items = await loadQualItems(getSupabase(), req.params.businessId);
+    res.status(200).json({ ...qualSummary(items), computed_at: items.reduce((m, i) => (i.computed_at > m ? i.computed_at : m), '') || null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+}
+export async function qualificationCsvRoute(req, res) {
+  try {
+    const items = await loadQualItems(getSupabase(), req.params.businessId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="qualification-${laDateString(new Date())}.csv"`);
+    res.send(qualCsv(items));
   } catch (e) { res.status(500).json({ error: e.message }); }
 }

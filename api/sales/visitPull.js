@@ -6,7 +6,7 @@ import { loadDupeContext } from './partnerDupeCheck.js';
 import { laMonday, matchOf } from './scoutImport.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
-import { VISITOR_DOMAINS, US_500_FILTERS, SEED_SKIP, mergeResults, toVisit, liveMatch, knownSmall, prioritize, toWebSignal } from './visitRules.js';
+import { VISITOR_DOMAINS, SIZE_BAND_FILTERS, SIZE_BANDS, SEED_SKIP, mergeResults, toVisit, liveMatch, knownSmall, prioritize, toWebSignal } from './visitRules.js';
 import { loadOverrides, effectiveVisit } from './visitPriority.js';
 import { windowFor, LOOKBACK_CAP } from './visitWindow.js';
 import { autoCreateFromVisits, autoAddVisitors, salesSettings } from './visitorRoutes.js';
@@ -51,7 +51,7 @@ export async function monthSpend(supabase, laMonth) {
 // run row as an error instead of running on.
 const inTime = ctx => { if (ctx.deadline && Date.now() > ctx.deadline) throw new Error('timed out'); };
 
-async function search(ctx, filters, lookbackDays) {
+export async function search(ctx, filters, lookbackDays) {
   const rows = { organizations: [], accounts: [] };
   for (let page = 1; page <= MAX_PAGES; page++) {
     inTime(ctx);
@@ -92,7 +92,7 @@ async function claimRun(supabase, businessId, today, win, force, now, freshAfter
   return { run: must(ins)[0], first: !any.length };
 }
 
-async function store(supabase, { businessId, userId, today, win, all, usIds, first, now, apollo = null }) {
+async function store(supabase, { businessId, userId, today, win, all, bandById, first, now, apollo = null }) {
   if (first) {
     const have = must(await supabase.from('sales_visit_skip').select('id').eq('business_id', businessId).limit(1));
     if (!have.length) must(await supabase.from('sales_visit_skip').insert(SEED_SKIP.map(n => ({ business_id: businessId, company_key: normName(n), reason: 'Seed (D10)' }))));
@@ -107,7 +107,7 @@ async function store(supabase, { businessId, userId, today, win, all, usIds, fir
   const skip = new Set(skipRows.map(s => s.company_key));
   const byKey = new Map();
   for (const r of all) {
-    const v = toVisit(r, usIds.has(r._org_id));
+    const v = toVisit(r, bandById.get(r._org_id));
     if (!v.company_name || !v.company_key) continue;
     const prior = byKey.get(v.company_key);
     if (!prior || (v.visits_7d || 0) > (prior.visits_7d || 0)) byKey.set(v.company_key, v);
@@ -138,7 +138,7 @@ async function store(supabase, { businessId, userId, today, win, all, usIds, fir
     taken.add(s.company_key);
     added++;
   }
-  const counts = { companies: rows.length, us_500: rows.filter(r => r.us_500).length, P1: 0, P2: 0, P3: 0, P4: 0, signals: added };
+  const counts = { companies: rows.length, us_500: rows.filter(r => r.us_500).length, bands: Object.fromEntries(SIZE_BANDS.map(b => [b, rows.filter(r => r.size_band === b).length])), P1: 0, P2: 0, P3: 0, P4: 0, signals: added };
   for (const r of rows) counts[r.priority]++;
   // visitor-to-record-v1 V1 / V2b: a qualifying visit becomes an employer target (its signal auto-accepted) and, with
   // a domain, up to people_per_company people from one domain-scoped search - after the rows and signals are stored.
@@ -172,7 +172,8 @@ export async function runVisitPull(supabase, { businessId, userId, trigger = 'ma
     const today = laDateString(new Date(now)), win = windowFor(null, today);
     const ctx = { callCounter: { count: 0, max: 0 }, endpointCounts: {} };
     const all = mergeResults({ organizations: injected.organizations || [], accounts: injected.accounts || [] });
-    const counts = await store(supabase, { businessId, userId, today, win, all, usIds: new Set(injected.us_ids || []), first: false, now, apollo: ctx });
+    const bandById = new Map([...(injected.us_ids || []).map(id => [id, true]), ...Object.entries(injected.bands || {})]);
+    const counts = await store(supabase, { businessId, userId, today, win, all, bandById, first: false, now, apollo: ctx });
     counts.funnel_days = await funnelDaysAfterPull(supabase, businessId, now);
     scheduleRecompute(supabase, businessId, 'visit_pull');
     return reply(200, { ran: true, injected: true, counts, credits: 0, window: win, calls: ctx.callCounter.count });
@@ -193,7 +194,7 @@ export async function runVisitPull(supabase, { businessId, userId, trigger = 'ma
   const people = () => { if (trigger === 'pageload') schedulePeoplePull(supabase, { businessId, userId }); };
   if (claim.done) { people(); return reply(200, { ran: false, reason: win.kind === 'backfill' ? 'Already backfilled today' : 'Visitors already pulled today', last_run: claim.done }); }
   if (claim.busy) return reply(409, { error: 'A visitor pull is running - try again in a minute' });
-  const ctx = { callCounter: { count: 0, max: 2 + 2 * MAX_PAGES }, endpointCounts: {}, deadline };
+  const ctx = { callCounter: { count: 0, max: 2 + (1 + SIZE_BANDS.length) * MAX_PAGES }, endpointCounts: {}, deadline };
   let before = null, after = null, credits = 0;
   const finish = patch => supabase.from('visit_pull_runs').update({ ...patch, calls: ctx.callCounter.count, credits, updated_at: new Date().toISOString() }).eq('id', claim.run.id).select(RUN_COLS);
   const recordSpend = () => supabase.from('apollo_credit_spend').insert({
@@ -202,12 +203,13 @@ export async function runVisitPull(supabase, { businessId, userId, trigger = 'ma
   try {
     before = await balance(ctx);
     const all = await search(ctx, {}, win.lookback_days);
-    const us = await search(ctx, US_500_FILTERS, win.lookback_days);
+    const bandById = new Map();
+    for (const b of SIZE_BANDS) for (const r of await search(ctx, SIZE_BAND_FILTERS[b], win.lookback_days)) bandById.set(r._org_id, b);
     inTime(ctx);
     after = await balance(ctx);
     credits = before - after;
     must(await recordSpend());
-    const counts = await store(supabase, { businessId, userId, today, win, all, usIds: new Set(us.map(r => r._org_id)), first: claim.first, now, apollo: ctx });
+    const counts = await store(supabase, { businessId, userId, today, win, all, bandById, first: claim.first, now, apollo: ctx });
     counts.funnel_days = await funnelDaysAfterPull(supabase, businessId, now);
     const run = must(await finish({ status: 'ok', error: null }))[0];
     scheduleRecompute(supabase, businessId, 'visit_pull');

@@ -9,8 +9,8 @@ export const apolloFixtureCalls = [];
 
 // signals-v1 Stage 4: `visitors` = { all, us, balances, byName?, enrich? } also answers
 // GET /users/api_profile (balances in order, the last one repeats) and the
-// website-visitor POST /mixed_companies/search (`us` when the US/500+
-// filters are on, else `all`; each { organizations, accounts }).
+// website-visitor POST /mixed_companies/search (`us` for the US 501-10,000 band, `big` for US 10,001+, else `all`;
+// each { organizations, accounts }).
 // FIX people-apollo-visibility-v1: `email` = { messages: [{ id, contact_id, completed_at, stats: ['opened'…] }],
 // activities: { <message id>: emailer_message } } answers GET /emailer_messages/search (by the stat filter, paged)
 // and GET /emailer_messages/:id/activities. empty: true answers every other allowlisted call with an empty
@@ -49,7 +49,10 @@ export function installApolloFixture(accounts, visitors = null, email = null, pe
         const hits = (visitors.byName || {})[body.q_organization_name] || [];
         return answer({ organizations: hits.slice(0, body.per_page || 3), accounts: [], pagination: { page: 1, per_page: body.per_page, total_entries: hits.length, total_pages: 1 } });
       }
-      const set = (body.organization_locations ? visitors.us : visitors.all) || {};
+      // qualification-score-v1: the US 500+ search runs as two size bands; `big` answers the 10,001+ band (empty when
+      // unset), `us` the 501-10,000 one.
+      const tenK = (body.organization_num_employees_ranges || []).every(r => r === '10001,');
+      const set = (!body.organization_locations ? visitors.all : tenK ? visitors.big : visitors.us) || {};
       const total = (set.organizations || []).length + (set.accounts || []).length;
       return answer({ organizations: set.organizations || [], accounts: set.accounts || [], pagination: { page: body.page || 1, per_page: body.per_page, total_entries: total, total_pages: 1 } });
     }

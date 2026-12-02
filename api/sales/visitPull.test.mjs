@@ -78,7 +78,7 @@ const setup = (v = visitors(), extra) => {
 const calls = () => apolloFixtureCalls.length;
 const byName = (sb, name, day = '2026-10-20') => sb.db.web_visits.find(v => v.company_name === name && v.pulled_on === day);
 
-test('one pull: 4 calls, measured delta 1 recorded, merged rows, P1-P4 rules, phones gone, P1/P2 -> signals', async () => {
+test('one pull: 5 calls, measured delta 1 recorded, merged rows, P1-P4 rules, phones gone, P1/P2 -> signals', async () => {
   const { sb, restore } = setup();
   const logged = [];
   const orig = { log: console.log, error: console.error };
@@ -89,15 +89,16 @@ test('one pull: 4 calls, measured delta 1 recorded, merged rows, P1-P4 rules, ph
   finally { Object.assign(console, orig); restore(); }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.ran, true);
-  assert.deepEqual(apolloFixtureCalls.slice(start), ['GET /users/api_profile', 'POST /mixed_companies/search', 'POST /mixed_companies/search', 'GET /users/api_profile']);
+  assert.deepEqual(apolloFixtureCalls.slice(start), ['GET /users/api_profile', 'POST /mixed_companies/search', 'POST /mixed_companies/search', 'POST /mixed_companies/search', 'GET /users/api_profile']);
   assert.equal(r.body.credits, 1);
   assert.deepEqual(sb.db.apollo_credit_spend.map(s => [s.business_id, s.la_month, s.credits, s.balance_before, s.balance_after]), [[B, '2026-10', 1, 9910, 9909]]);
   assert.equal(sb.db.visit_pull_runs[0].status, 'ok');
-  assert.equal(sb.db.visit_pull_runs[0].calls, 4);
+  assert.equal(sb.db.visit_pull_runs[0].calls, 5);
 
   assert.equal(sb.db.web_visits.length, ORGS.length, 'accounts[] copy merged into its organization');
   assert.equal(sb.db.web_visits.filter(v => v.company_name === 'Nimbus Freight').length, 1);
   assert.deepEqual(sb.db.web_visits.filter(v => v.us_500).map(v => v.company_name).sort(), ['Nimbus Freight', 'Ridgeline Health']);
+  assert.deepEqual(sb.db.web_visits.filter(v => v.size_band).map(v => `${v.company_name} ${v.size_band}`).sort(), ['Nimbus Freight 500_10k', 'Ridgeline Health 500_10k'], 'the band search that returned it');
   const expect = {
     'Harbor Lane': ['P1', 'Matched partner visited'], 'Brightmill Foods': ['P1', 'Matched employer visited'],
     'Quarry Labs': ['P1', 'Upside-owned target visited'], 'Nimbus Freight': ['P1', 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)'],
@@ -143,7 +144,7 @@ test('second load the same day = 0 calls; Pull now (force) pulls again', async (
     assert.equal(calls(), start, '0 Apollo calls');
     const forced = await runVisitPull(sb, { businessId: B, userId: U, force: true, now: NOW + 7200e3 });
     assert.equal(forced.body.ran, true);
-    assert.equal(calls() - start, 4);
+    assert.equal(calls() - start, 5);
     assert.equal(sb.db.web_visits.length, ORGS.length, 'same-day re-pull updates rows in place');
     assert.equal(sb.db.apollo_credit_spend.length, 2);
     assert.ok(sb.db.apollo_credit_spend.every(s => s.credits === 0), 'a 0 delta is still recorded');
@@ -160,7 +161,7 @@ test('a P1 re-pulled tomorrow does not create a second signal that week; a dismi
     const next = await runVisitPull(sb, { businessId: B, userId: U, trigger: 'pageload', now: TOMORROW });
     assert.equal(next.body.ran, true);
     assert.equal(next.body.counts.signals, 0);
-    assert.deepEqual(apolloFixtureCalls.slice(start).slice(4), [], 'the people pull is scheduled in the background after the reply, never inside it (and never on the in-memory Supabase)');
+    assert.deepEqual(apolloFixtureCalls.slice(start).slice(5), [], 'the people pull is scheduled in the background after the reply, never inside it (and never on the in-memory Supabase)');
     assert.ok(!('people_pull' in next.body), 'the reply carries no people pull');
     assert.equal(sb.db.sales_signals.length, 6);
     assert.equal(sb.db.web_visits.filter(v => v.pulled_on === '2026-10-21').length, ORGS.length, 'a new day keeps its own rows');
@@ -274,14 +275,14 @@ test('W1 window math: no history -> from_past 1 and a yesterday..today window on
     const r = await runVisitPull(sb, { businessId: B, userId: U, trigger: 'pageload', now: NOW });
     assert.equal(r.body.ran, true);
     assert.deepEqual(r.body.window, { kind: 'daily', lookback_days: 1, window_start: '2026-10-19', window_end: '2026-10-20' });
-    assert.ok(bodies.length === 2 && bodies.every(b => b.website_visitors_from_past === 1), 'both searches ask for 1 day');
+    assert.ok(bodies.length === 3 && bodies.every(b => b.website_visitors_from_past === 1), 'all three searches ask for 1 day');
     const run = sb.db.visit_pull_runs[0];
     assert.deepEqual([run.kind, run.window_start, run.window_end, run.lookback_days, run.status], ['daily', '2026-10-19', '2026-10-20', 1, 'ok']);
     assert.ok(sb.db.web_visits.every(v => v.seen_from === '2026-10-19' && v.seen_to === '2026-10-20' && v.pulled_on === '2026-10-20'));
     // three quiet days, then a page load on the 24th
     const later = await runVisitPull(sb, { businessId: B, userId: U, trigger: 'pageload', now: NOW + 4 * DAY });
     assert.deepEqual(later.body.window, { kind: 'daily', lookback_days: 4, window_start: '2026-10-20', window_end: '2026-10-24' });
-    assert.ok(bodies.slice(2).every(b => b.website_visitors_from_past === 4), 'the gap run reaches back 4 days');
+    assert.ok(bodies.slice(3).every(b => b.website_visitors_from_past === 4), 'the gap run reaches back 4 days');
     const rows = sb.db.web_visits.filter(v => v.pulled_on === '2026-10-24');
     assert.equal(rows.length, ORGS.length);
     assert.ok(rows.every(v => v.seen_from === '2026-10-20' && v.seen_to === '2026-10-24'));
@@ -296,12 +297,12 @@ test('W2 backfill: kind backfill asks for 14 days, its own run row beside the da
     const bf = await runVisitPull(sb, { businessId: B, userId: U, backfillDays: 14, now: NOW + 3600e3 });
     assert.equal(bf.body.ran, true, JSON.stringify(bf.body));
     assert.deepEqual(bf.body.window, { kind: 'backfill', lookback_days: 14, window_start: '2026-10-06', window_end: '2026-10-20' });
-    assert.ok(bodies.length === 2 && bodies.every(b => b.website_visitors_from_past === 14));
+    assert.ok(bodies.length === 3 && bodies.every(b => b.website_visitors_from_past === 14));
     assert.deepEqual(sb.db.visit_pull_runs.map(r => [r.kind, r.status, r.lookback_days]), [['daily', 'ok', 1], ['backfill', 'ok', 14]]);
     assert.ok(sb.db.apollo_credit_spend.some(x => x.ref === 'visit_pull:2026-10-20:backfill'));
     const again = await runVisitPull(sb, { businessId: B, userId: U, backfillDays: 14, force: true, now: NOW + 7200e3 });
     assert.deepEqual([again.body.ran, again.body.reason, again.body.last_run.kind], [false, 'Already backfilled today', 'backfill']);
-    assert.equal(bodies.length, 2, '0 Apollo calls for the refused backfill');
+    assert.equal(bodies.length, 3, '0 Apollo calls for the refused backfill');
     const daily = await runVisitPull(sb, { businessId: B, userId: U, force: true, now: NOW + 10800e3 });
     assert.deepEqual(daily.body.window, { kind: 'daily', lookback_days: 1, window_start: '2026-10-19', window_end: '2026-10-20' }, 'the last ok window_end is today, so 1');
     assert.equal(sb.db.visit_pull_runs.length, 2, 'the forced daily reuses its row');
@@ -359,10 +360,10 @@ test('team-emails ruling Nov 4: the cron pull re-runs over a pull that finished 
     assert.deepEqual([page.body.ran, page.body.reason, calls() - start], [false, 'Visitors already pulled today', 0], 'the page-load guard is as it was');
     const cron = await runVisitPull(sb, { businessId: B, userId: U, trigger: 'cron', now: at('2026-10-20T13:30:00Z') }); // 06:30 PDT
     assert.equal(cron.body.ran, true, 'the 00:20 pull is too early for the 07:00 email');
-    assert.equal(calls() - start, 4);
+    assert.equal(calls() - start, 5);
     assert.equal(sb.db.visit_pull_runs.filter(r => r.kind === 'daily').length, 1, 'same row, re-run in place');
     run.updated_at = '2026-10-20T12:10:00Z'; // finished 05:10 PDT
     const again = await runVisitPull(sb, { businessId: B, userId: U, trigger: 'cron', now: at('2026-10-20T13:35:00Z') });
-    assert.deepEqual([again.body.ran, again.body.reason, calls() - start], [false, 'Visitors already pulled today', 4]);
+    assert.deepEqual([again.body.ran, again.body.reason, calls() - start], [false, 'Visitors already pulled today', 5]);
   } finally { restore(); }
 });
