@@ -7,6 +7,10 @@ import { qualify, deciderTest, visitWeeks, isAlwaysOn, mergeRules, qualSummary, 
 import { qualifyBook } from './qualificationRun.js';
 import { LENDING_NAME, nameVertical } from '../../src/constants/verticals.js';
 import { toVisit } from './visitRules.js';
+import { loadQualItems } from './qualificationRun.js';
+import { publicRow, parseFilters, filterScoreRows } from './scoresRoutes.js';
+import { parseTopQuery, tierFirst } from './topTargets.js';
+import { fakeSupabase } from './testing/fakeSupabase.mjs';
 
 const NOW = Date.parse('2026-12-02T20:00:00Z');
 const DAYS_AGO = n => new Date(NOW - n * 864e5).toISOString();
@@ -172,4 +176,39 @@ test('the pull stores Apollo\'s HQ place and the size band; phones never ride al
   assert.equal(old.us_500, true);
   assert.equal(old.size_band, null);
   assert.equal(old.hq_country, null);
+});
+
+// Stage 2: the readers and the screens' server side.
+const B = 'b-qual';
+const scoreRowOf = (id, name, tier, points, extra = {}) => ({ business_id: B, company_type: 'target', company_id: id, score: 40, band: 'P3', components: { meta: { name } }, closed: false, flagged_out: false, duplicate_of: null,
+  qual_tier: tier, qual_points: points, qual_reason: tier === 'NQ' ? 'under_500' : null, qual_always_on: false, qual_parts: { why: `why ${name}`, company_key: name.toLowerCase(), size: { points: 1, employees: 2000 } }, qual_computed_at: '2026-12-02T20:00:00Z', ...extra });
+
+test('readers: one item per company - records first, a live sibling only when no record claims its key, archived siblings never', async () => {
+  const sb = fakeSupabase({
+    sales_company_scores: [scoreRowOf('t1', 'Harbor Lane', 'A', 6), scoreRowOf('t2', 'Harbor Lane', 'B', 4, { company_type: 'employer' }), scoreRowOf('t3', 'Quiet Co', 'NQ', 1, { duplicate_of: 'x' }), scoreRowOf('t4', 'Unscored', null, null)],
+    sales_visit_qualifications: [
+      { business_id: B, company_key: 'gulf co', company_name: 'Gulf Co', qual_tier: 'C', qual_points: 2, qual_parts: {}, qual_reason: null, qual_always_on: true, qual_computed_at: '2026-12-02T20:00:00Z', archived_at: null },
+      { business_id: B, company_key: 'harbor lane', company_name: 'Harbor Lane', qual_tier: 'NQ', qual_points: 0, qual_parts: {}, qual_reason: 'size_unknown', qual_always_on: false, qual_computed_at: '2026-12-01T20:00:00Z', archived_at: null },
+      { business_id: B, company_key: 'old co', company_name: 'Old Co', qual_tier: 'A', qual_points: 7, qual_parts: {}, qual_reason: null, qual_always_on: false, qual_computed_at: '2026-11-01T20:00:00Z', archived_at: '2026-11-02T00:00:00Z' },
+    ],
+  });
+  const items = await loadQualItems(sb, B);
+  assert.deepEqual(items.map(i => `${i.name} ${i.tier}`).sort(), ['Gulf Co C', 'Harbor Lane A']);
+  const s = qualSummary(items);
+  assert.equal(s.qualified.companies, 1);
+  assert.equal(s.always_on, 1);
+});
+
+test('score rows carry the tier; the Map filter and Top targets filter and sort by it', () => {
+  const row = publicRow(scoreRowOf('t1', 'Harbor Lane', 'B', 5), null);
+  assert.deepEqual(row.qual, { tier: 'B', points: 5, reason: null, always_on: false, why: 'why Harbor Lane' });
+  assert.equal(publicRow(scoreRowOf('t4', 'Unscored', null, null), null).qual, null);
+  assert.equal(parseFilters({ tier: 'A' }).tier, 'A');
+  assert.equal(parseFilters({ tier: 'Z' }).tier, '');
+  const rows = [{ name: 'a', qual: { tier: 'A' } }, { name: 'b', qual: { tier: 'C' } }, { name: 'c', qual: null }];
+  assert.deepEqual(filterScoreRows(rows, { ...parseFilters({ tier: 'C' }), fit: [] }).map(r => r.name), ['b']);
+  assert.equal(parseTopQuery({ tier: 'NQ', sort: 'tier' }).tier, 'NQ');
+  assert.equal(parseTopQuery({ sort: 'x' }).sort, 'rank');
+  const top = [{ name: 'none', score: 90, qual: null }, { name: 'c4', score: 10, qual: { tier: 'C', points: 3 } }, { name: 'a6', score: 20, qual: { tier: 'A', points: 6 } }, { name: 'a7', score: 5, qual: { tier: 'A', points: 7 } }];
+  assert.deepEqual([...top].sort(tierFirst).map(r => r.name), ['a7', 'a6', 'c4', 'none']);
 });

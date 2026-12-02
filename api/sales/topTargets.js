@@ -6,6 +6,7 @@ import { cleanText } from './scrubText.js';
 import { COMPONENTS } from './intentScore.js';
 import { openFlagRows } from './huddleFlags.js';
 import { boardStage } from '../../src/constants/pipelineBoard.js';
+import { TIERS } from './qualification.js';
 
 // top-targets-v1 T4 / T5 (rulings Q1, Q2, Q7) - GET goals/top-targets?owner=&limit=&band=&pinned= : one ranking for
 // "who do we go after". Rows = the open scored companies (not closed, not won / pilot, not a duplicate). ORDER = the
@@ -69,10 +70,14 @@ export const pinFirst = (a, b) => {
   return b.score - a.score || String(a.name).localeCompare(String(b.name));
 };
 
+// qualification-score-v1 D6: sort = tier → A, B, C, NQ (unscored last), then qualification points, then the score.
+const tierRank = r => (r.qual ? TIERS.indexOf(r.qual.tier) : TIERS.length);
+export const tierFirst = (a, b) => tierRank(a) - tierRank(b) || (b.qual?.points ?? -1) - (a.qual?.points ?? -1) || b.score - a.score || String(a.name).localeCompare(String(b.name));
+
 export function parseTopQuery(q = {}, meId = null) {
   const owner = q.owner === 'me' ? meId : q.owner === 'unassigned' ? 'unassigned' : UUID.test(q.owner || '') ? q.owner : null;
   const limit = Math.min(TOP_LIMIT_MAX, Math.max(1, Number.parseInt(q.limit, 10) || TOP_LIMIT));
-  return { owner, limit, band: BANDS.includes(q.band) ? q.band : null, pinned: q.pinned === 'true' || q.pinned === '1', size: SIZE_IDS.includes(q.size) ? q.size : null, q: String(q.q || '').trim().toLowerCase().slice(0, 80) };
+  return { owner, limit, tier: TIERS.includes(q.tier) ? q.tier : null, sort: q.sort === 'tier' ? 'tier' : 'rank', band: BANDS.includes(q.band) ? q.band : null, pinned: q.pinned === 'true' || q.pinned === '1', size: SIZE_IDS.includes(q.size) ? q.size : null, q: String(q.q || '').trim().toLowerCase().slice(0, 80) };
 }
 
 // -> { rows, n (shown), total (after the filters), scope (the owner's set), book (every open company), pinned (in the
@@ -103,14 +108,14 @@ export async function topTargets(supabase, businessId, query = {}, { now = Date.
       type: r.type, id: r.id, key: r.key, name: r.name, stage: r.stage, stage_label: stageLabel, owner_user_id: r.owner_user_id, owner: r.owner, employees: r.employees,
       score: r.score, band: r.band, groups: r.groups, parts: Object.fromEntries(COMPONENTS.map(k => [k, Number(r.components?.[k]?.points) || 0])),
       pin, pinned_until: row?.pinned_until || null, pin_expired: row?.pinned_until && !isPinned(row, now) ? { until: row.pinned_until, reason: row.pin_reason || null } : null,
-      next_date: nextDate, next: todo ? { text: cleanText(todo.text, 120), due: todo.due_date || null } : null, trend: r.trend,
+      qual: r.qual, next_date: nextDate, next: todo ? { text: cleanText(todo.text, 120), due: todo.due_date || null } : null, trend: r.trend,
       why: { short: whyShort(r, { partnerName: from, stageLabel }), full: whyLine(r, { partnerName: from, nextDate, pin }) },
     };
   });
   const mine = open.filter(r => (f.owner === 'unassigned' ? !r.owner_user_id : f.owner ? r.owner_user_id === f.owner : true));
-  const filtered = mine.filter(r => (!f.band || r.band === f.band) && (!f.pinned || !!r.pin) && (!f.size || sizeId(r.employees) === f.size) && (!f.q || String(r.name || '').toLowerCase().includes(f.q))).sort(pinFirst);
+  const filtered = mine.filter(r => (!f.band || r.band === f.band) && (!f.tier || r.qual?.tier === f.tier) && (!f.pinned || !!r.pin) && (!f.size || sizeId(r.employees) === f.size) && (!f.q || String(r.name || '').toLowerCase().includes(f.q))).sort(f.sort === 'tier' ? tierFirst : pinFirst);
   const tally = (list, keyOf) => list.reduce((m, r) => { const k = keyOf(r); m[k] = (m[k] || 0) + 1; return m; }, {});
-  const counts = { owners: tally(open, r => r.owner_user_id || 'unassigned'), bands: { P1: 0, P2: 0, P3: 0, P4: 0, ...tally(mine, r => r.band) } };
+  const counts = { owners: tally(open, r => r.owner_user_id || 'unassigned'), bands: { P1: 0, P2: 0, P3: 0, P4: 0, ...tally(mine, r => r.band) }, tiers: { A: 0, B: 0, C: 0, NQ: 0, ...tally(mine.filter(r => r.qual), r => r.qual.tier) } };
   const rows = filtered.slice(0, f.limit).map((r, i) => ({ ...r, rank: i + 1 }));
   return { status: 200, body: { rows, n: rows.length, total: filtered.length, scope: mine.length, book: open.length, pinned: mine.filter(r => r.pin).length, counts, filters: f, computed_at: computedAt } };
 }

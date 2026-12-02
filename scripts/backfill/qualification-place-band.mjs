@@ -2,7 +2,8 @@
 // tracking window (since Oct 16), for rows the daily pull will not write again. Declared cap: MAX_CALLS Apollo calls
 // (balance before + after included), 0 credits - a measured delta above 0 stops before any web_visits write.
 // Writes: only NULL hq_* / size_band cells on existing web_visits rows (never a new row, signal, record or person),
-// plus the usual apollo_credit_spend ledger row. Run: node scripts/backfill/qualification-place-band.mjs [--days 47]
+// plus the usual apollo_credit_spend ledger row. Run: node scripts/backfill/qualification-place-band.mjs [--days 47] [--cap 10]
+// --missing (rulings 1330 #2): only the companies with no HQ place yet, by their domains (q_organization_domains_list).
 import { createRequire } from 'module';
 const require = createRequire(new URL('../../package.json', import.meta.url).pathname);
 require('dotenv').config({ path: new URL('../../.env', import.meta.url).pathname });
@@ -12,19 +13,28 @@ const { apolloRequest, apolloBalance } = await import('../../api/sales/apolloCli
 const { VISITOR_DOMAINS, SIZE_BAND_FILTERS, SIZE_BANDS, mergeResults, toVisit } = await import('../../api/sales/visitRules.js');
 const { laDateString } = await import('../../api/sales/laDate.js');
 
-const MAX_CALLS = 10;
-const days = Number(process.argv[process.argv.indexOf('--days') + 1]) || 47;
+const arg = (name, dflt) => (process.argv.includes(name) ? Number(process.argv[process.argv.indexOf(name) + 1]) || dflt : dflt);
+const MAX_CALLS = arg('--cap', 10);
+const days = arg('--days', 47);
+const MISSING = process.argv.includes('--missing');
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY, { auth: { persistSession: false } });
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const HL = must(await sb.from('businesses').select('id').ilike('name', '%homelover%'))[0].id;
 const ctx = { callCounter: { count: 0, max: MAX_CALLS }, endpointCounts: {} };
+const { selectAllPages } = await import('../../api/lib/selectAllPages.js');
+const visitRows = await selectAllPages(() => sb.from('web_visits').select('id, company_key, domain, hq_country').eq('business_id', HL).order('id'));
+const placed = new Set(visitRows.filter(r => r.hq_country).map(r => r.company_key));
+const missingKeys = new Set(visitRows.filter(r => !placed.has(r.company_key)).map(r => r.company_key));
+const missingDomains = [...new Set(visitRows.filter(r => missingKeys.has(r.company_key) && r.domain).map(r => r.domain))];
+const scope = MISSING ? { q_organization_domains_list: missingDomains } : {};
+if (MISSING) console.log(`missing place: ${missingKeys.size} companies · ${missingDomains.length} domains to ask for`);
 
 // Pages until done or until one call is left for the closing balance read; what was fetched is kept.
 async function pages(filters) {
   const raw = { organizations: [], accounts: [] };
   let complete = false;
   for (let page = 1; ctx.callCounter.count < MAX_CALLS - 1; page++) {
-    const json = await apolloRequest({ method: 'POST', path: '/mixed_companies/search', ctx, body: { website_visitors_from_domains: VISITOR_DOMAINS, website_visitors_from_past: days, per_page: 100, page, ...filters } });
+    const json = await apolloRequest({ method: 'POST', path: '/mixed_companies/search', ctx, body: { website_visitors_from_domains: VISITOR_DOMAINS, website_visitors_from_past: days, per_page: 100, page, ...scope, ...filters } });
     raw.organizations.push(...(json?.organizations || [])); raw.accounts.push(...(json?.accounts || []));
     if (!json?.pagination || page >= json.pagination.total_pages) { complete = true; break; }
   }
@@ -56,7 +66,6 @@ for (const [g, keys] of group([...place], v => JSON.stringify([v.hq_country, v.h
 for (const [b, keys] of group([...band], v => v)) {
   for (let n = 0; n < keys.length; n += 100) { requests++; bandRows += must(await sb.from('web_visits').update({ size_band: b }).eq('business_id', HL).is('size_band', null).in('company_key', keys.slice(n, n + 100)).select('id')).length; }
 }
-const { selectAllPages } = await import('../../api/lib/selectAllPages.js');
-const keys = new Set((await selectAllPages(() => sb.from('web_visits').select('id, company_key').eq('business_id', HL).order('id'))).map(r => r.company_key));
-console.log(`companies: ${keys.size} visiting · place found ${[...keys].filter(k => place.has(k)).length} · band ${SIZE_BANDS.map(b => `${b} ${[...band.values()].filter(x => x === b).length}`).join(' · ')}`);
+const keys = MISSING ? missingKeys : new Set(visitRows.map(r => r.company_key));
+console.log(`companies: ${keys.size} ${MISSING ? 'missing a place' : 'visiting'} · place found ${[...keys].filter(k => place.has(k)).length} · band ${SIZE_BANDS.map(b => `${b} ${[...band].filter(([k, x]) => keys.has(k) && x === b).length}`).join(' · ')}`);
 console.log(`web_visits rows filled: place ${placeRows} · size_band ${bandRows} · ${requests} update requests`);

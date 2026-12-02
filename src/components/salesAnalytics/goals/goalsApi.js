@@ -359,6 +359,9 @@ export const goalsApi = {
   headcountFill: (id, body = {}) => call(id, '/headcount/fill', { method: 'POST', body }),
   headcountStatus: id => call(id, '/headcount/status'),
   scoresCsvUrl: (id, params = {}) => `/api/sales/${id}/goals/scores/export.csv?${q(params)}`,
+  // qualification-score-v1 D7: the tier table (whole book) and its CSV.
+  qualification: id => call(id, '/scores/qualification'),
+  qualificationCsvUrl: id => `/api/sales/${id}/goals/scores/qualification.csv`,
   brief: (id, type, recordId) => call(id, `/brief/${type}/${recordId}`),
   scoreOf: (id, type, recordId) => call(id, `/scores/${type}/${recordId}`),
   scoreViews: id => call(id, '/scores/views').then(d => d.views),

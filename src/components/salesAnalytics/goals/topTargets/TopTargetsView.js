@@ -10,6 +10,8 @@ import { IconSearch } from '../../../../ui/icons';
 import ScoreBar from './ScoreBar';
 import PinControl, { Star } from './PinControl';
 import { TT_CSS } from './topTargetsStyles';
+import TierChip, { TIER_ORDER } from './TierChip';
+import QualSummary from './QualSummary';
 import { BANDS, SIZE_OPTIONS, GROUP_ORDER, GROUP_LABEL, GROUP_COLOR, routeParams, ownerChips, pinLine, shortDate } from './topTargetsModel';
 
 // top-targets-v1 Stage 2 - Pipeline › Top targets: one ranking for "who do we go after" (GET goals/top-targets: pins
@@ -23,7 +25,7 @@ const TodoBox = () => <svg width="12" height="12" viewBox="0 0 16 16" fill="none
 
 export default function TopTargetsView({ businessId, canEdit, meId, members = [] }) {
   const phone = useMediaQuery('(max-width: 760px)');
-  const [filters, setFilters] = useState({ owner: 'me', band: '', pinned: false, size: '', q: '' });
+  const [filters, setFilters] = useState({ owner: 'me', band: '', pinned: false, size: '', q: '', tier: '', sort: 'rank' });
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [data, setData] = useState(null);
@@ -62,8 +64,8 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
 
   const colorOf = id => { const i = members.findIndex(m => m.user_id === id); return i < 0 ? null : members[i].color || memberColor(i); };
   const owners = ownerChips(members.map((m, i) => ({ ...m, color: m.color || memberColor(i) })), meId, data);
-  const narrowed = filters.band || filters.pinned || filters.size || filters.q;
-  const clear = () => { setSearch(''); set({ band: '', pinned: false, size: '', q: '' }); };
+  const narrowed = filters.band || filters.pinned || filters.size || filters.q || filters.tier;
+  const clear = () => { setSearch(''); set({ band: '', pinned: false, size: '', q: '', tier: '' }); };
 
   const chips = (
     <>
@@ -80,6 +82,11 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
       ))}
       {!phone && <span className="tt-sep" />}
       <FilterSelect variant="pill" label="Size" value={filters.size} options={SIZE_OPTIONS} onChange={v => set({ size: v })} />
+      {!phone && <span className="tt-sep" />}
+      {TIER_ORDER.map(t => (
+        <button key={t} type="button" className="tt-chip" data-tier-chip={t} aria-pressed={filters.tier === t} onClick={() => set({ tier: filters.tier === t ? '' : t })}>{t} <b className="tt-num">{data?.counts?.tiers?.[t] ?? 0}</b></button>
+      ))}
+      <button type="button" className="tt-chip" data-tier-sort aria-pressed={filters.sort === 'tier'} onClick={() => set({ sort: filters.sort === 'tier' ? 'rank' : 'tier' })}>Sort by tier</button>
     </>
   );
   const searchBox = (
@@ -89,7 +96,7 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
     </label>
   );
   const count = data && (
-    <span data-count-line>Showing <b className="tt-num">{data.total}</b> of {data.scope} · <b className="tt-num">{data.pinned}</b> pinned{!phone && ' · pinned first, newest pin on top, then by score'}</span>
+    <span data-count-line>Showing <b className="tt-num">{data.total}</b> of {data.scope} · <b className="tt-num">{data.pinned}</b> pinned{!phone && (filters.sort === 'tier' ? ' · by tier, then qualification points' : ' · pinned first, newest pin on top, then by score')}</span>
   );
   const rows = data?.rows || [];
 
@@ -137,14 +144,16 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
         {count || <span>Loading…</span>}
         {!phone && <span aria-hidden="true">{GROUP_ORDER.map(k => <span key={k} className="tt-legend"><i style={{ background: GROUP_COLOR[k] }} />{GROUP_LABEL[k]}</span>)}</span>}
       </div>
+      <QualSummary businessId={businessId} phone={phone} />
       {error && <div role="alert" style={{ color: 'var(--sa-bad)', fontSize: 13 }}>⚠ {error}</div>}
       {!phone && (
         <div className="tt-card">
           <table>
-            <colgroup><col style={{ width: 186 }} /><col style={{ width: 206 }} /><col style={{ width: 184 }} /><col style={{ width: 262 }} /><col style={{ width: 202 }} /><col style={{ width: 60 }} /></colgroup>
+            <colgroup><col style={{ width: 186 }} /><col style={{ width: 140 }} /><col style={{ width: 170 }} /><col style={{ width: 184 }} /><col style={{ width: 158 }} /><col style={{ width: 202 }} /><col style={{ width: 60 }} /></colgroup>
             <thead><tr>
               <th scope="col"><span className="tt-lbl">Company</span></th>
-              <th scope="col" aria-sort="descending"><span className="tt-lbl" style={{ color: 'var(--sa-text)' }}>Score ▼</span></th>
+              <th scope="col" aria-sort={filters.sort === 'tier' ? 'ascending' : undefined}><span className="tt-lbl" title="Qualification tier - hover a chip for why" style={filters.sort === 'tier' ? { color: 'var(--sa-text)' } : undefined}>Tier{filters.sort === 'tier' ? ' ▲' : ''}</span></th>
+              <th scope="col" aria-sort={filters.sort === 'tier' ? undefined : 'descending'}><span className="tt-lbl" style={filters.sort === 'tier' ? undefined : { color: 'var(--sa-text)' }}>Score{filters.sort === 'tier' ? '' : ' ▼'}</span></th>
               <th scope="col"><span className="tt-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} title="Hover a bar for each part's inputs">Breakdown <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--sa-accent)" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6" /><path d="M8 7.5v4M8 5.2h.01" /></svg></span></th>
               <th scope="col"><span className="tt-lbl">Why</span></th>
               <th scope="col"><span className="tt-lbl">Next</span></th>
@@ -154,6 +163,7 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
               {rows.map(r => (
                 <tr key={r.key} data-row={r.key}>
                   <td>{company(r)}</td>
+                  <td><TierChip qual={r.qual} /></td>
                   <td>{scoreCell(r)}</td>
                   <td style={{ overflow: 'visible' }}><ScoreBar row={r} /></td>
                   <td><div className="tt-why" title={r.why.short}>{r.why.short}</div></td>
@@ -169,7 +179,7 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
       {phone && rows.map(r => (
         <article key={r.key} data-row={r.key} className="tt-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 9 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>{company(r, true)}<span style={{ margin: '-10px -10px -10px 0' }}>{star(r)}</span></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{scoreCell(r, true)}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{scoreCell(r, true)}<TierChip qual={r.qual} /></div>
           <ScoreBar row={r} wide />
           <div style={{ fontSize: 13, lineHeight: 1.4, color: 'var(--sa-soft)' }}>{r.why.short}</div>
           {r.next && nextCell(r)}

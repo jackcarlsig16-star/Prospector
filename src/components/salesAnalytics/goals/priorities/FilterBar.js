@@ -6,6 +6,7 @@ import { IconSearch } from '../../../../ui/icons';
 import { SEGMENTS, WINDOWS, BANDS, EMPTY_FILTERS, FIT_OPTIONS, DEFAULT_FIT, DUE_OPTIONS, toggleFit, sameFit } from './prioritiesModel';
 import { SOURCE_ORDER, SOURCE_LABELS } from '../../palette';
 import { SIZE_BUCKETS, toggleSize, sizeLabels, coverageLine } from '../../../../constants/headcount';
+import { TIER_WORD, TIER_ORDER } from '../topTargets/TierChip';
 
 // priorities-v2 F - the FILTER card: what's in the set. Type chips with their counts (counts.segments, over the
 // unfiltered ranked set) · labeled selects (mono label above, 30 px) · min score · Needs a touch · search. A second line
@@ -39,6 +40,7 @@ export function activeFilters(f, { members = [] } = {}) {
     !sameFit(f.fit || DEFAULT_FIT, DEFAULT_FIT) && { key: 'fit', text: `Fit: ${(f.fit || []).map(l => FIT_OPTIONS.find(([id]) => id === l)?.[1]).join(' + ')}` },
     f.due && { key: 'due', text: `Due: ${DUE_OPTIONS.find(([id]) => id === f.due)?.[1]}` },
     f.size?.length > 0 && { key: 'size', text: `Size: ${sizeLabels(f.size)}` },
+    f.tier && { key: 'tier', text: `Tier: ${TIER_WORD[f.tier]}` },
   ].filter(Boolean);
 }
 
@@ -70,6 +72,7 @@ export default function FilterBar({ filters, set, onClear, data, members }) {
         <Labeled label="Owner" value={filters.owner} options={ownerOpts} onChange={v => set('owner', v)} />
         <Labeled label="Source" value={filters.source[0] || ''} options={[{ value: '', label: 'All sources' }, ...SOURCE_ORDER.map(s => ({ value: s, label: SOURCE_LABELS[s] }))]} onChange={v => set('source', v ? [v] : [])} />
         <Labeled label="Band" value={filters.band} options={[{ value: '', label: 'All bands' }, ...BANDS.map(b => ({ value: b, label: b }))]} onChange={v => set('band', v)} />
+        <Labeled label="Tier" value={filters.tier || ''} options={[{ value: '', label: 'All tiers' }, ...TIER_ORDER.map(t => ({ value: t, label: TIER_WORD[t] }))]} onChange={v => set('tier', v)} />
         <Labeled label="Window" value={filters.window} options={WINDOWS.map(([value, label]) => ({ value, label }))} onChange={v => set('window', v)} />
         <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 3 }}>
           <span className="ui-group-label" aria-hidden="true">Min score</span>

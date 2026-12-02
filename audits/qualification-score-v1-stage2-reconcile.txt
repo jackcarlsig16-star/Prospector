@@ -1,0 +1,125 @@
+qualification-score-v1 Stage 2 - Prospector tiers vs Apollo v1 lists (ALL-JC-SCORE A / B / C / NQ), 2026-12-02
+Apollo list accounts 444 · matched to a Prospector company 444 (by domain, else name) · same tier 424 · different tier 20 · not in Prospector 0 · Prospector companies in no Apollo list 100
+
+Morris Communications · Apollo C · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Under 500 employees
+Prime Residential · Apollo NQ · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+UFP Site Built · Apollo C · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (1) · decider 0 · Under 500 employees
+Herman Ostrow School of Dentistry of USC · Apollo NQ · Prospector C 3 · size 2 · repeat 1 (1 wk) · people 0 (1) · decider 0 · gate ok
+Yugabyte · Apollo C · Prospector NQ 3 · size 0 · repeat 3 (3 wk) · people 0 (0) · decider 0 · Under 500 employees
+RxBenefits, Inc. · Apollo NQ · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+CALIFORNIA ASSOCIATION OF REALTORS® · Apollo NQ · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (1) · decider 0 · gate ok
+Driscolls · Apollo C · Prospector NQ 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Upside-owned or joint
+Embrace Home Loans · Apollo NQ · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+Coldwell Banker · Apollo NQ · Prospector C 3 · size 2 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+K. Hovnanian® Homes · Apollo NQ · Prospector C 3 · size 1 · repeat 2 (2 wk) · people 0 (0) · decider 0 · gate ok
+PSCU · Apollo C · Prospector NQ 2 · size 0 · repeat 2 (2 wk) · people 0 (1) · decider 0 · Under 500 employees
+CENTURY 21® · Apollo NQ · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (1) · decider 0 · gate ok
+Dallas Independent School District · Apollo A · Prospector B 5 · size 2 · repeat 3 (3 wk) · people 0 (1) · decider 0 · gate ok
+Compass · Apollo NQ · Prospector B 4 · size 1 · repeat 3 (4 wk) · people 0 (1) · decider 0 · gate ok
+American Family Insurance · Apollo C · Prospector NQ 3 · size 2 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Partner track (broker, PEO / HR platform, real estate, lending)
+The Associated Press · Apollo C · Prospector B 4 · size 1 · repeat 3 (3 wk) · people 0 (1) · decider 0 · gate ok
+MetLife · Apollo B · Prospector NQ 5 · size 2 · repeat 3 (5 wk) · people 0 (0) · decider 0 · Partner track (broker, PEO / HR platform, real estate, lending)
+Macy's · Apollo C · Prospector NQ 3 · size 2 · repeat 1 (1 wk) · people 0 (1) · decider 0 · Upside-owned or joint
+Goldman Sachs · Apollo B · Prospector A 6 · size 2 · repeat 2 (2 wk) · people 1 (2) · decider 1 · gate ok
+
+Prospector companies in no Apollo v1 list: 100
+IN NO LIST · Arbonne Independent Consultant · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Hach · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · MarketWatch · Prospector NQ 3 · size 1 · repeat 2 (2 wk) · people 0 (0) · decider 0 · HQ country unknown
+IN NO LIST · 8tree · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Under 500 employees
+IN NO LIST · TruStage · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Yext · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Assemblies of God World Missions · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (1) · decider 0 · Under 500 employees
+IN NO LIST · Ensign Services · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Tire Discounters, Inc. · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Corden BioChem · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Convatec · Prospector NQ 4 · size 2 · repeat 1 (1 wk) · people 0 (1) · decider 1 · HQ outside the US
+IN NO LIST · Blackstone · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Domo · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Walker & Dunlop · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Rabobank · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (1) · decider 0 · HQ outside the US
+IN NO LIST · Levi Strauss & Co. · Prospector C 3 · size 2 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · AIDA Cruises · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Aleyant · Prospector NQ 2 · size 0 · repeat 2 (2 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · All4Labels - Global Packaging Group · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · ANew Mind Body Connect · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · ARC Document Solutions · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Armstrong Watson · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Atos · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · B Fresh Gear · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · B4B Partners · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Baird · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Behavioral & Educational Strategies & Training (B.E.S.T.) · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · BlueChimp · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Bureau des Élèves Télécom SudParis & Institut Mines-Télécom Business School · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Causeway · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · CBP Office of the Chief Counsel · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Celebal Technologies · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · The CFO Project · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Chicago Tribune · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · CITGO · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · CNC Agency (Coffee 'n Clothes) · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Colliers · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Colonial Companies · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Comisión Federal de Electricidad · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Concello de Cervo · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Costa Crociere S.p.A. · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Craftware · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · DBS Bank · Prospector NQ 2 · size 0 · repeat 2 (2 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Donovan-Hill Group · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Downtown Detroit Partnership · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · EDSTONE · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Enclave Coworking · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · EPS Industry Alliance · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Exclaimer · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · ExpressVPN · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · EY · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · First National Realty Management · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · The Global Broadcast Industry News site · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · GolfBox · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Great American Insurance Group · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Greater Commonwealth Virtual School · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · HBHR · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · HBLAB Joint Stock Company · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Heartland · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Holland & Knight LLP · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Homes by WestBay · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Howerton+White · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · IBA Music · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · IME Egészségügyi vezetők szaklapja / Journal for Healthcare managers · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · International School of Tianjin · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Krisp · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · lcmd · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Lewis University · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · MedEquip Depot · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Metropolitan Nashville Airport Authority · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · MRC Global · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Murray State University · Prospector C 2 · size 1 · repeat 1 (1 wk) · people 0 (0) · decider 0 · gate ok
+IN NO LIST · Nani Talent · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Netconomy · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Nylas · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Ocado Group · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · ODDIN · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · OREMULD ENGINEERING & CONSTRUCTIONS · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · OurCrowd · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Palmetto · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Panorama Education · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Plugchoice · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Pryon · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · QuilrAI · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Sacramento Jet Center · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Shed · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Slotted · Prospector NQ 2 · size 0 · repeat 2 (2 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Special Strong · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Startup CPG · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Synergy Billing · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Trumark Real Estate Management · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Partner track (broker, PEO / HR platform, real estate, lending)
+IN NO LIST · University of Sopron · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Vector Media · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Viastara · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · ViB · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · We are Chain · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · WorkGenius Group · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · WSI Digital Consulting Services · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Yama Creator Agency (formerly Ad Society) · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown
+IN NO LIST · Zappie Host · Prospector NQ 1 · size 0 · repeat 1 (1 wk) · people 0 (0) · decider 0 · Size unknown

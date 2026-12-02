@@ -53,8 +53,8 @@ export function pinLine(row) {
 }
 
 // owner: 'me' | <user id> | 'team'
-export function routeParams({ owner, band, pinned, size, q }) {
-  return { limit: '1000', ...(owner && owner !== 'team' ? { owner } : {}), ...(band ? { band } : {}), ...(pinned ? { pinned: 'true' } : {}), ...(size ? { size } : {}), ...(q ? { q } : {}) };
+export function routeParams({ owner, band, pinned, size, q, tier, sort }) {
+  return { limit: '1000', ...(owner && owner !== 'team' ? { owner } : {}), ...(band ? { band } : {}), ...(tier ? { tier } : {}), ...(sort === 'tier' ? { sort } : {}), ...(pinned ? { pinned: 'true' } : {}), ...(size ? { size } : {}), ...(q ? { q } : {}) };
 }
 
 // The owner chips: Mine first (S3 - it replaces the signed-in member's own name), the other members, then Team.

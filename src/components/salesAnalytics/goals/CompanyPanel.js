@@ -30,6 +30,7 @@ import SidePanel from '../SidePanel';
 import JourneyStrip from './JourneyStrip';
 import FitRadar from './FitRadar';
 import IntentFact from './IntentFact';
+import TierChip from './topTargets/TierChip';
 import { Link } from '../../../ui/Button';
 import { KindStageChip, OwnerChip, LiveChip } from './FlowChips';
 import { OwnerMenu } from './FlowSheets';
@@ -180,6 +181,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {!canEdit && row.pin_expired && <span data-pin-expired title={EXPIRED_TITLE} style={{ color: SA.warn, fontSize: 13 }}>☆ {EXPIRED_TITLE}</span>}
       {ownerChip}
       {!needsRecord(row.type) && <IntentFact businessId={businessId} row={row} canEdit={canEdit} compact score={score} onRecomputed={changed} />}
+      {score?.row?.qual && <span data-window-tier><TierChip qual={score.row.qual} /></span>}
       {site?.domain && <Link href={`https://${site.domain}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}>{site.domain}<IconExternal size={12} /></Link>}
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>

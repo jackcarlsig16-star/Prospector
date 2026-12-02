@@ -174,7 +174,7 @@ test('GET goals/top-targets: the P1 pins first (newest pin first), then score; a
   assert.deepEqual(all.body.rows.map(r => r.why.full), ['contacted · pinned: newer pin', 'contacted, next Nov 18 · pinned: older pin', '5,000+ employees · contacted', 'contacted', 'contacted · held at P3: priority set Nov 1']);
   assert.deepEqual(all.body.rows.map(r => r.why.short), ['size unknown · no visits this week · Contacted', 'size unknown · no visits this week · Contacted', '5,000+ · no visits this week · Contacted', 'size unknown · no visits this week · Contacted', 'size unknown · no visits this week · Contacted'], 'S2: the page line stops at the stage - no pin reason, no next date');
   assert.deepEqual(all.body.rows.map(r => r.next), [null, null, { text: 'Call the CHRO at [email removed]', due: '2026-11-17' }, null, null], 'Next = the earliest open to-do; done and waiting rows are not it');
-  assert.deepEqual([all.body.scope, all.body.counts], [5, { owners: { [CYRUS]: 2, [JACK]: 2, unassigned: 1 }, bands: { P1: 3, P2: 1, P3: 1, P4: 0 } }]);
+  assert.deepEqual([all.body.scope, all.body.counts], [5, { owners: { [CYRUS]: 2, [JACK]: 2, unassigned: 1 }, bands: { P1: 3, P2: 1, P3: 1, P4: 0 }, tiers: { A: 0, B: 0, C: 0, NQ: 0 } }]);
   assert.deepEqual(Object.keys(all.body.rows[0].parts), COMPONENTS);
   assert.ok(all.body.rows.every(r => r.groups.heat + r.groups.fit + r.groups.impact + r.groups.recency + r.groups.pin === r.score));
   const mine = await topTargets(sb, B, { owner: 'me' }, { now: NOW, meId: JACK });
@@ -189,7 +189,7 @@ test('GET goals/top-targets: the P1 pins first (newest pin first), then score; a
   const jacks = await topTargets(sb, B, { owner: JACK, band: 'P1' }, { now: NOW });
   assert.deepEqual([jacks.body.n, jacks.body.total, jacks.body.scope, jacks.body.counts.bands], [1, 1, 2, { P1: 1, P2: 0, P3: 1, P4: 0 }], 'the band counts are the owner\'s set, whatever band is on');
   assert.deepEqual([(await topTargets(sb, B, { size: '5000' }, { now: NOW })).body.rows.map(r => r.name), (await topTargets(sb, B, { size: 'unknown' }, { now: NOW })).body.total, (await topTargets(sb, B, { q: ' QUARRY ' }, { now: NOW })).body.rows.map(r => r.name)], [['Zz Top Score'], 4, ['Zz Quarry Labs']]);
-  assert.deepEqual([parseTopQuery({ limit: '9999', band: 'P9', owner: 'nobody' }), [{ pin: { held: false, at: 'b' }, score: 1, name: 'a' }, { pin: null, score: 99, name: 'b' }].sort(pinFirst)[0].name], [{ owner: null, limit: 1000, band: null, pinned: false, size: null, q: '' }, 'a']);
+  assert.deepEqual([parseTopQuery({ limit: '9999', band: 'P9', owner: 'nobody' }), [{ pin: { held: false, at: 'b' }, score: 1, name: 'a' }, { pin: null, score: 99, name: 'b' }].sort(pinFirst)[0].name], [{ owner: null, limit: 1000, tier: null, sort: 'rank', band: null, pinned: false, size: null, q: '' }, 'a']);
   assert.ok(!/@/.test(JSON.stringify(all.body)));
 });
 

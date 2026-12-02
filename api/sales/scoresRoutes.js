@@ -10,7 +10,7 @@ import { breakdownLines } from './intentScore.js';
 import { dueMap, inFitFilter } from './fitLevel.js';
 import { FIT_LEVELS, DUE_LEVELS } from '../../src/constants/fitLevels.js';
 import { headcountCsv, headcountSourceWord, SIZE_BUCKETS, sizeBucketOf } from '../../src/constants/headcount.js';
-import { qualSummary, qualCsv } from './qualification.js';
+import { qualSummary, qualCsv, TIERS as QUAL_TIERS } from './qualification.js';
 import { loadQualItems } from './qualificationRun.js';
 
 // intent-score-v1 Stage 2 - GET goals/scores (the ranked rows + components under the S3 filters, with yesterday's band
@@ -42,6 +42,8 @@ export function parseFilters(q = {}) {
     sort: q.sort === 'newest' ? 'newest' : 'rank',
     // heat-size-v1 S1: size = bucket ids to show (multi, comma); absent = every size.
     size: typeof q.size === 'string' && q.size ? q.size.split(',').filter(s => SIZE_BUCKETS.some(([id]) => id === s)) : [],
+    // qualification-score-v1 D6: the Map's Tier chip (absent = All).
+    tier: QUAL_TIERS.includes(q.tier) ? q.tier : '',
   };
   return f;
 }
@@ -64,6 +66,7 @@ export function filterScoreRows(rows, f, now = Date.now()) {
     if (!inFitFilter(r.fit_level, f.fit || [])) return false;
     if (f.due && r.due !== f.due) return false;
     if (f.size.length && !f.size.includes(sizeBucketOf(r.employees))) return false;
+    if (f.tier && r.qual?.tier !== f.tier) return false;
     return true;
   });
 }
@@ -89,6 +92,8 @@ export function publicRow(s, prev, now = Date.now()) {
     fit_level: fit.level || null, fit_source: fit.source || null, fit_score: fit.score ?? null, fit_used: fit.used ?? 0, deprioritized_reason: fit.reason || null, deprioritized_note: fit.note || null,
     us_footprint: fit.us_footprint || null, axes,
     first_seen: meta.first_seen || null, new_today: !!meta.first_seen && meta.first_seen === laDateString(new Date(now)), due: null, due_date: null,
+    // qualification-score-v1 D6: the tier beside the intent score (null until a recompute scored the company's visits).
+    qual: s.qual_tier ? { tier: s.qual_tier, points: s.qual_points ?? 0, reason: s.qual_reason || null, always_on: !!s.qual_always_on, why: s.qual_parts?.why || null } : null,
     prev_score: prev?.score ?? null, prev_band: prev?.band ?? null, trend: trendOf(s.score, prev?.score ?? null), band_changed: !!prev && prev.band !== s.band,
   };
 }

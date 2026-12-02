@@ -57,9 +57,9 @@ test('pageOf: 40 per page, clamped page, from/to/total', () => {
 
 test('filters <-> query: only the set filters become params; a saved view round-trips; the active count', () => {
   // homelover-flow-v1: fit always goes (Strong + Good by default, never counted as a filter); due only when set.
-  expect(filterParams(EMPTY_FILTERS)).toEqual({ segment: null, owner: null, source: null, band: null, needs_touch: null, min: null, window: null, q: null, fit: 'strong,good', due: null, size: null });
+  expect(filterParams(EMPTY_FILTERS)).toEqual({ segment: null, owner: null, source: null, band: null, needs_touch: null, min: null, window: null, q: null, fit: 'strong,good', due: null, size: null, tier: null });
   const f = { ...EMPTY_FILTERS, segment: 'partners', source: ['upside', 'website'], needs_touch: true, min: 40, window: '7', q: 'ac' };
-  expect(filterParams(f)).toEqual({ segment: 'partners', owner: null, source: 'upside,website', band: null, needs_touch: '1', min: 40, window: '7', q: 'ac', fit: 'strong,good', due: null, size: null });
+  expect(filterParams(f)).toEqual({ segment: 'partners', owner: null, source: 'upside,website', band: null, needs_touch: '1', min: 40, window: '7', q: 'ac', fit: 'strong,good', due: null, size: null, tier: null });
   expect(activeFilterCount(f)).toBe(6);
   expect(activeFilterCount({ ...EMPTY_FILTERS, fit: ['strong'], due: 'today' })).toBe(2);
   expect(filterParams({ ...EMPTY_FILTERS, fit: ['low', 'deprioritized'], due: 'week' })).toMatchObject({ fit: 'low,deprioritized', due: 'week' });
@@ -159,4 +159,12 @@ test('heights, top labels (priorities-v2); companies-v2 C5: one band-word set - 
   expect([heightPx('compact'), heightPx('tall'), heightPx('nope')]).toEqual([360, 800, 560]);
   expect(model.BAND_WORDS).toBeUndefined();
   expect(TOP_LABELS).toBe(10);
+});
+
+// qualification-score-v1 Stage 2: the Map's Tier filter is one param, counted as an active filter, kept by a saved view.
+test('tier: one param when set, counted, round-trips through a saved view', () => {
+  const f = { ...EMPTY_FILTERS, tier: 'A' };
+  expect(filterParams(f).tier).toBe('A');
+  expect(activeFilterCount(f)).toBe(activeFilterCount(EMPTY_FILTERS) + 1);
+  expect(filtersFromView({ tier: 'B' }).tier).toBe('B');
 });

@@ -488,7 +488,7 @@ test('filter card: type chips carry counts.segments and filter; labeled selects;
   expect(line).toHaveTextContent(/Showing 1 of 3 ·/);
   expect(within(line).getAllByRole('button').map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['Remove filter Type: Partners', 'Remove filter Band: P3', 'Clear all']);
   fireEvent.click(within(line).getByRole('button', { name: 'Remove filter Band: P3' }));
-  await waitFor(() => expect(goalsApi.scores).toHaveBeenLastCalledWith('b1', { segment: 'partners', owner: null, source: null, band: null, needs_touch: null, min: null, window: null, q: null, fit: 'strong,good', due: null, size: null }));
+  await waitFor(() => expect(goalsApi.scores).toHaveBeenLastCalledWith('b1', { segment: 'partners', owner: null, source: null, band: null, needs_touch: null, min: null, window: null, q: null, fit: 'strong,good', due: null, size: null, tier: null }));
   // homelover-flow-v1 F4 / F5: Fit chips (Strong + Good pressed by default, Deprioritized off) and the Due select.
   const fitChips = within(screen.getByRole('group', { name: 'Fit' })).getAllByRole('button');
   expect(fitChips.map(b => [b.textContent.replace(/\d+$/, ''), b.getAttribute('aria-pressed')])).toEqual([['Strong', 'true'], ['Good', 'true'], ['Low', 'false'], ['Deprioritized', 'false']]);

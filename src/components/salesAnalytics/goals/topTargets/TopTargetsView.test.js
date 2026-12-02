@@ -7,7 +7,7 @@ const mockPhone = { on: false };
 jest.mock('../../../../utils/useMediaQuery', () => () => mockPhone.on);
 jest.mock('../goalsApi', () => ({
   OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record',
-  goalsApi: { topTargets: jest.fn(), pinCompany: jest.fn(), undoFlow: jest.fn(), partnerUndo: jest.fn() },
+  goalsApi: { topTargets: jest.fn(), pinCompany: jest.fn(), undoFlow: jest.fn(), partnerUndo: jest.fn(), qualification: jest.fn(), qualificationCsvUrl: id => `/api/sales/${id}/goals/scores/qualification.csv` },
 }));
 
 // top-targets-v1 Stage 2 - the Top targets page (invented companies; names and numbers only).
@@ -28,7 +28,8 @@ const BODY = { rows: [PINNED, PLAIN, EXPIRED, PARTNER], n: 4, total: 4, scope: 4
 const setup = (props = {}) => render(<TopTargetsView businessId="b1" canEdit meId={ME} members={MEMBERS} {...props} />);
 const tr = name => screen.getByRole('button', { name }).closest('[data-row]');
 
-beforeEach(() => { mockPhone.on = false; goalsApi.topTargets.mockResolvedValue(BODY); });
+const QUAL = { companies: 544, always_on: 8, qualified: { companies: 28, lives: 904000, known: 28 }, tiers: { A: { companies: 5, lives: 472000, known: 5 }, B: { companies: 23, lives: 432000, known: 23 }, C: { companies: 127, lives: 1628000, known: 83 }, NQ: { companies: 389, lives: 1287000, known: 92 } }, nq_reasons: { non_us: 111, partner_kind: 11, upside: 2, under_500: 161, size_unknown: 103, country_unknown: 1, low_intent: 0 } };
+beforeEach(() => { mockPhone.on = false; goalsApi.topTargets.mockResolvedValue(BODY); goalsApi.qualification.mockResolvedValue(QUAL); });
 afterEach(() => jest.clearAllMocks());
 
 test('the bar: five segments whose drawn lengths add up to the score; a group that takes points away draws nothing; the label names all five', () => {
@@ -64,7 +65,7 @@ test('1440: default Mine; rows in the route\'s order; the Why cell is why.short;
   expect(goalsApi.topTargets).toHaveBeenCalledWith('b1', { limit: '1000', owner: 'me' });
   expect(screen.getByRole('region', { name: 'Top targets' })).toHaveAttribute('data-top-targets', 'table');
   expect([...document.querySelectorAll('[data-row]')].map(r => r.getAttribute('data-row'))).toEqual(BODY.rows.map(r => r.key));
-  expect(screen.getAllByRole('columnheader').map(h => h.textContent.trim())).toEqual(['Company', 'Score ▼', 'Breakdown', 'Why', 'Next', 'Pin']);
+  expect(screen.getAllByRole('columnheader').map(h => h.textContent.trim())).toEqual(['Company', 'Tier', 'Score ▼', 'Breakdown', 'Why', 'Next', 'Pin']);
   const first = within(tr('Zz Pinned Co'));
   expect(first.getByText('5,000+ · no visits this week · Contacted')).toBeTruthy();
   expect(screen.queryByText(/pinned: Zz Pinned Co/)).toBeNull();
@@ -192,4 +193,41 @@ test('390: stacked cards with the five numbers under a full-width bar; the pin f
   fireEvent.change(sheet.getByLabelText(/^Why/), { target: { value: 'Summit intro' } });
   fireEvent.click(sheet.getByRole('button', { name: 'Pin' }));
   await waitFor(() => expect(goalsApi.pinCompany).toHaveBeenCalledWith('b1', 'employer', 'Zz Plain Co', { action: 'pin', reason: 'Summit intro', expect: { pinned_until: null } }));
+});
+
+// qualification-score-v1 Stage 2 (D6 / D7) - the Tier column, its filter chips and sort, the whole-book summary + CSV.
+test('Tier: a chip per row with the letter always shown and the why on hover; the chips filter, Sort by tier sorts; the summary reads the route', async () => {
+  const qual = (tier, points, why, extra = {}) => ({ tier, points, reason: null, always_on: false, why, ...extra });
+  goalsApi.topTargets.mockResolvedValue({ ...BODY, rows: [
+    { ...PLAIN, qual: qual('A', 6, 'size 2 · 4 weeks 3 · 2 identified 1 · decider 0 = 6', { always_on: true }) },
+    { ...EXPIRED, qual: qual('NQ', 1, 'Under 500 employees', { reason: 'under_500' }) },
+    { ...PARTNER, qual: null },
+  ], counts: { ...BODY.counts, tiers: { A: 5, B: 22, C: 120, NQ: 300 } } });
+  setup();
+  await screen.findByText('Zz Plain Co');
+  const a = within(tr('Zz Plain Co')).getByRole('img', { name: /^Tier A · Hot/ });
+  expect(a).toHaveTextContent('A · Hot');
+  expect(a).toHaveAttribute('title', 'size 2 · 4 weeks 3 · 2 identified 1 · decider 0 = 6');
+  expect(within(tr('Zz Plain Co')).getByText('always-on')).toBeInTheDocument();
+  expect(within(tr('Zz Expired Co')).getByRole('img', { name: /^Tier NQ: Under 500 employees/ })).toBeInTheDocument();
+  expect(tr('Zz Partner Co').querySelector('[data-tier="none"]')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'A 5' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'B 22' }));
+  await waitFor(() => expect(goalsApi.topTargets).toHaveBeenLastCalledWith('b1', expect.objectContaining({ tier: 'B' })));
+  fireEvent.click(screen.getByRole('button', { name: 'Sort by tier' }));
+  await waitFor(() => expect(goalsApi.topTargets).toHaveBeenLastCalledWith('b1', expect.objectContaining({ tier: 'B', sort: 'tier' })));
+  const line = await screen.findByText((_, el) => el?.hasAttribute?.('data-qualified-line'));
+  expect(line).toHaveTextContent('Qualified (A+B): 28 companies · 904K lives');
+  expect(screen.getByText(/of 544 visiting companies · 8 always-on/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Qualification CSV' })).toHaveAttribute('href', '/api/sales/b1/goals/scores/qualification.csv');
+  fireEvent.click(screen.getByRole('button', { name: 'Tiers' }));
+  const table = document.querySelector('[data-tier-table]');
+  expect(within(table).getByText('C · Watch').closest('tr')).toHaveTextContent('1.6M lives (known for 83 of 127)');
+  expect(table).toHaveTextContent('NQ by reason: non-US 111 · partner track 11 · Upside 2 · under 500 161 · size unknown 103 · country unknown 1');
+  expect(document.body.textContent).not.toMatch(/\(\d+\)/);
+});
+
+test('Tier params: routeParams carries tier and a tier sort only when set', () => {
+  expect(routeParams({ owner: 'team', tier: 'A', sort: 'tier' })).toEqual({ limit: '1000', tier: 'A', sort: 'tier' });
+  expect(routeParams({ owner: 'team', tier: '', sort: 'rank' })).toEqual({ limit: '1000' });
 });
