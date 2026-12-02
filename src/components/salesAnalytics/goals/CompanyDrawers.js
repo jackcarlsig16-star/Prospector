@@ -37,7 +37,7 @@ export function drawerRows(row, detail, { files = null, flow = [], lookup = () =
     { id: 'waiting', label: 'Waiting on them', count: detail.waiting.length, tone: null, preview: wait ? `${wait.waiting_on ? `${wait.waiting_on} · ` : ''}${wait.text}` : 'Nothing owed', action: null },
     { id: 'notes', label: 'Notes & touches', count: notes.length, tone: null, preview: notes.length ? notes.slice(0, 2).map(e => `${when(e.at)} · ${notesText(e, lookup)}`).join(' · ') : 'Nothing yet', action: canEdit ? ['+ Note', () => onForm('note')] : null },
     row.type === 'employer' && { id: 'client', label: 'Client', count: '—', tone: null, preview: c.client_status ? `${titleCase(c.client_status)}${c.client_since ? ` · since ${md(c.client_since)}` : ''}` : 'Not a client yet', action: canEdit ? [c.client_status ? 'Edit' : 'Make client', onMakeClient] : null },
-    row.type === 'employer' && { id: 'files', label: 'Files', count: files ? files.length : '…', tone: null, preview: files?.length ? `${files[0].title} · ${md(files[0].uploaded_at)}` : 'No agreements or financials yet · PDF, DOCX, XLSX up to 20 MB', action: canEdit ? ['+ Upload', onUpload] : null },
+    row.type === 'employer' && { id: 'files', label: 'Files', count: files ? files.length : '…', tone: null, preview: files?.length ? `${files[0].title} · ${md(files[0].uploaded_at)}` : 'No agreements or financials yet · PDF, DOCX, XLSX up to 20 MB', action: canEdit ? ['Files ▸', onUpload] : null },
   ].filter(Boolean);
 }
 

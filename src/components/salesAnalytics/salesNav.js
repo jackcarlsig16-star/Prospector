@@ -10,16 +10,17 @@
 // Plan (company-plan-v1 P1) = the year's goals down to this week, each read from the Funnel or the Scorecard.
 // Company context (company-context-v1 X2) = what the workspace knows about itself, read by every draft.
 // homelover-team-emails-v1: Settings = workspace settings (owner edits, everyone else reads); Team emails first.
-export const TABS = [['dashboard', 'Dashboard'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
+export const TABS = [['dashboard', 'Home'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
 export const SUB_VIEWS = {
   pipeline: [['top-targets', 'Top targets'], ['companies', 'Companies'], ['clients', 'Clients'], ['priorities', 'Map'], ['people', 'People'], ['partners', 'Partner workflow'], ['campaigns', 'Campaigns']],
-  dashboard: [['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']],
+  dashboard: [['overview', 'Overview'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']],
   settings: [['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan']],
 };
 export const DEFAULT_TAB = 'actions';
 export const SALES_NAV = 'prospector:sales-nav';
-// app-shell-v2 Q3: Home is its own nav item, so the Dashboard's sub-tabs are the views beside it and Home shows none.
-export const subViewsFor = (tab, view) => (tab === 'dashboard' ? (view === 'overview' ? null : SUB_VIEWS.dashboard.filter(([id]) => id !== 'overview')) : SUB_VIEWS[tab] || null);
+// facade-v1 P1: Home is the dashboard tab - every one of its views, Overview first, carries the sub-tab bar, so there
+// is always a way back. Settings shows none: the shell's Settings list is its one navigation.
+export const subViewsFor = tab => (tab === 'settings' ? null : SUB_VIEWS[tab] || null);
 export const DEFAULT_VIEW = { pipeline: 'companies', dashboard: 'overview', settings: 'team-emails' };
 // The Website visitors report moved into Pipeline as a channel (?channel=).
 export const VISITOR_CHANNEL = 'website_visit';

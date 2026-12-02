@@ -269,7 +269,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
-        <button type="button" className={btn} onClick={onOpenFull}>{fullLabel}</button>
+        {onOpenFull && <button type="button" className={btn} onClick={onOpenFull}>{fullLabel}</button>}
         <span style={{ flex: 1, textAlign: 'center', fontSize: 12, color: SA.muted }}>Esc closes</span>
         <button type="button" className={btn} onClick={onClose}>Close</button>
       </div>

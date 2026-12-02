@@ -1,4 +1,4 @@
-import { navFrom, normalizeNav, SUB_VIEWS, companyWindowUrl, readOpenParam } from './salesNav';
+import { navFrom, normalizeNav, SUB_VIEWS, TABS, subViewsFor, companyWindowUrl, readOpenParam } from './salesNav';
 import { readPeopleCompany, writePeopleCompany } from './salesNav';
 
 test('?tab= wins and an unknown sub-view falls back to the tab default', () => {
@@ -65,8 +65,14 @@ test('priorities-v2 D9: the Priorities sub-view is labelled Map; its id stays pr
   expect(SUB_VIEWS.pipeline.find(([id]) => id === 'priorities')).toEqual(['priorities', 'Map']);
 });
 
-test('dashboard-v3 A2: Dashboard = Home · Email · Scorecard · Sources (ids overview · analytics · scorecard · sources); no Sequenced', () => {
-  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Home'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']]);
+test('facade-v1 P1: Home = Overview · Email · Scorecard · Sources · Calls · Funnel · Plan (ids unchanged); the bar is on every view, Settings has none', () => {
+  expect(subViewsFor('dashboard', 'overview')).toEqual(SUB_VIEWS.dashboard);
+  expect(subViewsFor('dashboard', 'funnel')[0]).toEqual(['overview', 'Overview']);
+  expect(subViewsFor('settings', 'plan')).toBeNull();
+  expect(subViewsFor('actions')).toBeNull();
+  expect(subViewsFor('pipeline').map(([id]) => id)).toContain('companies');
+  expect(TABS[0]).toEqual(['dashboard', 'Home']);
+  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Overview'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']]);
 });
 
 test('company-panel-v3 Copy link: Pipeline > Companies with ?open=<type>-<id>; only a real record key opens', () => {

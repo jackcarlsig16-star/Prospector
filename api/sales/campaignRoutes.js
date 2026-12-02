@@ -1,5 +1,6 @@
 import { getSupabase, laMonday, weekIsFinal, FINAL_ERROR } from './goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
+import { writeSettings } from './settingsEvents.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { laDateString } from './laDate.js';
 import { hasPii } from './scrubText.js';
@@ -393,7 +394,7 @@ export async function planRecommendation(supabase, { businessId, userId, body = 
 // PUT campaigns/settings { live_days?, min_people?, ..., verdict_*?, visitor_*?, bonus_proven? ... bonus_not_working? }
 // (Owner; null = the shipped default - or, for a bonus, "not typed": a bonus has no default).
 const BONUS_KEY = Object.fromEntries(EVIDENCE.map(k => [`bonus_${k}`, BONUS_COLUMN[k]]));
-export async function saveThresholds(supabase, { businessId, body = {} }) {
+export async function saveThresholds(supabase, { businessId, userId = null, body = {} }) {
   const keys = Object.keys(body), column = k => THRESHOLD_COLUMN[k] || BONUS_KEY[k] || (k === 'attribution_days' ? ATTRIBUTION_COLUMN : null);
   if (!keys.length || keys.some(k => !column(k))) return reply(400, { error: `send ${[...Object.keys(THRESHOLD_COLUMN), 'attribution_days', ...Object.keys(BONUS_KEY)].join(', ')}` });
   for (const k of keys) {
@@ -403,7 +404,7 @@ export async function saveThresholds(supabase, { businessId, body = {} }) {
   const now = await loadThresholds(supabase, businessId);
   if (now.pending) return reply(503, { error: CAMPAIGNS_PENDING_ERROR, migration_pending: true });
   if (now.attribution_pending && 'attribution_days' in body) return reply(503, { error: ATTRIBUTION_PENDING_ERROR, migration_pending: true });
-  must(await supabase.from('sales_settings').upsert({ business_id: businessId, ...Object.fromEntries(keys.map(k => [column(k), body[k]])) }, { onConflict: 'business_id' }).select('business_id'));
+  await writeSettings(supabase, { businessId, userId, set: Object.fromEntries(keys.map(k => [column(k), body[k]])) });
   forgetCampaigns(businessId);
   return reply(200, { thresholds: await loadThresholds(supabase, businessId) });
 }

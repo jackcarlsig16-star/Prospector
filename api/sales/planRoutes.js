@@ -1,5 +1,6 @@
 import { getSupabase, isDate, laMonday, addDays } from './goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
+import { writeSettings } from './settingsEvents.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { laDateString } from './laDate.js';
 import { hasPii } from './scrubText.js';
@@ -456,11 +457,11 @@ export async function goalTodos(supabase, { businessId, id, now = Date.now() }) 
 }
 
 // PUT plan/settings { tolerance_pct } (Owner; empty = back to the shipped default).
-export async function saveSettings(supabase, { businessId, body = {} }) {
+export async function saveSettings(supabase, { businessId, userId = null, body = {} }) {
   const v = body.tolerance_pct;
   if (Object.keys(body).some(k => k !== 'tolerance_pct') || !(v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= TOLERANCE_MAX_PCT))) return reply(400, { error: `tolerance_pct is a number from 0 to ${TOLERANCE_MAX_PCT}, or empty` });
   if ((await loadTolerance(supabase, businessId)).pending) return reply(503, { error: TOLERANCE_PENDING_ERROR, migration_pending: true });
-  must(await supabase.from('sales_settings').upsert({ business_id: businessId, plan_tolerance_pct: v }, { onConflict: 'business_id' }).select('business_id'));
+  await writeSettings(supabase, { businessId, userId, set: { plan_tolerance_pct: v } });
   return reply(200, { tolerance: await loadTolerance(supabase, businessId) });
 }
 
@@ -519,6 +520,6 @@ export const planPulseRoute = read(planPulse);
 export const setVerticalRoute = route(setVertical, () => ({}));
 export async function saveSettingsRoute(req, res) {
   if (!hasRole(req, req.params.businessId, 'owner')) return res.status(403).json({ error: 'Only the workspace owner sets the tolerance' });
-  try { const r = await saveSettings(getSupabase(), { businessId: req.params.businessId, body: req.body || {} }); res.status(r.status).json(r.body); }
+  try { const r = await saveSettings(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} }); res.status(r.status).json(r.body); }
   catch (e) { res.status(500).json({ error: e.message }); }
 }

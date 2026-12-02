@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA, SA_THEME_ROOT_ID } from '../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goals/goalsApi';
+import { useShellMembers } from '../shellReads';
 import { numStyle, ErrorNote } from '../goals/goalsUi';
 import DataTable from '../../../ui/DataTable';
 import FilterSelect from '../../../ui/FilterSelect';
@@ -54,7 +55,7 @@ export default function PeopleTable({ businessId, canEdit, me = null, initialTar
   const phone = useMediaQuery('(max-width: 899px)');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [members, setMembers] = useState([]);
+  const members = useShellMembers(businessId);
   const [filters, setFilters] = useState(() => targetToFilters(initialTarget, { ...EMPTY_FILTERS, company: readPeopleCompany() }));
   const [sort, setSort] = useState(readSort);
   const [toast, setToast] = useState(null);
@@ -74,7 +75,6 @@ export default function PeopleTable({ businessId, canEdit, me = null, initialTar
   const load = useCallback(() => (snoozedOnly ? goalsApi.peopleActivity(businessId, filters.window, 'only') : goalsApi.peopleActivity(businessId, filters.window)).then(d => { setData(d); setOwners(o => Object.fromEntries(Object.entries(o).filter(([k]) => writing.current.has(k)))); setError(''); if (!d.snoozed) setSnoozedOnly(false); }).catch(e => setError(e.message)), [businessId, filters.window, snoozedOnly]);
   useEffect(() => { load(); }, [load, reload]);
   useEffect(() => {
-    goalsApi.members(businessId).then(setMembers).catch(() => setMembers([]));
     goalsApi.peopleViews(businessId).then(setViews).catch(() => setViews([]));
   }, [businessId]);
   useEffect(() => { if (initialTarget) setFilters(f => targetToFilters(initialTarget, f)); }, [initialTarget]);

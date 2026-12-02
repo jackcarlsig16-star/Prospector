@@ -20,6 +20,9 @@ export default function TodayFixes({ businessId, canEdit, onCount }) {
   const s = actions.state;
   if (error) return <p className="td-note" role="alert">Fix the list: {error}</p>;
   if (!data) return <p className="td-note" role="status">Checking the list…</p>;
+  // facade-v1 (G class 1): "Review" opens the Intake review that only the Today list holds - off Today the button did
+  // nothing, so it is not drawn there (Stage 1 opens the review from every page).
+  const reviewHere = typeof document !== 'undefined' && !!document.querySelector('[data-today]');
   const run = (fix, args = {}, say = {}) => {
     setDating(null);
     // a call to review is not one of Scout's verbs: the list opens the Intake review on the newest one
@@ -35,7 +38,8 @@ export default function TodayFixes({ businessId, canEdit, onCount }) {
         <div key={fix.id} className="td-fix" data-today-fix={fix.id}>
           <b className={fix.id.startsWith('feed:') ? 'td-bad' : undefined}>{fix.title}</b>
           <span className="td-note">{fix.note}</span>
-          {fix.action && (canEdit || fix.action.href) && (
+          {fix.action?.review && !reviewHere && <span className="td-note" data-today-fix-elsewhere>Open Today to review it.</span>}
+          {fix.action && (canEdit || fix.action.href) && !(fix.action.review && !reviewHere) && (
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {fix.action.needs === 'date' && dating === fix.id
                 ? <>{bulkDates(data.today || new Date().toISOString().slice(0, 10)).map(d => <button key={d} type="button" className="td-btn" onClick={() => run(fix, { date: d }, { date: d })}>{dayWords(d)}</button>)}

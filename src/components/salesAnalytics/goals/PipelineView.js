@@ -3,6 +3,7 @@ import { readOpenParam, clearOpenParam } from '../salesNav';
 import { createPortal } from 'react-dom';
 import { SA, SA_THEME_ROOT_ID } from '../theme';
 import { goalsApi } from './goalsApi';
+import { useShellMembers } from '../shellReads';
 import { fetchOpportunities, createOpportunity, updateOpportunity, archiveOpportunity } from '../pipelineApi';
 import OpportunityPanel from '../OpportunityPanel';
 import CompanyPanel from './CompanyPanel';
@@ -91,7 +92,7 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
   const [panelKey, setPanelKey] = useState(readOpenParam); // row key open in the company panel (a copied link opens it)
   const [panelSection, setPanelSection] = useState(null); // 'people' = the window opens on its People card (FIX pipeline-quick-fixes-v1 A3)
   const [adding, setAdding] = useState(null); // 'partner' | 'target' | 'person' - the "+ Add ▾" side forms (Employer = the panel)
-  const [members, setMembers] = useState([]);
+  const members = useShellMembers(businessId);
   const [reach, setReach] = useState(null); // homelover-flow-v1 F6: '<type>:<id>' -> { known, reached } (GET goals/reach)
   const [highlight, setHighlight] = useState(null); // row key kept tinted after the company panel closes (tinted while open via panelKey)
   const [editing, setEditing] = useState(null); // { key, col } of the one open cell editor
@@ -118,8 +119,8 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
     return () => document.removeEventListener('keydown', onKey);
   }, [phone]);
   useEffect(() => { setToolsSlot(document.getElementById(FRAME_TOOLS_ID)); }, []);
-  useEffect(() => { goalsApi.members(businessId).then(setMembers).catch(() => setMembers([])); }, [businessId]);
-  useEffect(() => { goalsApi.reachAll(businessId).then(setReach).catch(() => setReach(null)); }, [businessId, rows]);
+  // once per load: after the rows are in (it re-reads when they change), not once before and once after
+  useEffect(() => { if (rows) goalsApi.reachAll(businessId).then(setReach).catch(() => setReach(null)); }, [businessId, rows]);
   useEffect(() => {
     if (!highlight) return;
     const t = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);

@@ -114,8 +114,7 @@ export function EdgePanel({ kind, q, cap, message, onAsk, onRetry }) {
   const body = {
     nohits: { label: 'No hits', text: <>Nothing matches <b>“{q}”</b>. Try fewer letters, a person's last name, or ask it as a question.</>,
       action: <button type="button" className="scout-btn scout-btn--neon" onClick={onAsk}><StarGlyph size={13} />Ask “{q}” anyway</button> },
-    withheld: { label: 'Answer withheld', glyph: <LockGlyph />, text: "The answer contained an email address, so Scout didn't show it. Ask for the person or company instead; names and titles are fine.",
-      action: <button type="button" className="scout-btn scout-btn--plain" onClick={onRetry}>Retry without contact details</button> },
+    withheld: { label: 'Answer withheld', glyph: <LockGlyph />, text: "The answer contained an email address, so Scout didn't show it. Ask for the person or company instead; names and titles are fine." },
     cap: { label: 'Daily cap', text: <>You've used <b>{cap?.used ?? 40} of {cap?.max ?? 40}</b> asks today. Search still works; asking opens again at midnight PT.</> },
     empty: { label: 'No workspace', text: 'No workspace yet — ask the owner to add you.' },
     error: { label: 'Scout', text: message },

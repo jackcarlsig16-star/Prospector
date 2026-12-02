@@ -4,6 +4,7 @@ import ShellNav from './ShellNav';
 import ShellHeader, { ShortcutsDialog } from './ShellHeader';
 import { PhoneTop, PhoneTabs, MoreSheet } from './ShellPhone';
 import Icon from './icons';
+import { ToastHost } from '../ui/overlay/Toast';
 
 // app-shell-v2 - the one shell: the left nav (sections only), the header (the one field, Needs attention, + To-do, the
 // account menu) and the page. Under 900 px: a top bar, the page, bottom tabs. Everything a workspace shows comes in as
@@ -47,6 +48,7 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
             </div>
           </div>
         )}
+        <ToastHost compact />
         {more && <MoreSheet workspace={workspace} role={role} workspaces={workspaces} items={rest} active={nav.active} user={user} menu={menuItems} onGo={onGo} onPickWorkspace={onPickWorkspace} onAllWorkspaces={onAllWorkspaces} onClose={() => setMore(false)} />}
       </div>
     );
@@ -59,6 +61,7 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
         <ShellHeader search={search ? search({}) : legacySearch} attention={attention?.({})} onAddTodo={onAddTodo} user={user} menu={menuItems} />
         <main id="main-content" className="sh-main"><div className="sh-pad">{children}</div></main>
       </div>
+      <ToastHost />
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     </div>
   );

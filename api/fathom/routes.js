@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { getSupabase } from '../sales/goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
+import { writeSettings } from '../sales/settingsEvents.js';
 import { laDateString } from '../sales/laDate.js';
 import { reviewOf } from '../sales/callNotesRoutes.js';
 import { aboutFor } from '../sales/callLinks.js';
@@ -158,8 +159,8 @@ export async function capRoute(req, res) {
   const cap = req.body?.cap;
   if (!Number.isInteger(cap) || cap < 0 || cap > 200) return res.status(400).json({ error: 'cap must be a whole number from 0 to 200' });
   const supabase = getSupabase();
-  const { error } = await supabase.from('sales_settings').upsert({ business_id: businessId, fathom_extract_cap: cap }, { onConflict: 'business_id' });
-  if (error) return res.status(500).json({ error: error.message });
+  try { await writeSettings(supabase, { businessId, userId: req.auth.user.id, set: { fathom_extract_cap: cap } }); }
+  catch (e) { return res.status(500).json({ error: e.message }); }
   res.json({ extracts: await extractsLeft(supabase, businessId) });
 }
 

@@ -252,7 +252,7 @@ test('B3 drawers: seven 40 px rows in order with counts, previews, action links;
   expect([notes.label, notes.count, notes.action, notes.open]).toEqual(['Notes & touches', '1', '+ Note', 'false']);
   expect(notes.preview).toMatch(/Reply from Zz Acme Health → Replied · automatic$/);
   expect(rowInfo(drawers, 'client')).toEqual({ label: 'Client', count: '—', warn: false, preview: 'Not a client yet', action: 'Make client', open: 'false', dense: true });
-  expect(rowInfo(drawers, 'files')).toEqual({ label: 'Files', count: '1', warn: false, preview: 'MSA draft · Nov 1', action: '+ Upload', open: 'false', dense: true });
+  expect(rowInfo(drawers, 'files')).toEqual({ label: 'Files', count: '1', warn: false, preview: 'MSA draft · Nov 1', action: 'Files ▸', open: 'false', dense: true });
   // The open Signals body is the Signals card in bare mode: its content, no second label; the link sits outside the head button.
   const signals = drawers.querySelector('[data-drawer="signals"]');
   expect(signals.querySelector('[data-section="signals"][data-bare]')).toBeInTheDocument();
@@ -273,8 +273,8 @@ test('B3 drawers: seven 40 px rows in order with counts, previews, action links;
   // The row's + Add link opens the To-do capture form under Actions (the same form the To-do button opens).
   fireEvent.click(within(drawers.querySelector('[data-drawer="todos"]')).getByRole('button', { name: '+ Add' }));
   expect(within(headOf(dlg)).getByRole('button', { name: /^To-do/ })).toHaveAttribute('aria-expanded', 'true');
-  // + Upload opens the Files drawer with the upload control inside.
-  fireEvent.click(within(drawers.querySelector('[data-drawer="files"]')).getByRole('button', { name: '+ Upload' }));
+  // "Files ▸" opens the Files drawer with the upload control inside.
+  fireEvent.click(within(drawers.querySelector('[data-drawer="files"]')).getByRole('button', { name: 'Files ▸' }));
   const files = drawers.querySelector('[data-drawer="files"]');
   expect(files.dataset.open).toBe('true');
   expect(within(files).getByLabelText('File kind')).toBeInTheDocument();
@@ -300,7 +300,7 @@ test('D2: a stored choice reopens on the next visit; the live Interest band open
   drawers = await waitFor(() => { const el = dlg.querySelector('[data-company-drawers]'); if (!el) throw new Error('no drawers yet'); return el; });
   expect([...drawers.querySelectorAll('[data-drawer]')].map(r => r.dataset.drawer)).toEqual(DRAWER_ORDER);
   expect(drawers.querySelectorAll('.ui-drawer__action')).toHaveLength(0);
-  expect(within(drawers).queryByRole('button', { name: /Make client|\+ Upload|\+ Contact|\+ Add|\+ Note|Open in People/ })).toBeNull();
+  expect(within(drawers).queryByRole('button', { name: /Make client|Files ▸|\+ Contact|\+ Add|\+ Note|Open in People/ })).toBeNull();
   expect(rowInfo(drawers, 'client').preview).toBe('Not a client yet');
   fireEvent.click(within(drawers.querySelector('[data-drawer="client"]')).getByRole('button', { name: /^Client/ }));
   expect(within(drawers.querySelector('[data-drawer="client"]')).getByText('Not a client yet.')).toBeInTheDocument();

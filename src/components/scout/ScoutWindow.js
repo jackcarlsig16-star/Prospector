@@ -10,13 +10,14 @@ import { OPEN_TASKS, OPEN_ATTENTION } from '../salesAnalytics/goals/goalsApi';
 //   ScoutWindow - a right drawer over the page (640 px; a full sheet on a phone): the thread and a follow-up input.
 //                 Esc or the close button shuts it (onClose(true) = hand focus back to the field); it stays mounted
 //                 while shut, so an ask in flight still lands in the thread.
-//   ScoutPage   - the same thread at the page's width; the header's field is its composer (seed).
+//   ScoutPage   - the same thread at the page's width; the header's field is its composer (seed). facade-v1 P1: the
+//                 nav has no Scout item - the window's "History" opens this page.
 const useThread = (workspace, me) => {
   const options = useMemo(() => [{ id: workspace.id, name: workspace.name, color: workspace.color || null }], [workspace.id, workspace.name, workspace.color]);
   return { scope: workspace.id, scopeOptions: options, allText: workspace.name, onScope: () => {}, viewer: isViewerIn(me, workspace.id, options) };
 };
 
-export default function ScoutWindow({ open, seed, compact, workspace, me, businesses, onOpen, onClose }) {
+export default function ScoutWindow({ open, seed, compact, workspace, me, businesses, onOpen, onClose, onHistory }) {
   const ref = useRef(null);
   const thread = useThread(workspace, me);
   useEffect(() => { if (open) ref.current?.querySelector('.scout-bar input')?.focus(); }, [open, seed?.at]);
@@ -35,6 +36,7 @@ export default function ScoutWindow({ open, seed, compact, workspace, me, busine
         <span className="scout-neon" style={{ display: 'inline-flex' }}><StarGlyph /></span>
         <h2>Scout</h2>
         <span style={{ flex: 1 }} />
+        {onHistory && <button type="button" className="scout-btn" style={{ width: 'auto', padding: '0 8px', fontSize: 13 }} onClick={onHistory} data-scout-history>History ▸</button>}
         <button type="button" className="scout-btn" aria-label="Close Scout" onClick={() => onClose(true)}><ClearGlyph /></button>
       </header>
       <ScoutCommandBar mode="window" {...thread} me={me} businesses={businesses} onOpen={onOpen} stacked={compact} seed={seed} onDone={why => onClose(why !== 'open')} />

@@ -3,15 +3,14 @@ import SidePanel from '../../SidePanel';
 import CallNotesPanel from '../../tasks/CallNotesPanel';
 import { useLinkOptions } from '../../tasks/linkTargets';
 import { laWeekStart } from '../../periods';
-import { goalsApi } from '../goalsApi';
+import { useShellMembers } from '../../shellReads';
 import { memberLookup } from '../goalsUi';
 
 // fathom-notes-v1 F7 - "Review" on a Today row: the Intake review (CallNotesPanel) opened on a stored call note, in
 // the module's right-hand drawer. extractNow: the row said Extract (the note holds no proposal yet).
 export default function NoteReview({ businessId, noteId, extractNow = false, onClose, onAccepted }) {
-  const [members, setMembers] = useState([]);
+  const members = useShellMembers(businessId);
   const [week] = useState(() => laWeekStart());
-  useEffect(() => { goalsApi.members(businessId).then(setMembers).catch(() => setMembers([])); }, [businessId]);
   const lookup = useMemo(() => memberLookup(members), [members]);
   const links = useLinkOptions(businessId, week);
   return (

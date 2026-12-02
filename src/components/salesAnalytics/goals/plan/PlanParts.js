@@ -108,7 +108,7 @@ export function DetailBand({ businessId, row, features, onNav, onOpenFunnel, onN
         <span style={lbl}>How Prospector moves this</span><HowChips ids={row.how} features={features} onNav={onNav} />
         <span style={lbl}>Obstacle</span><span data-plan-obstacle style={{ color: row.obstacle ? SA.soft : SA.faint }}>{row.obstacle || 'None written'}</span>
         <span style={lbl}>Last change</span>
-        <span style={note}>{lastChange(row.last_change)}{row.notes > 0 && <> · <button type="button" onClick={onNotes} style={{ background: 'none', border: 0, padding: 0, color: SA.link, cursor: 'pointer', font: 'inherit', fontSize: 12.5 }}>{row.notes} note{row.notes === 1 ? '' : 's'}</button></>}</span>
+        <span style={note}>{lastChange(row.last_change)}{row.notes > 0 && !onNotes && <> · {row.notes} note{row.notes === 1 ? '' : 's'}</>}{row.notes > 0 && onNotes && <> · <button type="button" onClick={onNotes} style={{ background: 'none', border: 0, padding: 0, color: SA.link, cursor: 'pointer', font: 'inherit', fontSize: 12.5 }}>{row.notes} note{row.notes === 1 ? '' : 's'}</button></>}</span>
       </div>
       {children}
       {row.allocations.map(a => <span key={a.level} data-plan-allocation={a.level} style={{ fontSize: 12.5, color: SA.warn }}>{a.level === 'company' ? 'Verticals' : `${a.level[0].toUpperCase()}${a.level.slice(1)}s`}: {a.line}</span>)}

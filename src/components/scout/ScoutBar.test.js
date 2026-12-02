@@ -164,9 +164,9 @@ test('B5 edge states: no hits (+ Ask anyway), withheld (+ Retry re-asks), daily 
   fireEvent.click(screen.getByRole('button', { name: 'Ask “Clouflare” anyway' }));
   await waitFor(() => expect(r.container.querySelector('[data-scout-edge="withheld"]')).toBeTruthy());
   expect(r.container.textContent).not.toContain('Answer withheld: it contained');
-  fireEvent.click(screen.getByRole('button', { name: 'Retry without contact details' }));
-  await waitFor(() => expect(asked()).toHaveLength(2));
-  expect(JSON.parse(asked()[1][1].body).q).toBe('Clouflare');
+  // facade-v1 (G class 1): "Retry without contact details" re-sent the same question - the panel says what to ask instead
+  expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
+  expect(asked()).toHaveLength(1);
   r.unmount();
 
   replies.ask = () => json(429, { error: 'cap', cap: 40, used: 40 });

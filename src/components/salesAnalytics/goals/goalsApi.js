@@ -58,6 +58,8 @@ const q = params => new URLSearchParams(Object.entries(params).filter(([, v]) =>
 
 export const goalsApi = {
   members: id => call(id, '/members').then(d => d.members),
+  // facade-v1 J-4: one row per nav click - the nav ids only (never a URL, a record or typed text).
+  pageOpen: (id, { tab, view = null }) => call(id, '/page-open', { method: 'POST', body: { tab, view } }),
   // dashboard-v3 Stage 5 - Home's small cards (employers by stage, partners by status + owner, we owe / they owe).
   homeCards: (id, { owner } = {}) => call(id, `/dashboard?${q({ owner })}`),
 
@@ -92,7 +94,6 @@ export const goalsApi = {
   splitPlanGoal: (id, goalId, body) => call(id, `/plan/${goalId}/split`, { method: 'POST', body }).then(sure('children')),
   confirmPlanGoal: (id, goalId, note) => call(id, `/plan/${goalId}/confirm`, { method: 'POST', body: { note: note || null } }).then(sure('event')),
   donePlanGoal: (id, goalId, done) => call(id, `/plan/${goalId}/done`, { method: 'POST', body: { done } }).then(sure('goal')),
-  undoPlanEvent: (id, eventId) => call(id, `/plan/events/${eventId}/undo`, { method: 'POST' }),
   planGoalEvents: (id, goalId) => call(id, `/plan/${goalId}/events`).then(d => d.events),
   planGoalTodos: (id, goalId) => call(id, `/plan/${goalId}/todos`),
   savePlanSettings: (id, body) => call(id, '/plan/settings', { method: 'PUT', body }).then(sure('tolerance')).then(d => d.tolerance),
@@ -247,7 +248,6 @@ export const goalsApi = {
   deprioritize: (id, type, recordId, body) => call(id, `/company/${type}/${recordId}/deprioritize`, { method: 'POST', body }),
   bringBack: (id, type, recordId) => call(id, `/company/${type}/${recordId}/bring-back`, { method: 'POST' }),
   theyReplied: (id, recordId, body) => call(id, `/company/employer/${recordId}/they-replied`, { method: 'POST', body }),
-  setMemberColor: (id, userId, color) => call(id, `/members/${userId}/color`, { method: 'PATCH', body: { color } }),
   notNow: (id, type, recordId, body = {}) => call(id, `/company/${type}/${recordId}/not-now`, { method: 'POST', body }),
   // lead-source-v1 - type = partner | employer | target. source = { source, history }; edit body = the source fields +
   // expect_set_at (409 when it moved); source_kind: null with every field empty clears it (Undo of a first pick).
@@ -297,7 +297,6 @@ export const goalsApi = {
   // REV5 - what counterparts owe us (kind 'waiting' rows; open ones only). No partnerId = every partner.
   // Got it = updateWeekGoal { status: 'done' }; nudge = our own to-do, due today, owned by the clicker.
   waitingRows: (id, partnerId) => call(id, `/tasks?${q({ link_type: 'partner', link_id: partnerId, kind: 'waiting' })}`).then(d => d.tasks.filter(t => t.status === 'open')),
-  nudgeWaiting: (id, rowId) => call(id, `/waiting/${rowId}/nudge`, { method: 'POST', body: {} }).then(d => ({ ...d.todo, event_id: d.event?.id || null })),
 
   createStep: (id, goalId, body) => call(id, `/week/${goalId}/steps`, { method: 'POST', body }).then(d => d.step),
   updateStep: (id, stepId, body) => call(id, `/steps/${stepId}`, { method: 'PATCH', body }).then(d => d.step),

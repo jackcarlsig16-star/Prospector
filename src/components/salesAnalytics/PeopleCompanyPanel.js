@@ -37,6 +37,6 @@ export default function PeopleCompanyPanel({ businessId, person, canEdit, member
   return (
     <CompanyPanel businessId={businessId} row={row} canEdit={canEdit} members={members} meId={meId}
       onStar={star} onPatch={patch => setRows(rs => rs.map(x => (`${x.type}-${x.id}` === key ? { ...x, ...patch } : x)))} onChanged={reload} onToast={onToast}
-      onConvert={async created => { await reload(); setKey(`${created.type}-${created.id}`); }} onClose={onClose} onOpenFull={() => onOpenFull(row)} />
+      onConvert={async created => { await reload(); setKey(`${created.type}-${created.id}`); }} onClose={onClose} onOpenFull={onOpenFull ? () => onOpenFull(row) : undefined} />
   );
 }

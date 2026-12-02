@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SA, SA_TYPE, SA_SHAPE, SA_THEME_CSS, SA_THEME_CLASS, saSans } from '../theme';
 import { laWeekStart, laDateString } from '../periods';
 import { roleAtLeast } from '../../../constants/roles';
-import { fetchMe } from '../../../utils/authSession';
+import { useShellMe, useShellMembers, useShellTodayBadge } from '../shellReads';
 import { goalsApi, TODOS_CHANGED, OPEN_GOALS_WEEK, OPEN_TASKS, OPEN_GOALS_TARGET, OPEN_ATTENTION } from '../goals/goalsApi';
 import { fetchFlags, completeFlag, dropFlag, reassignFlag, announceFlagsChanged, FLAGS_CHANGED } from '../huddleApi';
 import { memberLookup, labelStyle, ErrorNote, ShowingChip } from '../goals/goalsUi';
@@ -41,8 +41,7 @@ function Badge({ n }) {
 export default function TaskDrawer({ businessId, compact, onOpenGoals }) {
   const [open, setOpen] = useState(readOpen);
   const [week] = useState(() => laWeekStart());
-  const [me, setMe] = useState(null);
-  const [members, setMembers] = useState([]);
+  const me = useShellMe();
   const [todos, setTodos] = useState([]);
   const [flags, setFlags] = useState([]);
   const [filter, setFilter] = useState('me');
@@ -65,21 +64,28 @@ export default function TaskDrawer({ businessId, compact, onOpenGoals }) {
   // REV5 - what counterparts owe us, across partners; never mixed into our to-dos.
   const loadWaiting = useCallback(() => goalsApi.waitingRows(businessId).then(setWaiting).catch(() => setWaiting([])), [businessId]);
   // actions-v2 A7: the badge is Today's - the member's rows due or overdue plus those at a pinned or P1 company.
-  const [badge, setBadge] = useState(0);
-  const loadBadge = useCallback(() => goalsApi.today(businessId, { owner: 'me' }).then(d => setBadge(d.badge || 0)).catch(() => setBadge(0)), [businessId]);
+  // facade-v1 P3: the shell's badge when the shell is there (one read for the nav and this drawer); the drawer's own
+  // read only without it. The lists load when the drawer OPENS, never while it is shut.
+  const shellBadge = useShellTodayBadge(businessId);
+  const [ownBadge, setOwnBadge] = useState(0);
+  const badge = shellBadge ?? ownBadge;
+  const hasShellBadge = shellBadge !== null;
+  const loadBadge = useCallback(() => (hasShellBadge ? Promise.resolve() : goalsApi.today(businessId, { owner: 'me' }).then(d => setOwnBadge(d.badge || 0)).catch(() => setOwnBadge(0))), [businessId, hasShellBadge]);
+  const members = useShellMembers(businessId, { onError: e => setError(e.message) });
 
   useEffect(() => {
-    fetchMe().then(setMe).catch(() => setMe(null));
-    goalsApi.members(businessId).then(setMembers).catch(e => setError(e.message));
-  }, [businessId]);
+    loadBadge();
+    window.addEventListener(TODOS_CHANGED, loadBadge);
+    return () => window.removeEventListener(TODOS_CHANGED, loadBadge);
+  }, [loadBadge]);
   useEffect(() => {
-    load(); loadWaiting(); loadBadge();
+    if (!open) return undefined;
+    load(); loadWaiting();
     window.addEventListener(TODOS_CHANGED, load);
     window.addEventListener(TODOS_CHANGED, loadWaiting);
-    window.addEventListener(TODOS_CHANGED, loadBadge);
     window.addEventListener(FLAGS_CHANGED, load);
-    return () => { window.removeEventListener(TODOS_CHANGED, load); window.removeEventListener(TODOS_CHANGED, loadWaiting); window.removeEventListener(TODOS_CHANGED, loadBadge); window.removeEventListener(FLAGS_CHANGED, load); };
-  }, [load, loadWaiting, loadBadge]);
+    return () => { window.removeEventListener(TODOS_CHANGED, load); window.removeEventListener(TODOS_CHANGED, loadWaiting); window.removeEventListener(FLAGS_CHANGED, load); };
+  }, [open, load, loadWaiting]);
   useEffect(() => {
     // detail.paste (actions-home-attention-v1 Quick add) opens straight on the call-notes panel.
     const onOpenTasks = e => { setLinkFilter(e.detail.link || null); setFilter(e.detail.filter || 'team'); setView(['targets', 'suggested', 'waiting', 'signals'].includes(e.detail.view) ? e.detail.view : 'tasks'); setOpen(true); if (e.detail.paste) setPasting(true); };

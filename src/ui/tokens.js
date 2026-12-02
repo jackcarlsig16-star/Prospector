@@ -307,3 +307,24 @@ export const KIT_EDITABLE = { height: 26, padX: 6, pencil: 11, dateWidth: 118 };
 // partner-details-drawers-v1 - Drawer: the header row of a folded section
 // (label · summary · count · Show ▸ / Hide ▾) and the gap to its body.
 export const KIT_DRAWER = { headHeight: 36, gap: 8 };
+
+// facade-v1 P10 - Kit v2 "loose on purpose" (specs/design/kit-v2/, rulings Dec 1 22:20): four ways to separate things
+// (faded line · hairline · outlined box · filled card) and three control shapes (round · soft · square). Dark only.
+// A page opts in whole with <KitPage version={2}>; a page without it stays kit v1.
+export const KIT2 = {
+  ground: '#0B0D10', track: '#12161B', raise: '#2E3540', text: '#E9ECF0', body: '#C9D0D9', muted: '#A8B2C0', link: '#AFC0FF', accent: '#8FA8FF',
+  line: 'rgba(120,130,144,.42)', hairline: 'rgba(120,130,144,.20)', good: '#3DD68C', gap: '#F2B544', scout: '#FF8A3D', teal: '#23B09F',
+  radius: { box: 10, card: 16, soft: 8, softInner: 5, round: 999, square: 0 },
+  control: { height: 34, tag: 22, seg: 26 },
+};
+// The mono eyebrow and the "where you are" bar carry the workspace's own colour; a colour too dark to read on the
+// ground is lifted toward white until it reaches 4.5:1 (the hue is kept).
+const k2rgb = hex => hex.replace('#', '').match(/../g).map(h => parseInt(h, 16));
+const k2lum = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const kit2Contrast = (a, b) => { const [hi, lo] = [k2lum(k2rgb(a)), k2lum(k2rgb(b))].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+export function kit2Ink(hex, ground = KIT2.ground) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return KIT2.muted;
+  let c = k2rgb(hex);
+  for (let i = 0; i < 20 && kit2Contrast('#' + c.map(v => v.toString(16).padStart(2, '0')).join(''), ground) < 4.5; i++) c = c.map(v => Math.round(v + (255 - v) * 0.12));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}

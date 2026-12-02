@@ -10,7 +10,7 @@ import { goalsApi, OPEN_GOALS_WEEK, OPEN_GOALS_TARGET, OPEN_PIPELINE_RECORD, PAG
 import { laDateString } from './periods';
 import { roleAtLeast } from '../../constants/roles';
 import { pageloadSync } from './salesApi';
-import { fetchMe } from '../../utils/authSession';
+import { useShellMe } from './shellReads';
 import { TABS, DEFAULT_VIEW, readNav, writeNav, normalizeNav, readOpenParam, subViewsFor } from './salesNav';
 import { onScoutOpen } from '../scout/scoutOpen';
 import { FRAME_ROW_HEIGHT, FRAME_TOOLS_ID, FRAME_CSS } from './salesFrame';
@@ -80,7 +80,7 @@ export default function SalesAnalyticsTab({ businessId }) {
   const [huddleTarget, setHuddleTarget] = useState(null); // { feed } | { flags } from a Goals number
   const [goalsTarget, setGoalsTarget] = useState(null); // { target } a Huddle / Analytics number opens in Goals
   const [pipelineTarget, setPipelineTarget] = useState(null); // { key, section, n } a record the header "+" added (one-plus-button-v1)
-  const [me, setMe] = useState(null);
+  const me = useShellMe();
   // dashboard-v3 A7 (REVISABLE): Pipeline › Campaigns stays hidden until a campaign is filed (campaign-tracking-v1: an
   // Apollo sequence one of the workspace's mailboxes sent); when it first shows,
   // a dot marks it until it is opened once. localStorage key (per browser): prospector_campaigns_seen_<businessId> = '1'.
@@ -98,8 +98,6 @@ export default function SalesAnalyticsTab({ businessId }) {
     if (n.view) setViews(vs => (vs[n.tab] === n.view ? vs : { ...vs, [n.tab]: n.view }));
   }, []);
   useEffect(() => { writeNav(tab, view); }, [tab, view]);
-
-  useEffect(() => { let live = true; Promise.resolve().then(() => fetchMe()).then(who => { if (live) setMe(who); }).catch(() => {}); return () => { live = false; }; }, [businessId]);
 
   useEffect(() => {
     const open = () => { setGoalsTarget(null); nav('actions'); };
@@ -166,7 +164,7 @@ export default function SalesAnalyticsTab({ businessId }) {
     <div className="no-print" data-sales-frame data-frame-rows={phone ? 2 : 1} data-campaigns={campaignCount ?? 'loading'} style={{ display: 'flex', marginBottom: 16, minWidth: 0, borderBottom: subViews ? `1px solid ${ui.subTabRule}` : undefined,
       ...(phone ? { flexDirection: 'column', alignItems: 'stretch', gap: 0, minHeight: FRAME_ROW_HEIGHT } : { height: FRAME_ROW_HEIGHT, alignItems: subViews ? 'flex-end' : 'center', gap: 12 }) }}>
       <div data-sales-subviews style={{ display: 'flex', alignItems: 'flex-end', minWidth: 0, minHeight: 36, marginBottom: subViews && !phone ? -1 : 0 }}>
-        {subViews && <Tabs level="sub" label={`${TABS.find(([id]) => id === tab)[1]} views`} items={subViews.map(([id, label]) => ({ id, label: subLabel(id, label), icon: SUB_VIEW_ICON[id] }))} value={view} onChange={v => { if (v === 'campaigns' && !campaignsSeen) { setCampaignsSeen(true); try { localStorage.setItem(`prospector_campaigns_seen_${businessId}`, '1'); } catch { /* private mode */ } } nav(tab, v); setHuddleTarget(null); }} />}
+        {subViews && <Tabs level="sub" label={`${TABS.find(([id]) => id === tab)[1]} views`} items={subViews.map(([id, label]) => ({ id, label: subLabel(id, label), icon: SUB_VIEW_ICON[id] }))} value={view} onChange={v => { if (v === 'campaigns' && !campaignsSeen) { setCampaignsSeen(true); try { localStorage.setItem(`prospector_campaigns_seen_${businessId}`, '1'); } catch { /* private mode */ } } if (canEdit && v !== view) goalsApi.pageOpen(businessId, { tab, view: v }).catch(() => {}); nav(tab, v); setHuddleTarget(null); }} />}
       </div>
       <div id={FRAME_TOOLS_ID} />
     </div>

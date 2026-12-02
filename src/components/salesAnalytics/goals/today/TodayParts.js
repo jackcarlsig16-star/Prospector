@@ -72,7 +72,8 @@ export function DueCell({ row, today, canEdit, onSetDate }) {
 }
 export const FromCell = ({ source }) => { const [label, d] = SOURCE[source] || SOURCE.manual; return <span className="td-og" title={`From: ${label}`} role="img" aria-label={`From: ${label}`}><Svg d={d} /></span>; };
 // D30: the row's one verb. It opens Scout's work panel on the row (filled while open); nothing is generated before the click.
-export const Verb = ({ row, open, onClick }) => <button type="button" className="td-vb" aria-expanded={open} aria-label={`${VERB_LABEL[row.verb]}: ${row.text}`} onClick={onClick} data-today-verb={row.verb}><Svg d={SPARK} size={12} />{VERB_LABEL[row.verb]}</button>;
+// facade-v1 (G class 1): "Find people" ran no search - a row whose verb is find_people shows no verb button.
+export const Verb = ({ row, open, onClick }) => row.verb !== 'find_people' && <button type="button" className="td-vb" aria-expanded={open} aria-label={`${VERB_LABEL[row.verb]}: ${row.text}`} onClick={onClick} data-today-verb={row.verb}><Svg d={SPARK} size={12} />{VERB_LABEL[row.verb]}</button>;
 export const Check = ({ row, onDone }) => <button type="button" className="td-ck" aria-label={`Done: ${row.text}`} onClick={onDone} data-today-done><Svg d={CHECK} size={12} /></button>;
 export const MoreButton = ({ row, open, onClick, buttonRef }) => <button type="button" ref={buttonRef} className="td-mb" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${row.text}`} onClick={onClick} data-today-more><Svg d={DOTS} size={16} sw={2.2} /></button>;
 

@@ -13,6 +13,7 @@ import { TaskModal } from './components/TaskPanel';
 import HomePage from './components/HomePage';
 import AppShell, { SettingsFrame, ComingSoon } from './shell/AppShell';
 import { useWorkspaceShell } from './components/useWorkspaceShell';
+import { ShellReads } from './components/salesAnalytics/shellReads';
 import QuickCapture from './components/salesAnalytics/capture/QuickCapture';
 import ConnectionsPage from './components/ConnectionsPage';
 import BugReporter from './components/BugReporter';
@@ -141,6 +142,9 @@ export default function App({ me }) {
     }catch{return [];}
   });
   const [accsLoaded,setAccsLoaded]=useState(false);
+  // facade-v1 P3: the old accounts model (accounts, projects, campaigns, frontier) is not read while a sales
+  // workspace is the open page - it never shows there. The reads start the first time any other page is on screen.
+  const [legacyReads,setLegacyReads]=useState(false);
   useEffect(()=>{
     // ── SAFETY LAYERS — always run, never gated ────────────────────────
     // Both writes here back up PRIOR state or mirror existing localStorage;
@@ -669,6 +673,7 @@ export default function App({ me }) {
 
   // On mount: load from Supabase if enabled, then unlock sync effects
   useEffect(()=>{
+    if(!legacyReads)return;
     const init=async()=>{
       if(isSupabaseEnabled()){
         const [users,items]=await Promise.all([getTeamUsers(),getFrontier()]);
@@ -742,7 +747,8 @@ export default function App({ me }) {
       }
     };
     init();
-  },[]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[legacyReads]);
 
   // Real-time subscriptions removed — caused infinite read/write loop.
   // Supabase saves on explicit user actions; pull-to-sync via manual refresh or page load.
@@ -758,6 +764,7 @@ export default function App({ me }) {
   //   Admin (no impersonation)       → [self + all teammates]    (union, RO)
   //   Owner/Admin impersonating      → falls through to impersonated role
   useEffect(()=>{
+    if(!legacyReads)return;
     if(!user?.email){ setAccsLoaded(true); return; }
     if(!isSupabaseEnabled()){ setAccsLoaded(true); return; }
     const bl=JSON.parse(localStorage.getItem("prospector_removed_accounts")||"[]");
@@ -836,7 +843,7 @@ export default function App({ me }) {
       setAccsLoaded(true);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[user?.email, user?.id, user?.role,
+  },[legacyReads, user?.email, user?.id, user?.role,
      viewAs?.id, viewAs?.role, viewAs?.email,
      teamUsers.length, user?.assignedAEs?.length]);
 
@@ -953,14 +960,14 @@ export default function App({ me }) {
   // legacy rows that predate business_id as "Unassigned".
   const [myProjects, setMyProjects] = useState([]);
   useEffect(() => {
-    if (!user?.email) { return; }
+    if (!user?.email || !legacyReads) { return; }
     let cancelled = false;
     getProjects().then(projects => {
       if (cancelled) return;
       setMyProjects(projects);
     });
     return () => { cancelled = true; };
-  }, [user?.email]);
+  }, [user?.email, legacyReads]);
 
   // campaign-layer-v1 — same prop-drilled-from-App.js pattern as myProjects
   // above. Campaigns have no owner_email of their own (nested under a
@@ -1011,6 +1018,8 @@ export default function App({ me }) {
   const [digestOpen, setDigestOpen] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
   const [businessesLoading, setBusinessesLoading] = useState(true);
+  const onSalesWorkspace = page === 'business-detail' && !!activeBusiness?.features?.goals_sales;
+  useEffect(() => { if (!businessesLoading && !onSalesWorkspace) setLegacyReads(true); }, [businessesLoading, onSalesWorkspace]);
   useEffect(() => {
     if (!user?.email) { setBusinessesLoading(false); return; }
     let cancelled = false;
@@ -1258,6 +1267,7 @@ export default function App({ me }) {
   // Settings (the entry's WORKSPACE / ADMIN groups) frames whichever page is the open one.
   const settingsWrap=el=>ws.inSettings&&ws.settings?<SettingsFrame groups={ws.settings.groups} active={ws.settings.active} onGo={ws.settings.onGo}>{el}</SettingsFrame>:el;
   return(
+    <ShellReads.Provider value={ws.reads}>
     <AppShell {...ws.shell}>
       <div style={{ minWidth:0 }}>
         <AssayBanner unscored={accsLoaded ? unscoredCount : 0} onScore={scoreUnscored}
@@ -1311,14 +1321,15 @@ export default function App({ me }) {
         </Suspense>
       </div>
       {ws.entry&&activeBusiness&&ws.mayAdd&&<QuickCapture key={`capture-${activeBusiness.id}`} hideTrigger businessId={activeBusiness.id} features={activeBusiness.features} activeUser={activeUser} onSaveNuggets={setNuggets} compact={compact}/>}
-      {ws.entry&&activeBusiness&&ws.scout.seed&&<ScoutWindow key={`scout-window-${activeBusiness.id}`} open={ws.scout.open} seed={ws.scout.seed} compact={compact} workspace={activeBusiness} me={me} businesses={myBusinesses} onOpen={openScoutItem} onClose={ws.scout.close}/>}
+      {ws.entry&&activeBusiness&&ws.scout.seed&&<ScoutWindow key={`scout-window-${activeBusiness.id}`} open={ws.scout.open} seed={ws.scout.seed} compact={compact} workspace={activeBusiness} me={me} businesses={myBusinesses} onOpen={openScoutItem} onClose={ws.scout.close} onHistory={ws.scout.history}/>}
       {showTasks&&<TaskDrawer key={activeBusiness.id} businessId={activeBusiness.id} compact={compact} onOpenGoals={()=>setBusinessPage('sales-analytics')}/>}
       {taskModal!==null&&<TaskModal task={taskModal} accounts={accounts} onSave={handleSaveTask} onClose={()=>setTaskModal(null)}/>}
       {profileOpen&&<ProfilePanel user={user} accounts={accounts} tasks={tasks} snapshots={snapshots} stats={stats} earnedBadges={earnedBadges} score={appBreakdown?.score||0} grade={appBreakdown?.grade||"—"} gradeColor={appBreakdown?.c||C.dim} diamonds={diamonds} winsLog={winsLog} onClose={()=>setProfileOpen(false)}/>}
       <BadgeToast badge={badgeToast} onDismiss={()=>setBadgeToast(null)}/>
 
-      <DailyDigest open={digestOpen} setOpen={setDigestOpen} hideTrigger accounts={accounts} tasks={tasks} firstName={firstName} onNav={navTo} onUpdateTask={handleUpdateTask} onCreateTask={task=>setTasks(ts=>[task,...ts])}/>
-      <BugReporter open={bugOpen} setOpen={setBugOpen} hideTrigger page={page} reporterName={user?.name||"AE"}/>
+      {!ws.entry&&<DailyDigest open={digestOpen} setOpen={setDigestOpen} hideTrigger accounts={accounts} tasks={tasks} firstName={firstName} onNav={navTo} onUpdateTask={handleUpdateTask} onCreateTask={task=>setTasks(ts=>[task,...ts])}/>}
+      {!ws.entry&&<BugReporter open={bugOpen} setOpen={setBugOpen} hideTrigger page={page} reporterName={user?.name||"AE"}/>}
     </AppShell>
+    </ShellReads.Provider>
   );
 }

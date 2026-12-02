@@ -144,7 +144,7 @@ export default function ScorecardView({ businessId, isOwner, canEdit = false, to
     <>
       <Segmented label="Month" items={months.map(m => ({ id: m, label: shortMonth(m) }))} value={month} onChange={setMonth} />
       {!phone && <Btn onClick={() => window.print()}>Print</Btn>}
-      {isOwner && !phone && <Btn primary onClick={() => document.getElementById('scorecard-first-goal')?.focus()} title="Goals are typed in place: click any goal cell">{setGoalsLabel}</Btn>}
+      {isOwner && !phone && <Btn primary onClick={() => { const cell = document.getElementById('scorecard-first-goal'); cell?.scrollIntoView?.({ block: 'center' }); cell?.querySelector('button')?.click(); }} title="Goals are typed in place: click any goal cell">{setGoalsLabel}</Btn>}
     </>,
     toolsSlot,
   );

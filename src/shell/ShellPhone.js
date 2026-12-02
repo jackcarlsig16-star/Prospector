@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import Icon from './icons';
-import { WorkspaceSwitcher } from './ShellNav';
+import { WorkspaceList } from './ShellNav';
+import Popover from '../ui/overlay/Popover';
 
 // app-shell-v2 S5 - the phone shell (under 900 px): a 52 px top bar (workspace, Needs attention as a number, + as an
 // icon), the page, and 64 px bottom tabs - up to three of the workspace's items, the centre button that opens the one
 // search full screen, and More (the rest of the nav, the workspace switch, the account). Every target is 44 px or more.
+// facade-v1 P2: More is the one Popover in its phone shape, a bottom sheet.
 export function PhoneTop({ workspace, attention, onAddTodo, title }) {
   return (
     <header className="sh-phonetop" data-shell-header="phone">
@@ -17,37 +19,33 @@ export function PhoneTop({ workspace, attention, onAddTodo, title }) {
 }
 
 export function MoreSheet({ workspace, role, workspaces, items, active, user, menu, onGo, onPickWorkspace, onAllWorkspaces, onClose }) {
-  const ref = useRef(null);
   const [switching, setSwitching] = useState(false);
   const [account, setAccount] = useState(false);
-  useEffect(() => { ref.current?.querySelector('button')?.focus(); }, []);
   return (
-    <>
-      <div className="sh-scrim" style={{ zIndex: 94 }} onClick={onClose} />
-      <div ref={ref} className="sh-sheet" role="dialog" aria-modal="true" aria-label="More" onKeyDown={e => { if (e.key === 'Escape') onClose(); }} data-shell-more>
-        <div aria-hidden="true" style={{ width: 36, height: 4, borderRadius: 999, background: '#6B7480', margin: '0 auto 12px' }} />
-        <div style={{ position: 'relative' }}>
-          <button type="button" className="sh-wscard" aria-haspopup="listbox" aria-expanded={switching} onClick={() => setSwitching(o => !o)}>
-            <span className="sh-av">{workspace ? (workspace.name || '?')[0].toUpperCase() : <Icon name="grid" size={13} />}</span>
-            <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 600, display: 'block' }}>{workspace?.name || 'All workspaces'}</span><span className="sh-note">{[role, 'switch workspace'].filter(Boolean).join(' · ')}</span></span>
-            <span style={{ color: 'var(--sh-dim)', display: 'inline-flex' }}><Icon name="switch" size={14} /></span>
-          </button>
-          {switching && <WorkspaceSwitcher workspaces={workspaces} activeId={workspace?.id || null} style={{ position: 'static', width: '100%', marginBottom: 8 }} onClose={() => setSwitching(false)}
-            onPick={w => { onClose(); onPickWorkspace(w); }} onAll={() => { onClose(); onAllWorkspaces(); }} />}
+    <Popover compact label="More" onClose={onClose} data-shell-more>
+      <div aria-hidden="true" style={{ width: 36, height: 4, borderRadius: 999, background: '#6B7480', margin: '0 auto 12px' }} />
+      <button type="button" className="sh-wscard" aria-haspopup="listbox" aria-expanded={switching} onClick={() => setSwitching(o => !o)}>
+        <span className="sh-av">{workspace ? (workspace.name || '?')[0].toUpperCase() : <Icon name="grid" size={13} />}</span>
+        <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 600, display: 'block' }}>{workspace?.name || 'All workspaces'}</span><span className="sh-note">{[role, 'switch workspace'].filter(Boolean).join(' · ')}</span></span>
+        <span style={{ color: 'var(--sh-dim)', display: 'inline-flex' }}><Icon name="switch" size={14} /></span>
+      </button>
+      {switching && (
+        <div role="listbox" aria-label="Switch workspace" className="sh-menu" style={{ marginBottom: 8 }} data-shell-switcher>
+          <WorkspaceList workspaces={workspaces} activeId={workspace?.id || null} onPick={w => { onClose(); onPickWorkspace(w); }} onAll={() => { onClose(); onAllWorkspaces(); }} />
         </div>
-        {items.map(it => (
-          <button key={it.id} type="button" className="sh-sheetrow" aria-current={active === it.id ? 'page' : undefined} onClick={() => { onClose(); onGo(it); }} data-nav-item={it.id}>
-            {it.icon ? <Icon name={it.icon} size={18} /> : <span className="sh-glyph" aria-hidden="true">{it.glyph || '•'}</span>}{it.label}
-            <small>{it.soon ? 'soon' : it.badge > 0 ? it.badge : it.hint || ''}</small>
-          </button>
-        ))}
-        <button type="button" className="sh-sheetrow" style={{ height: 56, borderBottom: 0 }} aria-expanded={account} onClick={() => setAccount(a => !a)}>
-          <span className="sh-ua" style={user.color ? { background: user.color } : undefined}>{user.initials}</span>
-          <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 500, display: 'block', fontSize: 14 }}>{user.name}</span><span className="sh-note">{menu.filter(m => m !== 'sep').slice(0, 2).map(m => m.label).join(' · ')} · Sign out</span></span>
+      )}
+      {items.map(it => (
+        <button key={it.id} type="button" className="sh-sheetrow" aria-current={active === it.id ? 'page' : undefined} onClick={() => { onClose(); onGo(it); }} data-nav-item={it.id}>
+          {it.icon ? <Icon name={it.icon} size={18} /> : <span className="sh-glyph" aria-hidden="true">{it.glyph || '•'}</span>}{it.label}
+          <small>{it.soon ? 'soon' : it.badge > 0 ? it.badge : it.hint || ''}</small>
         </button>
-        {account && <div role="menu" aria-label="Account">{menu.filter(m => m !== 'sep').map(m => <button key={m.id} type="button" role="menuitem" className="sh-sheetrow" style={{ height: 44, fontSize: 14, paddingLeft: 44 }} onClick={() => { onClose(); m.onClick(); }}>{m.label}</button>)}</div>}
-      </div>
-    </>
+      ))}
+      <button type="button" className="sh-sheetrow" style={{ height: 56, borderBottom: 0 }} aria-expanded={account} onClick={() => setAccount(a => !a)}>
+        <span className="sh-ua" style={user.color ? { background: user.color } : undefined}>{user.initials}</span>
+        <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 500, display: 'block', fontSize: 14 }}>{user.name}</span><span className="sh-note">{menu.filter(m => m !== 'sep').map(m => m.label).join(' · ')}</span></span>
+      </button>
+      {account && <div role="menu" aria-label="Account">{menu.filter(m => m !== 'sep').map(m => <button key={m.id} type="button" role="menuitem" className="sh-sheetrow" style={{ height: 44, fontSize: 14, paddingLeft: 44 }} onClick={() => { onClose(); m.onClick(); }}>{m.label}</button>)}</div>}
+    </Popover>
   );
 }
 

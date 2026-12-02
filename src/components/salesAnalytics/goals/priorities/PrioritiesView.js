@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA } from '../../theme';
 import { goalsApi } from '../goalsApi';
+import { useShellMembers } from '../../shellReads';
 import { pinAct } from '../pinStar';
 import { SOURCE_THEME_CSS } from '../../palette';
 import useMediaQuery from '../../../../utils/useMediaQuery';
@@ -64,7 +65,7 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
   const [showTrend, setShowTrend] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [members, setMembers] = useState([]);
+  const members = useShellMembers(businessId);
   const [reach, setReach] = useState(null); // homelover-flow-v1 F6: '<type>:<id>' -> { known, reached, ... } (GET goals/reach, once per load)
   const [board, setBoard] = useState(null); // the Pipeline rows (lazy) - the company window opens by their key
   const [selectedKey, setSelectedKey] = useState(null);
@@ -95,7 +96,6 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
   const effectiveView = view || (phone ? 'table' : 'dots');
 
   useEffect(() => { setToolsSlot(document.getElementById(FRAME_TOOLS_ID)); }, []);
-  useEffect(() => { goalsApi.members(businessId).then(setMembers).catch(() => setMembers([])); }, [businessId]);
   useEffect(() => { goalsApi.composeStatus(businessId).then(setCompose).catch(() => setCompose(null)); }, [businessId]);
   useEffect(() => { goalsApi.scoreViews(businessId).then(setViews).catch(() => setViews([])); }, [businessId]);
   useEffect(() => { writePrefs({ y, view: view || undefined, names, height, rings, yfit }); }, [y, view, names, height, rings, yfit]);
@@ -113,7 +113,8 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
   }, [chartEl]);
   const load = useCallback(() => goalsApi.scores(businessId, filterParams(filters)).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId, filters]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { goalsApi.reachAll(businessId).then(setReach).catch(() => setReach(null)); }, [businessId, data?.computed_at]);
+  // once per load: after the scores are in (it re-reads when they are recomputed), not once before and once after
+  useEffect(() => { if (data) goalsApi.reachAll(businessId).then(setReach).catch(() => setReach(null)); }, [businessId, data?.computed_at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPage(0); }, [filters, topN]);
   const loadBoard = useCallback(() => goalsApi.pipelineBoard(businessId, true).then(setBoard).catch(e => setToast({ text: e.message })), [businessId]);
   const reloadAll = useCallback(() => { load(); if (board) loadBoard(); }, [load, board, loadBoard]);
@@ -304,7 +305,7 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
       {composeFor && <ComposePanel businessId={businessId} row={composeFor} onClose={() => { setComposeFor(null); goalsApi.composeStatus(businessId).then(setCompose).catch(() => {}); }} onToast={setToast} />}
       {panelRow && (
         <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={reloadAll} onToast={setToast}
-          onConvert={reloadAll} onClose={() => setPanelKey(null)} onOpenFull={() => setPanelKey(null)} onOpenPeople={onOpenPeople && (c => { setPanelKey(null); onOpenPeople(c); })} />
+          onConvert={reloadAll} onClose={() => setPanelKey(null)} onOpenPeople={onOpenPeople && (c => { setPanelKey(null); onOpenPeople(c); })} />
       )}
       {panelKey && !panelRow && board && <span style={{ fontSize: 12, color: SA.muted }}>That company is not on the Pipeline board any more - recompute to refresh the ranking.</span>}
       {toast && createPortal(

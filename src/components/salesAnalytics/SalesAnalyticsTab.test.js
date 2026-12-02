@@ -57,20 +57,20 @@ test('Pipeline and Dashboard sub-views render as Tabs level="sub" with icons; pi
   expect(new URLSearchParams(window.location.search).get('view')).toBe('people');
 
   // app-shell-v2 D11 / Q3: no tab strip here - the shell's nav moves the page (the same event a Scout open sends);
-  // Home is its own nav item, so the Dashboard's sub-tabs are the views beside it and Home shows none.
+  // facade-v1 P1: Home IS the dashboard tab - Overview carries the same sub-tab bar as every other view (a way back).
   expect(document.querySelector('[data-sales-tabrow]')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Dashboard' })).toBeNull();
   act(() => announceOpen({ page: 'sales', params: { tab: 'dashboard', view: 'overview' } }));
-  expect(screen.queryByRole('tablist', { name: 'Dashboard views' })).toBeNull();
+  expect(within(screen.getByRole('tablist', { name: 'Home views' })).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   expect(new URLSearchParams(window.location.search).get('view')).toBe('overview');
   act(() => announceOpen({ page: 'sales', params: { tab: 'dashboard', view: 'analytics' } }));
-  const dash = screen.getByRole('tablist', { name: 'Dashboard views' });
-  expect(within(dash).getAllByRole('tab').map(t => t.textContent)).toEqual(['Email', 'Scorecard', 'Sources', 'Calls', 'Funnel', 'Plan']);
+  const dash = screen.getByRole('tablist', { name: 'Home views' });
+  expect(within(dash).getAllByRole('tab').map(t => t.textContent)).toEqual(['Overview', 'Email', 'Scorecard', 'Sources', 'Calls', 'Funnel', 'Plan']);
   expect(within(dash).getAllByRole('tab').every(t => t.querySelector('svg'))).toBe(true);
   fireEvent.click(within(dash).getByRole('tab', { name: 'Sources' }));
   const q = new URLSearchParams(window.location.search);
   expect([q.get('tab'), q.get('view')]).toEqual(['dashboard', 'sources']);
-  await screen.findByRole('tablist', { name: 'Dashboard views' });
+  await screen.findByRole('tablist', { name: 'Home views' });
 });
 
 test('dashboard-v3 A7: Campaigns shows once a campaign exists, with a "new" dot until it is opened once (prospector_campaigns_seen_<id>)', async () => {

@@ -424,7 +424,7 @@ test('D38 failure: the pane says what failed and offers Try again; the Claude pa
   expect(panel().querySelector('[data-work-nopack]')).not.toBeNull();
 });
 
-test('D40 the five verbs: Prep call shows a brief, Find people lists the stored people with Add and Draft (no search), Next steps has no middle pane; Draft reply is a draft', async () => {
+test('D40 the verbs: Prep call shows a brief, a Find people row has no verb button, Next steps has no middle pane; Draft reply is a draft', async () => {
   const v = view();
   v.groups[1].rows[1] = { ...v.groups[1].rows[1], verb: 'find_people' };
   v.groups[0].rows[2] = { ...v.groups[0].rows[2], verb: 'next_steps' };
@@ -440,23 +440,9 @@ test('D40 the five verbs: Prep call shows a brief, Find people lists the stored 
   fireEvent.click(within(panel().querySelector('[data-work-pane="middle"]')).getByRole('button', { name: 'Copy' }));
   await waitFor(() => expect(clip).toHaveBeenCalledWith('Who: Qubika.\nWhy now: 4 visits.\nAsk: three questions.'));
   expect(await screen.findByText('Brief copied. Mark it done when it’s sent.')).toBeInTheDocument();
-  // Find people: stored people only; Draft re-calls for that person, Add is Scout's Add task card for them
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t5', verb: 'find_people', draft: undefined, steps: [], usage: { calls: 0, cost_usd: null, cap: null }, people: [{ key: 'person:x1', name: 'Frank Wagner', title: 'Benefits Manager', heat: 12, heat_band: 'warm', buyer: true }, { key: 'person:x2', name: 'Mo Earley', title: null, heat: null, heat_band: null, buyer: false }] }));
-  fireEvent.click(verbOf('Find the benefits lead'));
-  await waitFor(() => expect(panel().querySelectorAll('[data-work-person]').length).toBe(2));
-  expect(panel().querySelector('[data-work-person="person:x1"]')).toHaveTextContent(/^Frank Wagner.*Benefits Manager · a buyer title/);
-  expect(panel().querySelector('[data-work-person="person:x2"]')).toHaveTextContent('no title stored');
-  expect(panel().querySelector('[data-work-cost]')).toBeNull();
-  scoutApi.plan.mockResolvedValue({ ...CARD('add_task', ['Reach out to Frank Wagner']), fields: { task: 'Reach out to Frank Wagner', linked_to: 'Flowserve', linked_detail: 'Employer', owner: 'Jack', due: TODAY, due_note: 'no date said - due today' } });
-  fireEvent.click(within(panel()).getByRole('button', { name: 'Add a to-do for Frank Wagner' }));
-  await waitFor(() => expect(scoutApi.plan).toHaveBeenLastCalledWith(expect.objectContaining({ verb: 'add_task', text: 'add a task to reach out to Frank Wagner', keys: ['people:person:x1'] })));
-  // the card shows inside the panel, nothing written before Confirm
-  await waitFor(() => expect(panel().querySelector('[data-scout-taskcard]')).not.toBeNull());
-  expect(scoutApi.act).not.toHaveBeenCalled();
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t5' }));
-  fireEvent.click(within(panel()).getByRole('button', { name: 'Draft an email to Frank Wagner' }));
-  expect(goalsApi.todayWork).toHaveBeenLastCalledWith('b1', 'todo:t5', { verb: 'draft_email', person: { key: 'person:x1' } });
-  await waitFor(() => expect(within(panel()).getByLabelText('Draft body')).toBeInTheDocument());
+  // facade-v1 (G class 1): "Find people" ran no search - its row carries no verb button until it does
+  expect(within(rowOf('Find the benefits lead')).queryByRole('button', { name: /^Find people/ })).toBeNull();
+  expect(rowOf('Find the benefits lead').querySelector('[data-today-verb]')).toBeNull();
   // Next steps: two panes, the steps wide; a step's Add to-do is the same card, linked to nothing here
   goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t3', verb: 'next_steps', draft: undefined, steps: [], note: 'Nothing stored to base a step on - link this to-do to a company or a person first.', prompt_pack: null, grounds: [], usage: { calls: 0, cost_usd: null, cap: null } }));
   fireEvent.click(verbOf('Confirm the December demo time'));

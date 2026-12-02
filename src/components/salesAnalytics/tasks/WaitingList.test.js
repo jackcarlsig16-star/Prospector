@@ -7,16 +7,16 @@ import { tasksSummary } from '../goals/partners/PartnerDetails';
 
 // call-notes-targets-v1 REV5 - what counterparts owe us: Got it closes the
 // row, Nudge makes our own to-do; a Viewer sees the list with no buttons.
-jest.mock('../goals/goalsApi', () => ({ goalsApi: { updateWeekGoal: jest.fn(), nudgeWaiting: jest.fn() } }));
+jest.mock('../goals/goalsApi', () => ({ goalsApi: { updateWeekGoal: jest.fn() } }));
 jest.mock('../periods', () => ({ laDateString: () => '2026-10-25' }));
 
 const ROWS = [
   { id: 'w1', waiting_on: 'Priya', text: 'Share the API docs', due_date: null, link_id: 'g1', status: 'open', created_at: '2026-10-16T10:00:00Z' },
   { id: 'w2', waiting_on: 'Dana', text: 'Send the pilot employer list', due_date: '2026-10-23', link_id: 'g1', status: 'open', created_at: '2026-10-16T10:00:00Z' },
 ];
-beforeEach(() => { goalsApi.updateWeekGoal.mockResolvedValue({}); goalsApi.nudgeWaiting.mockResolvedValue({ id: 't1' }); });
+beforeEach(() => { goalsApi.updateWeekGoal.mockResolvedValue({}); });
 
-test('rows sort by due date, show who · partner · what · due (late in words); Got it = status done; Nudge = the nudge route', async () => {
+test('rows sort by due date, show who · partner · what · due (late in words); Got it = status done; no Nudge button (it sent nothing)', async () => {
   const onChanged = jest.fn();
   render(<WaitingList businessId="b1" rows={ROWS} partnerName={() => 'Equifax'} canEdit onChanged={onChanged} />);
   const items = screen.getAllByRole('listitem');
@@ -26,10 +26,7 @@ test('rows sort by due date, show who · partner · what · due (late in words);
   fireEvent.click(screen.getByRole('button', { name: 'Got it: Dana - Send the pilot employer list' }));
   await waitFor(() => expect(goalsApi.updateWeekGoal).toHaveBeenCalledWith('b1', 'w2', { status: 'done' }, expect.objectContaining({ id: 'w2' })));
   expect(onChanged).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Nudge Priya' }));
-  await waitFor(() => expect(goalsApi.nudgeWaiting).toHaveBeenCalledWith('b1', 'w1'));
-  expect(await screen.findByText('Nudge to-do added for today')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Nudge Priya' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Nudge/ })).toBeNull();
 });
 
 test('Viewer: the same rows, no buttons', () => {

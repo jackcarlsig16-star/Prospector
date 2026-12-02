@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { clearPopoverDrafts } from '../ui/overlay/Popover';
 import { createShellRegistry, settingsFor, canAdd } from '../shell/shellRegistry';
 import { staysInPanel } from '../shell/askRules';
 import ShellSearch, { FOCUS_FIELD } from '../shell/ShellSearch';
@@ -24,7 +25,7 @@ const APP_PAGES = ['admin', 'connections', 'voice-profile', 'ui-kit', 'businesse
 const SETTINGS_PAGES = ['admin', 'connections', 'voice-profile'];
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const initialsOf = name => String(name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-const SALES_ITEM = { actions: 'today', pipeline: 'pipeline', settings: 'settings' };
+const SALES_ITEM = { dashboard: 'home', actions: 'today', pipeline: 'pipeline', settings: 'settings' };
 
 export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage, setBusinessPage, activeBusiness, businesses, compact, showAdmin, showUiKit, ideasBadge, openScoutItem, onSelectBusiness, onAllWorkspaces, onOpenDigest, onOpenBugReport, onOpenProfile, legacyScout }) {
   const meId = me?.profile?.id || 'anon';
@@ -58,7 +59,7 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
     return () => { live = false; window.removeEventListener(TODOS_CHANGED, load); };
   }, [hasBadge, businessId]);
   useEffect(() => {
-    if (!entry?.search || !businessId) { setMembers([]); return undefined; }
+    if (!entry || !businessId) { setMembers([]); return undefined; }
     let live = true;
     goalsApi.members(businessId).then(ms => { if (live) setMembers(ms || []); }).catch(() => {});
     return () => { live = false; };
@@ -68,11 +69,17 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
     if (!to) return;
     if (to.page === 'sales-analytics' && businessId) {
       openRef.current({ workspace_id: businessId, open: { page: 'sales', params: { tab: to.tab, ...(to.view ? { view: to.view } : {}) } } });
-      if (to.anchor) setTimeout(() => document.querySelector(`[data-anchor="${to.anchor}"], section[aria-label="Last sends"]`)?.scrollIntoView({ block: 'start' }), 600);
     } else if (APP_PAGES.includes(to.page)) { if (to.section) setAdminSection(to.section); setPage(to.page); }
     else { setBusinessPage(to.page); setPage('business-detail'); }
   }, [businessId, setPage, setBusinessPage]);
-  const goItem = useCallback(item => { setSettingsPick(null); go(item.to); }, [go]);
+  // facade-v1 J-4: one page_open row per nav click (the nav ids only), for a member who may write; a typed draft in a
+  // popover does not follow the member to another page.
+  const mayTrack = !!entry && !!businessId && canAdd({ role: memberRole, isPlatformOwner });
+  const track = useCallback(to => {
+    clearPopoverDrafts();
+    if (mayTrack && to) goalsApi.pageOpen(businessId, to.page === 'sales-analytics' ? { tab: to.tab, view: to.view || null } : { tab: to.page, view: to.section || null }).catch(() => {});
+  }, [mayTrack, businessId]);
+  const goItem = useCallback(item => { setSettingsPick(null); track(item.to); go(item.to); }, [go, track]);
 
   const onSales = page === 'business-detail' && businessPage === 'sales-analytics';
   const inSettings = !!entry && (SETTINGS_PAGES.includes(page) || (onSales && salesNav.tab === 'settings'));
@@ -82,7 +89,7 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
       const first = entry.settings?.workspace?.[0];
       const active = inSettings ? 'settings'
         : page !== 'business-detail' ? null
-        : onSales ? (salesNav.tab === 'dashboard' ? (salesNav.view === 'overview' ? 'home' : 'dashboard') : SALES_ITEM[salesNav.tab] || null)
+        : onSales ? SALES_ITEM[salesNav.tab] || null
         : entry.items.some(i => i.to.page === businessPage) ? entry.items.find(i => i.to.page === businessPage).id : null;
       return { items: entry.items.map(i => ({ ...i, badge: i.badge ? badge[i.badge] || 0 : 0 })), footer: first ? [{ id: 'settings', label: 'Settings', icon: 'settings', to: first.to }] : [], active, phoneTabs: entry.phone };
     }
@@ -96,8 +103,8 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
     const s = settingsFor(entry, { role, isPlatformOwner });
     const here = page === 'voice-profile' ? 'voice-profile' : page === 'connections' ? 'connections' : page === 'admin' ? (s.admin.find(p => p.to.page === 'admin' && p.to.section === adminSection)?.id || null) : ((s.workspace.find(p => p.to.tab === 'settings' && p.to.view === salesNav?.view) || s.workspace.find(p => p.to.tab === 'settings'))?.id || null);
     const picked = settingsPick && [...s.workspace, ...s.admin].find(p => p.id === settingsPick && p.to.page === (onSales ? 'sales-analytics' : page));
-    return { groups: [{ label: 'Workspace', items: s.workspace }, { label: 'Admin', tag: 'Owner', items: s.admin }], active: picked ? picked.id : here, onGo: p => { setSettingsPick(p.id); go(p.to); } };
-  }, [inSettings, entry, role, isPlatformOwner, page, adminSection, settingsPick, onSales, go, salesNav]);
+    return { groups: [{ label: 'Workspace', items: s.workspace }, { label: 'Admin', tag: 'Owner', items: s.admin }], active: picked ? picked.id : here, onGo: p => { setSettingsPick(p.id); track(p.to); go(p.to); } };
+  }, [inSettings, entry, role, isPlatformOwner, page, adminSection, settingsPick, onSales, go, track, salesNav]);
 
   // The one field: search is a plain read; an ask is one Scout ask - a short answer stays in the panel (Q7); a list, a
   // card, a draft or a command opens the Scout WINDOW over the page (W1), never the Scout page. On the Scout page the
@@ -139,22 +146,31 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
 
   const name = activeUser?.name || 'You';
   const user = { name, first: name.split(' ')[0], initials: activeUser?.initials || initialsOf(name), sub: [cap(role), workspace?.name].filter(Boolean).join(' · ') || null, color: colorOf(meId) };
-  const menu = [
+  // facade-v1 P1: in a workspace with a shell entry the menu is Voice profile · Connections · (Keyboard shortcuts,
+  // added by the shell) · Sign out. The older panels (digest, bug report, badges) and Admin / UI kit stay on the menu
+  // of a workspace without an entry and of the All workspaces page; Admin's pages are in Settings here.
+  const menu = entry ? [
+    { id: 'voice-profile', label: 'Voice profile', onClick: () => go({ page: 'voice-profile' }) },
+    { id: 'connections', label: 'Connections', onClick: () => go({ page: 'connections' }) },
+    'sep',
+    { id: 'sign-out', label: 'Sign out', onClick: signOut },
+  ] : [
     { id: 'voice-profile', label: 'Voice profile', onClick: () => go({ page: 'voice-profile' }) },
     { id: 'connections', label: 'Connections', onClick: () => go({ page: 'connections' }) },
     { id: 'digest', label: 'Daily digest', onClick: onOpenDigest },
-    { id: 'week', label: 'Week ahead', onClick: onOpenDigest },
     { id: 'bug', label: 'Report a bug', onClick: onOpenBugReport },
     { id: 'profile', label: 'Profile & badges', onClick: onOpenProfile },
-    ...(showAdmin && (isPlatformOwner || !entry) ? [{ id: 'admin', label: 'Admin', onClick: () => go({ page: 'admin', section: 'users' }) }] : []),
+    ...(showAdmin ? [{ id: 'admin', label: 'Admin', onClick: () => go({ page: 'admin', section: 'users' }) }] : []),
     ...(showUiKit ? [{ id: 'ui-kit', label: 'UI kit', onClick: () => go({ page: 'ui-kit' }) }] : []),
     'sep',
     { id: 'sign-out', label: 'Sign out', onClick: signOut },
   ];
 
+  const reads = useMemo(() => (entry && businessId ? { businessId, me, members, todayBadge } : null), [entry, businessId, me, members, todayBadge]);
+  const openHistory = useCallback(() => { setScoutWin(w => ({ ...w, open: false })); track({ page: 'scout' }); go({ page: 'scout' }); }, [go, track]);
   return {
-    entry, role, inSettings, settings, adminSection, mayAdd, go,
-    scout: { pageSeed, open: scoutWin.open, seed: scoutWin.seed, close: closeScout },
+    entry, role, inSettings, settings, adminSection, mayAdd, go, reads,
+    scout: { pageSeed, open: scoutWin.open, seed: scoutWin.seed, close: closeScout, history: openHistory },
     shell: { compact, userId: meId, workspace, role: cap(role) || null, workspaces: businesses, nav, search, legacySearch: search ? null : legacyScout, attention, onAddTodo, user, menu, onGo: goItem, onPickWorkspace: onSelectBusiness, onAllWorkspaces },
   };
 }

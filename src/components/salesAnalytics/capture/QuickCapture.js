@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { SA, SA_SHAPE, SA_THEME_CSS, SA_THEME_CLASS, saSans } from '../theme';
 import { laWeekStart } from '../periods';
 import { roleAtLeast } from '../../../constants/roles';
-import { fetchMe } from '../../../utils/authSession';
+import { useShellMe, useShellMembers } from '../shellReads';
 import { createNugget } from '../../../utils/nuggets';
 import { goalsApi, OPEN_TASKS, OPEN_PIPELINE_RECORD } from '../goals/goalsApi';
 import AddMenu, { ADD_GROUP } from '../goals/AddMenu';
@@ -31,10 +31,8 @@ export const inTextField = el => !!el && (el.isContentEditable || !!el.closest?.
 
 // app-shell-v2 Q8: hideTrigger = no "+" of its own - the shell's "+ To-do" opens this panel (SCOUT_CAPTURE), C still does.
 export default function QuickCapture({ businessId, features, activeUser, onSaveNuggets, compact, hideTrigger = false }) {
-  const [me, setMe] = useState(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState('task');
-  const [members, setMembers] = useState([]);
   const [week] = useState(() => laWeekStart());
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -47,8 +45,8 @@ export default function QuickCapture({ businessId, features, activeUser, onSaveN
   const panelRef = useRef(null);
   const enabled = !!features?.goals_sales;
 
-  useEffect(() => { if (enabled) fetchMe().then(setMe).catch(() => setMe(null)); }, [enabled]);
-  useEffect(() => { if ((open || adding) && !members.length) goalsApi.members(businessId).then(setMembers).catch(e => setError(e.message)); }, [open, adding, members.length, businessId]);
+  const me = useShellMe({ skip: !enabled });
+  const members = useShellMembers(businessId, { skip: !(open || adding), onError: e => setError(e.message) });
   const links = useLinkOptions(businessId, week);
 
   const close = useCallback(() => { setOpen(false); setStatus(''); setError(''); setPrefill(null); noteDirty.current = false; }, []);

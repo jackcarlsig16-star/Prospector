@@ -4,7 +4,7 @@ import { SA, SA_TYPE, SA_SHAPE, SA_THEME_ROOT_ID } from '../theme';
 import { laWeekStart, laDateString } from '../periods';
 import { FRAME_TOOLS_ID } from '../salesFrame';
 import { roleAtLeast } from '../../../constants/roles';
-import { fetchMe } from '../../../utils/authSession';
+import { useShellMe, useShellMembers } from '../shellReads';
 import useMediaQuery from '../../../utils/useMediaQuery';
 import Segmented from '../../../ui/Segmented';
 import { goalsApi, TODOS_CHANGED } from './goalsApi';
@@ -78,9 +78,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   const [weekStart, setWeekStart] = useState(() => laWeekStart());
   // null until the first choice: actions-v2 REV2 A1 defaults it to the signed-in Member (Team for a Viewer).
   const [ownerSlug, setOwnerSlug] = useState(() => new URLSearchParams(window.location.search).get('owner') || readStored(OWNER_KEY) || null);
-  const [members, setMembers] = useState([]);
   const [funnelYear, setFunnelYear] = useState(null);
-  const [me, setMe] = useState(null);
+  const me = useShellMe();
   const [todos, setTodos] = useState([]);
   const [partners, setPartners] = useState([]);
   const [scorecard, setScorecard] = useState(null);
@@ -92,6 +91,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   const [toolsSlot, setToolsSlot] = useState(null);
   useEffect(() => { setToolsSlot(document.getElementById(FRAME_TOOLS_ID)); }, []);
   const setError = useCallback((key, e) => setErrors(prev => ({ ...prev, [key]: e })), []);
+  const members = useShellMembers(businessId, { onError: e => setError('members', e) });
 
   const lookup = useMemo(() => memberLookup(members), [members]);
   const ownerMember = members.find(m => slugOf(m.name) === ownerSlug);
@@ -103,9 +103,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   const isOwner = !!me && (me.profile?.is_platform_owner || myRole === 'owner');
 
   useEffect(() => {
-    goalsApi.members(businessId).then(setMembers).catch(e => setError('members', e));
     goalsApi.partners(businessId).then(setPartners).catch(e => setError('partners', e));
-    fetchMe().then(setMe).catch(() => setMe(null));
   }, [businessId, setError]);
 
   const loadTodos = useCallback(() => goalsApi.weekGoals(businessId, weekStart, weekStart, 'todo')

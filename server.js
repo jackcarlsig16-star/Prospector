@@ -1031,6 +1031,8 @@ app.get('/api/sales/:businessId/goals/company-context', salesModuleRoute('./api/
 app.post('/api/sales/:businessId/goals/company-context/plan', salesModuleRoute('./api/sales/companyContextRoutes.js', 'planContextRoute', 'goals/company-context/plan POST'));
 app.post('/api/sales/:businessId/goals/company-context/act', salesModuleRoute('./api/sales/companyContextRoutes.js', 'actContextRoute', 'goals/company-context/act POST'));
 app.post('/api/sales/:businessId/goals/company-context/events/:id/undo', salesModuleRoute('./api/sales/companyContextRoutes.js', 'undoContextEventRoute', 'goals/company-context/events/:id/undo POST'));
+// facade-v1 J-4: one row per nav click (Member; the nav ids only). Settings changes file their own rows (settingsEvents.js).
+app.post('/api/sales/:businessId/goals/page-open', salesModuleRoute('./api/sales/settingsEvents.js', 'pageOpenRoute', 'goals/page-open POST'));
 app.put('/api/sales/:businessId/goals/company-context/settings', salesModuleRoute('./api/sales/companyContextRoutes.js', 'saveContextSettingsRoute', 'goals/company-context/settings PUT'));
 app.post('/api/sales/:businessId/goals/company-context/import', aiLimit, salesModuleRoute('./api/sales/companyContextRoutes.js', 'importContextRoute', 'goals/company-context/import POST'));
 app.get('/api/sales/:businessId/goals/visitors/attention', salesModuleRoute('./api/sales/visitorAttention.js', 'visitorAttentionRoute', 'goals/visitors/attention'));

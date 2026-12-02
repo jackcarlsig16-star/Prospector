@@ -1,6 +1,7 @@
 import { getSupabase } from './goalsShared.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { hasRole } from '../lib/requireAuth.js';
+import { writeSettings } from './settingsEvents.js';
 import { laDateString } from './laDate.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { loadTouchRows } from './touches.js';
@@ -172,14 +173,14 @@ export async function saveCheck(supabase, { businessId, userId, body = {}, now =
 }
 
 // PATCH goals/account-funnel/settings { range_rule?, investor_estimate?, investor_name_clients? } (Owner).
-export async function saveModelSettings(supabase, { businessId, body = {} }) {
+export async function saveModelSettings(supabase, { businessId, userId = null, body = {} }) {
   const keys = Object.keys(body), allowed = ['range_rule', 'investor_estimate', 'investor_name_clients'];
   if (!keys.length || keys.some(k => !allowed.includes(k))) return reply(400, { error: `send ${allowed.join(', ')}` });
   if ('range_rule' in body && !RANGE_RULES.includes(body.range_rule)) return reply(400, { error: `range_rule must be one of ${RANGE_RULES.join(', ')}` });
   for (const k of allowed.slice(1)) if (k in body && typeof body[k] !== 'boolean') return reply(400, { error: `${k} must be true or false` });
   if ((await loadModelSettings(supabase, businessId)).pending) return reply(503, { error: POLISH_PENDING_ERROR, migration_pending: true });
-  const row = { business_id: businessId, ...('range_rule' in body ? { funnel_range_rule: body.range_rule } : {}), ...('investor_estimate' in body ? { funnel_investor_estimate: body.investor_estimate } : {}), ...('investor_name_clients' in body ? { funnel_investor_name_clients: body.investor_name_clients } : {}) };
-  must(await supabase.from('sales_settings').upsert(row, { onConflict: 'business_id' }).select('business_id'));
+  const set = { ...('range_rule' in body ? { funnel_range_rule: body.range_rule } : {}), ...('investor_estimate' in body ? { funnel_investor_estimate: body.investor_estimate } : {}), ...('investor_name_clients' in body ? { funnel_investor_name_clients: body.investor_name_clients } : {}) };
+  await writeSettings(supabase, { businessId, userId, set });
   forgetFunnel(businessId);
   return reply(200, { model_settings: await loadModelSettings(supabase, businessId) });
 }
@@ -245,7 +246,7 @@ export async function saveCheckRoute(req, res) {
 }
 export async function saveModelSettingsRoute(req, res) {
   if (!ownerOnly(req, res)) return;
-  try { send(res, await saveModelSettings(getSupabase(), { businessId: req.params.businessId, body: req.body || {} })); }
+  try { send(res, await saveModelSettings(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function saveTierRoute(req, res) {

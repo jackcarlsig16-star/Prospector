@@ -1,5 +1,6 @@
 import { getSupabase } from '../goalsShared.js';
 import { hasRole } from '../../lib/requireAuth.js';
+import { writeSettings } from '../settingsEvents.js';
 import { getGrant, canSendTeamEmail } from '../../lib/microsoftGrants.js';
 import { KINDS, RECONNECT_NOTE, MAX_RECIPIENTS, EMAIL_RE, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR, loadSettings, loadMembers, senderOf, sendTeamEmail, liveRecipients, recipientCounts, allowedDomains, domainOf } from './send.js';
 import { visitorEmailJob, weeklyEmailJob, funnelEmailJob, planEmailJob, hlJobs, schedulerLine, VISITOR_EMAIL_JOB, WEEKLY_EMAIL_JOB } from './jobs.js';
@@ -90,7 +91,7 @@ export async function updateTeamEmails(supabase, { businessId, userId, body = {}
     if (!members.some(m => m.userId === id)) return reply(400, { error: 'sender_user_id must be a member' });
     if (!canSendTeamEmail(await grantOf(id))) return reply(409, { error: `That member's Microsoft connection can't send yet - ${RECONNECT_NOTE}` });
   }
-  if ('auto_add_cap' in body) must(await supabase.from('sales_settings').upsert({ business_id: businessId, auto_create_daily_cap: cap }, { onConflict: 'business_id' }).select('business_id'));
+  if ('auto_add_cap' in body) await writeSettings(supabase, { businessId, userId, set: { auto_create_daily_cap: cap } });
   if (Object.keys(emailBody).length) {
     const rows = must(await supabase.from('sales_team_email_settings').update({ ...emailBody, updated_by: userId, updated_at: new Date().toISOString() }).eq('business_id', businessId).select('business_id'));
     if (!rows.length) return reply(404, { error: 'Team emails are not set up for this workspace' });

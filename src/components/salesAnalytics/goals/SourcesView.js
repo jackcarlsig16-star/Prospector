@@ -208,7 +208,7 @@ export default function SourcesView({ businessId, partners, isAdmin, canEdit, me
         <GroupTable title="By office" groups={data.by_office} empty="No partner office named yet." narrow={narrow} />
       </>}
       <ChannelLinks businessId={businessId} partner={partner} narrow={narrow} />
-      {company && <PeopleCompanyPanel businessId={businessId} person={company} canEdit={canEdit} members={members} meId={meId} onToast={panelToast} onClose={closeCompany} onOpenFull={closeCompany} />}
+      {company && <PeopleCompanyPanel businessId={businessId} person={company} canEdit={canEdit} members={members} meId={meId} onToast={panelToast} onClose={closeCompany} />}
       {isAdmin && <SourcesBackfill businessId={businessId} onApplied={() => setVersion(v => v + 1)} />}
       </>}
     </div>

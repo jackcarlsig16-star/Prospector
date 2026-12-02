@@ -1,5 +1,6 @@
 import { getSupabase, laStartOfDayMs } from './goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
+import { writeSettings } from './settingsEvents.js';
 import { callAnthropic } from '../businesses/shared.js';
 import { MODELS, estimateCostUsd } from '../../src/config/models.js';
 import { laDateString } from './laDate.js';
@@ -50,7 +51,7 @@ export async function contextBoard(supabase, businessId, { canEdit = false, canS
 // PUT company-context/settings (Owner): the imports a day and the days a declined proposal stays suppressed
 // (null = the default). The decline window needs migration 20261212; until it has run the write is refused.
 export const DECLINE_PENDING_ERROR = 'Run supabase/migrations/20261212_company_context_v1_stage2_decline_days.sql first (the decline window is not set up)';
-export async function saveContextSettings(supabase, { businessId, body = {} }) {
+export async function saveContextSettings(supabase, { businessId, userId = null, body = {} }) {
   const set = {}, whole = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
   if ('context_import_cap' in body) { if (!whole(body.context_import_cap, IMPORT_CAP_RANGE)) return reply(400, { error: `context_import_cap is a whole number from ${IMPORT_CAP_RANGE[0]} to ${IMPORT_CAP_RANGE[1]}` }); set.context_import_cap = body.context_import_cap; }
   if ('context_decline_days' in body) {
@@ -59,7 +60,7 @@ export async function saveContextSettings(supabase, { businessId, body = {} }) {
     set.context_decline_days = body.context_decline_days;
   }
   if (!Object.keys(set).length) return reply(400, { error: 'send context_import_cap or context_decline_days' });
-  const saved = must(await supabase.from('sales_settings').upsert({ business_id: businessId, ...set }, { onConflict: 'business_id' }).select('business_id'));
+  const { saved } = await writeSettings(supabase, { businessId, userId, set });
   if (!saved?.length) return reply(500, { error: 'The settings row was not saved' });
   const [use, win] = await Promise.all([importUse(supabase, businessId), declineWindow(supabase, businessId)]);
   return reply(200, { saved: Object.keys(set), import: { ...use, text_max: IMPORT_TEXT_MAX, rows_max: PROPOSALS_MAX, range: IMPORT_CAP_RANGE }, decline: { ...win, default: DECLINE_DAYS_DEFAULT, range: DECLINE_DAYS_RANGE } });

@@ -33,20 +33,24 @@ function search(props = {}) {
 beforeEach(() => { jest.useFakeTimers(); localStorage.clear(); });
 afterEach(() => { jest.useRealTimers(); });
 
-test('nav: the entry\'s items in order with the Grow group, the active item marked, the Today badge, Marketing "Soon", Settings below', () => {
+test('nav (facade-v1 P1): Home · Today · Pipeline and Settings below - no Dashboard, Scout, Marketing or Ideas; words alone when wide; the active item marked; the Today badge', () => {
   const onGo = jest.fn();
   render(<ShellNav workspace={WS[0]} role="Owner" workspaces={WS} {...navOf('today')} rail={false} onRail={jest.fn()} onGo={onGo} onPickWorkspace={jest.fn()} onAllWorkspaces={jest.fn()} />);
   const nav = screen.getByRole('navigation', { name: 'Main' });
-  expect([...nav.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['home', 'today', 'pipeline', 'dashboard', 'scout', 'marketing', 'ideas', 'settings']);
-  expect(within(nav).getByText('Grow')).toBeTruthy();
+  expect([...nav.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['home', 'today', 'pipeline', 'settings']);
+  expect(nav.querySelector('.sh-grp')).toBeNull();
+  expect(nav.querySelector('[data-nav-item] svg')).toBeNull();
+  expect(nav.querySelector('.sh-wsline')).toBeTruthy();
   const today = nav.querySelector('[data-nav-item=today]');
   expect(today.getAttribute('aria-current')).toBe('page');
   expect(within(today).getByLabelText('59 open').textContent).toBe('59');
   expect([...nav.querySelectorAll('[aria-current=page]')]).toHaveLength(1);
-  expect(nav.querySelector('[data-nav-item=marketing]').textContent).toBe('MarketingSoon');
   fireEvent.click(nav.querySelector('[data-nav-item=pipeline]'));
   expect(onGo.mock.calls[0][0].to).toEqual({ page: 'sales-analytics', tab: 'pipeline' });
-  expect(screen.getByRole('button', { name: 'Workspace: Northwind' }).textContent).toBe('NNorthwindOwner');
+  expect(screen.getByRole('button', { name: 'Workspace: Northwind' }).textContent).toBe('NNorthwindProspector · Owner');
+  // Kit v2: the active item is a 2 px bar and a wash in the workspace's colour; "+ To-do" is the inverted, round primary
+  expect(SHELL_CSS).toMatch(/\.sh-ni\[aria-current=page\],\.sh-si\[aria-current=page\]\{[^}]*border-left-color:var\(--sh-hue\)/);
+  expect(SHELL_CSS).toMatch(/\.sh-btn--pri\{background:var\(--sh-text\);[^}]*color:#0B0D10;border-radius:999px/);
 });
 
 test('nav: no other workspace is named until the switcher is opened; it lists the member\'s workspaces and closes on Esc with focus back', () => {
@@ -75,7 +79,7 @@ test('shell: the rail is remembered per user (60 px, icons named by aria-label);
   expect(container.querySelector('[data-shell-nav]').dataset.shellNav).toBe('rail');
   expect(JSON.parse(localStorage.getItem(SHELL_RAIL_KEY))).toEqual({ u1: 'rail' });
   expect(screen.getByRole('button', { name: 'Today, 59' }).getAttribute('title')).toBe('Today');
-  expect(screen.getByRole('button', { name: 'Marketing, coming soon' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Pipeline' }).querySelector('svg')).toBeTruthy();
   unmount();
   const again = render(<AppShell {...props}><p>page</p></AppShell>);
   expect(again.container.querySelector('[data-shell-nav]').dataset.shellNav).toBe('rail');
@@ -108,23 +112,23 @@ test('header: an owner has Needs attention, + To-do and the account menu (Keyboa
   expect(screen.getByRole('button', { name: 'Needs attention, 4' })).toBeTruthy();
 });
 
-test('Settings: WORKSPACE for everyone; ADMIN for the owner (the platform page absent), all five for the platform owner, none for a viewer', () => {
+test('Settings is one list: WORKSPACE (Plan in it) for everyone; ADMIN for the owner (the platform page absent), all three for the platform owner, none for a viewer; no Recompute, no Send logs', () => {
   const frame = who => { const s = settingsFor(entry, who); return [{ label: 'Workspace', items: s.workspace }, { label: 'Admin', tag: 'Owner', items: s.admin }]; };
   const onGo = jest.fn();
   const { rerender } = render(<SettingsFrame groups={frame({ role: 'owner' })} active="connections" onGo={onGo}><p>the page</p></SettingsFrame>);
   const items = g => [...document.querySelectorAll(`[data-settings-group="${g}"] [data-settings-item]`)].map(n => n.textContent);
   expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
-  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Voice profile']);
-  expect(items('Admin')).toEqual(['Team', 'Connections', 'Recompute', 'Send logs']);
+  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Voice profile']);
+  expect(items('Admin')).toEqual(['Team', 'Connections']);
   expect(screen.getByRole('button', { name: 'Connections' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(screen.getByRole('button', { name: 'Team' }));
   expect(onGo.mock.calls[0][0].to).toEqual({ page: 'admin', section: 'users' });
   rerender(<SettingsFrame groups={frame({ role: 'member', isPlatformOwner: true })} active={null} onGo={onGo}><p>the page</p></SettingsFrame>);
-  expect(items('Admin')).toEqual(['Team', 'Connections', 'Switches', 'Recompute', 'Send logs']);
+  expect(items('Admin')).toEqual(['Team', 'Connections', 'Switches']);
   for (const role of ['viewer', 'member', 'admin']) {
     rerender(<SettingsFrame groups={frame({ role })} active="team-emails" onGo={onGo}><p>the page</p></SettingsFrame>);
     expect(document.querySelector('[data-settings-group="Admin"]')).toBeNull();
-    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Voice profile']);
+    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Voice profile']);
   }
   expect([canAdd({ role: 'viewer' }), canAdd({ role: 'member' })]).toEqual([false, true]);
 });
@@ -286,17 +290,18 @@ test('phone: a top bar, three tabs + the centre search + More; More holds the re
   expect(document.querySelector('[data-shell]').dataset.shell).toBe('phone');
   expect(document.querySelector('[data-shell-nav]')).toBeNull();
   const tabs = document.querySelector('[data-shell-tabs]');
-  expect([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.textContent.replace(/\d+$/, ''))).toEqual(['Today', 'Pipeline', 'Search or ask Scout', 'Dashboard', 'More']);
+  expect([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.textContent.replace(/\d+$/, ''))).toEqual(['Today', 'Pipeline', 'Search or ask Scout', 'Home', 'More']);
   expect(tabs.querySelector('[data-nav-item=today]').getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('button', { name: 'Needs attention, 4' }).textContent).toBe('4');
   expect(screen.getByRole('button', { name: 'Add a to-do' }).style.height).toBe('44px');
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   const sheet = screen.getByRole('dialog', { name: 'More' });
-  expect([...sheet.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['home', 'scout', 'marketing', 'ideas', 'settings']);
+  expect([...sheet.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['settings']);
+  expect(sheet.dataset.popoverShape).toBe('sheet');
   expect(within(sheet).getByText('Owner · switch workspace')).toBeTruthy();
   expect(within(sheet).queryByText('Second Space')).toBeNull();
-  fireEvent.click(sheet.querySelector('[data-nav-item=ideas]'));
-  expect(onGo.mock.calls[0][0].id).toBe('ideas');
+  fireEvent.click(sheet.querySelector('[data-nav-item=settings]'));
+  expect(onGo.mock.calls[0][0].id).toBe('settings');
   expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Search or ask Scout' }));
   const full = screen.getByRole('dialog', { name: 'Search or ask Scout' });
