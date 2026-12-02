@@ -1,0 +1,228 @@
+SPEC — qualification-score-v1  (Prospector scores every visiting company with the qualification framework Jack and
+                                 Seif agreed on Dec 2 — a gate, then 0–7 points, then a tier A Hot · B Qualified ·
+                                 C Watch · NQ with a reason, plus an "always-on" flag — so the qualified pipeline
+                                 number, the tiers and the reasons are read in Prospector instead of rebuilt by hand in
+                                 Apollo. Scoring only.)
+
+## Status
+Written Dec 2, 2026 12:40 PM PT by the Opus planner (covering while the Fable planner is out of credits), against
+HEAD 8f3fca1 (= origin/main; facade-v1 Stage 0 landed). Workspace: HomeLover (goals_sales).
+Jack, Dec 2: "your job is just the scoring." Source: Jack's Dec 2 plan update (Seif review call + the Apollo audit and
+rescore the same day), section 3 "QUALIFICATION FRAMEWORK (agreed Dec 2; implemented in Apollo as v1)".
+ORDER: next coder session after facade-v1 Stage 0 closes, BEFORE facade-v1 Stage 1 (its Needs-attention board is not
+drawn yet). ONE regular coder window; this spec does not run beside a facade stage.
+
+## The framework (Jack + Seif, Dec 2 — binding; numbers are theirs)
+Definition: a qualified lead = right fit + 500+ lives + "a company we're desperate to meet". Lives alone never qualify
+anyone. INTENT (visits, people) and PRIORITY (intent × lives) are separate ideas — this score does not replace the
+intent score, heat, or the Fit radar; it sits beside them.
+GATE — fail any = NQ, with the first failing reason:
+  G1 US headquarters · G2 an employer (NOT a broker, PEO / HR platform, real estate, mortgage / lending, or realtor group —
+  those go to the partner track) · G3 not Upside-owned and not joint · G4 500+ employees.
+POINTS (max 7):
+  P-size      500–10,000 employees = 1 · over 10,000 = 2
+  P-repeat    distinct WEEKS with a visit: 1 = 1 · 2 = 2 · 3+ = 3   (weeks, never page views — Apollo inflates page views)
+  P-people    +1 if 2+ different identified people
+  P-decider   +1 if an identified visitor is a senior HR / benefits / people or finance / strategy exec
+TIERS: A Hot (6–7) · B Qualified (4–5) · C Watch (2–3) · NQ (gate failed; 0–1 points see D4).
+FLAG "always-on": visited every week since tracking began (Oct 16–17) with no identified buyer — possible bot / network
+traffic. Shown for review; never counted as intent (the company keeps its points; the flag is beside the tier).
+Apollo v1 result, Dec 2 (the reference the live check compares against): A 5 companies / 441K lives · B 22 / 515K ·
+C 127 / 3.40M · NQ 390 / 2.48M · Qualified A+B = 27 / ~956K. NQ reasons: under 500 (205), non-US (157), partner / real
+estate / lending (27), Upside-owned (1). A-tier: Apple, AWS, Northrop Grumman, Dallas ISD, Flowserve (always-on).
+
+## Ground truth (planner grep at 8f3fca1)
+- Visits: web_visits, one row per company per LA pull day (visits_7d, unique_visitors_7d — a RUNNING TOTAL per the
+  visitor-counts-reconcile audit f223899, unusable as people — first_visit, last_visit, seen_from, seen_to, us_500,
+  matched_type / id). us_500 comes from the pull's Apollo filter (visitRules.js:12 ranges 501+; :75).
+- Identified people: sales_people source_kind 'web_visit' with title, linked to the visit / record.
+  sales_settings.buyer_titles exists (intentScoreRun.js:81) — "buyer" today, NOT the same list as P-decider (senior
+  only, two families).
+- Kind / vertical: src/constants/verticals.js — real_estate (:18), brokers_consultants (:21), peo_platforms (:22), the
+  name rules (:65-66); buckets.js maps them to kind partner. Records also carry kind (partner / employer).
+- Upside: owner_team upside | both (OwnerPill, check_upside_owned).
+- Scores: sales_company_scores (PK business_id, company_type, company_id; components jsonb; computed_at), recomputed by
+  intentScoreRun.js; top-targets reads it (topTargets.js). Visitors are auto-added as target records
+  (visitPull.js:151 autoAddVisitors), so most visiting companies have a record.
+
+## Design — DECIDED unless marked REVISABLE
+D1 One pure function api/sales/qualification.js qualify(inputs, rules) → { tier: 'A'|'B'|'C'|'NQ', points 0–7,
+   parts: { size, repeat, people, decider } (each 0..n with its input), gate: { ok, reason: 'non_us' | 'partner_kind' |
+   'upside' | 'under_500' | 'size_unknown' | 'country_unknown' | null }, always_on: bool, why: one line }. No model, no
+   Apollo call. The rules (thresholds, points, tier cut-offs, decider title words, excluded verticals) live in
+   sales_settings.qualification_rules jsonb, seeded with the framework above; NULL = code defaults equal to the seed.
+D2 Inputs, per company (Stage 0 confirms each source and fills the gaps it finds — never guessed):
+   - employees: the record's employees, else the visit's Apollo headcount, else unknown.
+   - US HQ: the stored HQ country if one exists; else us_500 = true counts as US; else unknown.
+   - kind / vertical: the record's kind + vertical (verticals.js rules); excluded = real_estate, brokers_consultants,
+     peo_platforms, and mortgage / lending / realtor (a vertical or name rule — Stage 0 says which exists; add the missing
+     ones to verticals.js as name rules, REVISABLE).
+   - Upside: owner_team in (upside, both).
+   - weeks with a visit: distinct LA weeks (Mon–Sun) since tracking start that contain a visit for the company, derived
+     from web_visits (Stage 0 picks the field that proves a visit happened IN that week — last_visit / seen_to dates,
+     never visits_7d alone; report the method and a 5-company check against Apollo's own weeks).
+   - identified people: distinct sales_people (web_visit) for the company in the window (90 days, REVISABLE).
+   - decider: any of those people whose title matches SENIOR (chief, cxo, vp, vice president, head, director, svp,
+     evp, president) AND a family (HR / human resources / benefits / people / talent / total rewards, OR finance /
+     CFO / strategy / corporate development). Word lists in the rules row.
+D3 Unknowns never pass silently: unknown employees → NQ reason 'size_unknown' (listed separately from 'under_500');
+   unknown country with us_500 false → 'country_unknown'. Both are fixable by data, so the company window shows the
+   reason with "Set employees" / "Set HQ" (existing fields).
+D4 0–1 points with a passed gate: the framework names no tier for it. RULING: NQ with reason 'low_intent'
+   (REVISABLE; Jack can say otherwise). Report the count.
+D5 Storage: new columns on sales_company_scores — qual_tier text, qual_points smallint, qual_parts jsonb, qual_reason
+   text, qual_always_on boolean, qual_computed_at timestamptz — written by intentScoreRun on the same daily recompute
+   and on demand (POST goals/scores/recompute already exists — Stage 0 names it). Companies with web visits but no
+   record: Stage 0 counts them; if any, score them from the visit row alone (stored in a sibling table keyed by
+   company_key, REVISABLE) so the tier counts cover every visiting company, as Apollo's do.
+D6 Where it shows (minimal, no restyle — facade-v1 owns layouts):
+   - Top targets: a Tier column (chip "A · Hot" / "B · Qualified" / "C · Watch" / "NQ" — the letter is always shown, so
+     "Hot" never reads as the intent band), a Tier filter, sort tier then points; the header line "Qualified (A+B): <n>
+     companies · <lives> lives" (real sums; lives = employees).
+   - Map: Tier filter chip (default All) — no new dot encoding.
+   - Company window header: the tier chip + hover "why" (gate reason or the four parts) + the always-on flag.
+   - Export: a CSV "Qualification" (company, tier, points, size / repeat / people / decider parts, gate reason,
+     always-on, employees, weeks, identified people count, decider titles — titles only, never names / emails / phones)
+     from the Top targets page — for Seif's hand-curated top 20 (Jack picks; nothing auto-picks a top 20).
+D7 Tier summary counts (A / B / C / NQ with companies + lives, NQ by reason) printed by the recompute route and shown
+   as a small table on Top targets — the numbers Seif reads; never a constant in the UI.
+
+## Out of scope (own lines)
+The triage statuses (Touched · In a cadence · Ready to enroll · Needs buyer contacts · NQ) and the same-day rule ·
+Apollo workflows / enrollment · saving buyer contacts (credits) · the deck · lead-ownership routing by vertical
+(owners-and-verticals-v1) · changing the intent score, heat or Fit radar · any Apollo write.
+
+## Landmines (inlined)
+- Apollo read-only, 0 credits; this spec makes 0 Apollo calls. 0 Claude.
+- Never print person names, emails or phones in reports, CSV or UI chips — titles only.
+- The PII scrubber reads digit runs as phone numbers: write counts as "27 companies · 956K lives", never "(27)".
+- Archive, never delete; Undo restores exact rows; verify scripts never create workspaces / users on prod; "restored"
+  checks throw. One commit per stage with deletions + additions together.
+- Nothing names the other workspace. No new dependencies. axe 0; N2 0 px at 1440 and 390.
+
+## Implementation
+Stage 0 — reads (≤ 20 lines), STOP: (a) employees source per company kind + count with unknown; (b) any stored HQ
+  country / location column (file:line) and how many visiting companies lack one; (c) excluded-kind coverage: which of
+  broker / PEO / HR platform / real estate / mortgage / lending / realtor exist as verticals or rules, which are missing;
+  (d) the weeks-with-a-visit method + a 5-company check (Apple, AWS, Northrop Grumman, Dallas ISD, Flowserve) against
+  what Apollo shows; (e) identified-people source + how many companies have 2+; (f) decider word lists → how many
+  of the identified people match (expect about 12 of 275 per Apollo); (g) visiting companies with no record (count);
+  (h) the recompute route name + the migration file name you'll use. Then print the PREDICTED tier counts from a
+  dry run (no writes) beside Apollo's v1 (5 / 22 / 127 / 390) and explain each gap in one line. STOP for rulings.
+Stage 1 — migration (columns + rules row; give Jack a file to pbcopy, proof query) → "ran" → qualification.js +
+  recompute wiring + the CSV + summary route. Node tests: every gate reason; size 1 / 2; repeat 1 / 2 / 3+ (weeks, not
+  views — a company with 40 page views in one week scores 1); people +1 only at 2+; decider needs senior AND family
+  ("HR Coordinator" no, "VP People" yes, "CFO" yes, "Nurse" no — the Kaiser case); tiers 6–7 / 4–5 / 2–3 / 0–1;
+  always-on (every week + no buyer) and not always-on (a buyer identified); unknown size / country reasons; rules row
+  overrides defaults; no names / emails / phones in CSV (scan). Full suite, push, STOP.
+Stage 2 — UI (D6) + live as Jack (read-only, one recompute): tier counts + lives per tier + NQ by reason, beside
+  Apollo's v1, gaps explained; the five A-tier names (expect Apple, AWS, Northrop Grumman, Dallas ISD, Flowserve with
+  Flowserve always-on — report differences, never force them); the Kaiser row's tier and why. 1440 / 390, axe 0, N2 0
+  px, 0 page errors. Full suite, push, STOP.
+
+## Definition of done
+Bar 4 by the coder per stage. Bar 5 (Jack, prod): Top targets shows Tier with a filter and "Qualified (A+B): n
+companies · lives" that matches or explains Apollo's 27 / ~956K; Kaiser is not A or B on the strength of one nurse;
+the CSV opens with the parts. "bar 5 ok qualification-score".
+
+## Commit
+One commit per stage: "qualification-score-v1 Stage N: <what>". Push after the full suite; ls-remote; STATUS/RESUME.
+Report opens: "Spec: 2026-12-02-1240-qualification-score-v1.txt · HEAD <hash> (remote matches)", every choice numbered.
+
+
+## Appended: inbox/2026-12-02-1245-qualification-score-v1-stage0-rulings.txt
+RULINGS — qualification-score-v1 Stage 0 (planner, Dec 2, 2026 12:45 PM PT; HEAD 8f3fca1 = origin, checked). Binding
+for Stage 1 and Stage 2. Dry run: A 2 · B 25 · C 124 · NQ 393 vs Apollo v1 5 / 22 / 127 / 390; 544 companies on both.
+1 ACCEPTED — store Apollo's headcount and HQ country on the visit pull's EXISTING call (0 new calls, 0 credits): new
+  web_visits columns (employees int, hq_country text) in the Stage 1 migration. Only if both fields are already in the
+  response you get today — if one is not, say so and STOP. Precedence for size: the record's employees > the visit's
+  Apollo headcount > unknown; never overwrite a record's value. Backfill: ONE run of the same search over the tracking
+  window (since Oct 16) to fill rows that will not be pulled again — declared call cap ≤ 12 (a normal pull's cap),
+  0 credits, report calls used. With country stored, NQ splits into 'non_us' and 'under_500' as the framework counts
+  them; us_500 is no longer read by the gate.
+2 AMENDED — weeks = distinct Apollo week-start dates with a visit across ALL pull rows since Oct 16 (union, de-duped),
+  not the max on one row, because each pull shifts the grid. Apollo's Friday-start weeks are fine (they match the
+  numbers Seif reads). Report the 5-company check again in Stage 2.
+3 ACCEPTED + one ruling — exclude assistant / EA / executive assistant / coordinator / admin / intern titles before the
+  senior test. "Director of Strategic Partnerships" is NOT a decider: partnerships is not corporate strategy (the
+  strategy family = strategy, corporate development, chief strategy officer). REVISABLE in the rules row.
+4 ACCEPTED — name rule /\bmortgage|lending|lender\b/i → excluded (partner track) in verticals.js beside :65-66, with a
+  test that a bank or credit union is NOT excluded (banks are an employer vertical).
+5 ACCEPTED — companies with no record are scored in a sibling table keyed by (business_id, company_key), same qual_*
+  columns, so tier counts cover all 544 like Apollo's. When a record is created for that company, the record's row
+  wins and the sibling row is archived (never deleted).
+6 ACCEPTED — always-on = a pull in the last 7 days AND a visit in every week since Oct 16 AND no decider identified.
+  Flag only: the company keeps its points and tier; the flag shows beside the tier and in the CSV.
+FOUND, not in this spec: Prospector holds 173 web-visit people vs Apollo's 275, and an earlier audit (Nov 10, choice 3)
+  saw the daily people pull file no new person since Oct 28. That gap lowers P-people and P-decider. Logged as AUDIT
+  visitor-people-pull on todo/TODO.txt; not fixed here.
+NEXT: Stage 1 — migration file first (web_visits employees + hq_country; sales_company_scores qual_* columns; the
+  sibling table; sales_settings.qualification_rules seeded) → Jack runs it → code per the spec + these rulings.
+
+
+## Appended: inbox/2026-12-02-1305-qualification-score-v1-size-rulings.txt
+RULINGS — qualification-score-v1, the size source (planner, Dec 2, 2026 1:05 PM PT; HEAD 8f3fca1 = origin, checked).
+Amends ruling 1 of inbox/2026-12-02-1245-qualification-score-v1-stage0-rulings.txt. Binding.
+Finding accepted: today's visitor search returns organization_country (+ city, state) but no headcount; rows come back
+under accounts. 1 probe call used (0 credits; 11 of 12 left).
+S1 Store hq_country (+ hq_city, hq_state) from today's response. The gate reads hq_country; us_500 is no longer the
+   country fact. NQ splits into 'non_us' and 'under_500'.
+S2 ONE more probe first (≤ 1 call, 0 credits): the same search with q_organization_domains for 3 known domains (e.g.
+   apple.com, northropgrumman.com, flowserve.com). If the ORGANIZATION-level result carries estimated_num_employees, use
+   that path: batch the visiting companies' domains (as many per call as the endpoint allows) for an exact headcount,
+   0 credits, inside the cap. Report the field names only.
+S3 If S2 shows no headcount: OPTION A — a size band from two filtered searches per pull (US 500–10,000 and US 10,000+,
+   the range filter the pull already uses); whichever returns a company sets its band. New column size_band
+   ('500_10k' | '10k_plus' | null). Size points from the band when the record has no employees.
+S4 Option C (organization enrich) is OUT — it spends credits.
+S5 Lives are never estimated. Per tier, the summary prints "<lives> lives (known for <n> of <m> companies)" — lives sum
+   only real headcounts (record employees, or S2's exact headcount). A band is not a headcount.
+S6 Calls: the probe + backfill stay inside the 12-call cap for this stage; the extra per-pull calls (S2 batches or S3's
+   two searches) are declared in the pull's own cap and reported per run. 0 credits always; any credit prompt = STOP.
+NEXT: write the migration (web_visits hq_country / hq_city / hq_state + employees or size_band per S2/S3, qual_*
+columns, the sibling table, the rules row) → file to pbcopy + proof query → STOP for "ran".
+
+
+## Appended: inbox/2026-12-02-1330-qualification-score-v1-stage1-rulings.txt
+RULINGS — qualification-score-v1 Stage 1 (planner, Dec 2, 2026 1:30 PM PT; HEAD 960e8a1 = origin, checked). Binding.
+Stage 1 accepted at bar 1 + read-only prediction A 5 · B 23 · C 127 · NQ 389 vs Apollo v1 5 / 22 / 127 / 390.
+1 ACCEPTED — a visited Apollo week bucket counts as a new week only if it starts ≥ 7 days after the last counted one
+  (the bucket start day drifts per pull; a literal union would count one week up to 7 times). Keep the test.
+2 ACCEPTED + finish it in Stage 2: one more capped run of the unfiltered country search to fill the 103 "size unknown"
+  companies — cap ≤ 6 calls, 0 credits, report calls used and how many of the 103 got a place / band. Companies Apollo
+  no longer returns stay "size unknown" — never guessed.
+3 ACCEPTED — the strategy family matches "strategy", not "strategic".
+NOTED: (a) DB update requests ran 265 vs ~60 declared — scope was fine; declare honestly next time (estimate × 3 is the
+  ceiling, say so before you go over). (b) partnerContactsSync.test.mjs → flaky list on todo/TODO.txt. (c) Dallas ISD is
+  B (5) where Apollo had A — Stage 2 prints its four parts in one line; no forcing.
+NEXT: Stage 2 per spec D6 / D7 (Top targets Tier column + filter + "Qualified (A+B)" line + tier table; Map Tier filter;
+  company window chip + why + always-on; CSV from Top targets) + one live recompute as Jack. Stop with tier counts vs
+  Apollo, the five A names, Kaiser's line, Dallas ISD's parts, PNGs at 1440 / 390.
+
+
+## Appended: inbox/2026-12-02-1410-qualification-score-v1-stage2-rulings.txt
+RULINGS — qualification-score-v1 Stage 2 (planner, Dec 2, 2026 2:10 PM PT; HEAD 105247a = origin, checked). Binding.
+Stage 2 accepted at bar 4: 424 of 444 Apollo-listed companies match; totals A 5 · B 23 · C 127 · NQ 389 vs 5 / 22 / 127
+/ 390. Using the lists "ALL-JC-SCORE | A / B / C / NQ" was right (names unmistakable, 0 credits, inside the cap).
+1 FIX — real estate and lending must NOT pass the gate (the framework sends real estate, mortgage / lending and realtor
+  groups to the partner track). The exclusion test becomes: excluded if ANY of (a) the name rule, (b) Apollo's industry
+  is Real Estate or Commercial Real Estate, (c) the stored vertical is an excluded one, (d) the record's kind is partner.
+  A stored EMPLOYER vertical never overrides an exclusion. Add name words: "home loans", "realty", "realtor(s)" incl. the
+  ® form. Expected to move Coldwell Banker, CENTURY 21, Compass, Prime Residential, Embrace Home Loans and the
+  California Association of REALTORS® to NQ / partner track; K. Hovnanian (homebuilder) follows (b) only — report where
+  it lands, don't force it. RxBenefits, Herman Ostrow School of Dentistry of USC: no rule — they stay as scored unless
+  Jack marks them (the existing kind / Not-a-fit controls).
+2 SPLIT — Upside / joint: Prospector's ownership is the source of truth (Apollo doesn't hold it). Driscolls and Macy's
+  stay NQ (Upside-owned or joint) — the framework's gate. Partner track for MetLife and American Family Insurance:
+  insurers are EMPLOYERS unless their Prospector record's kind is partner. If the exclusion came only from the Insurance
+  industry (verticals.js:21 partner industries), it must not apply — they go back to scoring. Report which it was.
+3 ACCEPTED — the Map's Tier filter as a dropdown beside Band.
+4 ACCEPTED with one label: the tier chips say "in this view" when an owner scope is set, so they never look like they
+  contradict the all-companies summary line.
+NEXT: one small commit "qualification-score-v1 Stage 2 fixes" (1 + 2 + 4), tests for each named case, one recompute
+  (0 Apollo calls — the data is stored), the reconciliation re-run (same lists, read from the stored copy or ≤ 7 calls,
+  0 credits), then STOP with the new difference list + match count. Bar 5 after that.
+
+
+## Closed
+bar 5 ok by Jack 2026-12-02 on prod. Hashes 960e8a1 (Stage 1) · 105247a (Stage 2) · 919dd3c (Stage 2 fixes). Fix-round choices accepted: primary NAICS 531 only; exclusion words as code defaults for v1 (the rules row lists them when Settings gets a qualification page); "in this view" on every owner filter but Team; the 14 remaining Apollo differences stand as explained.
