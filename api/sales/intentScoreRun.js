@@ -54,10 +54,10 @@ async function fitRows(supabase, businessId) {
 export async function gatherInputs(supabase, businessId, { now = Date.now() } = {}) {
   const all = (t, cols, build = x => x) => selectAllPages(() => build(supabase.from(t).select(cols).eq('business_id', businessId)).order('id'));
   const [partners, opps, targets, visits, skip, research, people, settings, prospects, messages, events, partnerEvents, oppEvents, doneTodos, overrides, members, marks, acceptedSignals, partnerVisitors, fitByKey] = await Promise.all([
-    all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, category, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
-    all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
-    all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
-    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, unique_visitors_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, weekly, hq_country, size_band'),
+    all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, category, apollo_firmographics, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
+    all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
+    all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
+    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, unique_visitors_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, weekly, hq_country, size_band, naics_codes'),
     all('sales_visit_skip', 'company_key'),
     all('research_runs', 'entity_type, entity_id, status, result, created_at', x => x.eq('status', 'done')),
     all('sales_people', 'title, source_kind, opportunity_id, target_id, archived_at, created_at', x => x.eq('source_kind', 'web_visit').is('archived_at', null)),
@@ -150,7 +150,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
       source: { kind: r.source_kind || 'unknown', via_upside: viaUpside, named: viaUpside && isNamedReferral(r), campaign_replied: !!heat?.replied, partner_id: r.source_partner_id || null, partner_name: partnerName.get(r.source_partner_id) || null },
       visit, people: peopleBy.get(key) || [], research, heat, override,
       fit_record: fitRow, us_footprint: fitRow?.us_footprint || research?.result?.us_footprint || null,
-      kind: c.type === 'partner' ? 'partner' : c.type === 'employer' ? 'employer' : r.kind || 'employer', vertical: r.vertical || null,
+      kind: c.type === 'partner' ? 'partner' : c.type === 'employer' ? 'employer' : r.kind || 'employer', vertical: r.vertical || null, industry: r.apollo_firmographics?.industry || null,
       meta: {
         name: c.name, owner_user_id: r.owner_user_id || null, owner: names.get(r.owner_user_id) || null, owner_team: r.owner_team || null,
         co_owner_name: r.co_owner_name || null, no_double_touch: r.no_double_touch === true, stage: c.stage, employees: r.employees ?? null, employees_source: r.employees_source || null, kind: r.kind || null,

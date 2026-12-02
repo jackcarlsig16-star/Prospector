@@ -6,7 +6,7 @@
 // .screenshots/qualification-score-v1/stage2/. The reconciliation reads Apollo's v1 tier lists from a JSON file OUTSIDE
 // the repo (--apollo <path>: [{ name, domain, tier }], company / domain / tier only) and writes the per-company lines to
 // audits/qualification-score-v1-stage2-reconcile.txt - company names, tiers and parts; no person, address or number.
-//   node scripts/verify/qualification-score-v1-stage2.mjs --apollo <file> [--skip-recompute] [--skip-screens]
+//   node scripts/verify/qualification-score-v1-stage2.mjs --apollo <file> [--out <audits file name>] [--skip-recompute] [--skip-screens]
 import fs from 'fs';
 import path from 'path';
 import { readOnlyBrowser } from './lib/readOnlyBrowser.mjs';
@@ -56,7 +56,7 @@ try {
   console.log(`  NQ by reason: ${Object.entries(sum.nq_reasons).filter(([, n]) => n).map(([r, n]) => `${r} ${n}`).join(' · ')}`);
   const parts = i => `size ${i.parts?.size?.points ?? 0} · repeat ${i.parts?.repeat?.points ?? 0} (${i.parts?.repeat?.weeks ?? 0} wk) · people ${i.parts?.people?.points ?? 0} (${i.parts?.people?.count ?? 0}) · decider ${i.parts?.decider?.points ?? 0}`;
   console.log(`  A tier: ${items.filter(i => i.tier === 'A').map(i => `${i.name} ${i.points}${i.always_on ? ' always-on' : ''}`).join(' · ')}`);
-  for (const re of [/kaiser/i, /dallas (independent|isd)/i]) for (const i of items.filter(x => re.test(x.name))) console.log(`  ${i.name}: ${i.tier} ${i.points} · ${parts(i)} · ${i.reason || 'gate ok'}`);
+  for (const re of [/kaiser/i, /dallas (independent|isd)/i, /hovnanian/i, /metlife/i, /american family/i]) for (const i of items.filter(x => re.test(x.name))) console.log(`  ${i.name}: ${i.tier} ${i.points} · ${parts(i)} · ${i.reason || 'gate ok'}`);
 
   // 3. the CSV: one row per company, the parts, no address or phone number
   const csv = await call('/scores/qualification.csv');
@@ -87,10 +87,10 @@ try {
     }
     const ours = items.filter(i => !matched.has(i.key));
     const differ = out.filter(l => !l.startsWith('NOT IN')).length;
-    const header = [`qualification-score-v1 Stage 2 - Prospector tiers vs Apollo v1 lists (ALL-JC-SCORE A / B / C / NQ), ${new Date().toISOString().slice(0, 10)}`,
+    const header = [`qualification-score-v1 ${arg('--out') ? 'Stage 2 fixes' : 'Stage 2'} - Prospector tiers vs Apollo v1 lists (ALL-JC-SCORE A / B / C / NQ), ${new Date().toISOString().slice(0, 10)}`,
       `Apollo list accounts ${apollo.length} · matched to a Prospector company ${apollo.length - notOurs} (by domain, else name) · same tier ${same} · different tier ${differ} · not in Prospector ${notOurs} · Prospector companies in no Apollo list ${ours.length}`, ''];
     const tail = ['', `Prospector companies in no Apollo v1 list: ${ours.length}`, ...ours.map(i => `IN NO LIST · ${i.name} · Prospector ${i.tier} ${i.points} · ${parts(i)} · ${i.reason ? REASON_WORD[i.reason] || i.reason : 'gate ok'}`)];
-    const file = path.join(h.ROOT, 'audits', 'qualification-score-v1-stage2-reconcile.txt');
+    const file = path.join(h.ROOT, 'audits', arg('--out') || 'qualification-score-v1-stage2-reconcile.txt');
     fs.writeFileSync(file, [...header, ...out, ...tail].join('\n') + '\n');
     console.log(`  reconcile: ${header[1]}\n  -> ${path.relative(h.ROOT, file)}`);
     ok('the reconcile file holds no address or phone number', !/@|\(\d{3}\)\s*\d{3}|\b\d{3}[-.]\d{3}[-.]\d{4}\b/.test(fs.readFileSync(file, 'utf8')));

@@ -11,7 +11,7 @@ const NULL_COLS = { qual_tier: null, qual_points: null, qual_parts: null, qual_r
 function placeOf(rows) {
   const byNew = [...rows].sort((a, b) => String(b.pulled_on).localeCompare(String(a.pulled_on)));
   const placed = byNew.find(r => r.hq_country);
-  return { hq_country: placed?.hq_country || null, size_band: byNew.find(r => r.size_band)?.size_band || null, place_known: !!placed };
+  return { hq_country: placed?.hq_country || null, size_band: byNew.find(r => r.size_band)?.size_band || null, place_known: !!placed, naics: byNew.find(r => r.naics_codes?.length)?.naics_codes[0] || null };
 }
 
 export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
@@ -25,7 +25,7 @@ export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
     if (!key || !rowsByKey.has(key)) continue;
     const rows = rowsByKey.get(key);
     const q = qualify({
-      name: i.name, kind: i.kind, vertical: i.vertical || nameVertical(i.name, i.kind), owner_team: i.owner_team, employees: i.employees,
+      name: i.name, kind: i.kind, vertical: i.vertical || nameVertical(i.name, i.kind), industry: i.industry, owner_team: i.owner_team, employees: i.employees,
       ...placeOf(rows), visits: rows, people: i.people,
     }, rules, { now });
     byInput.set(`${i.type}:${i.id}`, { ...q, key });

@@ -3,7 +3,9 @@ import { cleanText } from './scrubText.js';
 
 // qualification-score-v1 D1 - the Dec 2 framework (Jack + Seif) as one pure function: a gate, then 0-7 points, then a
 // tier A Hot · B Qualified · C Watch · NQ with a reason, plus the "always-on" flag. No model, no Apollo, no database.
-// Rules live in sales_settings.qualification_rules (20261214); NULL = DEFAULT_RULES, which equal the migration's seed.
+// Rules live in sales_settings.qualification_rules (20261214); NULL = DEFAULT_RULES, which equal the migration's seed
+// plus the two keys rulings 1410 #1 added after it ran (excluded_industries, partner_track_words) - the seeded row has
+// neither, so mergeRules keeps these defaults until a row names its own.
 export const DEFAULT_RULES = {
   version: 1,
   tracking_start: '2026-10-16',
@@ -12,6 +14,11 @@ export const DEFAULT_RULES = {
     min_employees: 500,
     excluded_verticals: ['real_estate', 'brokers_consultants', 'peo_platforms'],
     excluded_name_words: LENDING_WORDS,
+    partner_track_words: ['home loan', 'realty', 'realtor', 'real estate'],
+    excluded_industries: ['Real Estate', 'Commercial Real Estate'],
+    // Read only when the company has no Apollo industry string (a visit with no record): the visit's primary NAICS.
+    // 531 = lessors, agents and managers of real estate; 532 (car / equipment rental) stays an employer.
+    excluded_naics: ['531'],
     upside_teams: ['upside', 'both'],
   },
   points: {
@@ -38,6 +45,7 @@ export const REASON_WORD = {
   under_500: 'Under 500 employees', size_unknown: 'Size unknown', country_unknown: 'HQ country unknown', low_intent: '0–1 points',
 };
 const DAY = 864e5;
+const industryKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
 export function mergeRules(row) {
@@ -84,7 +92,7 @@ export function isAlwaysOn(rows, rules = DEFAULT_RULES, now = Date.now()) {
   return grid.length > 0 && grid.every(w => Number(w.count) > 0);
 }
 
-// inputs: { name, kind ('employer'|'partner'|'other'|null), vertical, owner_team, employees (the record's), size_band
+// inputs: { name, kind ('employer'|'partner'|'other'|null), vertical, industry (the record's Apollo industry), naics (the newest visit's primary code), owner_team, employees (the record's), size_band
 // ('500_10k'|'10k_plus'|null, from the pull's US-filtered searches), hq_country, place_known (the pull that wrote
 // hq_country also ran the band searches, so no band there = under 500), visits: web_visits rows { weekly, pulled_on },
 // people: [{ title, created_at }] }.
@@ -107,10 +115,16 @@ export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now() } = {}) {
     decider: { points: deciders.length ? p.decider : 0, titles: deciders },
   };
   const points = Math.min(7, parts.size.points + parts.repeat.points + parts.people.points + parts.decider.points);
-  const excludedName = wordsRe(g.excluded_name_words);
+  const excludedName = wordsRe([...(g.excluded_name_words || []), ...(g.partner_track_words || [])]);
+  const industry = industryKey(inp.industry);
+  // Any one sends a company to the partner track; a stored employer vertical never overrides it (rulings 1410 #1). An
+  // Insurance industry alone is not on the list: an insurer is an employer unless its record is a partner (#2).
+  const partnerTrack = inp.kind === 'partner' || (g.excluded_verticals || []).includes(inp.vertical)
+    || (excludedName && excludedName.test(inp.name || ''))
+    || (industry ? (g.excluded_industries || []).some(x => industryKey(x) === industry) : (g.excluded_naics || []).some(x => String(inp.naics || '').startsWith(x)));
   let reason = null;
   if (country === 'other') reason = 'non_us';
-  else if (inp.kind === 'partner' || (g.excluded_verticals || []).includes(inp.vertical) || (excludedName && excludedName.test(inp.name || ''))) reason = 'partner_kind';
+  else if (partnerTrack) reason = 'partner_kind';
   else if ((g.upside_teams || []).includes(inp.owner_team)) reason = 'upside';
   else if (employees != null ? employees < g.min_employees : !band && inp.place_known && country === 'us') reason = 'under_500';
   else if (employees == null && !band) reason = 'size_unknown';

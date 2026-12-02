@@ -86,6 +86,7 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
       {TIER_ORDER.map(t => (
         <button key={t} type="button" className="tt-chip" data-tier-chip={t} aria-pressed={filters.tier === t} onClick={() => set({ tier: filters.tier === t ? '' : t })}>{t} <b className="tt-num">{data?.counts?.tiers?.[t] ?? 0}</b></button>
       ))}
+      {filters.owner !== 'team' && <span className="tt-lbl" data-tier-scope>in this view</span>}
       <button type="button" className="tt-chip" data-tier-sort aria-pressed={filters.sort === 'tier'} onClick={() => set({ sort: filters.sort === 'tier' ? 'rank' : 'tier' })}>Sort by tier</button>
     </>
   );

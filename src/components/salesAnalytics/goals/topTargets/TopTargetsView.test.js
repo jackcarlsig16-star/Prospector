@@ -227,6 +227,15 @@ test('Tier: a chip per row with the letter always shown and the why on hover; th
   expect(document.body.textContent).not.toMatch(/\(\d+\)/);
 });
 
+test('Tier chips say "in this view" under an owner scope, never on Team', async () => {
+  goalsApi.topTargets.mockResolvedValue({ ...BODY, counts: { ...BODY.counts, tiers: { A: 1, B: 2, C: 3, NQ: 4 } } });
+  setup();
+  await screen.findByRole('button', { name: 'A 1' });
+  expect(document.querySelector('[data-tier-scope]')).toHaveTextContent('in this view');
+  fireEvent.click(document.querySelector('[data-owner-chip="team"]'));
+  await waitFor(() => expect(document.querySelector('[data-tier-scope]')).toBeNull());
+});
+
 test('Tier params: routeParams carries tier and a tier sort only when set', () => {
   expect(routeParams({ owner: 'team', tier: 'A', sort: 'tier' })).toEqual({ limit: '1000', tier: 'A', sort: 'tier' });
   expect(routeParams({ owner: 'team', tier: '', sort: 'rank' })).toEqual({ limit: '1000' });
