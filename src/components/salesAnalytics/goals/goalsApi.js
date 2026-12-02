@@ -167,6 +167,14 @@ export const goalsApi = {
   actMeetingSource: (id, body) => call(id, '/meeting-sources/act', { method: 'POST', body }),
   undoMeetingSource: (id, eventId) => call(id, `/meeting-sources/events/${eventId}/undo`, { method: 'POST' }),
   saveCampaignThresholds: (id, body) => call(id, '/campaigns/settings', { method: 'PUT', body }).then(d => d.thresholds),
+  // company-context-v1 - Settings > Company context: what the workspace knows about itself, one fact per row. A write
+  // is plan (what would change + the stamp) then act; every act returns the event its Undo takes back.
+  companyContext: id => call(id, '/company-context'),
+  planCompanyContext: (id, body) => call(id, '/company-context/plan', { method: 'POST', body }).then(sure('confirm')),
+  actCompanyContext: (id, body) => call(id, '/company-context/act', { method: 'POST', body }).then(sure('row')),
+  undoCompanyContext: (id, eventId) => call(id, `/company-context/events/${eventId}/undo`, { method: 'POST' }).then(sure('row')),
+  importCompanyContext: (id, text) => call(id, '/company-context/import', { method: 'POST', body: { text } }).then(sure('proposed')),
+  saveCompanyContextSettings: (id, body) => call(id, '/company-context/settings', { method: 'PUT', body }).then(sure('saved')),
   // dashboard-v3 Stage 2 - Home's Pulse (one read per period / person); Stage 3 - the Explorer's one read (layers,
   // by, split; from / to default to 8 weeks + this week) and its saved views (kind 'explorer'; save / delete = Members).
   pulse: (id, { period, owner, scope }) => call(id, `/pulse?${q({ period, owner, scope })}`),

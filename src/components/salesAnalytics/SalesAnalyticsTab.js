@@ -70,7 +70,7 @@ const PRINT_STYLES = `
 // Pipeline / Dashboard; Pipeline > People is people/PeopleTable (people-v2: the one table
 // on its Live tab, Priorities and Done beside it).
 
-const SUB_VIEW_ICON = { 'top-targets': IconTarget, companies: IconTable, clients: IconCheck, priorities: IconMap, people: IconPeople, partners: IconFlow, campaigns: IconMegaphone, overview: IconHome, analytics: IconMail, scorecard: IconScorecard, sources: IconSource, calls: IconPhone, funnel: IconTrend, plan: IconCalendar, 'funnel-model': IconTrend, 'team-emails': IconMail };
+const SUB_VIEW_ICON = { 'top-targets': IconTarget, companies: IconTable, clients: IconCheck, priorities: IconMap, people: IconPeople, partners: IconFlow, campaigns: IconMegaphone, overview: IconHome, analytics: IconMail, scorecard: IconScorecard, sources: IconSource, calls: IconPhone, funnel: IconTrend, plan: IconCalendar, 'funnel-model': IconTrend, 'company-context': IconTable, 'team-emails': IconMail };
 
 export default function SalesAnalyticsTab({ businessId }) {
   const [tab, setTab] = useState(() => readNav().tab);

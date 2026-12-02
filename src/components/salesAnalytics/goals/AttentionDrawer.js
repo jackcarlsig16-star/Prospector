@@ -114,6 +114,7 @@ const COUNT_LINES = [
   ['held_apollo', 'Held Apollo moves', 'partners'],
   ['held_outlook', 'Held Outlook moves', 'partners'],
   ['funnel_gaps', 'Funnel gaps', 'funnel'],
+  ['context_proposals', 'Context proposals to accept', 'context'],
 ];
 
 // app-shell-v2 Q8: mounted in the shell's header. icon = a glyph before the words; short = the count alone (phone top bar).
@@ -176,6 +177,7 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
     if (target === 'tasks') openTasks({ link: null, filter: 'me' });
     else if (target === 'waiting') openTasks({ link: null, filter: 'team', view: 'waiting' });
     else if (target === 'funnel') onNav('dashboard', 'funnel');
+    else if (target === 'context') onNav('settings', 'company-context');
     else onNav('pipeline', target);
   };
 

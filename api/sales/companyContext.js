@@ -16,6 +16,11 @@ export const CONTEXT_SOURCES = ['typed', 'import', 'call', 'reply'];
 export const CONFIDENCES = ['stated', 'inferred'];
 export const TEXT_MAX = 400;
 export const LINES_MAX = 24; // REVISABLE - the C lines one draft is handed
+// REVISABLE - how many of each kind one draft is handed (they sum to LINES_MAX), so a long About never crowds the
+// proof points, the angle and the objections out of the draft.
+export const LINES_BY_KIND = { about: 6, angle: 3, proof_point: 10, objection: 5 };
+export const DECLINE_DAYS_DEFAULT = 90;
+export const DECLINE_DAYS_RANGE = [1, 730];
 export const VOICE_RULES_MAX = 8; // REVISABLE
 export const VOICE_WORDS_MAX = 60;
 export const CONTEXT_PENDING_ERROR = 'Run supabase/migrations/20261211_company_context_v1_stage1.sql first (the company context tables are not set up)';
@@ -62,7 +67,7 @@ export function contextFor(rows, record = {}) {
   const segs = segmentsFor(record), rank = r => segs.indexOf(segmentOf(r.segment));
   const active = rows.filter(r => r.status === 'active' && rank(r) >= 0).sort((a, b) => rank(a) - rank(b) || String(a.created_at).localeCompare(String(b.created_at)));
   const of = kind => active.filter(r => r.kind === kind);
-  const lines = LINE_KINDS.flatMap(of).slice(0, LINES_MAX).map((r, i) => ({ ref: `C${i + 1}`, kind: r.kind, text: cleanText(r.text, TEXT_MAX), id: r.id, segment: segmentOf(r.segment) }));
+  const lines = LINE_KINDS.flatMap(k => of(k).slice(0, LINES_BY_KIND[k])).slice(0, LINES_MAX).map((r, i) => ({ ref: `C${i + 1}`, kind: r.kind, text: cleanText(r.text, TEXT_MAX), id: r.id, segment: segmentOf(r.segment) }));
   return { segments: segs, lines, proof_points: lines.filter(l => l.kind === 'proof_point').map(l => l.text), voice: of('voice').slice(0, VOICE_RULES_MAX).map(r => cleanText(r.text, TEXT_MAX)), never: of('never').map(r => cleanText(r.text, TEXT_MAX)), ask: of('ask')[0] ? cleanText(of('ask')[0].text, TEXT_MAX) : null, angle: of('angle')[0] ? cleanText(of('angle')[0].text, TEXT_MAX) : null };
 }
 export const contextMarkdown = lines => (lines.length ? ['# WHAT WE KNOW ABOUT OURSELVES', ...lines.map(l => `- [${l.ref}] (${KIND_WORD[l.kind]}) ${l.text}`), '', 'These are our own facts, accepted by a member; cite the ref of any line you rely on. Use a number only from a proof point line.'].join('\n') : '');
@@ -90,19 +95,21 @@ export async function composeContext(supabase, { businessId, userId = null, user
 
 // ---- reads ---------------------------------------------------------------------------------------------------------
 const KIND_ORDER = new Map(CONTEXT_KINDS.map((k, i) => [k, i])), SEG_ORDER = new Map(CONTEXT_SEGMENTS.map((s, i) => [s, i]));
-const publicRow = (r, names = new Map()) => ({ id: r.id, kind: r.kind, kind_word: KIND_WORD[r.kind], text: r.text, segment: segmentOf(r.segment), segment_word: SEGMENT_WORD[segmentOf(r.segment)], source: r.source, source_ref: r.source_ref || null, confidence: r.confidence, status: r.status, created_by: r.created_by ? names.get(r.created_by) || 'A former member' : null, created_at: r.created_at, stamp: r.updated_at });
-export async function listContext(supabase, businessId, { names = new Map() } = {}) {
+const publicRow = (r, names = new Map(), viewerId = null) => ({ id: r.id, mine: !!viewerId && r.created_by === viewerId, kind: r.kind, kind_word: KIND_WORD[r.kind], text: r.text, segment: segmentOf(r.segment), segment_word: SEGMENT_WORD[segmentOf(r.segment)], source: r.source, source_ref: r.source_ref || null, confidence: r.confidence, status: r.status, created_by: r.created_by ? names.get(r.created_by) || 'A former member' : null, created_at: r.created_at, stamp: r.updated_at });
+export async function listContext(supabase, businessId, { names = new Map(), userId = null } = {}) {
   const rows = (await loadContextRows(supabase, businessId)).sort((a, b) => KIND_ORDER.get(a.kind) - KIND_ORDER.get(b.kind) || SEG_ORDER.get(segmentOf(a.segment)) - SEG_ORDER.get(segmentOf(b.segment)) || String(a.created_at).localeCompare(String(b.created_at)));
   const count = s => rows.filter(r => r.status === s).length;
-  return reply(200, { rows: rows.map(r => publicRow(r, names)), counts: { active: count('active'), proposed: count('proposed'), retired: count('retired') },
+  return reply(200, { rows: rows.map(r => publicRow(r, names, userId)), counts: { active: count('active'), proposed: count('proposed'), retired: count('retired') },
     kinds: CONTEXT_KINDS.map(k => ({ id: k, word: KIND_WORD[k] })), segments: CONTEXT_SEGMENTS.map(s => ({ id: s, word: SEGMENT_WORD[s] })), confidences: CONFIDENCES, text_max: TEXT_MAX });
 }
 
 // ---- writes: plan -> act -> event -> undo ----------------------------------------------------------------------------
-// op: add (a new active row, typed) · edit · retire · restore · accept (proposed -> active) · decline (proposed -> retired).
-export const CONTEXT_OPS = ['add', 'edit', 'retire', 'restore', 'accept', 'decline'];
-export const ADMIN_OPS = ['add', 'edit', 'retire', 'restore'];
-const EVENT_KIND = { add: 'create', edit: 'edit', retire: 'retire', restore: 'restore', accept: 'accept', decline: 'retire' };
+// op: add (a new active row, typed) · propose (a member's typed row, filed 'proposed' for an owner or admin) · edit ·
+// retire · restore · accept (proposed -> active) · decline (proposed -> retired). Every op but propose is an edit:
+// Owner + Admin (rulings 2020).
+export const CONTEXT_OPS = ['add', 'propose', 'edit', 'retire', 'restore', 'accept', 'decline'];
+export const ADMIN_OPS = ['add', 'edit', 'retire', 'restore', 'accept', 'decline'];
+const EVENT_KIND = { add: 'create', propose: 'propose', edit: 'edit', retire: 'retire', restore: 'restore', accept: 'accept', decline: 'retire' };
 const FIELDS = ['kind', 'text', 'segment', 'confidence', 'status'];
 const pick = r => Object.fromEntries(FIELDS.map(f => [f, f === 'segment' ? segmentOf(r[f]) : r[f]]));
 
@@ -122,17 +129,17 @@ export function readFields(body, { partial = false } = {}) {
   return { fields: out };
 }
 const twin = (rows, f, exceptId = null, { retired = false } = {}) => rows.find(r => r.id !== exceptId && (retired || r.status !== 'retired') && r.kind === f.kind && segmentOf(r.segment) === f.segment && norm(r.text) === norm(f.text));
-const say = (op, r) => ({ add: `Add ${KIND_WORD[r.kind]}`, edit: `Edit ${KIND_WORD[r.kind]}`, retire: `Retire ${KIND_WORD[r.kind]}`, restore: `Restore ${KIND_WORD[r.kind]}`, accept: `Accept proposed ${KIND_WORD[r.kind]}`, decline: `Decline proposed ${KIND_WORD[r.kind]}` }[op] + ` · ${SEGMENT_WORD[segmentOf(r.segment)]}: “${cleanText(r.text, 120)}”`);
+const say = (op, r) => ({ add: `Add ${KIND_WORD[r.kind]}`, propose: `Propose ${KIND_WORD[r.kind]}`, edit: `Edit ${KIND_WORD[r.kind]}`, retire: `Retire ${KIND_WORD[r.kind]}`, restore: `Restore ${KIND_WORD[r.kind]}`, accept: `Accept proposed ${KIND_WORD[r.kind]}`, decline: `Decline proposed ${KIND_WORD[r.kind]}` }[op] + ` · ${SEGMENT_WORD[segmentOf(r.segment)]}: “${cleanText(r.text, 120)}”`);
 
 // What the write would do, checked against the rows as they stand. -> { error } | { row, before, after, unchanged }
 async function resolve(supabase, businessId, body) {
   const op = body?.op;
   if (!CONTEXT_OPS.includes(op)) return { error: reply(400, { error: `op must be one of ${CONTEXT_OPS.join(', ')}` }) };
   const rows = await loadContextRows(supabase, businessId);
-  if (op === 'add') {
+  if (op === 'add' || op === 'propose') {
     const f = readFields(body);
     if (f.error) return { error: reply(400, { error: f.error }) };
-    const after = { confidence: 'stated', ...f.fields, status: 'active' };
+    const after = { confidence: 'stated', ...f.fields, status: op === 'add' ? 'active' : 'proposed' };
     if (twin(rows, after)) return { error: reply(409, { error: `That ${KIND_WORD[after.kind]} is already on file for ${SEGMENT_WORD[after.segment]}` }) };
     return { op, row: null, before: {}, after, unchanged: false };
   }
@@ -157,7 +164,7 @@ export async function planContext(supabase, { businessId, body = {} }) {
   if (p.error) return p.error;
   const expect = p.row?.updated_at || null;
   return reply(200, { op: p.op, says: say(p.op, { ...p.after }), from: p.row ? p.before : null, to: p.after, unchanged: p.unchanged, expect,
-    confirm: { op: p.op, ...(p.row ? { id: p.row.id } : {}), ...(p.op === 'add' || p.op === 'edit' ? { kind: p.after.kind, text: p.after.text, segment: p.after.segment, confidence: p.after.confidence } : {}), expect } });
+    confirm: { op: p.op, ...(p.row ? { id: p.row.id } : {}), ...(['add', 'propose', 'edit'].includes(p.op) ? { kind: p.after.kind, text: p.after.text, segment: p.after.segment, confidence: p.after.confidence } : {}), expect } });
 }
 
 const changed = (before, after) => Object.fromEntries(FIELDS.filter(k => before[k] !== after[k]).map(k => [k, after[k]]));
@@ -170,9 +177,9 @@ export async function actContext(supabase, { businessId, userId, body = {}, orig
   const p = await resolve(supabase, businessId, body);
   if (p.error) return p.error;
   const at = new Date(now).toISOString();
-  if (p.op === 'add') {
+  if (p.op === 'add' || p.op === 'propose') {
     const row = must(await supabase.from('sales_company_context').insert({ business_id: businessId, ...p.after, source: 'typed', created_by: userId, created_at: at, updated_at: at }).select('*').single());
-    return reply(201, { row: publicRow(row), event: await logEvent(supabase, { businessId, contextId: row.id, kind: 'create', before: {}, after: pick(row), userId, origin, batchId, now }) });
+    return reply(201, { row: publicRow(row, undefined, userId), event: await logEvent(supabase, { businessId, contextId: row.id, kind: EVENT_KIND[p.op], before: {}, after: pick(row), userId, origin, batchId, now }) });
   }
   if (!('expect' in body)) return reply(400, { error: 'send expect: the stamp company-context/plan returned' });
   if (p.row.updated_at !== body.expect) return reply(409, { error: 'This row changed since you looked - reload', row: publicRow(p.row) });
@@ -202,24 +209,44 @@ export async function undoContextEvent(supabase, { businessId, userId, eventId, 
 }
 
 // ---- proposals: an import or an accepted call note files 'proposed' rows; a member accepts or declines each ---------
-export const PROPOSALS_MAX = 40;
+export const PROPOSALS_MAX = 200;
+// How long a declined proposal stays suppressed: sales_settings.context_decline_days, else 90. pending = its migration
+// (20261212) has not run - the window reads 90 until it has.
+export async function declineWindow(supabase, businessId) {
+  const r = await supabase.from('sales_settings').select('context_decline_days').eq('business_id', businessId).maybeSingle();
+  if (r.error) {
+    if (r.error.code === '42703' || /context_decline_days/.test(String(r.error.message || ''))) return { days: DECLINE_DAYS_DEFAULT, set: null, pending: true };
+    throw Object.assign(new Error(r.error.message), { code: r.error.code });
+  }
+  const v = r.data?.context_decline_days;
+  return { days: Number.isInteger(v) ? v : DECLINE_DAYS_DEFAULT, set: Number.isInteger(v) ? v : null, pending: false };
+}
+// context id -> when it was last declined (a 'retire' event that took a proposed row, not undone): the event is the record.
+async function declines(supabase, businessId) {
+  const evs = await selectAllPages(() => supabase.from('sales_company_context_events').select('id, context_id, before, at, undone_at').eq('business_id', businessId).eq('kind', 'retire').order('at').order('id'));
+  return new Map(evs.filter(e => !e.undone_at && e.before?.status === 'proposed').map(e => [e.context_id, Date.parse(e.at)]));
+}
 // items: [{ kind, text, segment?, confidence? }] as the model or the extraction gave them. A row that fails a check,
-// holds an address or phone, or repeats a row on file (or an earlier one in the same list) is left out and counted.
+// holds an address or phone, repeats a row on file (or an earlier one in the same list), or repeats a proposal declined
+// inside the window (the same text and segment) is left out and counted. Rows keep the order they came in.
 export async function fileProposals(supabase, { businessId, userId, items, source, sourceRef = null, origin, now = Date.now() }) {
-  const rows = await loadContextRows(supabase, businessId), at = new Date(now).toISOString(), batch = randomUUID();
-  const filed = [], skipped = { invalid: 0, pii: 0, duplicate: 0 };
+  const [rows, declined, win] = await Promise.all([loadContextRows(supabase, businessId), declines(supabase, businessId), declineWindow(supabase, businessId)]);
+  const batch = randomUUID(), since = now - win.days * 864e5;
+  const filed = [], skipped = { invalid: 0, pii: 0, duplicate: 0, declined: 0 };
   for (const it of (Array.isArray(items) ? items : []).slice(0, PROPOSALS_MAX)) {
     const raw = typeof it?.text === 'string' ? it.text : '';
     if (hasPii(raw)) { skipped.pii += 1; continue; }
     const f = readFields({ kind: it?.kind, text: raw, segment: CONTEXT_SEGMENTS.includes(it?.segment) ? it.segment : 'all', confidence: CONFIDENCES.includes(it?.confidence) ? it.confidence : 'inferred' });
     if (f.error) { skipped.invalid += 1; continue; }
-    // a retired row counts too: a proposal a member declined is not proposed again by the next import or call
-    if (twin([...rows, ...filed], f.fields, null, { retired: true })) { skipped.duplicate += 1; continue; }
+    if (rows.some(r => r.status === 'retired' && declined.get(r.id) >= since && segmentOf(r.segment) === f.fields.segment && norm(r.text) === norm(f.fields.text))) { skipped.declined += 1; continue; }
+    // a row an owner retired counts as on file (it is restored, not proposed again); a proposal declined before the window does not
+    if (twin([...rows.filter(r => r.status !== 'retired' || !declined.has(r.id)), ...filed], f.fields, null, { retired: true })) { skipped.duplicate += 1; continue; }
+    const at = new Date(now + filed.length).toISOString();
     const row = must(await supabase.from('sales_company_context').insert({ business_id: businessId, ...f.fields, status: 'proposed', source, source_ref: sourceRef, created_by: userId, created_at: at, updated_at: at }).select('*').single());
     await logEvent(supabase, { businessId, contextId: row.id, kind: 'propose', before: {}, after: pick(row), userId, origin, batchId: batch, now });
     filed.push(row);
   }
-  return { proposed: filed.map(r => publicRow(r)), skipped, batch_id: filed.length ? batch : null };
+  return { proposed: filed.map(r => publicRow(r)), skipped, batch_id: filed.length ? batch : null, decline_days: win.days };
 }
 
 // X5: what an accepted call note says about us. our_proof_points: [{ text, evidence }] · objections_heard:
@@ -236,5 +263,5 @@ export function callContextItems(raw) {
 }
 export const proposeFromCall = (supabase, { businessId, userId, noteId, raw, now = Date.now() }) => {
   const items = callContextItems(raw);
-  return items.length ? fileProposals(supabase, { businessId, userId, items, source: 'call', sourceRef: String(noteId), origin: 'call_notes', now }) : { proposed: [], skipped: { invalid: 0, pii: 0, duplicate: 0 }, batch_id: null };
+  return items.length ? fileProposals(supabase, { businessId, userId, items, source: 'call', sourceRef: String(noteId), origin: 'call_notes', now }) : { proposed: [], skipped: { invalid: 0, pii: 0, duplicate: 0, declined: 0 }, batch_id: null };
 };

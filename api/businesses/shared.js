@@ -19,7 +19,41 @@ export function getSupabase() {
 // that, it's allowed more headroom than Assay's quicker per-account check.
 const SITE_TEXT_TRUNCATE_CHARS = 12000;
 
-export async function callAnthropic({ system, messages, tools, max_tokens, supabase, businessId, userId, callType, model = MODELS.STANDARD, timeoutMs = 90000, thinking = true }) {
+// A streamed reply read into the shape a plain reply has ({ content: [{ type: 'text', text }], stop_reason, usage }).
+// Only text blocks are kept: the one caller that streams asks for JSON text and no tools.
+export async function readMessageStream(response) {
+  if (!response.ok || !/text\/event-stream/.test(response.headers.get('content-type') || '')) return response.json();
+  const out = { type: 'message', content: [], stop_reason: null, usage: {} };
+  const text = [];
+  const take = line => {
+    if (!line.startsWith('data:')) return null;
+    let ev;
+    try { ev = JSON.parse(line.slice(5).trim()); } catch { return null; }
+    if (ev.type === 'error') return { type: 'error', error: ev.error };
+    if (ev.type === 'message_start') { out.model = ev.message?.model; Object.assign(out.usage, ev.message?.usage || {}); }
+    else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') text.push(ev.delta.text);
+    else if (ev.type === 'message_delta') { if (ev.delta?.stop_reason) out.stop_reason = ev.delta.stop_reason; Object.assign(out.usage, ev.usage || {}); }
+    return null;
+  };
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const chunk of response.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) { const failed = take(line.replace(/\r$/, '')); if (failed) return failed; }
+  }
+  const failed = take(buffer.replace(/\r$/, ''));
+  if (failed) return failed;
+  // a stream that ended with no stop reason was cut: say so rather than hand back half a reply as whole
+  if (!out.stop_reason) return { type: 'error', error: { message: 'The model reply ended early - nothing was read' } };
+  out.content = [{ type: 'text', text: text.join('') }];
+  return out;
+}
+
+// stream: true = the reply is read as it is written. A long reply (minutes) sent whole would outlast the 300 s this
+// runtime waits for a response to begin; a streamed one begins at once.
+export async function callAnthropic({ system, messages, tools, max_tokens, supabase, businessId, userId, callType, model = MODELS.STANDARD, timeoutMs = 90000, thinking = true, stream = false }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY not configured');
 
@@ -45,10 +79,11 @@ export async function callAnthropic({ system, messages, tools, max_tokens, supab
       system,
       messages,
       ...(tools ? { tools } : {}),
+      ...(stream ? { stream: true } : {}),
     }),
   });
 
-  const data = await response.json();
+  const data = stream ? await readMessageStream(response) : await response.json();
   if (data.type === 'error') throw new Error(data.error?.message || 'Anthropic API error');
 
   // Non-fatal: cost accounting must never take down a research run.

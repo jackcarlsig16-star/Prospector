@@ -81,7 +81,8 @@ test('homelover-team-emails-v1: Sales › Settings opens on Team emails', () => 
   expect(normalizeNav('settings')).toEqual({ tab: 'settings', view: 'team-emails' });
   expect(normalizeNav('settings', 'bogus')).toEqual({ tab: 'settings', view: 'team-emails' });
   // fathom-notes-v1 follow-up (S-1): one Connections page (the user menu's); an old Settings › Connections link lands on Team emails.
-  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['plan', 'Plan']]);
+  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan']]);
+  expect(normalizeNav('settings', 'company-context')).toEqual({ tab: 'settings', view: 'company-context' });
   expect(normalizeNav('settings', 'funnel-model')).toEqual({ tab: 'settings', view: 'funnel-model' });
   expect(normalizeNav('settings', 'connections')).toEqual({ tab: 'settings', view: 'team-emails' });
 });

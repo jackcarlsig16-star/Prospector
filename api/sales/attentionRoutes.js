@@ -1,6 +1,7 @@
 import { getSupabase, addDays } from './goalsShared.js';
 import { recentAccountFunnel } from './accountFunnelRoutes.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
+import { hasRole } from '../lib/requireAuth.js';
 import { laDateString } from './laDate.js';
 import { monthSpend, MONTHLY_CREDIT_CAP } from './visitPull.js';
 import { STUCK_RUN_MINUTES } from './syncRunStatus.js';
@@ -165,11 +166,12 @@ export async function heldCounts(supabase, businessId, { fresh = false, now = Da
 // Not ok = stale or failed (running is on its way; not connected is a choice, shown but not counted).
 export const attentionCount = ({ sources, counts }) => sources.filter(s => s.status === 'stale' || s.status === 'failed').length + Object.values(counts).filter(n => n > 0).length;
 
-export async function attention(supabase, { businessId, userId, fresh = false, now = Date.now(), dry = DRY_RUNS }) {
+// canAccept: an owner or admin - the context proposals are theirs to accept, so only they are shown the count.
+export async function attention(supabase, { businessId, userId, canAccept = false, fresh = false, now = Date.now(), dry = DRY_RUNS }) {
   const at = new Date(now);
   const today = laDateString(at);
   const since = new Date(now - 7 * DAY_MS).toISOString();
-  const [syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount] = await Promise.all([
+  const [syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount, contextProposals] = await Promise.all([
     supabase.from('sales_sync_runs').select('status, started_at, finished_at, error_text, counts').eq('business_id', businessId).neq('trigger', 'test').order('started_at', { ascending: false }).limit(20).then(must),
     supabase.from('microsoft_grants').select('user_id, error').eq('user_id', userId).maybeSingle().then(must),
     supabase.from('microsoft_sync_runs').select('folder, started_at, finished_at, error').eq('user_id', userId).eq('dry_run', false).order('started_at', { ascending: false }).limit(6).then(must),
@@ -188,6 +190,8 @@ export async function attention(supabase, { businessId, userId, fresh = false, n
     supabase.from('sales_job_slots').select('slot, status, detail, claimed_at, finished_at').eq('job', VISITOR_EMAIL_JOB).eq('scope', businessId).order('slot', { ascending: false }).limit(10).then(must),
     // audience-funnel-v1 T9: the account funnel's own missing inputs, from the funnel's short-lived memo.
     recentAccountFunnel(supabase, businessId, { now }).then(f => f.gaps.total).catch(() => 0),
+    // company-context-v1 X5: rows an import, a call note or a member proposed, not yet accepted or declined.
+    canAccept ? supabase.from('sales_company_context').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'proposed').then(r => (r.error ? 0 : r.count || 0)) : 0,
   ]);
   const peopleRuns = allVisitRuns.filter(r => r.kind === 'people');
   const visitRuns = allVisitRuns.filter(r => r.kind !== 'people');
@@ -207,13 +211,14 @@ export async function attention(supabase, { businessId, userId, fresh = false, n
     campaign_sends: campaign.sends.filter(r => r.owner_user_id === userId).length,
     campaign_replies: campaign.replies.filter(r => r.owner_user_id === userId).length,
     funnel_gaps: funnelGapCount,
+    context_proposals: contextProposals,
   };
   return { today, sources, counts, held_at: new Date(held.at).toISOString(), n: attentionCount({ sources, counts }) };
 }
 
 // GET /goals/attention[?fresh=1] -> { today, sources, counts, held_at, n }
 export async function attentionRoute(req, res) {
-  try { res.json(await attention(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, fresh: ['1', 'true'].includes(String(req.query.fresh || '')) })); }
+  try { res.json(await attention(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, canAccept: hasRole(req, req.params.businessId, 'admin'), fresh: ['1', 'true'].includes(String(req.query.fresh || '')) })); }
   catch (e) {
     console.error('[goals/attention]', e.message);
     res.status(e.status || 500).json({ error: e.message });

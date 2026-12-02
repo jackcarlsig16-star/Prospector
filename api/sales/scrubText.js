@@ -3,11 +3,15 @@
 // must keep the dates they cite.
 const PHONE = /(?:\+?\d[\d\s().-]{7,}\d)/g;
 const ISO_DATE = /^\s*\d{4}-\d{2}-\d{2}\s*$/;
+// A range of years ("2020 - 2024") matches the phone shape too and is neither: two 4-digit numbers, both 19xx / 20xx,
+// joined by a hyphen. (An en dash or "to" between them never matched the shape.) Nothing else is let through.
+const YEAR_RANGE = /^\s*(?:19|20)\d{2}\s*-\s*(?:19|20)\d{2}\s*$/;
+const notPhone = m => ISO_DATE.test(m) || YEAR_RANGE.test(m);
 
-export const scrubPhones = s => s.replace(PHONE, m => (ISO_DATE.test(m) ? m : '[number removed]'));
-// Anything that still looks like an address or a phone (a YYYY-MM-DD date is neither). "@" is checked on the whole
+export const scrubPhones = s => s.replace(PHONE, m => (notPhone(m) ? m : '[number removed]'));
+// Anything that still looks like an address or a phone (a YYYY-MM-DD date and a range of years are neither). "@" is checked on the whole
 // text; the phone shape line by line - a date ending one line and "(11/10)" opening the next is not a number.
-export const hasPii = s => /@/.test(s) || String(s).split('\n').some(line => (line.match(PHONE) || []).some(m => !ISO_DATE.test(m)));
+export const hasPii = s => /@/.test(s) || String(s).split('\n').some(line => (line.match(PHONE) || []).some(m => !notPhone(m)));
 
 // FIX claude-pack-dossier P1: a Copy-for-Claude pack may carry stored linkedin.com/in/ profile links (a slug's digits
 // read as a phone shape) - they are the one thing the check looks past.

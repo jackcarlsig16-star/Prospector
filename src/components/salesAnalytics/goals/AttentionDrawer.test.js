@@ -245,3 +245,12 @@ test('P1 / P2: a 440 px drawer over the page (a full-width sheet when compact), 
   expect(sheet.style.width).toBe('100vw');
   expect(sheet).toHaveAttribute('aria-modal', 'true');
 });
+
+test('company-context-v1: "Context proposals to accept" opens Settings › Company context', async () => {
+  goalsApi.attention.mockResolvedValue({ ...DATA, counts: { ...COUNTS, context_proposals: 24 } });
+  const onNav = jest.fn();
+  render(<AttentionDrawer businessId="b1" canEdit isAdmin compact={false} pageLoadFailures={{}} onNav={onNav} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Needs attention/ }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Context proposals to accept: 24 - open' }));
+  expect(onNav).toHaveBeenCalledWith('settings', 'company-context');
+});

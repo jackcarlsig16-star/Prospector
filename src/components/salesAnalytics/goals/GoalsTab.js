@@ -22,6 +22,7 @@ import FunnelView from './funnel/FunnelView';
 import PlanView from './plan/PlanView';
 import PlanSettings from './plan/PlanSettings';
 import FunnelModelSettings from './FunnelModelSettings';
+import CompanyContextSettings from './CompanyContextSettings';
 import ClientsView from './ClientsView';
 import TopTargetsView from './topTargets/TopTargetsView';
 import TeamEmailsSettings from './TeamEmailsSettings';
@@ -252,6 +253,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} onOpenFunnel={year => { setFunnelYear(year); onNav('dashboard', 'funnel'); }} />}
         {section === 'settings' && view === 'plan' && me && <PlanSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
+        {section === 'settings' && view === 'company-context' && me && <CompanyContextSettings businessId={businessId} canPropose={canEdit} />}
         {section === 'dashboard' && view === 'analytics' && analytics}
         {section === 'dashboard' && view === 'scorecard' && me && <ScorecardView businessId={businessId} isOwner={isOwner} canEdit={canEdit} toolsSlot={toolsSlot} />}
 

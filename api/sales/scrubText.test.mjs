@@ -21,3 +21,11 @@ test('the scrubbers are unchanged: a number is removed, a date is kept, saved te
   assert.equal(scrubPhones('call 415 555 0134 by 2026-11-10'), 'call [number removed] by 2026-11-10');
   assert.equal(cleanText('a\nb  415-555-0134', 80), 'a b [number removed]');
 });
+
+// company-context-v1 Stage 2 (rulings 2020): a range of years is not a phone; every other phone shape still is.
+test('a range of years (two 19xx / 20xx numbers joined by -, – or "to") is kept; every other phone shape is still refused', () => {
+  for (const ok of ['Grew every year 2020 - 2024', 'From 2020-2024 we doubled', '1998 - 2004 at the first company', '2020 – 2024', '2020–2024', '2020 to 2024', 'due 2026-11-10, in business 2019 - 2026']) assert.equal(hasPii(ok), false, ok);
+  for (const bad of ['2020 - 2024 555 0134', '2020 - 20245', '2120 - 2124', '1820 - 1899', '020 - 2024 12', '2020 - 2024 - 2026', '2020.2024.2026', '415 555 0134', '+1 (415) 555-0134', '4155 - 5501', '2020 - 5501', 'call 2020 - 2024 or 312-555-0142']) assert.equal(hasPii(bad), true, bad);
+  assert.equal(scrubPhones('2020 - 2024, then call 415 555 0134'), '2020 - 2024, then call [number removed]');
+  assert.equal(cleanText('Clients 2020 - 2024:\n40', 80), 'Clients 2020 - 2024: 40');
+});

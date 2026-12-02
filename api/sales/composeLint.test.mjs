@@ -78,6 +78,9 @@ test('mergeRules: defaults for NULL and bad values, overrides for good ones', ()
 test('composeSystem carries the hard rules and the sign-off; parseDraft reads the JSON block and scrubs an address', () => {
   const sys = composeSystem({ prompt: 'VOICE', rules: DEFAULT_COMPOSE_RULES, signOff: 'Jack' });
   assert.ok(sys.startsWith('VOICE') && sys.includes('"Jack"') && sys.includes('No pricing') && sys.includes('brief_ref'));
+  // the ask's minutes are written as a number, never as the template's own placeholder
+  assert.ok(sys.includes('(none - use no numbers except the 15-minute ask)') && !sys.includes('${'));
+  assert.ok(composeSystem({ prompt: 'p', rules: { ...DEFAULT_COMPOSE_RULES, ask_minutes: 20 }, signOff: 'Jack' }).includes('except the 20-minute ask'));
   const d = parseDraft('Here you go:\n{"subject":"Hi","body":"Line one\\nJack","why_this_company":"visits","claims":[{"claim":"visits","brief_ref":"B2"},{"bad":1}]}');
   assert.deepEqual([d.subject, d.body, d.why, d.claims.length, d.claims[1].brief_ref], ['Hi', 'Line one\nJack', 'visits', 2, null]);
   assert.ok(!parseDraft('{"subject":"mail me@x.example","body":"ok"}').subject.includes('@'));

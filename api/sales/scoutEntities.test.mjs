@@ -143,6 +143,9 @@ test('scout-v2 Stage 3: intent-only rows (visitor / pulse / funnel / attention) 
   assert.deepEqual(reg.openerFor('pulse')('x'), { page: 'sales', params: { tab: 'dashboard', view: 'analytics' }, inline: true });
   assert.deepEqual(reg.openerFor('funnel')('x'), { page: 'sales', params: { tab: 'dashboard', view: 'sources' }, inline: true });
   assert.deepEqual(reg.openerFor('attention')('x'), { page: 'sales', params: { tab: 'actions' }, inline: true });
+  // company-context-v1 Stage 2: a context row opens Settings › Company context on that row; the summary item opens the page
+  assert.deepEqual(reg.openerFor('context')('context:0b0e7c1a-1111-4222-8333-444455556666'), { page: 'sales', params: { tab: 'settings', view: 'company-context', open: 'context:0b0e7c1a-1111-4222-8333-444455556666' }, inline: true });
+  assert.deepEqual(reg.openerFor('context')('context:all'), { page: 'sales', params: { tab: 'settings', view: 'company-context' }, inline: true });
   assert.equal(reg.openerFor('nothing'), null);
   assert.deepEqual(reg.openerFor('employers')('e1'), { page: 'sales', params: { tab: 'pipeline', view: 'companies', open: 'employer-e1' } });
 });

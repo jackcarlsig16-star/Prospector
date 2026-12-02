@@ -114,7 +114,7 @@ test('Settings: WORKSPACE for everyone; ADMIN for the owner (the platform page a
   const { rerender } = render(<SettingsFrame groups={frame({ role: 'owner' })} active="connections" onGo={onGo}><p>the page</p></SettingsFrame>);
   const items = g => [...document.querySelectorAll(`[data-settings-group="${g}"] [data-settings-item]`)].map(n => n.textContent);
   expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
-  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Voice profile']);
+  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Voice profile']);
   expect(items('Admin')).toEqual(['Team', 'Connections', 'Recompute', 'Send logs']);
   expect(screen.getByRole('button', { name: 'Connections' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(screen.getByRole('button', { name: 'Team' }));
@@ -124,7 +124,7 @@ test('Settings: WORKSPACE for everyone; ADMIN for the owner (the platform page a
   for (const role of ['viewer', 'member', 'admin']) {
     rerender(<SettingsFrame groups={frame({ role })} active="team-emails" onGo={onGo}><p>the page</p></SettingsFrame>);
     expect(document.querySelector('[data-settings-group="Admin"]')).toBeNull();
-    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Voice profile']);
+    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Voice profile']);
   }
   expect([canAdd({ role: 'viewer' }), canAdd({ role: 'member' })]).toEqual([false, true]);
 });

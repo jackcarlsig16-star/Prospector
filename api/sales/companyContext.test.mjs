@@ -8,8 +8,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { segmentOf, segmentOfRecord, segmentsFor, contextFor, contextMarkdown, voiceSummary, composeContext, listContext, planContext, actContext, undoContextEvent, fileProposals, callContextItems, proposeFromCall, readFields, CONTEXT_SEGMENTS, VOICE_WORDS_MAX } from './companyContext.js';
-import { importContext, importUse, importDeps, contextBoard, IMPORT_CAP_DEFAULT, IMPORT_CALL_TYPE } from './companyContextRoutes.js';
+import { importContext, importUse, importDeps, contextBoard, saveContextSettings, mayUndo, IMPORT_CAP_DEFAULT, IMPORT_CALL_TYPE } from './companyContextRoutes.js';
+import { ADMIN_OPS, LINES_BY_KIND, LINES_MAX, DECLINE_DAYS_DEFAULT, declineWindow } from './companyContext.js';
 import { lintDraft, mergeRules, refsOf } from './composeLint.js';
+import { readMessageStream } from '../businesses/shared.js';
 import { composeEmail, lintPasted, composeSystem, DEFAULT_COMPOSE_PROMPT } from './composeRoutes.js';
 import { companyBrief } from './companyBrief.js';
 import { salesIntents, isContextAsk, contextSegment } from './scoutIntents.js';
@@ -171,9 +173,9 @@ test('import: the cap is read from the settings row; ONE call; what comes back i
   };
   const r = await importContext(db, { businessId: B, userId: JACK, body: { text: `About us. Reach Jack at jack${at}homelover.test or 312-555-0142.` }, now: NOW });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual([calls.length, calls[0].callType, calls[0].max_tokens, calls[0].thinking], [1, IMPORT_CALL_TYPE, 4000, false]);
+  assert.deepEqual([calls.length, calls[0].callType, calls[0].max_tokens, calls[0].thinking, calls[0].stream], [1, IMPORT_CALL_TYPE, 24000, false, true]);
   assert.ok(!calls[0].messages[0].content.includes(at) && !calls[0].messages[0].content.includes('555'), 'the model never sees an address or phone');
-  assert.deepEqual([r.body.proposed.map(p => [p.kind, p.segment, p.status, p.source]), r.body.skipped, r.body.import], [[['proof_point', 'all', 'proposed', 'import'], ['angle', 'all', 'proposed', 'import']], { invalid: 1, pii: 1, duplicate: 1 }, { used: 1, max: 2 }]);
+  assert.deepEqual([r.body.proposed.map(p => [p.kind, p.segment, p.status, p.source]), r.body.skipped, r.body.import], [[['proof_point', 'all', 'proposed', 'import'], ['angle', 'all', 'proposed', 'import']], { invalid: 1, pii: 1, duplicate: 1, declined: 0 }, { used: 1, max: 2 }]);
   assert.ok(db.db.sales_company_context.filter(x => x.source === 'import').every(x => x.status === 'proposed'));
   assert.deepEqual(contextFor(db.db.sales_company_context, {}).proof_points, [], 'a proposal is in no draft');
   assert.equal(new Set(db.db.sales_company_context_events.map(e => e.batch_id)).size, 1);
@@ -190,7 +192,7 @@ test('import: the cap is read from the settings row; ONE call; what comes back i
   assert.deepEqual([capped.status, calls.length], [429, 2]);
   assert.equal((await importContext(db, { businessId: B, userId: JACK, body: { text: '  ' }, now: NOW })).status, 400);
   const board = await contextBoard(db, B, { canEdit: true, now: NOW });
-  assert.deepEqual([board.body.counts, board.body.import, board.body.can_edit, board.body.segments.length], [{ active: 1, proposed: 1, retired: 1 }, { used: 2, max: 2 }, true, 17]);
+  assert.deepEqual([board.body.counts, board.body.import.used, board.body.import.max, board.body.can_edit, board.body.segments.length], [{ active: 1, proposed: 1, retired: 1 }, 2, 2, true, 17]);
 });
 
 test('call notes: our proof points and the objections heard become proposals with the note id; no evidence, no item; a repeat is skipped', async () => {
@@ -202,7 +204,7 @@ test('call notes: our proof points and the objections heard become proposals wit
   assert.deepEqual(filed.proposed.map(p => [p.kind, p.status, p.source, p.source_ref]), [['proof_point', 'proposed', 'call', note], ['objection', 'proposed', 'call', note], ['objection', 'proposed', 'call', note]]);
   assert.equal(filed.proposed[1].text, 'Objection: It costs too much for a small team - Our answer: The employer pays nothing');
   assert.deepEqual(db.db.sales_company_context_events.map(e => [e.kind, e.origin]), Array(3).fill(['propose', 'call_notes']));
-  assert.deepEqual((await proposeFromCall(db, { businessId: B, userId: JACK, noteId: randomUUID(), raw, now: NOW })).skipped, { invalid: 0, pii: 0, duplicate: 3 });
+  assert.deepEqual((await proposeFromCall(db, { businessId: B, userId: JACK, noteId: randomUUID(), raw, now: NOW })).skipped, { invalid: 0, pii: 0, duplicate: 3, declined: 0 });
   assert.deepEqual((await fileProposals(db, { businessId: B, userId: JACK, items: [{ kind: 'about', text: 'x', segment: 'nowhere' }], source: 'call', origin: 'call_notes', now: NOW })).proposed.map(p => p.segment), ['all']);
 });
 
@@ -234,4 +236,100 @@ test('Scout: the context asks read the active rows, narrowed by kind, segment an
   await verb.undo(db, ctx('owner'), p.rows[0].exec, done.undo);
   assert.equal(saved.status, 'retired');
   assert.equal((await listContext(db, B)).body.counts.retired, 1);
+});
+
+// ---- Stage 2 (rulings 2020) ----------------------------------------------------------------------------------------
+test('rulings 2020: accept and decline are an edit (Owner + Admin); a member proposes - one proposed row, "mine" for its author, taken back by its author alone', async () => {
+  const db = fakeSupabase(seed());
+  assert.deepEqual(ADMIN_OPS, ['add', 'edit', 'retire', 'restore', 'accept', 'decline']);
+  const body = { op: 'propose', kind: 'objection', text: 'Objection: too small - Our answer: a logo and an invite', segment: 'employer' };
+  const plan = await planContext(db, { businessId: B, body });
+  assert.deepEqual([plan.status, plan.body.says, plan.body.to.status, db.db.sales_company_context.length], [200, 'Propose objection · Employers: “Objection: too small - Our answer: a logo and an invite”', 'proposed', 0]);
+  const made = await actContext(db, { businessId: B, userId: CYRUS, body: plan.body.confirm, now: NOW });
+  assert.deepEqual([made.status, made.body.row.status, made.body.row.source, made.body.row.mine, made.body.event.kind], [201, 'proposed', 'typed', true, 'propose']);
+  assert.equal((await actContext(db, { businessId: B, userId: CYRUS, body, now: NOW })).status, 409, 'the same proposal twice');
+  assert.deepEqual(contextFor(db.db.sales_company_context, { kind: 'employer' }).lines, [], 'a proposal is in no draft');
+  const names = new Map([[CYRUS, 'Cyrus']]);
+  assert.deepEqual((await listContext(db, B, { names, userId: CYRUS })).body.rows.map(r => [r.mine, r.created_by]), [[true, 'Cyrus']]);
+  assert.deepEqual((await listContext(db, B, { names, userId: JACK })).body.rows.map(r => r.mine), [false]);
+  const ev = db.db.sales_company_context_events[0];
+  assert.deepEqual([mayUndo(ev, CYRUS), mayUndo(ev, JACK), mayUndo({ ...ev, kind: 'accept' }, CYRUS), mayUndo({ ...ev, origin: 'import' }, CYRUS), mayUndo(null, CYRUS)], [true, false, false, false, false]);
+  const back = await undoContextEvent(db, { businessId: B, userId: CYRUS, eventId: ev.id, now: NOW + 1000 });
+  assert.deepEqual([back.body.row.status, db.db.sales_company_context.length], ['retired', 1]);
+});
+
+test('rulings 2020: a declined proposal (same text, same segment) is not proposed again inside the window - 90 days, or the settings row - and is after it; rows keep the order they came in', async () => {
+  const db = fakeSupabase(seed());
+  const items = [{ kind: 'angle', segment: 'partner', text: 'A broker keeps the client' }, { kind: 'about', text: 'First' }, { kind: 'about', text: 'Second' }, { kind: 'about', text: 'Third' }];
+  const first = await fileProposals(db, { businessId: B, userId: JACK, items, source: 'import', origin: 'import', now: NOW });
+  assert.deepEqual([first.proposed.length, first.decline_days], [4, DECLINE_DAYS_DEFAULT]);
+  assert.deepEqual((await listContext(db, B)).body.rows.filter(r => r.kind === 'about').map(r => r.text), ['First', 'Second', 'Third']);
+  const stamps = db.db.sales_company_context.map(r => r.created_at);
+  assert.equal(new Set(stamps).size, 4, 'one stamp per row, so the order is the text\'s');
+  const angle = first.proposed[0];
+  await actContext(db, { businessId: B, userId: JACK, body: (await planContext(db, { businessId: B, body: { op: 'decline', id: angle.id } })).body.confirm, now: NOW + 1000 });
+  const again = [{ kind: 'angle', segment: 'partner', text: '  a BROKER keeps the client ' }, { kind: 'angle', segment: 'all', text: 'A broker keeps the client' }];
+  const soon = await fileProposals(db, { businessId: B, userId: JACK, items: again, source: 'call', sourceRef: 'n1', origin: 'call_notes', now: NOW + 30 * 864e5 });
+  assert.deepEqual([soon.skipped, soon.proposed.map(p => p.segment)], [{ invalid: 0, pii: 0, duplicate: 0, declined: 1 }, ['all']], 'the same text for another segment is a different proposal');
+  const late = await fileProposals(db, { businessId: B, userId: JACK, items: again.slice(0, 1), source: 'import', origin: 'import', now: NOW + 91 * 864e5 });
+  assert.deepEqual([late.skipped.declined, late.proposed.length], [0, 1], 'after the window it is proposed again');
+  const short = fakeSupabase(seed([], { sales_settings: [{ business_id: B, context_import_cap: 2, context_decline_days: 10 }] }));
+  const one = await fileProposals(short, { businessId: B, userId: JACK, items: again.slice(0, 1), source: 'import', origin: 'import', now: NOW });
+  await actContext(short, { businessId: B, userId: JACK, body: (await planContext(short, { businessId: B, body: { op: 'decline', id: one.proposed[0].id } })).body.confirm, now: NOW + 1000 });
+  assert.deepEqual(await declineWindow(short, B), { days: 10, set: 10, pending: false });
+  assert.equal((await fileProposals(short, { businessId: B, userId: JACK, items: again.slice(0, 1), source: 'import', origin: 'import', now: NOW + 9 * 864e5 })).skipped.declined, 1);
+  assert.equal((await fileProposals(short, { businessId: B, userId: JACK, items: again.slice(0, 1), source: 'import', origin: 'import', now: NOW + 11 * 864e5 })).proposed.length, 1);
+  // a row an owner retired is on file: restored, never proposed again
+  const kept = fakeSupabase(seed([row('about', 'Retired by an owner', 'all', { status: 'retired' })]));
+  assert.deepEqual((await fileProposals(kept, { businessId: B, userId: JACK, items: [{ kind: 'about', text: 'retired by an owner' }], source: 'import', origin: 'import', now: NOW })).skipped, { invalid: 0, pii: 0, duplicate: 1, declined: 0 });
+});
+
+test('a long table: one draft is handed each kind up to its share, so About never crowds out the proof points, the angle and the objections', () => {
+  const many = (kind, n) => Array.from({ length: n }, (_, i) => row(kind, `${kind} ${String(i + 1).padStart(2, '0')}`, 'all', { created_at: new Date(NOW + i).toISOString() }));
+  const c = contextFor([...many('about', 44), ...many('proof_point', 34), ...many('angle', 21), ...many('objection', 25)], {});
+  const count = k => c.lines.filter(l => l.kind === k).length;
+  assert.deepEqual([count('about'), count('angle'), count('proof_point'), count('objection'), c.lines.length], [LINES_BY_KIND.about, LINES_BY_KIND.angle, LINES_BY_KIND.proof_point, LINES_BY_KIND.objection, LINES_MAX]);
+  assert.equal(Object.values(LINES_BY_KIND).reduce((a, b) => a + b, 0), LINES_MAX);
+  assert.deepEqual([c.lines[0].text, c.proof_points.length, c.proof_points[0]], ['about 01', 10, 'proof_point 01']);
+});
+
+test('settings: the owner\'s two numbers - the imports a day and the decline window - each inside its range; null puts the window back to 90', async () => {
+  const db = fakeSupabase(seed([], { sales_settings: [{ business_id: B, context_import_cap: 2, context_decline_days: null }] }));
+  assert.equal((await saveContextSettings(db, { businessId: B, body: {} })).status, 400);
+  assert.equal((await saveContextSettings(db, { businessId: B, body: { context_import_cap: 51 } })).status, 400);
+  assert.equal((await saveContextSettings(db, { businessId: B, body: { context_decline_days: 0 } })).status, 400);
+  assert.equal((await saveContextSettings(db, { businessId: B, body: { context_decline_days: 1.5 } })).status, 400);
+  const r = await saveContextSettings(db, { businessId: B, body: { context_import_cap: 7, context_decline_days: 30 } });
+  assert.deepEqual([r.status, r.body.import.max, r.body.decline.days, r.body.decline.set, db.db.sales_settings.length], [200, 7, 30, 30, 1]);
+  const back = await saveContextSettings(db, { businessId: B, body: { context_decline_days: null } });
+  assert.deepEqual([back.body.decline.days, back.body.decline.set, back.body.import.max], [90, null, 7]);
+  const board = await contextBoard(db, B, { canEdit: true, canSet: true, userId: JACK, now: NOW });
+  assert.deepEqual([board.body.can_set, board.body.decline.days, board.body.decline.pending, board.body.import.text_max, board.body.import.rows_max], [true, 90, false, 40000, 200]);
+});
+
+test('the import reads its reply as a stream: text deltas joined across any chunk boundary, the stop reason and both token counts kept; an error event, a cut stream and a plain JSON reply each read as what they are', async () => {
+  const sse = events => events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  const whole = sse([
+    { type: 'message_start', message: { id: 'm1', model: 'claude-sonnet-4-6', usage: { input_tokens: 9000, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'ping' },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"rows":[{"kind":"about","text":"Caf\u00e9 ' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'benefit \u2014 free"}]}' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 11500 } },
+    { type: 'message_stop' },
+  ]);
+  const bytes = new TextEncoder().encode(whole);
+  const response = (body, { size = 7, type = 'text/event-stream', ok = true } = {}) => ({ ok, headers: { get: () => type }, json: async () => JSON.parse(new TextDecoder().decode(body)),
+    body: (async function* () { for (let i = 0; i < body.length; i += size) yield body.slice(i, i + size); })() });
+  for (const size of [1, 7, 4096]) {
+    const d = await readMessageStream(response(bytes, { size }));
+    assert.deepEqual([d.content, d.stop_reason, d.usage, d.model], [[{ type: 'text', text: '{"rows":[{"kind":"about","text":"Café benefit — free"}]}' }], 'end_turn', { input_tokens: 9000, output_tokens: 11500 }, 'claude-sonnet-4-6'], `chunks of ${size}`);
+  }
+  const failed = await readMessageStream(response(new TextEncoder().encode(sse([{ type: 'message_start', message: { usage: { input_tokens: 5 } } }, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]))));
+  assert.deepEqual([failed.type, failed.error.message], ['error', 'Overloaded']);
+  const cut = await readMessageStream(response(bytes.slice(0, bytes.length - 120)));
+  assert.equal(cut.type, 'error');
+  const plain = await readMessageStream(response(new TextEncoder().encode(JSON.stringify({ type: 'error', error: { message: 'invalid x-api-key' } })), { type: 'application/json', ok: false }));
+  assert.equal(plain.error.message, 'invalid x-api-key');
 });
