@@ -21,7 +21,7 @@ const words = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const norm = s => String(s || '').toLowerCase();
 // Times of day and [placeholders] like [Tue 10am] are not facts; everything else with a digit must trace.
 const NOT_FACTS = /\[[^\]]*\]|\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b/gi;
-export const refsOf = v => (Array.isArray(v) ? v : String(v || '').split(/[,\s;/&]+/)).map(x => String(x).trim().toUpperCase()).filter(x => /^B\d+$/.test(x));
+export const refsOf = v => (Array.isArray(v) ? v : String(v || '').split(/[,\s;/&]+/)).map(x => String(x).trim().toUpperCase()).filter(x => /^[BC]\d+$/.test(x));
 const numbersIn = s => (String(s || '').replace(NOT_FACTS, ' ').match(NUMBER) || []).map(n => n.replace(/,/g, ''));
 
 export function mergeRules(row) {
@@ -34,21 +34,23 @@ export function mergeRules(row) {
   };
 }
 
-// refs: [{ ref, text }] (the Brief lines); claims: [{ claim, brief_ref }] from the model (optional for a pasted draft).
-export function lintDraft({ subject, body, claims = [], refs = [], rules = DEFAULT_COMPOSE_RULES, signOff = null }) {
+// refs: [{ ref, text }] (the Brief lines); own: [{ ref, text }] (company-context-v1: our own lines, C1.. - a claim may
+// cite one, but a number is only ours to cite from a proof point, which rides in rules.proof_points); claims:
+// [{ claim, brief_ref }] from the model (optional for a pasted draft).
+export function lintDraft({ subject, body, claims = [], refs = [], own = [], rules = DEFAULT_COMPOSE_RULES, signOff = null }) {
   const issues = [];
   const add = (rule, detail) => issues.push({ rule, detail });
   const text = `${subject || ''}\n${body || ''}`;
   if (!String(subject || '').trim()) add('subject_missing', 'The draft has no subject line');
   if (!String(body || '').trim()) add('body_missing', 'The draft has no body');
-  const refIds = new Set(refs.map(r => r.ref));
+  const refIds = new Set([...refs, ...own].map(r => r.ref));
   // A claim may cite several lines ("B13, B14" or ["B13", "B14"]); every one it cites must be a Brief line.
   for (const c of Array.isArray(claims) ? claims : []) {
     const cited = refsOf(c?.brief_ref);
     const missing = cited.filter(r => !refIds.has(r));
-    if (!c || !cited.length || missing.length) add('claim_unmatched', `"${String(c?.claim || '').slice(0, 120)}" does not trace to a Brief line${missing.length ? ` (${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not in the Brief)` : ''}`);
+    if (!c || !cited.length || missing.length) add('claim_unmatched', `"${String(c?.claim || '').slice(0, 120)}" does not trace to a Brief line${missing.length ? ` (${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not in the Brief${missing.some(r => r[0] === 'C') ? ' or our own lines' : ''})` : ''}`);
   }
-  const known = new Set([...refs.flatMap(r => numbersIn(r.text)), ...rules.proof_points.flatMap(numbersIn), String(rules.ask_minutes)]);
+  const known = new Set([...refs.flatMap(r => numbersIn(r.text)), ...rules.proof_points.flatMap(numbersIn), ...numbersIn(rules.ask), String(rules.ask_minutes)]);
   for (const n of new Set(numbersIn(body))) if (!known.has(n) && !known.has(n.replace(/%$/, ''))) add('number_unverified', `${n} is not in the Brief or the proof points`);
   // P3: a visits count is page loads, never people; a number only a research line holds is not ours to claim.
   const numsOf = test => new Set(refs.filter(r => test(String(r.text || ''))).flatMap(r => numbersIn(r.text)));
@@ -59,7 +61,7 @@ export function lintDraft({ subject, body, claims = [], refs = [], rules = DEFAU
     const shown = n.replace(/\B(?=(\d{3})+(?!\d))/g, ',?');
     if (new RegExp(`(?<![\\d,.])${shown}\\s+(?!(?:visits?|page|times|sessions?)\\b)(?:[\\w'-]+\\s+){0,2}(?:${PEOPLE_WORDS})\\b`, 'i').test(String(body || ''))) add('visits_as_people', `${n} is a count of visits (page loads), not people - say "${n} visits"`);
   }
-  const elsewhere = new Set([...refs.filter(r => !String(r.text || '').includes(RESEARCH_MARK)).flatMap(r => numbersIn(r.text)), ...rules.proof_points.flatMap(numbersIn), String(rules.ask_minutes)]);
+  const elsewhere = new Set([...refs.filter(r => !String(r.text || '').includes(RESEARCH_MARK)).flatMap(r => numbersIn(r.text)), ...rules.proof_points.flatMap(numbersIn), ...numbersIn(rules.ask), String(rules.ask_minutes)]);
   for (const n of numsOf(t => t.includes(RESEARCH_MARK))) if (new Set(numbersIn(body)).has(n) && !elsewhere.has(n)) add('research_number', `${n} comes from a research line - context about them, not a claim to make`);
   for (const b of rules.banned_claims) if (b && norm(text).includes(norm(b))) add('banned_claim', `"${b}" is on the banned list`);
   if (PRICING.test(text)) add('pricing', 'No pricing in a first email');

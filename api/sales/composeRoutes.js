@@ -5,6 +5,7 @@ import { laDateString } from './laDate.js';
 import { cleanText, scrubAddresses, hasPii } from './scrubText.js';
 import { companyBrief, BRIEF_TYPES } from './companyBrief.js';
 import { lintDraft, mergeRules } from './composeLint.js';
+import { composeContext, contextMarkdown } from './companyContext.js';
 
 // intent-score-v1 S7 Write email - AI-first, never sends. ONE STANDARD call per draft (callType intent_compose, the
 // usage row carries the cost) with the Brief as the only intel, the workspace's compose_prompt as the soft layer
@@ -22,14 +23,19 @@ Voice: direct, warm, specific, no hype, no jargon, no exclamation marks. Short s
 Structure, in order: a one-line hook that comes from the Brief (something true about THEM), one or two lines on why
 HomeLover fits them (from the Brief's research lines), one proof line only if a proof point is given, then the ask:
 a 15-minute call, with two concrete time options left as placeholders like [Tue 10am] [Thu 2pm].
-Never invent a fact, a number, a name or a title that is not in the Brief. No pricing. Sign off with the sender's first name alone on the last line.`;
+Never invent a fact, a number, a name or a title that is not in the Brief. No pricing. Sign off with the sender's first name alone on the last line.
+When the message carries WHAT WE KNOW ABOUT OURSELVES, its lines (C1, C2, ...) are our own facts and count as given: build the why-HomeLover lines and the proof line from them, answer an objection only with its line, and cite the C ref. When a VOICE block or THE ASK follows below, it replaces the voice sentence or the ask described above.`;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const reply = (status, body) => ({ status, body });
 const send = (res, r) => res.status(r.status).json(r.body);
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || null;
 
-export function composeSystem({ prompt, rules, signOff }) {
-  return `${prompt}\n\nHARD RULES (checked by code; a draft that breaks one is rejected):\n- Every factual claim must trace to a Brief line; return each claim with the ref it came from.\n- Numbers only from the Brief or these proof points: ${rules.proof_points.length ? rules.proof_points.join(' | ') : '(none - use no numbers except the ${rules.ask_minutes}-minute ask)'}.\n- A "visits (page loads)" number counts visits, never people: write "97 visits", never "97 employees" or "97 people"; only the "distinct visitors" line counts people.\n- A Brief line marked "(research — context, not a claim)" is background about them: use no number from it.\n- Never these phrases: ${rules.banned_claims.join(', ')}.\n- No pricing. Hyphens, never em or en dashes. At most ${rules.max_words} words in the body.\n- The last line of the body is exactly "${signOff || 'the sender first name'}".\n- No email address or phone number anywhere.\n\nReturn ONLY a JSON object: { "subject": string, "body": string, "why_this_company": string (one line), "claims": [{ "claim": string, "brief_ref": "B3" }] }.`;
+// company-context-v1 X3: context = { lines, voice, profile } and rules carries the proof points, the never rows and the
+// ask row (companyContext.js composeContext). With no rows on file the prompt is the one it was.
+export function composeSystem({ prompt, rules, signOff, context = null }) {
+  const voice = [...(context?.voice || []).map(v => `- ${v}`), ...(context?.profile ? [`- The sender's own style, learned from their sent mail: ${context.profile}`] : [])];
+  const own = !!context?.lines?.length;
+  return `${prompt}${voice.length ? `\n\nVOICE (how we write):\n${voice.join('\n')}` : ''}${rules.ask ? `\n\nTHE ASK: ${rules.ask}` : ''}\n\nHARD RULES (checked by code; a draft that breaks one is rejected):\n- Every factual claim must trace to a Brief line${own ? ' (B) or one of our own lines (C)' : ''}; return each claim with the ref it came from.\n- Numbers only from the Brief or these proof points: ${rules.proof_points.length ? rules.proof_points.join(' | ') : '(none - use no numbers except the ${rules.ask_minutes}-minute ask)'}.\n- A "visits (page loads)" number counts visits, never people: write "97 visits", never "97 employees" or "97 people"; only the "distinct visitors" line counts people.\n- A Brief line marked "(research — context, not a claim)" is background about them: use no number from it.\n- Never these phrases: ${rules.banned_claims.join(', ')}.\n- No pricing. Hyphens, never em or en dashes. At most ${rules.max_words} words in the body.\n- The last line of the body is exactly "${signOff || 'the sender first name'}".\n- No email address or phone number anywhere.\n\nReturn ONLY a JSON object: { "subject": string, "body": string, "why_this_company": string (one line), "claims": [{ "claim": string, "brief_ref": "B3"${own ? ' or "C1"' : ''} }] }.`;
 }
 
 export function parseDraft(text) {
@@ -104,18 +110,20 @@ export async function composeEmail(supabase, { businessId, userId, userName, typ
     if (b.status !== 200) return b;
     const brief = b.body;
     const signOff = firstName(userName);
+    const cx = await composeContext(supabase, { businessId, userId, userName, type, id, rules: s.rules });
+    const ours = contextMarkdown(cx.context.lines);
     const data = await call({
-      system: composeSystem({ prompt: s.prompt, rules: s.rules, signOff }),
-      messages: [{ role: 'user', content: `${brief.markdown}\n\n${askLine(brief.company.name, person)}${extra?.ask ? `\n\n${extra.ask}` : ''}` }],
+      system: composeSystem({ prompt: s.prompt, rules: cx.rules, signOff, context: cx.context }),
+      messages: [{ role: 'user', content: `${brief.markdown}${ours ? `\n\n${ours}` : ''}\n\n${askLine(brief.company.name, person)}${extra?.ask ? `\n\n${extra.ask}` : ''}` }],
       max_tokens: COMPOSE_MAX_TOKENS, model: MODELS.STANDARD, thinking: false, timeoutMs: 60000,
       supabase, businessId, userId, callType: 'intent_compose',
     });
     if (data.stop_reason === 'max_tokens') return reply(502, { error: 'The draft was cut off - try again' });
     const text = (data.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
     const draft = parseDraft(text);
-    const lint = lintDraft({ subject: draft.subject, body: draft.body, claims: draft.claims, refs: brief.lines, rules: s.rules, signOff });
+    const lint = lintDraft({ subject: draft.subject, body: draft.body, claims: draft.claims, refs: brief.lines, own: cx.context.lines, rules: cx.rules, signOff });
     const cost = estimateCostUsd(data.usage?.model || MODELS.STANDARD, data.usage) ?? null;
-    return reply(200, { draft: { subject: draft.subject, body: draft.body, why: draft.why }, claims: draft.claims, lint, cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, cap: { used: used + 1, max: s.cap }, brief: { company: brief.company, lines: brief.lines, upside_owned: brief.upside_owned, no_double_touch: brief.no_double_touch }, sign_off: signOff, ...(person ? { person } : {}), ...(extra ? { extra: jsonOf(text) } : {}) });
+    return reply(200, { draft: { subject: draft.subject, body: draft.body, why: draft.why }, claims: draft.claims, lint, cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, cap: { used: used + 1, max: s.cap }, brief: { company: brief.company, lines: brief.lines, upside_owned: brief.upside_owned, no_double_touch: brief.no_double_touch }, context: { lines: cx.context.lines.map(({ ref, kind, text, segment }) => ({ ref, kind, text, segment })), record: cx.record }, voice: cx.voice, sign_off: signOff, ...(person ? { person } : {}), ...(extra ? { extra: jsonOf(text) } : {}) });
   } catch (e) { return reply(e.status || 500, { error: e.message }); }
 }
 
@@ -131,8 +139,9 @@ export async function lintPasted(supabase, { businessId, userName, type = null, 
       if (b.status !== 200) return b;
       refs = b.body.lines;
     }
-    const lint = lintDraft({ subject: body.subject || '', body: body.body, claims: Array.isArray(body.claims) ? body.claims : [], refs, rules: s.rules, signOff: firstName(userName) });
-    return reply(200, { lint, refs: refs.length });
+    const cx = await composeContext(supabase, { businessId, type, id, rules: s.rules });
+    const lint = lintDraft({ subject: body.subject || '', body: body.body, claims: Array.isArray(body.claims) ? body.claims : [], refs, own: cx.context.lines, rules: cx.rules, signOff: firstName(userName) });
+    return reply(200, { lint, refs: refs.length, own: cx.context.lines.length });
   } catch (e) { return reply(e.status || 500, { error: e.message }); }
 }
 

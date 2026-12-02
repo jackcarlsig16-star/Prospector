@@ -6,6 +6,8 @@ import { loadPerson } from './personWrite.js';
 import { linkFor } from './todoLink.js';
 import { laMonday } from './goalsShared.js';
 import { FIVE } from './todayRank.js';
+import { roleAtLeast } from '../../src/constants/roles.js';
+import { KIND_WORD, SEGMENT_WORD, readFields } from './companyContext.js';
 
 // scout-v3 S1 + the Stage 0 rulings (R1-R9) - the sales module's verbs for Scout's plan / act / undo. Every write goes
 // through an EXISTING route or its function with that route's guards, and every reverse is that route's own Undo:
@@ -52,6 +54,8 @@ export const salesWrites = {
   weekGoalCreate: viaRoute('./goalsRoutes.js', 'createWeekGoalRoute'),
   weekGoalUpdate: viaRoute('./goalsRoutes.js', 'updateWeekGoalRoute'),
   dataKeys: lazy('./dataKeysFlag.js', 'dataKeysRan'),
+  context: lazy('./companyContext.js', 'actContext'),
+  contextUndo: lazy('./companyContext.js', 'undoContextEvent'),
 };
 const ok = r => { if (r.status >= 400) throw Object.assign(new Error(r.body?.error || 'failed'), { status: r.status, code: r.body?.code }); return r.body; };
 
@@ -396,6 +400,27 @@ const addTask = {
   async undo(sb, ctx, x, h) { await todoUndo(sb, ctx, h); },
 };
 
+// company-context-v1 X6 - "add a proof point: ..." = a card, then ONE active row (source typed) through the page's own
+// write (actContext) with its event's Undo. Owner + Admin, as on Settings › Company context.
+const CONTEXT_LEAD = /^add (?:a |an |our |the )?(proof point|voice rule|objection|angle|never say)\b[\s:,-]*/;
+const CONTEXT_KIND = { 'proof point': 'proof_point', 'voice rule': 'voice', objection: 'objection', angle: 'angle', 'never say': 'never' };
+const addContext = {
+  id: 'add_context', label: 'Add to company context', done: 'Added', pill: false, free: true, lead: CONTEXT_LEAD,
+  async plan(sb, ctx, targets, args) {
+    if (!ctx.auth.isPlatformOwner && !roleAtLeast(ctx.auth.roles.get(ctx.businessId), 'admin')) return { cant: { reason: 'Only an owner or admin adds to the company context.', nearest: null } };
+    const typed = String(args.raw || '').replace(/^(?:(?:please|scout|can you|could you)[,\s]+)+/i, '');
+    const kind = CONTEXT_KIND[CONTEXT_LEAD.exec(typed.toLowerCase())?.[1]];
+    const f = readFields({ kind, text: typed.replace(new RegExp(CONTEXT_LEAD.source, 'i'), ''), segment: 'all' });
+    if (f.error) return { cant: { reason: f.error === 'text is required' ? 'Say the fact after it, like "add a proof point: 40 employers offer HomeLover".' : f.error, nearest: 'add_context' } };
+    return { rows: [{ key: 'context:new', kind: 'context', title: f.fields.text, from: null, to: `active ${KIND_WORD[kind]} · ${SEGMENT_WORD.all}`, note: 'every draft may cite it once added', exec: { add: f.fields } }] };
+  },
+  async act(sb, ctx, x) {
+    const r = ok(await salesWrites.context(sb, { businessId: ctx.businessId, userId: ctx.auth.user.id, body: { op: 'add', ...x.add }, origin: 'scout', batchId: ctx.planId, now: ctx.now }));
+    return { undo: { context_event: r.event.id } };
+  },
+  async undo(sb, ctx, x, h) { ok(await salesWrites.contextUndo(sb, { businessId: ctx.businessId, userId: ctx.auth.user.id, eventId: h.context_event, now: ctx.now })); },
+};
+
 // C4 - the task-row verbs: each a card, each through applyTodo with expect, each undone by its event.
 const taskVerb = ({ id, label, done, lead, needs, to, patch, kind, expectOf, fromOf, ready }) => ({
   id, label, done, lead, needs, accepts: ['todos'], pill: false,
@@ -616,7 +641,7 @@ const copy = {
 };
 
 // Order = which lead wins: "mark ... contacted / not a fit" before "mark ... done"; the narrower assign and add first.
-export const salesVerbs = [assignOwner, assign, notFit, contacted, taskFinish, taskDone, taskDue, taskDrop, workPanel, draft, bundle, snooze, fiveAdd, fiveRemove, planCount, replyTodos, addTask, linkNamed, copy];
+export const salesVerbs = [addContext, assignOwner, assign, notFit, contacted, taskFinish, taskDone, taskDue, taskDrop, workPanel, draft, bundle, snooze, fiveAdd, fiveRemove, planCount, replyTodos, addTask, linkNamed, copy];
 
 const PACK_TYPE = { ...KIND, people: 'person' };
 export async function salesPack(sb, ctx, { q, records, full = false }) {

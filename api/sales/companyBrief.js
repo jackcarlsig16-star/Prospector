@@ -9,6 +9,7 @@ import { recomputeScores } from './intentScoreRun.js';
 import { recordFunnel } from './stageMarks.js';
 import { ALL_STAGES } from './sourceFunnel.js';
 import { SOURCE_LABEL } from '../../src/constants/leadSources.js';
+import { contextFor, loadContextRows, recordSegment } from './companyContext.js';
 
 // intent-score-v1 S3 Brief - ONE server-built block per company: score + breakdown, source + referrer, visits + pages,
 // people (names + titles only), research findings, open tasks, last touches, the suggested next step. Every line has
@@ -27,7 +28,7 @@ const md = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDat
 export const sourceLabelOf = label => SOURCE_WORD[label] || SOURCE_LABEL[label] || label;
 
 // Pure: the lines from the pieces the route loaded. Exported for the compose lint's tests.
-export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourcePartner = null, journey = null, detail = {}, now = Date.now() }) {
+export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourcePartner = null, journey = null, detail = {}, why = null, now = Date.now() }) {
   const lines = [];
   const push = (kind, text) => { const t = cleanText(String(text || ''), 400); if (t) lines.push({ ref: `B${lines.length + 1}`, kind, text: t }); return lines[lines.length - 1]; };
   push('company', `${name} · ${type}${meta.stage ? ` · stage ${String(meta.stage).replace(/_/g, ' ')}` : ''}${meta.owner ? ` · owner ${meta.owner}` : ' · unassigned'}${meta.employees != null ? ` · ${Number(meta.employees).toLocaleString('en-US')} employees` : ''}`);
@@ -54,6 +55,8 @@ export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourc
     push('research', `Researched ${md(done.created_at)} (${age} d ago)`);
     for (const [k, label] of RESEARCH_LINES) if (done.result[k]) push('research', `${label}: ${cleanText(String(done.result[k]), 395 - RESEARCH_MARK.length - label.length)} ${RESEARCH_MARK}`);
   } else push('research', 'Not researched yet');
+  // company-context-v1 X7: the angle row of the record's segment, as a member accepted it - no model.
+  if (why) push('context', `Why HomeLover for them: ${why}`);
   for (const t of (detail.todos || []).slice(0, TASKS_MAX)) push('task', `Open to-do: ${t.text}${t.due_date ? ` · due ${md(t.due_date)}` : ''}${t.owner ? ` · ${t.owner}` : ''}`);
   if (meta.last_touch_at) {
     const days = Math.max(0, Math.round((now - Date.parse(meta.last_touch_at)) / DAY));
@@ -95,7 +98,8 @@ export async function briefParts(supabase, { businessId, type, id, now = Date.no
   const journey = ALL_STAGES.some(s => funnel[s]) ? chain : null;
   const meta = score?.components?.meta || {};
   const name = detail.record?.name || meta.name || type;
-  return { detail, score, sourceRow, meta, name, lines: briefLines({ type, name, score, meta, sourceRow, sourcePartner, journey, detail, now }) };
+  const why = contextFor(await loadContextRows(supabase, businessId), await recordSegment(supabase, { businessId, type, id })).angle;
+  return { detail, score, sourceRow, meta, name, lines: briefLines({ type, name, score, meta, sourceRow, sourcePartner, journey, detail, why, now }) };
 }
 
 export async function companyBrief(supabase, { businessId, type, id, now = Date.now() }) {

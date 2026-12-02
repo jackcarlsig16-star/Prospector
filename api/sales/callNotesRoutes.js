@@ -10,6 +10,7 @@ import { cleanText as clean } from './scrubText.js';
 import { toIntake, enrichIntake, matchOwner, MAX_ITEMS } from './intakeMatch.js';
 import { acceptIntake, parseIntake } from './intakeAccept.js';
 import { scrubExtract, signExtract, extractIfSigned, recentAccepts } from './intakeDeal.js';
+import { callContextItems, proposeFromCall } from './companyContext.js';
 import { linkFor, linkRecords } from './todoLink.js';
 import { findPerson } from './scoutIntents.js';
 import { normName } from './normName.js';
@@ -62,13 +63,15 @@ terms - pricing, revenue share, economic structure, bundles, who pays: company, 
 next_meeting - the next meeting the notes set with a company: {company, date (YYYY-MM-DD resolved from NOTE DATE; "the week of X" = that week's Monday), text, evidence}, or null.
 - One decisions / waiting_on / terms item per point the notes make (a bullet, a sentence): never join two decisions or two terms into one item.
 - ideas - an idea someone voiced about OUR product, process or marketing (a feature, an integration, a way of working, a campaign): text (max 40 words), kind ("product" | "process" | "marketing" | "other"), company (the company it came up about, as written, or null), evidence. An idea about why a company would care stays a fact (angle), never an idea.
+- our_proof_points - a number or named fact about US (our own company: our results, our clients, our reach, what our product does) that someone on OUR side stated in the notes as true: text (max 40 words, the number exactly as said), evidence. Never a fact about them. [] when none.
+- objections_heard - an objection to working with us that someone outside MEMBERS raised: objection (max 25 words), answer (what OUR side answered in the notes, max 40 words, or null when no answer was given), company (as written, or null), evidence. [] when none.
 - ATTENDEES, when given, are the people on the call's invite (external = not on our side): use them to spell names and to tell who is outside MEMBERS. An attendee the notes never mention is not a person to list.
 - Every company / people / touches / facts / decisions / waiting_on / terms / next_meeting item carries evidence: the shortest phrase from the notes that shows it (max 20 words).
 - Never include an email address or phone number in any field.
 ${INSIGHT_RULES}
 
 Reply with JSON only, no prose:
-{"summary":["","",""],"tasks":[{"text":"","owner":null,"due_date":null,"link":null,"company_name":null,"steps":[],"evidence":""}],"companies":[{"name":"","kind":"","category":null,"ownership":null,"referred_by":null,"evidence":""}],"people":[{"name":"","company":"","title":null,"role":"","moved_from":null,"evidence":""}],"touches":[{"company":"","touch_type":"","people":[],"date":null,"direction":"","stage":null,"evidence":""}],"facts":[{"company":"","field":"","text":"","due_date":null,"evidence":""}],"decisions":[{"company":"","text":"","evidence":""}],"waiting_on":[{"company":"","who":"","text":"","due_date":null,"evidence":""}],"terms":[{"company":"","text":"","evidence":""}],"next_meeting":null,"ideas":[{"text":"","kind":"","company":null,"evidence":""}],${INSIGHT_JSON}}`;
+{"summary":["","",""],"tasks":[{"text":"","owner":null,"due_date":null,"link":null,"company_name":null,"steps":[],"evidence":""}],"companies":[{"name":"","kind":"","category":null,"ownership":null,"referred_by":null,"evidence":""}],"people":[{"name":"","company":"","title":null,"role":"","moved_from":null,"evidence":""}],"touches":[{"company":"","touch_type":"","people":[],"date":null,"direction":"","stage":null,"evidence":""}],"facts":[{"company":"","field":"","text":"","due_date":null,"evidence":""}],"decisions":[{"company":"","text":"","evidence":""}],"waiting_on":[{"company":"","who":"","text":"","due_date":null,"evidence":""}],"terms":[{"company":"","text":"","evidence":""}],"next_meeting":null,"ideas":[{"text":"","kind":"","company":null,"evidence":""}],"our_proof_points":[{"text":"","evidence":""}],"objections_heard":[{"objection":"","answer":null,"company":null,"evidence":""}],${INSIGHT_JSON}}`;
 
 const weekOf = day => addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
 const md = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -200,7 +203,7 @@ export async function reviewOf(supabase, businessId, raw, ctx, callDate) {
   // intake-insights-v1 I1 / I2: the same reply's track / optimize / channel links, checked without a model.
   const insights = enrichInsights(toInsights(raw, { noteDate: callDate }), ctx, await linkPeople(supabase, businessId));
   return {
-    ...toProposals(raw, ctx), ...intake, insights, ideas: toIdeas(raw), categories: ctx.categories,
+    ...toProposals(raw, ctx), ...intake, insights, ideas: toIdeas(raw), context: callContextItems(raw), categories: ctx.categories,
     recent_accepts: await recentAccepts(supabase, businessId, ctx.partners.filter(p => partnerIds.has(p.id))),
   };
 }
@@ -349,7 +352,8 @@ export async function createFromCallNotesRoute(req, res) {
       if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message });
       throw e;
     }
-    res.status(201).json({ note, ...result, ...await linkAbout(supabase, { businessId, noteId: note.id, about: a.about, extract: stored, byUser: userId }), needs_link: needsLink(a.asks, result) });
+    const context = await proposeFromCall(supabase, { businessId, userId, noteId: note.id, raw: stored });
+    res.status(201).json({ note, ...result, ...await linkAbout(supabase, { businessId, noteId: note.id, about: a.about, extract: stored, byUser: userId }), needs_link: needsLink(a.asks, result), context_proposed: context.proposed.length });
   } catch (e) {
     console.error('[call-notes/create]', e.message);
     res.status(500).json({ error: e.message });
@@ -392,8 +396,9 @@ export async function acceptCallNoteRoute(req, res) {
   const userId = req.auth.user.id;
   const supabase = getSupabase();
   try {
-    const note = await storedNote(supabase, businessId, req.params.id);
-    if (!note) return res.status(404).json({ error: 'note not found' });
+    const stored = await storedNote(supabase, businessId, req.params.id, `${NOTE_COLS}, extract`);
+    if (!stored) return res.status(404).json({ error: 'note not found' });
+    const { extract, ...note } = stored;
     if (note.accepted_at) return res.status(409).json({ error: 'These notes were already accepted' });
     const a = await readAccept(req, res, supabase, businessId);
     if (!a) return;
@@ -410,7 +415,9 @@ export async function acceptCallNoteRoute(req, res) {
       if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message });
       throw e;
     }
-    res.json({ note: { ...note, accepted_at }, ...result, ...await linkAbout(supabase, { businessId, noteId: note.id, about: a.about, byUser: userId }), needs_link: needsLink(a.asks, result) });
+    // company-context-v1 X5: what the accepted note says about us is filed as proposals, never as active rows.
+    const context = await proposeFromCall(supabase, { businessId, userId, noteId: note.id, raw: extract });
+    res.json({ note: { ...note, accepted_at }, ...result, ...await linkAbout(supabase, { businessId, noteId: note.id, about: a.about, byUser: userId }), needs_link: needsLink(a.asks, result), context_proposed: context.proposed.length });
   } catch (e) {
     console.error('[call-notes/accept]', e.message);
     res.status(500).json({ error: e.message });

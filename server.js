@@ -1027,6 +1027,11 @@ app.get('/api/sales/:businessId/goals/meeting-sources', salesModuleRoute('./api/
 app.post('/api/sales/:businessId/goals/meeting-sources/plan', salesModuleRoute('./api/sales/meetingSources.js', 'planMeetingSourceRoute', 'goals/meeting-sources/plan POST'));
 app.post('/api/sales/:businessId/goals/meeting-sources/act', salesModuleRoute('./api/sales/meetingSources.js', 'actMeetingSourceRoute', 'goals/meeting-sources/act POST'));
 app.post('/api/sales/:businessId/goals/meeting-sources/events/:id/undo', salesModuleRoute('./api/sales/meetingSources.js', 'undoMeetingSourceEventRoute', 'goals/meeting-sources/events/:id/undo POST'));
+app.get('/api/sales/:businessId/goals/company-context', salesModuleRoute('./api/sales/companyContextRoutes.js', 'listContextRoute', 'goals/company-context'));
+app.post('/api/sales/:businessId/goals/company-context/plan', salesModuleRoute('./api/sales/companyContextRoutes.js', 'planContextRoute', 'goals/company-context/plan POST'));
+app.post('/api/sales/:businessId/goals/company-context/act', salesModuleRoute('./api/sales/companyContextRoutes.js', 'actContextRoute', 'goals/company-context/act POST'));
+app.post('/api/sales/:businessId/goals/company-context/events/:id/undo', salesModuleRoute('./api/sales/companyContextRoutes.js', 'undoContextEventRoute', 'goals/company-context/events/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/company-context/import', aiLimit, salesModuleRoute('./api/sales/companyContextRoutes.js', 'importContextRoute', 'goals/company-context/import POST'));
 app.get('/api/sales/:businessId/goals/visitors/attention', salesModuleRoute('./api/sales/visitorAttention.js', 'visitorAttentionRoute', 'goals/visitors/attention'));
 // campaign-tracking-v1 Stage 2b.2 (A-1) - a record's typed engine (plan -> act; undo = goals/flow/:id/undo).
 app.post('/api/sales/:businessId/goals/engine/plan', salesModuleRoute('./api/sales/engineWrite.js', 'planEngineRoute', 'goals/engine/plan POST'));

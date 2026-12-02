@@ -31,6 +31,7 @@ export const salesReads = {
   loadAccountFunnel: lazy('./accountFunnelRoutes.js', 'loadAccountFunnel'),
   loadPlan: lazy('./planRoutes.js', 'loadPlan'),
   listCampaigns: lazy('./campaignRoutes.js', 'listCampaigns'),
+  listContext: lazy('./companyContext.js', 'listContext'),
 };
 const COMPANY_ENTITIES = new Set([null, 'partners', 'employers', 'targets', 'accounts']);
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -321,6 +322,15 @@ export const campaignLine = c => [cleanText(c.name, 160), c.status, c.vertical_w
   c.partial ? `${c.words.replies.note} (${c.words.partial_base})` : null, `audience ${c.words.audience}`, c.verdict_line ? `verdict: ${c.verdict_line}` : null,
   c.shape?.steps ? `${c.shape.steps} steps${c.shape.days_between_steps != null ? `, ${c.shape.days_between_steps} days between` : ''}` : null, c.angle ? `angle: ${cleanText(c.angle, 140)}` : null, c.goal ? `counts toward ${cleanText(c.goal.name, 120)}` : null].filter(Boolean).join(' · ');
 
+// company-context-v1 X6 - "what are our proof points", "how do we answer the cost objection", "what do we say to
+// brokers": the active rows of Settings › Company context, narrowed by the kind and the segment the ask names.
+export const CONTEXT_RULE = 'Company context: what we say about ourselves, one accepted fact per row (proof points, voice rules, angles, objections and answers, what we never say, the ask). Only active rows are read; a proposed row is not ours to cite until a member accepts it.';
+const CONTEXT_ASK = /\bproof points?\b|\bhow do we (?:answer|handle|respond)\b|\bwhat do we say (?:to|about)\b|\bcompany context\b|\bour (?:voice rules?|angles?|objections?)\b|\bwhat do we never say\b/;
+const CONTEXT_KIND_ASK = [[/\bproof points?\b/, 'proof_point'], [/\bobjections?\b|\bhow do we (?:answer|handle|respond)\b/, 'objection'], [/\bvoice\b/, 'voice'], [/\bnever say\b/, 'never'], [/\bangles?\b|\bwhat do we say to\b/, 'angle']];
+export const isContextAsk = ask => CONTEXT_ASK.test(plainQ(ask)) && !ask.company.length;
+const stem = w => w.replace(/s$/, '');
+export const contextSegment = (ask, segments) => { const words = plainQ(ask).split(/[^a-z]+/).filter(w => w.length > 2).map(stem); return segments.filter(s => s.id !== 'all').find(s => s.word.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2).map(stem).some(w => words.includes(w)))?.id || null; };
+
 export const salesIntents = [
   { id: 'top_targets', example: 'my top targets', suggest: true, title: 'Top targets', rule: TOP_TARGETS_RULE, match: isTopTargets,
     async run(sb, { businessId, auth, ask, now }) {
@@ -339,6 +349,19 @@ export const salesIntents = [
       const query = { ...(owner ? { owner } : {}), limit };
       const r = await salesReads.topTargets(sb, businessId, query, { now, meId: auth.user.id });
       return { read: `goals/top-targets ${JSON.stringify(query)} · ${r.body.n} of ${r.body.total} · ${r.body.pinned} pinned`, items: r.body.rows.map(topItem) };
+    } },
+  { id: 'company_context', example: 'what are our proof points', title: 'Company context', rule: CONTEXT_RULE, match: isContextAsk,
+    async run(sb, { businessId, ask }) {
+      const r = await salesReads.listContext(sb, businessId);
+      const t = plainQ(ask), kind = CONTEXT_KIND_ASK.find(([re]) => re.test(t))?.[1] || null, segment = contextSegment(ask, r.body.segments);
+      const active = r.body.rows.filter(x => x.status === 'active');
+      // an objection ask names its topic ("the cost objection"): the rows that hold the word first, all of them if none does
+      const topic = kind === 'objection' ? /\b(?:the|a|an) ([a-z]+) objection\b/.exec(t)?.[1] : null;
+      const pool = active.filter(x => (!kind || x.kind === kind || (kind === 'angle' && segment && ['angle', 'about', 'proof_point', 'objection'].includes(x.kind))) && (!segment || [segment, 'all'].includes(x.segment)));
+      const rows = topic && pool.some(x => x.text.toLowerCase().includes(topic)) ? pool.filter(x => x.text.toLowerCase().includes(topic)) : pool;
+      const head = { entity: 'context', id: 'context:all', title: 'Company context', text: [`company context · ${r.body.counts.active} active rows`, `${r.body.counts.proposed} proposed, not yet accepted`, kind ? `asked: ${r.body.kinds.find(k => k.id === kind).word}` : null, segment ? `for ${r.body.segments.find(s => s.id === segment).word}` : null, rows.length ? null : 'no active row matches - nothing is on file to say'].filter(Boolean).join(' · ') };
+      return { read: `goals/company-context · ${r.body.counts.active} active · ${rows.length} shown${kind ? ` · ${kind}` : ''}${segment ? ` · ${segment}` : ''}`, total: rows.length,
+        items: [head, ...rows.slice(0, 40).map(x => ({ entity: 'context', id: `context:${x.id}`, title: `${x.kind_word} · ${x.segment_word}`, date: day(x.created_at), text: `${x.kind_word} · ${x.segment_word} · ${cleanText(x.text, 400)} · ${x.confidence} · source ${x.source}` }))] };
     } },
   { id: 'campaigns', example: 'which campaign got the most replies', title: 'Campaigns', rule: CAMPAIGN_RULE, match: isCampaignAsk,
     async run(sb, { businessId, ask, now }) {
