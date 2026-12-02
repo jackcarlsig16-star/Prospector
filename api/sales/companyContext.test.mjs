@@ -291,6 +291,14 @@ test('a long table: one draft is handed each kind up to its share, so About neve
   assert.deepEqual([count('about'), count('angle'), count('proof_point'), count('objection'), c.lines.length], [LINES_BY_KIND.about, LINES_BY_KIND.angle, LINES_BY_KIND.proof_point, LINES_BY_KIND.objection, LINES_MAX]);
   assert.equal(Object.values(LINES_BY_KIND).reduce((a, b) => a + b, 0), LINES_MAX);
   assert.deepEqual([c.lines[0].text, c.proof_points.length, c.proof_points[0]], ['about 01', 10, 'proof_point 01']);
+  assert.equal(c.footer, 'our lines: All only · about us 6 of 6 · angle 3 of 3 · proof point 10 of 10 · objection 5 of 5');
+  // rulings 2240 #3: the slots fill with the record's vertical first, then its kind, then all - never the About lines first
+  const late = (kind, text, segment) => row(kind, text, segment, { created_at: new Date(NOW + 9e5).toISOString() });
+  const hotel = contextFor([...many('about', 44), ...many('angle', 21), late('angle', 'for employers', 'employer'), late('angle', 'for hotels', 'hospitality'), late('about', 'hotels: about', 'hospitality'), ...many('proof_point', 2)], { kind: 'employer', vertical: 'hospitality' });
+  assert.deepEqual(hotel.lines.filter(l => l.kind === 'angle').map(l => l.text), ['for hotels', 'for employers', 'angle 01']);
+  assert.deepEqual(hotel.lines.filter(l => l.kind === 'about').map(l => l.segment), ['hospitality', 'all', 'all', 'all', 'all', 'all']);
+  assert.equal(hotel.footer, 'our lines: Hospitality first, then Employers, then All · about us 6 of 6 · angle 3 of 3 · proof point 2 of 10 · objection 0 of 5');
+  assert.equal(contextFor([], {}).footer, null);
 });
 
 test('settings: the owner\'s two numbers - the imports a day and the decline window - each inside its range; null puts the window back to 90', async () => {

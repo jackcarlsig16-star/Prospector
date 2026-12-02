@@ -123,7 +123,7 @@ export async function composeEmail(supabase, { businessId, userId, userName, typ
     const draft = parseDraft(text);
     const lint = lintDraft({ subject: draft.subject, body: draft.body, claims: draft.claims, refs: brief.lines, own: cx.context.lines, rules: cx.rules, signOff });
     const cost = estimateCostUsd(data.usage?.model || MODELS.STANDARD, data.usage) ?? null;
-    return reply(200, { draft: { subject: draft.subject, body: draft.body, why: draft.why }, claims: draft.claims, lint, cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, cap: { used: used + 1, max: s.cap }, brief: { company: brief.company, lines: brief.lines, upside_owned: brief.upside_owned, no_double_touch: brief.no_double_touch }, context: { lines: cx.context.lines.map(({ ref, kind, text, segment }) => ({ ref, kind, text, segment })), record: cx.record }, voice: cx.voice, sign_off: signOff, ...(person ? { person } : {}), ...(extra ? { extra: jsonOf(text) } : {}) });
+    return reply(200, { draft: { subject: draft.subject, body: draft.body, why: draft.why }, claims: draft.claims, lint, cost_usd: cost != null ? Math.round(cost * 1e4) / 1e4 : null, cap: { used: used + 1, max: s.cap }, brief: { company: brief.company, lines: brief.lines, upside_owned: brief.upside_owned, no_double_touch: brief.no_double_touch }, context: { lines: cx.context.lines.map(({ ref, kind, text, segment }) => ({ ref, kind, text, segment })), record: cx.record, footer: cx.context.footer }, voice: cx.voice, sign_off: signOff, ...(person ? { person } : {}), ...(extra ? { extra: jsonOf(text) } : {}) });
   } catch (e) { return reply(e.status || 500, { error: e.message }); }
 }
 

@@ -17,7 +17,8 @@ export const CONFIDENCES = ['stated', 'inferred'];
 export const TEXT_MAX = 400;
 export const LINES_MAX = 24; // REVISABLE - the C lines one draft is handed
 // REVISABLE - how many of each kind one draft is handed (they sum to LINES_MAX), so a long About never crowds the
-// proof points, the angle and the objections out of the draft.
+// proof points, the angle and the objections out of the draft. PRECEDENCE (rulings 2240 #3): inside each kind the slots
+// fill with the rows of the record's vertical first, then its kind's, then 'all' - oldest first within a segment.
 export const LINES_BY_KIND = { about: 6, angle: 3, proof_point: 10, objection: 5 };
 export const DECLINE_DAYS_DEFAULT = 90;
 export const DECLINE_DAYS_RANGE = [1, 730];
@@ -68,7 +69,8 @@ export function contextFor(rows, record = {}) {
   const active = rows.filter(r => r.status === 'active' && rank(r) >= 0).sort((a, b) => rank(a) - rank(b) || String(a.created_at).localeCompare(String(b.created_at)));
   const of = kind => active.filter(r => r.kind === kind);
   const lines = LINE_KINDS.flatMap(k => of(k).slice(0, LINES_BY_KIND[k])).slice(0, LINES_MAX).map((r, i) => ({ ref: `C${i + 1}`, kind: r.kind, text: cleanText(r.text, TEXT_MAX), id: r.id, segment: segmentOf(r.segment) }));
-  return { segments: segs, lines, proof_points: lines.filter(l => l.kind === 'proof_point').map(l => l.text), voice: of('voice').slice(0, VOICE_RULES_MAX).map(r => cleanText(r.text, TEXT_MAX)), never: of('never').map(r => cleanText(r.text, TEXT_MAX)), ask: of('ask')[0] ? cleanText(of('ask')[0].text, TEXT_MAX) : null, angle: of('angle')[0] ? cleanText(of('angle')[0].text, TEXT_MAX) : null };
+  const shares = LINE_KINDS.map(k => `${KIND_WORD[k]} ${lines.filter(l => l.kind === k).length} of ${LINES_BY_KIND[k]}`).join(' · ');
+  return { segments: segs, lines, footer: lines.length ? `our lines: ${segs.length > 1 ? `${SEGMENT_WORD[segs[0]]} first, then ${segs.slice(1).map(x => SEGMENT_WORD[x]).join(', then ')}` : `${SEGMENT_WORD[segs[0]]} only`} · ${shares}` : null, proof_points: lines.filter(l => l.kind === 'proof_point').map(l => l.text), voice: of('voice').slice(0, VOICE_RULES_MAX).map(r => cleanText(r.text, TEXT_MAX)), never: of('never').map(r => cleanText(r.text, TEXT_MAX)), ask: of('ask')[0] ? cleanText(of('ask')[0].text, TEXT_MAX) : null, angle: of('angle')[0] ? cleanText(of('angle')[0].text, TEXT_MAX) : null };
 }
 export const contextMarkdown = lines => (lines.length ? ['# WHAT WE KNOW ABOUT OURSELVES', ...lines.map(l => `- [${l.ref}] (${KIND_WORD[l.kind]}) ${l.text}`), '', 'These are our own facts, accepted by a member; cite the ref of any line you rely on. Use a number only from a proof point line.'].join('\n') : '');
 
@@ -89,7 +91,7 @@ export async function composeContext(supabase, { businessId, userId = null, user
   const c = contextFor(rows, record);
   const merged = { ...rules, proof_points: [...rules.proof_points, ...c.proof_points], banned_claims: [...new Set([...rules.banned_claims, ...c.never])], ask: c.ask };
   const name = first(userName) || 'this member';
-  return { rules: merged, record, context: { lines: c.lines, voice: c.voice, profile },
+  return { rules: merged, record, context: { lines: c.lines, voice: c.voice, profile, footer: c.footer },
     voice: profile ? { source: 'profile', line: `voice profile of ${name}${c.voice.length ? ' + company voice' : ''}` } : { source: 'company', line: `no voice profile for ${name} — company voice` } };
 }
 

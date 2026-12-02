@@ -16,7 +16,8 @@
 //        care / never use without, or "Internal use only" - 24 of the file's 172 lines - and any row no source line
 //        matches. KEPT: the accepted rows as active + one 'accept' event each (about 148).
 //     4. AFTER - the same compose call on the same target.                                                  1 Claude
-//   Claude cap 3 in the go; 4 by Jack's ok after the first BEFORE call returned no draft (a fifth call = STOP) · Apollo 0 · sends 0 · ~8 min, cap 20 min. Never creates a workspace or a user;
+//   Claude cap 3 (a fourth call = STOP). ROUTE CALLS declared: about 310 for --live (2 per accepted row, about 148
+//   rows, + 12), 6 read-only; HARD CAP 420 - the next call past it is refused and the run stops and says so · Apollo 0 · sends 0 · ~8 min, cap 20 min. Never creates a workspace or a user;
 //   the sign-in row ownerSession adds is kept by rule. Prints company names, counts and the two drafts - never an
 //   address. The context rows and their events are the stage's deliverable: nothing is restored, nothing is deleted.
 import fs from 'fs';
@@ -25,8 +26,8 @@ import http from 'http';
 import { readOnlyBrowser } from './lib/readOnlyBrowser.mjs';
 
 const LIVE = process.argv.includes('--live'), SKIP_SCREENS = process.argv.includes('--skip-screens');
-// Cap 4 by Jack's ok (Dec 1): the first BEFORE call returned no draft (ledger: before_failed); ONE retry, then the import and AFTER.
-const TARGET_NAME = 'Genesis Health Clubs', CLAUDE_CAP = 4, PORT = 3994;
+// The Dec 1 attempt on an unresearched target (two calls, no draft) is kept beside the ledger as ledger-genesis-2026-12-01.json.
+const TARGET_NAME = 'Solidcore', TARGET_TYPE = 'employer', CLAUDE_CAP = 3, ROUTE_CAP = 420, PORT = 3994;
 const h = await readOnlyBrowser({ port: PORT, capMs: 1200000 });
 const { SESSION_COOKIE } = await import('../../api/lib/authUser.js');
 const { salesIntents } = await import('../../api/sales/scoutIntents.js');
@@ -42,9 +43,12 @@ const save = () => fs.writeFileSync(LEDGER, JSON.stringify(ledger, null, 1));
 const checks = [];
 const ok = (name, pass, detail = '') => { checks.push(!!pass); console.log(`[${Math.round((Date.now() - T0) / 1000)}s] ${pass ? 'PASS' : 'FAIL'} ${name}${detail && !pass ? ` - ${String(detail).slice(0, 900)}` : ''}`); };
 const cookie = `${SESSION_COOKIE}=${encodeURIComponent(h.owner.session.access_token)}`;
-const get = async p => { const r = await fetch(`${h.BASE}/api/sales/${B}/goals${p}`, { headers: { cookie } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+let routeCalls = 0;
+const spend = () => { if (routeCalls >= ROUTE_CAP) throw new Error(`STOP: route-call cap ${ROUTE_CAP} reached - declared about 310`); routeCalls += 1; };
+const get = async p => { spend(); const r = await fetch(`${h.BASE}/api/sales/${B}/goals${p}`, { headers: { cookie } }); return { status: r.status, body: await r.json().catch(() => null) }; };
 // node:http, not fetch: the import answers after minutes and fetch gives up on a response that has not begun in 300 s.
 const post = (p, body = {}) => new Promise((resolve, reject) => {
+  spend();
   const data = JSON.stringify(body);
   const req = http.request({ host: 'localhost', port: PORT, path: `/api/sales/${B}/goals${p}`, method: 'POST', headers: { cookie, 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } }, res => {
     let out = ''; res.setEncoding('utf8'); res.on('data', c => { out += c; }); res.on('end', () => { let parsed = null; try { parsed = JSON.parse(out); } catch { /* not JSON */ } resolve({ status: res.statusCode, body: parsed }); });
@@ -52,7 +56,7 @@ const post = (p, body = {}) => new Promise((resolve, reject) => {
   req.on('error', reject); req.end(data);
 });
 const usage = async () => { const { data } = await svc.from('business_anthropic_usage').select('call_type, cost_usd, input_tokens, output_tokens, created_at').eq('business_id', B).in('call_type', ['intent_compose', 'context_import']).gte('created_at', T0_ISO); return data || []; };
-const made = () => ['before_failed', 'before', 'import', 'after'].filter(k => ledger[k]).length;
+const made = () => ['before', 'import', 'after'].filter(k => ledger[k]).length;
 // One paid call, once: the ledger entry is written before the call; an entry with no reply means a call began and its
 // end is unknown - STOP, never a retry.
 async function paid(key, fn) {
@@ -67,15 +71,15 @@ async function paid(key, fn) {
 const HOLD = /\([^)]*\b(confirm|verify|source needed|use with care|never use without)\b[^)]*\)|internal use only/i;
 const tokens = s => new Set(String(s).toLowerCase().replace(/[^a-z0-9$%+]+/g, ' ').split(' ').filter(w => w.length > 2));
 const HEADS = new Set(['ABOUT', 'PROOF POINTS', 'ANGLES', 'OBJECTIONS', 'VOICE', 'NEVER']);
-const printDraft = (label, r) => { console.log(`\n----- ${label} · subject: ${r.body.draft.subject}\n${r.body.draft.body}\n----- why: ${r.body.draft.why}\n----- claims: ${r.body.claims.map(c => `[${c.brief_ref}] ${c.claim}`).join(' | ')}\n----- lint: ${r.body.lint.issues?.length ? r.body.lint.issues.map(i => i.message || i.rule || JSON.stringify(i)).join(' | ') : 'clean'} · voice: ${r.body.voice.line} · C lines handed: ${r.body.context.lines.length} · cost $${r.body.cost_usd}\n`); };
+const printDraft = (label, r) => { console.log(`\n----- ${label} · subject: ${r.body.draft.subject}\n${r.body.draft.body}\n----- why: ${r.body.draft.why}\n----- claims: ${r.body.claims.map(c => `[${c.brief_ref}] ${c.claim}`).join(' | ')}\n----- lint: ${r.body.lint.issues?.length ? r.body.lint.issues.map(i => i.message || i.rule || JSON.stringify(i)).join(' | ') : 'clean'} · voice: ${r.body.voice.line} · ${r.body.context.footer || 'our lines: none on file'} · C lines handed: ${r.body.context.lines.length} · cost $${r.body.cost_usd}\n`); };
 
 try {
   const board0 = (await get('/company-context')).body;
   ok(`GET goals/company-context as Jack: ${board0.rows.length} rows · ${board0.counts.active} active · ${board0.counts.proposed} proposed · import ${board0.import.used} of ${board0.import.max} today · owner controls on · decline window ${board0.decline.days} days${board0.decline.pending ? ' (its migration has not run)' : ''}`, board0.can_edit && board0.can_set && board0.import.rows_max === 200);
 
   if (LIVE) {
-    const { data: targets } = await svc.from('sales_targets').select('id, name, vertical').eq('business_id', B).eq('name', TARGET_NAME);
-    if (targets?.length !== 1) throw new Error(`expected one target named ${TARGET_NAME}, found ${targets?.length}`);
+    const { data: targets } = await svc.from('sales_opportunities').select('id, organization, vertical').eq('business_id', B).eq('organization', TARGET_NAME);
+    if (targets?.length !== 1) throw new Error(`expected one employer named ${TARGET_NAME}, found ${targets?.length}`);
     const target = targets[0];
     const file = fs.readFileSync(path.join(h.ROOT, 'inbox', 'company-context-import.txt'), 'utf8');
     const lines = file.split('\n').map(l => l.trim()).filter(l => l && !HEADS.has(l));
@@ -84,7 +88,7 @@ try {
     if (!ledger.import) ok('the table is empty before the first call (BEFORE is today\'s rules)', board0.rows.length === 0, `${board0.rows.length} rows`);
 
     // 1. BEFORE
-    const before = await paid('before', () => post(`/compose/target/${target.id}`));
+    const before = await paid('before', () => post(`/compose/${TARGET_TYPE}/${target.id}`));
     ok(`BEFORE draft on ${TARGET_NAME} (${target.vertical}): 200 · no C line was handed`, before.status === 200 && before.body.context.lines.length === 0, JSON.stringify(before.body).slice(0, 300));
     if (before.status !== 200) throw new Error('STOP: the BEFORE draft failed');
     printDraft(`BEFORE · ${TARGET_NAME}`, before);
@@ -126,7 +130,7 @@ try {
     ok('no stored row holds an address', board.rows.every(r => !/@/.test(r.text)));
 
     // 4. AFTER
-    const after = await paid('after', () => post(`/compose/target/${target.id}`));
+    const after = await paid('after', () => post(`/compose/${TARGET_TYPE}/${target.id}`));
     if (after.status !== 200) throw new Error(`STOP: the AFTER draft failed (${after.status} ${after.body?.error || ''})`);
     const cRefs = [...new Set(after.body.claims.flatMap(c => String(c.brief_ref || '').match(/C\d+/g) || []))];
     const handed = after.body.context.lines, kinds = k => handed.filter(l => l.kind === k).length;
@@ -187,7 +191,7 @@ try {
 } finally {
   await h.close();
   const passed = checks.filter(Boolean).length;
-  console.log(`\n${passed}/${checks.length} checks passed · Claude ${made()} in the ledger (cap ${CLAUDE_CAP}) · Apollo 0 · sends 0`);
+  console.log(`\n${passed}/${checks.length} checks passed · Claude ${made()} in the ledger (cap ${CLAUDE_CAP}) · route calls ${routeCalls} of the ${ROUTE_CAP} cap (declared about ${LIVE ? 310 : 6}) · Apollo 0 · sends 0`);
   console.log(`restored: yes (${LIVE && ledger.import?.reply?.status === 200 ? 'KEPT, declared: the imported rows - accepted ones active, held ones proposed - with one propose event each and one accept event per accepted row, and the usage row of each call made; ' : LIVE ? `KEPT: the usage row of each of the ${made()} calls made; no context row written; ` : ''}nothing else written; the sign-in row is kept by rule)`);
   process.exit(passed === checks.length ? 0 : 1);
 }
