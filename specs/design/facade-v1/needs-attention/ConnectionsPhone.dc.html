@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connections — phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+
+</style>
+</helmet>
+<div style="width:390px;min-height:1900px;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+  <div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:2px solid #E2418A"><span class="btn" style="border:0;height:44px;padding:0 6px">← Settings</span><span style="flex:1"></span><button class="btn" style="height:44px;min-width:44px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> <b>[53]</b></button><span class="pri" style="height:40px;width:40px;padding:0;justify-content:center">＋</span></div>
+  <div style="padding:22px 16px">
+    <span style="display:flex;gap:8px;align-items:center"><span class="eb" style="color:#EE6FA8">Settings</span><span class="tag">HomeLover</span></span>
+    <h1 style="margin:8px 0 6px;font-size:32px;font-weight:600;letter-spacing:-.03em">Connections</h1>
+    <div class="mono num">9 feeds · [6] OK · [2] stale · [1] failed</div>
+    <button class="btn" style="height:44px;width:100%;justify-content:center;margin-top:14px">Sync all stale</button>
+
+    <div class="sec" style="margin-top:28px"><h3 style="margin:0;font-size:17px">Feeds</h3></div>
+    <div class="fade"></div>
+    <div class="row" style="min-height:60px"><span class="rt"><b>Site visitors</b><br><span class="mono">[Dec 1, 6:31 AM] · [138] companies</span></span><span class="pill gap">Stale</span><button class="btn" style="height:40px">Pull</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Tidy</b><br><span class="mono">[yesterday]</span></span><span class="pill gap">Stale</span><button class="btn" style="height:40px">Run</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Research</b><br><span class="mono bad">[error text]</span></span><span class="pill bad">Failed</span></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Apollo sync</b><br><span class="mono">Dec 1, 11:33 PM · 34 calls</span></span><span class="pill ok">OK</span><button class="btn" style="height:40px">Sync</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Outlook sync</b> <span class="mono">· yours</span><br><span class="mono">Dec 1, 11:32 PM</span></span><span class="pill ok">OK</span><button class="btn" style="height:40px">Sync</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Visitor people</b><br><span class="mono">[Dec 1] · 0 credits</span></span><span class="pill ok">OK</span><button class="btn" style="height:40px">Pull</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Headcounts</b><br><span class="mono gap">[312] of 500 credits</span></span><span class="pill ok">OK</span><button class="btn" style="height:40px">Fill</button></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Visitor email</b><br><span class="mono">sent today [7:00 AM]</span></span><span class="pill ok">OK</span></div>
+    <div class="row hl" style="min-height:60px"><span class="rt"><b>Call notes</b><br><span class="mono">Dec 1, 11:34 AM · arrives by itself</span></span><span class="pill ok">OK</span></div>
+
+    <div class="sec" style="margin-top:28px"><h3 style="margin:0;font-size:17px">Accounts</h3></div>
+    <div class="fade" style="margin-bottom:12px"></div>
+    <div class="box" style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px"><b style="flex:1">Microsoft</b><span class="pill ok">Connected</span></div>
+      <div class="hl" style="padding:10px 14px;font-size:13px;color:#C9D0D9">homelover.com mailbox · since Nov 24 · refreshed Dec 1, 11:31 PM</div>
+      <div class="hl" style="padding:10px 14px;display:flex;gap:8px"><button class="btn" style="height:40px">Reconnect</button><button class="btn" style="height:40px">Check</button></div>
+    </div>
+    <div class="box" style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px"><b style="flex:1">Fathom</b><span class="info">i</span></div>
+      <div class="hl" style="padding:10px 14px;display:flex;align-items:center;gap:8px"><span style="flex:1">Jack (you)<br><span class="mono">10 stored · Dec 1</span></span><span class="pill ok">Connected</span></div>
+      <div class="hl" style="padding:10px 14px"><span class="mono">0 of 10 calls read today · cap in Workspace ▸</span></div>
+    </div>
+    <div class="box">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px"><b style="flex:1">Apollo</b><span class="pill ok">Connected</span></div>
+      <div class="hl" style="padding:10px 14px;display:flex;align-items:center"><span style="flex:1">Mailbox 1</span><span class="pill ok">Active</span></div>
+      <div class="hl" style="padding:10px 14px;display:flex;align-items:center"><span style="flex:1">Mailbox 2</span><span class="pill ok">Active</span></div>
+    </div>
+    <p class="mono" style="margin-top:18px;line-height:1.5">Phone: the table becomes rows (name + one mono line · pill · one short verb, 40–44 px) · same order as desktop, broken feeds first · no dot grid on the phone</p>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

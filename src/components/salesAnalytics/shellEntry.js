@@ -7,6 +7,8 @@
 // view). Scout's way in is the header field (its window has "History" to the Scout page); Marketing and Ideas keep
 // their routes and leave the nav. Settings is one list: Plan is in it; Recompute (it opened the Map and ran nothing)
 // and Send logs (Team emails plus a scroll) are gone.
+// facade-v1 Stage 1 (N9): Connections is a Workspace page everyone reads (the feeds page); feeds = its three account
+// boxes, the feeds themselves come from goals/attention.
 export const SALES_SHELL = {
   id: 'sales',
   appliesTo: b => !!b?.features?.goals_sales,
@@ -25,11 +27,11 @@ export const SALES_SHELL = {
       { id: 'funnel-model', label: 'Funnel model', icon: 'dashboard', to: { page: 'sales-analytics', tab: 'settings', view: 'funnel-model' } },
       { id: 'company-context', label: 'Company context', icon: 'voice', to: { page: 'sales-analytics', tab: 'settings', view: 'company-context' } },
       { id: 'plan', label: 'Plan', icon: 'today', to: { page: 'sales-analytics', tab: 'settings', view: 'plan' } },
+      { id: 'connections', label: 'Connections', icon: 'link', to: { page: 'connections' } },
       { id: 'voice-profile', label: 'Voice profile', icon: 'voice', to: { page: 'voice-profile' } },
     ],
     admin: [
       { id: 'team', label: 'Team', icon: 'team', gate: 'owner', to: { page: 'admin', section: 'users' } },
-      { id: 'connections', label: 'Connections', icon: 'link', gate: 'owner', to: { page: 'connections' } },
       { id: 'switches', label: 'Switches', icon: 'switch', gate: 'platform', to: { page: 'admin', section: 'settings' } },
     ],
   },
@@ -37,7 +39,6 @@ export const SALES_SHELL = {
     { id: 'microsoft', label: 'Microsoft', note: 'Outlook mail, calendar and sent items for the team' },
     { id: 'fathom', label: 'Fathom', note: 'Call recordings and notes into call-note intake' },
     { id: 'apollo', label: 'Apollo', note: 'People, sequences, opens and replies' },
-    { id: 'visitors', label: 'Site visitors', note: 'Company visits to the website' },
   ],
   phone: ['today', 'pipeline', 'home'],
 };

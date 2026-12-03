@@ -15,9 +15,9 @@ import { laClock } from './teamEmails/scheduler.js';
 import { EMAIL_CATCHUP_MIN, VISITOR_EMAIL_JOB } from './teamEmails/jobs.js';
 
 // actions-home-attention-v1 D3/D4 - GET goals/attention: one read for the
-// "Needs attention" drawer. Five sync sources, each { id, label, status, last_at,
-// error } with status ok | stale | failed | running | not_connected, computed
-// when read (no cron). Stale rules are REVISABLE (workflow-context E):
+// "Needs attention" drawer and Settings › Connections. Each feed is { id, label, status, last_at,
+// error, verb } with status ok | stale | failed | running | not_connected, computed
+// when read from the run rows the jobs leave. Stale rules are REVISABLE (workflow-context E):
 //   apollo    no success (or partial) in 24 h; the latest run errored or stuck = failed
 //   outlook   the caller's own mailbox: no run in 24 h on a weekday; no grant = not_connected
 //   visitors  no ok pull for today's LA date after 10 AM PT; an error row today = failed
@@ -27,9 +27,11 @@ import { EMAIL_CATCHUP_MIN, VISITOR_EMAIL_JOB } from './teamEmails/jobs.js';
 // Apollo / Outlook partner moves, campaign sends due (theirs) and unanswered
 // campaign replies (theirs). Reads only, service key, never an address.
 // The two held-moves counts scan every stored Outlook message, so they are
-// kept per workspace for HELD_CACHE_MS; ?fresh=1 (the drawer opening) reads anew.
+// kept per workspace for HELD_CACHE_MS; ?fresh=1 (sent by the Sync buttons, never by opening the drawer) reads anew.
+// facade-v1 N1 / N10: one name per feed on both surfaces; n = the caller's own items + 1 per stale or failed feed they
+// can act on (Fix the list is shown, never counted).
 
-export const SOURCES = [['apollo', 'Apollo (sequences, opens, replies)'], ['outlook', 'Outlook (mail + calendar)'], ['visitors', 'Website visitors'], ['headcount', 'Headcounts (Apollo)'], ['tidy', 'Tidy'], ['research', 'Research'], ['visitor_email', 'Visitor email (weekdays 7:00 AM)']];
+export const SOURCES = [['apollo', 'Apollo sync'], ['outlook', 'Outlook sync'], ['visitors', 'Site visitors'], ['visitor_people', 'Visitor people'], ['headcount', 'Headcounts'], ['tidy', 'Tidy'], ['research', 'Research'], ['visitor_email', 'Visitor email'], ['call_notes', 'Call notes']];
 const EMAIL_AT_MIN = 7 * 60;
 export const DAY_MS = 864e5;
 export const MORNING_HOUR = 10; // LA hour after which today's pull / Tidy should have run (REVISABLE)
@@ -61,7 +63,7 @@ export function apolloLine(runs, now) {
 // Outlook: the caller's own grant and runs (one run = up to 3 folder rows started together).
 export function outlookLine(grant, runs, now) {
   if (!grant) return line('outlook', 'not_connected');
-  if (grant.error) return line('outlook', 'failed', null, `${grant.error} - reconnect in Connections`);
+  if (grant.error) return line('outlook', 'failed', null, `${grant.error} - reconnect in Connections`, { grant_broken: true });
   const latest = runs[0];
   if (!latest) return line('outlook', 'stale');
   const batch = runs.filter(r => Date.parse(latest.started_at) - Date.parse(r.started_at) < 5 * 60e3);
@@ -150,7 +152,7 @@ export function peoplePullLine(settings, peopleRuns = [], noRecord = 0) {
 export function headcountLine(settings, monthSpent = 0, cap = 500, missingHeadcount = null) {
   const h = settings?.visitor_filters?.headcount || {};
   const status = h.charged ? 'failed' : h.last_error_at && (!h.last_at || h.last_error_at > h.last_at) ? 'failed' : 'ok';
-  return { id: 'headcount', label: 'Headcounts (Apollo)', status, last_at: h.last_at || null, error: h.charged ? h.charged.message : status === 'failed' ? h.last_error : null, line: h.last_line || null, missing_headcount: missingHeadcount, counts: h.last_counts || null, filled: h.last_filled || [], spend: { month: monthSpent, cap, daily_cap: settings?.headcount_daily_credits ?? 25, today: h.today?.day === laDateString(new Date()) ? h.today : null } };
+  return { id: 'headcount', label: 'Headcounts', status, last_at: h.last_at || null, error: h.charged ? h.charged.message : status === 'failed' ? h.last_error : null, line: h.last_line || null, missing_headcount: missingHeadcount, counts: h.last_counts || null, filled: h.last_filled || [], spend: { month: monthSpent, cap, daily_cap: settings?.headcount_daily_credits ?? 25, today: h.today?.day === laDateString(new Date()) ? h.today : null } };
 }
 
 const DRY_RUNS = { apollo: apolloDryRun, outlook: outlookDryRun };
@@ -163,15 +165,43 @@ export async function heldCounts(supabase, businessId, { fresh = false, now = Da
   return out;
 }
 
-// Not ok = stale or failed (running is on its way; not connected is a choice, shown but not counted).
-export const attentionCount = ({ sources, counts }) => sources.filter(s => s.status === 'stale' || s.status === 'failed').length + Object.values(counts).filter(n => n > 0).length;
+// The one verb a feed has for a role (role: viewer | member | admin). A viewer has none; the drawer shows a verb only on
+// a broken line, Connections on every line. Research and Call notes have no control (N11).
+export function feedVerb(s, role) {
+  if (role === 'viewer') return null;
+  const admin = role === 'admin';
+  if (s.id === 'outlook') return s.status === 'not_connected' || s.grant_broken ? 'Connect' : 'Sync Outlook';
+  return { apollo: 'Sync now', visitors: 'Pull now', visitor_people: 'Pull people', tidy: 'Tidy now', headcount: admin ? 'Fill headcounts' : null, visitor_email: admin && s.send_now ? 'Send now' : null }[s.id] || null;
+}
+const broken = s => s.status === 'stale' || s.status === 'failed';
+export const MINE = ['overdue_todos', 'campaign_sends', 'campaign_replies'];
+// N1 - a viewer is counted the feeds a member could act on, so the button and the drawer still agree with what it shows.
+export function attentionCount({ sources, counts, role = 'member' }) {
+  const mine = MINE.reduce((t, k) => t + (counts[k] || 0), 0);
+  const feeds = sources.filter(s => broken(s) && feedVerb(s, role === 'viewer' ? 'member' : role)).length;
+  return { n: mine + feeds, mine, feeds };
+}
+
+// N6 / N13 - "Sync all stale": the broken feeds it will run and the ones it skips, with why. Never Send now; Outlook only
+// on the presser's own healthy grant; headcounts are the Admin's opt-in, outside this plan.
+const RUNS = ['apollo', 'outlook', 'visitors', 'visitor_people', 'tidy'];
+const SKIP_WHY = { research: 'no control', visitor_email: 'Send now is its own button', headcount: 'Fill headcounts is its own button' };
+export function syncPlan(sources) {
+  const run = [], skip = [];
+  for (const s of sources.filter(broken)) {
+    if (s.id === 'outlook' && s.grant_broken) skip.push({ id: s.id, label: s.label, why: 'only yours, and the grant is broken' });
+    else if (RUNS.includes(s.id)) run.push({ id: s.id, label: s.label });
+    else if (SKIP_WHY[s.id]) skip.push({ id: s.id, label: s.label, why: SKIP_WHY[s.id] });
+  }
+  return { run, skip };
+}
 
 // canAccept: an owner or admin - the context proposals are theirs to accept, so only they are shown the count.
-export async function attention(supabase, { businessId, userId, canAccept = false, fresh = false, now = Date.now(), dry = DRY_RUNS }) {
+export async function attention(supabase, { businessId, userId, role = 'member', canAccept = false, fresh = false, now = Date.now(), dry = DRY_RUNS }) {
   const at = new Date(now);
   const today = laDateString(at);
   const since = new Date(now - 7 * DAY_MS).toISOString();
-  const [syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount, contextProposals] = await Promise.all([
+  const [syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount, contextProposals, notes, recipients] = await Promise.all([
     supabase.from('sales_sync_runs').select('status, started_at, finished_at, error_text, counts').eq('business_id', businessId).neq('trigger', 'test').order('started_at', { ascending: false }).limit(20).then(must),
     supabase.from('microsoft_grants').select('user_id, error').eq('user_id', userId).maybeSingle().then(must),
     supabase.from('microsoft_sync_runs').select('folder, started_at, finished_at, error').eq('user_id', userId).eq('dry_run', false).order('started_at', { ascending: false }).limit(6).then(must),
@@ -192,6 +222,8 @@ export async function attention(supabase, { businessId, userId, canAccept = fals
     recentAccountFunnel(supabase, businessId, { now }).then(f => f.gaps.total).catch(() => 0),
     // company-context-v1 X5: rows an import, a call note or a member proposed, not yet accepted or declined.
     canAccept ? supabase.from('sales_company_context').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'proposed').then(r => (r.error ? 0 : r.count || 0)) : 0,
+    supabase.from('sales_call_notes').select('call_date', { count: 'exact' }).eq('business_id', businessId).order('call_date', { ascending: false }).limit(1).then(r => { if (r.error) throw Object.assign(new Error(r.error.message), { status: 500 }); return { last: r.data[0]?.call_date || null, stored: r.count || 0 }; }),
+    supabase.from('sales_team_email_recipients').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('visitor_email', true).is('archived_at', null).then(r => (r.error ? null : r.count || 0)),
   ]);
   const peopleRuns = allVisitRuns.filter(r => r.kind === 'people');
   const visitRuns = allVisitRuns.filter(r => r.kind !== 'people');
@@ -200,12 +232,14 @@ export async function attention(supabase, { businessId, userId, canAccept = fals
   const sources = [
     apolloLine(syncRuns, now),
     outlookLine(grant, msRuns, now),
-    { ...dailyLine('visitors', visitRuns, { now, dateOf: r => r.la_date, startedOf: r => r.updated_at || r.created_at, deadMs: VISITS_DEAD_MS, errorOf: r => r.error }), window: visitWindow(visitRuns, pulled, now), people_pull: peoplePullLine(settings, peopleRuns, noRecordPeople) },
+    { ...dailyLine('visitors', visitRuns, { now, dateOf: r => r.la_date, startedOf: r => r.updated_at || r.created_at, deadMs: VISITS_DEAD_MS, errorOf: r => r.error }), window: visitWindow(visitRuns, pulled, now) },
+    { ...dailyLine('visitor_people', peopleRuns, { now, dateOf: r => r.la_date, startedOf: r => r.updated_at || r.created_at, deadMs: VISITS_DEAD_MS, errorOf: r => r.error }), people_pull: peoplePullLine(settings, peopleRuns, noRecordPeople) },
     headcountLine(settings, monthSpent, MONTHLY_CREDIT_CAP, missingHeadcount),
     dailyLine('tidy', tidyRuns, { now, dateOf: r => laDateString(new Date(r.started_at)), startedOf: r => r.started_at, deadMs: TIDY_STALE_MS, errorOf: r => r.counts?.error }),
     researchLine(researchRuns, now),
-    visitorEmailLine(emailSettings, emailSlots, now),
-  ];
+    { ...visitorEmailLine(emailSettings, emailSlots, now), recipients },
+    line('call_notes', 'ok', notes.last, null, { stored: notes.stored }),
+  ].map(s => ({ ...s, verb: feedVerb(s, role) }));
   const counts = {
     overdue_todos: overdue.length, overdue_waiting: waiting.length, held_apollo: held.apollo, held_outlook: held.outlook,
     campaign_sends: campaign.sends.filter(r => r.owner_user_id === userId).length,
@@ -213,12 +247,24 @@ export async function attention(supabase, { businessId, userId, canAccept = fals
     funnel_gaps: funnelGapCount,
     context_proposals: contextProposals,
   };
-  return { today, sources, counts, held_at: new Date(held.at).toISOString(), n: attentionCount({ sources, counts }) };
+  const { n, mine, feeds } = attentionCount({ sources, counts, role });
+  return { today, role, sources, counts, held_at: new Date(held.at).toISOString(), n, mine, feeds_counted: feeds, sync_all: role === 'viewer' ? null : syncPlan(sources) };
 }
 
-// GET /goals/attention[?fresh=1] -> { today, sources, counts, held_at, n }
+export const roleOf = (req, businessId) => (hasRole(req, businessId, 'admin') ? 'admin' : hasRole(req, businessId, 'member') ? 'member' : 'viewer');
+const yes = v => ['1', 'true'].includes(String(v || ''));
+// GET /goals/attention[?fresh=1][&fixes=1] -> { today, role, sources, counts, held_at, n, mine, feeds_counted, sync_all, fixes? }
+// fixes=1 (the drawer open) adds Fix the list from the same request; attention() still runs once (spec P4 (6)).
 export async function attentionRoute(req, res) {
-  try { res.json(await attention(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, canAccept: hasRole(req, req.params.businessId, 'admin'), fresh: ['1', 'true'].includes(String(req.query.fresh || '')) })); }
+  const businessId = req.params.businessId, role = roleOf(req, businessId);
+  try {
+    const supabase = getSupabase();
+    const [att, fx] = await Promise.all([
+      attention(supabase, { businessId, userId: req.auth.user.id, role, canAccept: role === 'admin', fresh: yes(req.query.fresh) }),
+      yes(req.query.fixes) ? import('./todayRoutes.js').then(m => m.fixes(supabase, { businessId, userId: req.auth.user.id, reviews: role !== 'viewer' })) : null,
+    ]);
+    res.json(fx ? { ...att, fixes: fx } : att);
+  }
   catch (e) {
     console.error('[goals/attention]', e.message);
     res.status(e.status || 500).json({ error: e.message });

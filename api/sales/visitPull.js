@@ -17,7 +17,7 @@ import { laInstant } from './teamEmails/visitorEmail.js';
 
 // signals-v1 REV4 Stage 4 (D9) - Prospector's own daily website-visitor
 // pull. Kicked by a Member's first Goals & Sales load of the LA day or by
-// "Pull now" (force) - crons never fire on prod. One pull = balance, the
+// "Pull now" (force), and on Render by the scheduler's 06:30 visitor-pull slot (server.js, jobs.js). One pull = balance, the
 // visitor search over the window visitWindow.js computes (FIX visit-window-v1:
 // days since the last ok run's window_end, so quiet days are covered; a
 // backfill asks for backfill_days), the same search with the US/500+ filters,

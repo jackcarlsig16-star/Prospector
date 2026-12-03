@@ -1,10 +1,10 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import TeamEmailsSettings from './TeamEmailsSettings';
 import { goalsApi } from './goalsApi';
-import { connectMicrosoft, enableTeamSending } from '../../ConnectionsPage';
+import { connectMicrosoft, enableTeamSending } from '../../connections/microsoftConnect';
 
 jest.mock('./goalsApi', () => ({ goalsApi: { teamEmails: jest.fn(), clients: jest.fn(), updateTeamEmails: jest.fn(), addTeamRecipient: jest.fn(), editTeamRecipient: jest.fn(), removeTeamRecipient: jest.fn(), undoTeamEmailChange: jest.fn(), teamEmailTest: jest.fn(), teamEmailSendNow: jest.fn() } }));
-jest.mock('../../ConnectionsPage', () => ({ connectMicrosoft: jest.fn(), enableTeamSending: jest.fn() }));
+jest.mock('../../connections/microsoftConnect', () => ({ connectMicrosoft: jest.fn(), enableTeamSending: jest.fn() }));
 
 // homelover-team-emails-v1 Stage 2 - the panel: owner edits, everyone else reads counts; Reconnect banner; Undo.
 // Invented people at a reserved test domain.

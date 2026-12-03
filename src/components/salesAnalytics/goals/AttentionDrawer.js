@@ -1,176 +1,99 @@
-import { filedText } from '../../../utils/filedText';
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { SA, SA_TYPE, SA_THEME_CLASS, SA_THEME_ROOT_ID, saSans } from '../theme';
-import Button from '../../../ui/Button';
-import Tag from '../../../ui/Tag';
-import { goalsApi, OPEN_ATTENTION, OPEN_CONNECTIONS, OPEN_TASKS } from './goalsApi';
-import { triggerSync } from '../salesApi';
+import FixtureDrawer from '../../../ui/overlay/FixtureDrawer';
+import { toast } from '../../../ui/overlay/Toast';
+import { K2Button, K2Tag, SectionHead, OutlinedBox } from '../../../ui/kit2';
+import { KIT2 } from '../../../ui/tokens';
+import { goalsApi, OPEN_ATTENTION, OPEN_CONNECTIONS, OPEN_TASKS, TODOS_CHANGED } from './goalsApi';
 import { openTasks } from '../tasks/LinkedTasks';
-import { timeAgo } from '../huddleView';
-import { ErrorNote, numStyle } from './goalsUi';
+import { ConfirmCard } from '../../scout/ScoutActionCard';
+import { acceptSummary } from '../tasks/intakeBody';
 import TodayFixes from './today/TodayFixes';
+import NoteReview from './today/NoteReview';
+import { OPEN_COMPANIES_LIST } from './companiesModel';
+import { FeedPill, InfoNote, NA_CSS } from './attention/attentionUi';
+import { runFeed, syncAllStale, planWords, doneWords, feedLast, timeWords, isBroken } from './attention/feedRuns';
 
-// actions-home-attention-v1 D2/D3/D5 - the "Needs attention (n)" / "All clear"
-// button in the Actions frame row and its drawer: each sync source's state
-// with the existing manual control beside it, the counts that need you (each
-// opens the list it counts) and Paste call notes (the Tasks drawer's panel).
-// One read (GET goals/attention); the drawer opening re-reads the held moves.
-// A page-load pull / Tidy failure (pageLoadFailures, loop-quickfixes Q5) shows
-// as Failed "on page load" until the source reports OK again. Viewers read.
-// actions-v2 A4: "Fix the list" (TodayFixes) sits on top - its fixes count toward the number on the button.
-// Stage 3 (P1 / P2): the drawer is 440 px over the list (a full sheet under 1100 px), and "Data feeds" under the fixes
-// lists every feed with its last run - a failed one first, in red, counted once.
-const WIDTH = 440;
-const FEED_ORDER = { failed: 0, stale: 1 };
-export const feedsFirst = sources => [...sources].sort((a, b) => (FEED_ORDER[a.status] ?? 2) - (FEED_ORDER[b.status] ?? 2));
-const STATUS = { ok: ['OK', SA.good], stale: ['Stale', SA.warn], failed: ['Failed', SA.bad], running: ['Running', SA.accent], not_connected: ['Not connected', SA.borderStrong] };
+// facade-v1 Stage 1 (P4, Board 1 N1-N13) - the "Needs attention" fixture: the header button and the 440 px drawer.
+// The button's number is the server's n (your own items + 1 per stale or failed feed you can act on); the drawer
+// title prints the same n. Order: Needs you (non-zero rows only, each opens the list it counted) -> Feeds (stale,
+// failed and running lines only, one verb each, "Sync all stale", the OK feeds as one mono line) -> Fix the list
+// (team clean-up, shown, never counted). Page load reads goals/attention; opening the drawer reads it once more with
+// fixes=1 (one request, attention() computed once); only a Sync button sends fresh=1. Viewers read: no buttons.
+const MAX_SHOWN = 99;
+const countWords = n => (n > MAX_SHOWN ? `${MAX_SHOWN}+` : String(n));
+const plural = (n, one, many) => (n === 1 ? one : many);
+// [key, scope, label(n), target]
+const NEEDS = [
+  ['overdue_todos', 'You', n => plural(n, 'overdue to-do', 'overdue to-dos'), 'tasks'],
+  ['campaign_sends', 'You', n => plural(n, 'campaign send due', 'campaign sends due'), 'campaigns'],
+  ['campaign_replies', 'You', n => plural(n, 'campaign reply to answer', 'campaign replies to answer'), 'campaigns'],
+  ['overdue_waiting', 'Team', () => 'overdue waiting-on', 'waiting'],
+  ['held_apollo', 'Team', n => plural(n, 'held Apollo move', 'held Apollo moves'), 'partners'],
+  ['held_outlook', 'Team', n => plural(n, 'held Outlook move', 'held Outlook moves'), 'partners'],
+  ['funnel_gaps', 'Team', n => plural(n, 'funnel gap', 'funnel gaps'), 'funnel'],
+  ['context_proposals', 'Team', n => plural(n, 'context proposal to accept', 'context proposals to accept'), 'context'],
+];
+const openConnections = () => window.dispatchEvent(new Event(OPEN_CONNECTIONS));
+
+// A page-load pull / Tidy failure (loop-quickfixes Q5) adds its words to the line's error; it never changes a status,
+// so the count stays the server's.
 const PAGE_LOAD = { apollo: 'apollo', visitors: 'visits', tidy: 'tidy' };
-const ERR_SHOWN = 90;
-export const BACKFILL_DAYS = 14; // REVISABLE (FIX visit-window-v1 W2)
-const md = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-export const peoplePullText = p => {
-  if (!p) return null;
-  const unlinked = p.no_record > 0 ? ` · ${p.no_record} ${p.no_record === 1 ? 'person' : 'people'} in all without a company record` : '';
-  if (p.error && !p.last_on) return `Visitor people: ${p.error}${unlinked}`;
-  if (!p.last_on) return `Visitor people: not pulled yet${unlinked}`;
-  const c = p.counts || {};
-  return `Visitor people pulled ${md(p.last_on)} · ${c.contacts ?? 0} contact${c.contacts === 1 ? '' : 's'} on the list · ${filedText(c)}${c.created ? ` · ${c.created} compan${c.created === 1 ? 'y' : 'ies'} created` : ''}${unlinked}${p.error ? ` · last try failed: ${p.error}` : ''}`;
-};
-// FIX visit-window-v1 W6: "Window Oct 13–Oct 27 · 138 companies · last ok 2 h ago", or the gap.
-export const windowText = w => (!w || !w.window_end ? 'No completed pull yet' : `Window ${md(w.window_start)}–${md(w.window_end)} · ${w.companies} compan${w.companies === 1 ? 'y' : 'ies'}${w.last_ok_at ? ` · last ok ${timeAgo(w.last_ok_at)}` : ''}`);
-
 export function withPageLoad(sources, failures = {}) {
-  return sources.map(s => {
-    const f = failures[PAGE_LOAD[s.id]];
-    return f && s.status !== 'ok' && s.status !== 'running' ? { ...s, status: 'failed', error: `on page load: ${f}` } : s;
-  });
-}
-export const attentionN = (sources, counts) => sources.filter(s => s.status === 'stale' || s.status === 'failed').length + Object.values(counts).filter(n => n > 0).length;
-
-async function syncOutlook() {
-  const r = await fetch('/api/microsoft/sync', { method: 'POST' });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `Outlook sync failed (${r.status})`);
-  return d;
+  return sources.map(s => { const f = failures[PAGE_LOAD[s.id]]; return f && s.status !== 'ok' && s.status !== 'running' ? { ...s, error: `on page load: ${f}` } : s; });
 }
 
-function SourceLine({ s, canEdit, isAdmin, busy, onRun }) {
-  const [label, tone] = STATUS[s.status] || STATUS.ok;
-  const [more, setMore] = useState(false);
-  // FIX visitor-email-top10-v1 V3b: Send now whenever the server says the day is missed or failed (s.send_now); the
-  // route still refuses once the day's email went out.
-  const control = { apollo: 'Sync now', outlook: 'Sync Outlook', visitors: 'Pull now', tidy: 'Tidy now', headcount: isAdmin ? 'Fill headcounts' : null, visitor_email: isAdmin && s.send_now ? 'Send now' : null }[s.id];
-  const long = s.error && s.error.length > ERR_SHOWN;
+function FeedLine({ s, canEdit, busy, onRun, compact }) {
+  const verb = canEdit ? s.verb : null;
   return (
-    <li data-source={s.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 0', borderTop: `1px solid ${SA.track}` }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 32 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: s.status === 'failed' ? SA.bad : SA.text, flex: '1 1 auto', minWidth: 0 }}>{s.label}</span>
-        <Tag color={tone}>{label}</Tag>
-        {canEdit && control && s.status !== 'not_connected' && <Button size="sm" disabled={busy || s.status === 'running'} disabledReason={s.status === 'running' ? 'Running now' : 'Working…'} onClick={() => onRun(s.id)}>{busy ? 'Working…' : control}</Button>}
-      </div>
-      <span style={{ fontSize: 12, color: SA.soft, ...numStyle }}>
-        {s.status === 'not_connected'
-          ? <>Not connected — <button type="button" className="ui-link" onClick={() => window.dispatchEvent(new Event(OPEN_CONNECTIONS))}>Connections</button></>
-          : s.last_at ? `last ${timeAgo(s.last_at)}` : 'no run yet'}
-        {s.left > 0 && <> · <span data-backlog style={{ color: SA.warn }}>{s.left} message{s.left === 1 ? '' : 's'} left</span>{canEdit && s.status !== 'running' && <> — <button type="button" className="ui-link" disabled={busy} onClick={() => onRun(s.id)}>Sync again</button></>}</>}
-      </span>
-      {s.id === 'visitors' && s.window && (
-        <span data-visit-window style={{ fontSize: 12, color: SA.soft, ...numStyle, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span>{windowText(s.window)}</span>
-          {s.window.gap && <span data-visit-gap style={{ color: SA.warn }}>{s.window.window_end ? `Gap: nothing pulled since ${md(s.window.window_end)}` : 'Gap: no pull on record'}</span>}
-          {isAdmin && s.status !== 'running' && <Button size="sm" variant="tertiary" disabled={busy} disabledReason="Working…" onClick={() => onRun('backfill')}>{busy ? 'Working…' : `Backfill ${BACKFILL_DAYS} days`}</Button>}
-        </span>
-      )}
-      {s.id === 'visitor_email' && s.line && <span data-visitor-email-line style={{ fontSize: 12, color: SA.soft }}>{s.line}</span>}
-      {s.id === 'headcount' && (
-        <span data-headcount-line style={{ fontSize: 12, color: SA.soft, ...numStyle, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span>{s.line || 'No fill yet - the free paths run on first sight and on page load; Fill headcounts runs them all'}</span>
-          {s.spend && <span>Apollo this month: {s.spend.month} of {s.spend.cap} credits · today {s.spend.today?.lookups ?? 0} of {s.spend.daily_cap} lookups</span>}
-          {s.missing_headcount > 0 && <span data-missing-headcount>{s.missing_headcount} sequenced compan{s.missing_headcount === 1 ? 'y has' : 'ies have'} no headcount · the fill paths above add them; the rest are typed in on the company</span>}
-        </span>
-      )}
-      {s.id === 'visitors' && s.people_pull && (
-        <span data-people-pull style={{ fontSize: 12, color: s.people_pull.error ? SA.bad : SA.soft, ...numStyle, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span>{peoplePullText(s.people_pull)}</span>
-          {canEdit && s.status !== 'running' && <Button size="sm" variant="tertiary" disabled={busy} disabledReason="Working…" title={`Pull the people on the Apollo list "${s.people_pull.list || 'Prospector · Website visitors (export)'}" into their companies (0 credits)`} onClick={() => onRun('people')}>{busy ? 'Working…' : 'Pull visitor people now'}</Button>}
-        </span>
-      )}
-      {s.error && (
-        <span role="note" title={s.error} style={{ fontSize: 12, color: SA.bad, overflowWrap: 'anywhere' }}>
-          {long && !more ? `${s.error.slice(0, ERR_SHOWN)}…` : s.error}
-          {long && <> <button type="button" className="ui-link" onClick={() => setMore(m => !m)}>{more ? 'less' : 'more'}</button></>}
-        </span>
-      )}
-    </li>
+    <div className="na-row" data-source={s.id}>
+      <FeedPill status={s.status} />
+      <span className="na-rt"><b>{s.label}</b>{s.id === 'outlook' && <span className="na-mono"> · yours</span>}<br /><span className="na-mono" data-feed-last>{feedLast(s)}</span></span>
+      {s.status === 'failed' && s.error && <InfoNote text={s.error} label={`${s.label}: what failed`} compact={compact} />}
+      {verb === 'Connect'
+        ? <button type="button" className="na-link" onClick={openConnections}>Connect ▸</button>
+        : verb && s.status !== 'running' && <K2Button disabled={!!busy} onClick={() => onRun(s)}>{busy === s.id ? 'Working…' : verb}</K2Button>}
+    </div>
   );
 }
 
-const COUNT_LINES = [
-  ['overdue_todos', 'Your overdue to-dos', 'tasks'],
-  ['overdue_waiting', 'Overdue waiting-on', 'waiting'],
-  ['campaign_sends', 'Your campaign sends due', 'campaigns'],
-  ['campaign_replies', 'Campaign replies to answer', 'campaigns'],
-  ['held_apollo', 'Held Apollo moves', 'partners'],
-  ['held_outlook', 'Held Outlook moves', 'partners'],
-  ['funnel_gaps', 'Funnel gaps', 'funnel'],
-  ['context_proposals', 'Context proposals to accept', 'context'],
-];
-
-// app-shell-v2 Q8: mounted in the shell's header. icon = a glyph before the words; short = the count alone (phone top bar).
 export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, compact, pageLoadFailures, onNav, icon = null, short = false }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const [fixN, setFixN] = useState(0);
-  const [noteFeed, setNoteFeed] = useState(null); // call-note intake: the one feed the sync status does not carry
-  const onFixes = useCallback((n, feeds = []) => { setFixN(n); setNoteFeed(feeds.find(f => f.id === 'call_notes') || null); }, []);
+  const [synced, setSynced] = useState(null);
+  const [headcounts, setHeadcounts] = useState(false);
+  const [sendCard, setSendCard] = useState(false);
+  const [review, setReview] = useState(null);
 
-  const load = useCallback(fresh => goalsApi.attention(businessId, { fresh }).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
-  useEffect(() => { load(false); goalsApi.todayFixes(businessId).then(d => onFixes(d.items.filter(i => !i.id.startsWith('feed:')).length, d.feeds)).catch(() => {}); }, [load, businessId, onFixes]);
+  const load = useCallback(({ fresh = false, fixes = false } = {}) => goalsApi.attention(businessId, { fresh, fixes }).then(d => { setData(prev => ({ ...d, fixes: d.fixes || (fixes ? null : prev?.fixes) })); setError(''); }).catch(e => setError(e.message)), [businessId]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => {
     const close = () => setOpen(false);
     window.addEventListener(OPEN_TASKS, close);
     return () => window.removeEventListener(OPEN_TASKS, close);
   }, []);
-  useEffect(() => {
-    if (!open) return undefined;
-    const esc = e => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [open]);
 
-  const show = () => { window.dispatchEvent(new Event(OPEN_ATTENTION)); setOpen(true); setNote(''); load(true); };
-  const run = async id => {
-    const source = id === 'backfill' || id === 'people' ? 'visitors' : id;
-    setBusy(source); setNote('');
-    try {
-      if (id === 'apollo') await triggerSync(businessId);
-      else if (id === 'outlook') await syncOutlook();
-      else if (id === 'visitors') await goalsApi.visitPull(businessId, { force: true });
-      else if (id === 'backfill') {
-        const r = await goalsApi.visitPull(businessId, { backfillDays: BACKFILL_DAYS });
-        return setNote(r.ran ? `Backfilled ${md(r.window.window_start)}–${md(r.window.window_end)}: ${r.counts.companies} compan${r.counts.companies === 1 ? 'y' : 'ies'} · ${r.counts.signals} new signal${r.counts.signals === 1 ? '' : 's'}` : `Website visitors: ${r.reason}`);
-      }
-      else if (id === 'people') {
-        const r = await goalsApi.visitPeoplePull(businessId, { force: true });
-        const c = r.counts || {};
-        return setNote(r.ran ? `Visitor people: ${c.contacts} contact${c.contacts === 1 ? '' : 's'} on the list · ${filedText(c)} · ${c.already_in} already on file · ${c.created} compan${c.created === 1 ? 'y' : 'ies'} created` : `Visitor people: ${r.reason}`);
-      }
-      else if (id === 'headcount') {
-        const r = await goalsApi.headcountFill(businessId, {});
-        return setNote(r.ran ? `Headcounts: ${r.line}${r.credits ? ` · ${r.credits} credits` : ' · 0 credits'}` : `Headcounts: ${r.reason}`);
-      }
-      else if (id === 'tidy') await goalsApi.runTidy(businessId, { force: true });
-      else if (id === 'visitor_email') {
-        const r = await goalsApi.teamEmailSendNow(businessId);
-        return setNote(`Visitor email: ${r.status === 'sent' ? `sent to ${r.recipients} recipient${r.recipients === 1 ? '' : 's'}` : `${r.status}${r.error ? ` — ${r.error}` : ''}`}`);
-      }
-      setNote(`${data.sources.find(s => s.id === id).label}: done`);
-    } catch (e) { setNote(`${data.sources.find(s => s.id === source).label}: ${e.message}`); }
-    finally { setBusy(null); await load(true); }
+  const show = () => { window.dispatchEvent(new Event(OPEN_ATTENTION)); setOpen(true); setNote(''); setSynced(null); load({ fixes: true }); };
+  const after = () => load({ fresh: true, fixes: true });
+  const run = async s => {
+    if (s.id === 'visitor_email') { setSendCard(true); return; }
+    setBusy(s.id); setNote('');
+    try { setNote(await runFeed(businessId, s.id)); }
+    catch (e) { setNote(`${s.label}: ${e.message}`); }
+    finally { setBusy(null); await after(); }
+  };
+  const sendNow = async () => {
+    setSendCard(false); setBusy('visitor_email');
+    try { setNote(await runFeed(businessId, 'visitor_email')); } catch (e) { setNote(`Visitor email: ${e.message}`); }
+    finally { setBusy(null); await after(); }
+  };
+  const syncAll = async () => {
+    setBusy('all'); setNote(''); setSynced(null);
+    try { setSynced(await syncAllStale(businessId, data.sync_all, { headcounts: isAdmin && headcounts })); }
+    finally { setBusy(null); setHeadcounts(false); await after(); }
   };
   const go = target => {
     setOpen(false);
@@ -180,71 +103,106 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
     else if (target === 'context') onNav('settings', 'company-context');
     else onNav('pipeline', target);
   };
+  const openList = ({ tab, view, attention }) => {
+    setOpen(false);
+    const url = new URL(window.location.href);
+    onNav(tab, view);
+    url.searchParams.set('tab', tab); url.searchParams.set('view', view); url.searchParams.set('attention', attention);
+    window.history.replaceState(window.history.state, '', url);
+    window.dispatchEvent(new CustomEvent(OPEN_COMPANIES_LIST, { detail: { attention } }));
+  };
 
-  const sources = data ? feedsFirst(withPageLoad(data.sources, pageLoadFailures)) : [];
-  const n = data ? attentionN(sources, data.counts) + fixN : 0;
+  const n = data ? data.n : 0;
+  const viewer = data?.role === 'viewer';
+  const sources = data ? withPageLoad(data.sources, pageLoadFailures) : [];
+  const shown = sources.filter(s => isBroken(s) || s.status === 'running');
+  const okFeeds = sources.filter(s => s.status === 'ok');
+  const lastOk = okFeeds.map(s => s.last_at).filter(Boolean).sort().pop() || null;
+  const needs = data && !viewer ? NEEDS.filter(([k]) => (data.counts[k] || 0) > 0) : [];
+  const fixes = data?.fixes?.items || [];
+  const stale = sources.filter(s => s.status === 'stale').length, failed = sources.filter(s => s.status === 'failed').length;
+  const clear = !!data && !needs.length && !shown.length && data.fixes && !fixes.length;
+  const plan = data?.sync_all;
+  const hc = sources.find(s => s.id === 'headcount');
+  const okLine = `${compact ? `${okFeeds.length} more feed${okFeeds.length === 1 ? '' : 's'}` : okFeeds.map(s => s.label).join(' · ')} — OK · last sync ${timeWords(lastOk)}`;
+
+  const label = short ? undefined : 'Needs attention';
   const button = !data
-    ? <Button variant="tertiary" disabled disabledReason="Checking…">{short ? '…' : 'Checking…'}</Button>
+    ? <K2Button disabled aria-label={short ? 'Checking needs attention' : undefined}>{short ? '…' : 'Checking…'}</K2Button>
     : n
-      ? <Button aria-haspopup="dialog" aria-expanded={open} aria-label={short ? `Needs attention, ${n}` : undefined} onClick={show} style={short ? { height: 44, minWidth: 44 } : undefined}>{icon}{!short && 'Needs attention '}<b style={numStyle}>{n}</b></Button>
-      : <Button variant="tertiary" aria-haspopup="dialog" aria-expanded={open} aria-label={short ? "Needs attention: all clear" : undefined} onClick={show} style={short ? { height: 44, minWidth: 44 } : undefined}>{short ? icon || '✓' : 'All clear'}</Button>;
-  const root = document.getElementById(SA_THEME_ROOT_ID) || document.body;
+      ? <K2Button aria-haspopup="dialog" aria-expanded={open} aria-label={short ? `Needs attention, ${n}` : undefined} onClick={show} style={short ? { minWidth: 44, height: 44 } : undefined}>{icon}{label}<b style={{ fontVariantNumeric: 'tabular-nums' }}>{countWords(n)}</b></K2Button>
+      : <K2Button aria-haspopup="dialog" aria-expanded={open} aria-label={short ? 'Needs attention: all clear' : undefined} onClick={show} style={short ? { minWidth: 44, height: 44 } : undefined}>{short ? '✓' : '✓ All clear'}</K2Button>;
+
+  const body = data && (
+    <div className="na">
+      <style>{NA_CSS}</style>
+      {clear ? (
+        <>
+          <p style={{ margin: 0, fontSize: 14, color: 'inherit' }}>Nothing needs you, every feed is fresh and there is nothing to clean up.</p>
+          <span className="na-mono">{okFeeds.length} feeds OK · last sync {timeWords(lastOk)} · <button type="button" className="na-link" onClick={() => { setOpen(false); openConnections(); }}>All feeds ▸</button></span>
+        </>
+      ) : <>
+        <span className="na-mono" data-attention-summary style={{ marginTop: -6 }}>
+          {viewer ? 'View only · the buttons are your team’s' : `Yours ${data.mine} · team clean-up ${fixes.length} kind${fixes.length === 1 ? '' : 's'} · feeds ${stale} stale, ${failed} failed`}
+        </span>
+        {needs.length > 0 && (
+          <section className="na-sec" aria-label="Needs you" data-attention-needs>
+            <SectionHead title="Needs you" scope="only what isn't zero" />
+            {needs.map(([key, scope, words, target]) => (
+              <div key={key} className="na-row" data-count={key}>
+                <K2Tag>{scope}</K2Tag>
+                <span className="na-rt"><b>{data.counts[key]}</b> {words(data.counts[key])}</span>
+                <button type="button" className="na-link" onClick={() => go(target)}>Open ▸</button>
+              </div>
+            ))}
+          </section>
+        )}
+        <section className="na-sec" aria-label="Feeds" data-attention-feeds>
+          <SectionHead title="Feeds"><button type="button" className="na-link" onClick={() => { setOpen(false); openConnections(); }}>All feeds ▸</button></SectionHead>
+          {shown.length > 0 && (
+            <OutlinedBox style={{ marginTop: 8 }}>
+              <div className="na-box">
+                {shown.map(s => <FeedLine key={s.id} s={s} canEdit={canEdit} busy={busy} onRun={run} compact={compact} />)}
+                {canEdit && plan && (plan.run.length > 0 || plan.skip.length > 0 || isAdmin) && (
+                  <div className="na-foot">
+                    {isAdmin && hc && (
+                      <label className="na-check"><input type="checkbox" checked={headcounts} onChange={e => setHeadcounts(e.target.checked)} data-headcount-optin /> <span>Also fill headcounts · <span style={{ color: KIT2.gap }}>uses Apollo credits: {hc.spend?.month ?? 0} of {hc.spend?.cap ?? '?'} this month</span></span></label>
+                    )}
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <K2Button disabled={!!busy || (!plan.run.length && !(isAdmin && headcounts))} onClick={syncAll} data-sync-all>{busy === 'all' ? 'Syncing…' : 'Sync all stale'}</K2Button>
+                      <span className="na-mono" style={{ fontSize: 11.5 }} data-sync-plan>{planWords(plan, { headcounts: isAdmin && headcounts })}</span>
+                    </span>
+                    {synced && <span className="na-done" role="status" data-sync-done>✓ {doneWords(synced)} <span className="na-mono">{new Date(synced.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span></span>}
+                  </div>
+                )}
+              </div>
+            </OutlinedBox>
+          )}
+          {sendCard && (
+            <div style={{ marginTop: 8 }} data-send-now-card>
+              <ConfirmCard card={{ verb: 'send_now', count: sources.find(s => s.id === 'visitor_email')?.recipients ?? 0, rows: [], summary: { will: 1, skipped: 0 } }} onConfirm={sendNow} onCancel={() => setSendCard(false)} />
+            </div>
+          )}
+          {note && <p role="status" className="na-mono" style={{ margin: '8px 0 0' }}>{note}</p>}
+          {okFeeds.length > 0 && <p className="na-mono" style={{ margin: '10px 0 0' }} data-feeds-ok>{okLine}</p>}
+        </section>
+        <TodayFixes businessId={businessId} canEdit={canEdit} data={data.fixes} compact={compact} onChanged={() => { load({ fixes: true }); window.dispatchEvent(new Event(TODOS_CHANGED)); }}
+          onReview={noteId => setReview(noteId)} onOpenList={openList} />
+      </>}
+      {error && <p role="alert" className="na-mono" style={{ color: KIT2.bad, margin: 0 }}>{error}</p>}
+    </div>
+  );
 
   return (
     <>
       <span data-attention-button style={{ flex: 'none', display: 'inline-flex' }}>{button}</span>
-      {open && createPortal(
-        <>
-          {compact && <div onClick={() => setOpen(false)} className="no-print" style={{ position: 'fixed', inset: 0, background: '#000a', zIndex: 4001 }} />}
-          <div className={`${SA_THEME_CLASS} no-print`} role="dialog" aria-modal={compact ? true : undefined} aria-labelledby="attention-drawer-title" data-attention-drawer
-            style={{ ...saSans, position: 'fixed', top: 0, right: 0, bottom: 0, width: compact ? '100vw' : WIDTH, maxWidth: '100vw', boxSizing: 'border-box', zIndex: 4002, background: SA.ground, color: SA.text, borderLeft: `1px solid ${SA.border}`, display: 'flex', flexDirection: 'column', boxShadow: '-12px 0 32px rgba(0,0,0,0.35)' }}>
-            <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px 12px 16px', borderBottom: `1px solid ${SA.border}` }}>
-              <h2 id="attention-drawer-title" style={{ ...SA_TYPE.cardTitle, fontSize: 17, margin: 0, color: SA.text }}>{n ? `Needs attention · ${n}` : 'All clear'}</h2>
-              <div style={{ flex: 1 }} />
-              <Button className="ui-btn--icon" onClick={() => setOpen(false)} aria-label="Close needs attention" style={{ width: 36, height: 36, fontSize: 20 }}>×</Button>
-            </header>
-            <div style={{ flex: '1 1 auto', overflowY: 'auto', padding: '8px 16px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {error && <ErrorNote message={error} />}
-              {!canEdit && <p style={{ fontSize: 13, color: SA.muted, margin: 0 }}>You have view access, so this is read-only.</p>}
-              <TodayFixes businessId={businessId} canEdit={canEdit} onCount={onFixes} />
-              <section aria-label="Data feeds" data-attention-feeds>
-                <h3 className="ui-group-label" style={{ margin: '8px 0 0' }}>Data feeds</h3>
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                  {sources.map(s => <SourceLine key={s.id} s={s} canEdit={canEdit} isAdmin={isAdmin} busy={busy === s.id} onRun={run} />)}
-                  {noteFeed && (
-                    <li data-source="call_notes" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 0', borderTop: `1px solid ${SA.track}` }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 32 }}><span style={{ fontSize: 14, fontWeight: 600, color: SA.text, flex: '1 1 auto' }}>{noteFeed.label}</span><Tag color={noteFeed.status === 'ok' ? SA.good : SA.borderStrong}>{noteFeed.status === 'ok' ? 'OK' : 'None yet'}</Tag></div>
-                      <span style={{ fontSize: 12, color: SA.soft, ...numStyle }}>{noteFeed.line}</span>
-                    </li>
-                  )}
-                </ul>
-                {note && <p role="status" style={{ fontSize: 12, color: SA.soft, margin: '6px 0 0' }}>{note}</p>}
-              </section>
-              <section aria-label="Needs you">
-                <h3 className="ui-group-label" style={{ margin: 0 }}>Needs you</h3>
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                  {COUNT_LINES.map(([key, label, target]) => {
-                    const c = data?.counts?.[key] ?? 0;
-                    return (
-                      <li key={key} data-count={key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: `1px solid ${SA.track}`, fontSize: 14 }}>
-                        <span style={{ flex: '1 1 auto', color: c ? SA.text : SA.soft }}>{label}</span>
-                        {c
-                          ? <button type="button" className="ui-link" style={numStyle} aria-label={`${label}: ${c} - open`} onClick={() => go(target)}>{c} →</button>
-                          : <span style={{ ...numStyle, color: SA.soft }}>0</span>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-              {canEdit && (
-                <section aria-label="Quick add">
-                  <h3 className="ui-group-label" style={{ margin: '0 0 8px' }}>Quick add</h3>
-                  <Button onClick={() => { setOpen(false); openTasks({ link: null, filter: 'me', paste: true }); }}>📝 Paste call notes</Button>
-                </section>
-              )}
-            </div>
-          </div>
-        </>, root)}
+      {createPortal(
+        <FixtureDrawer id="attention" label="Needs attention" compact={compact} open={open} onClose={() => setOpen(false)}
+          title={<>{n || !data ? 'Needs attention' : 'All clear'} {n > 0 && <span className="k2-mono" style={{ color: KIT2.text, fontWeight: 400 }} data-attention-n>{n}</span>}</>}>
+          {open && (body || <p className="na-mono" role="status">Checking…</p>)}
+        </FixtureDrawer>, document.body)}
+      {review && <NoteReview businessId={businessId} noteId={review} compact={compact} onClose={() => setReview(null)}
+        onAccepted={(k, nt, out) => { setReview(null); toast(`From ${nt.title ? `“${nt.title}”` : 'the notes'}: ${acceptSummary(k, out)}`); window.dispatchEvent(new Event(TODOS_CHANGED)); load({ fixes: true }); }} />}
     </>
   );
 }

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connections — the feeds page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;height:34px;border-bottom:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;padding-right:10px}
+.t td{height:42px;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;padding-right:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.t td.task{color:#E9ECF0}
+.t tr.g td{height:36px;color:#E9ECF0;font-weight:600;border-top:1px solid rgba(120,130,144,.42)}
+.chk{display:inline-block;width:18px;height:18px;border-radius:999px;border:1.5px solid #A8B2C0}
+.sv{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 12.5px Geist,sans-serif;white-space:nowrap}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.dim{opacity:.38}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px;padding:0 18px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;display:flex;min-height:1560px">
+<div class="nav">
+  <div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+  <div style="padding-top:10px">
+    <div class="ni">Home</div>
+    <div class="ni ">Today <span class="mono num">70</span></div>
+    <div class="ni ">Pipeline</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="ni on">Settings</div>
+  <div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div>
+</div>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr">
+  <div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div>
+  <div style="flex:1"></div>
+  <button class="btn HDRBTN" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button>
+  <button class="pri">＋ To-do</button>
+  <span class="ua">JC</span>
+</div>
+
+<div style="display:flex;gap:40px;padding:28px 32px">
+  <nav style="width:200px;flex:none;font-size:14px">
+    <div class="eb" style="margin:6px 0 8px">Workspace</div>
+    <div class="ni" style="padding:0 10px">Team emails</div>
+    <div class="ni" style="padding:0 10px">Funnel model</div>
+    <div class="ni" style="padding:0 10px">Company context</div>
+    <div class="ni" style="padding:0 10px">Plan</div>
+    <div class="ni on" style="padding:0 10px">Connections <span class="mk" style="background:#F2B544">!</span></div>
+    <div class="ni" style="padding:0 10px">Voice profile</div>
+    <div class="eb" style="margin:18px 0 8px">Admin <span class="tag" style="margin-left:6px">Owner</span></div>
+    <div class="ni" style="padding:0 10px">Team</div>
+    <div class="ni" style="padding:0 10px">Switches</div>
+  </nav>
+
+  <main style="flex:1;min-width:0;position:relative">
+    <div style="position:absolute;top:-10px;right:0;width:260px;height:120px;background-image:radial-gradient(rgba(143,168,255,.22) 1px,transparent 1.2px);background-size:14px 14px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 60%);mask-image:linear-gradient(90deg,transparent,#000 60%);pointer-events:none"></div>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:20px;position:relative">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span style="display:flex;gap:8px;align-items:center"><span class="eb" style="color:#EE6FA8">Settings</span><span class="tag">HomeLover</span></span>
+        <h1 style="margin:0;font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1">Connections <span class="mk" style="width:22px;height:22px;font-size:12px;vertical-align:middle">A</span></h1>
+        <span class="mono num">9 feeds · [6] OK · [2] stale · [1] failed · 3 accounts · last sync 2 h ago</span>
+      </div>
+      <button class="btn" style="height:34px">Sync all stale</button>
+    </div>
+
+    <section style="margin-top:34px">
+      <div class="sec" style="padding-bottom:10px"><h2 style="margin:0;font-size:19px;font-weight:600">Feeds <span class="mk">B</span></h2><span class="mono">the same lines as Needs attention, every one shown here</span></div>
+      <div class="fade"></div>
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px">
+        <thead><tr style="text-align:left">
+          <th class="eb" style="height:36px;border-bottom:1px solid rgba(120,130,144,.42);width:170px">Feed</th>
+          <th class="eb" style="border-bottom:1px solid rgba(120,130,144,.42);width:120px">Status</th>
+          <th class="eb" style="border-bottom:1px solid rgba(120,130,144,.42);width:150px">Last run</th>
+          <th class="eb" style="border-bottom:1px solid rgba(120,130,144,.42)">Brings in</th>
+          <th class="eb" style="border-bottom:1px solid rgba(120,130,144,.42);text-align:right;width:190px">Action</th>
+        </tr></thead>
+        <tbody style="color:#C9D0D9">
+          <tr class="tr"><td style="height:44px;color:#E9ECF0;font-weight:500">Apollo sync</td><td><span class="pill ok">OK</span></td><td class="mono">Dec 1, 11:33 PM</td><td>sequences, opens, replies · 34 Apollo calls last run</td><td style="text-align:right"><button class="btn">Sync now</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Outlook sync <span class="mono">· yours</span></td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill ok">OK</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">Dec 1, 11:32 PM</td><td style="border-top:1px solid rgba(120,130,144,.20)">mail + meetings, metadata only · sent 2,769 · received 684 · events 24 since Aug 16</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><button class="btn">Sync Outlook</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Site visitors</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill gap">Stale</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[Dec 1, 6:31 AM]</td><td style="border-top:1px solid rgba(120,130,144,.20)">company visits · window [Nov 24–Dec 1] · [138] companies</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20);white-space:nowrap"><a class="lnk" style="margin-right:12px">Backfill 14 d</a><button class="btn">Pull now</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Visitor people</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill ok">OK</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[Dec 1]</td><td style="border-top:1px solid rgba(120,130,144,.20)">people on the Apollo list · [n] contacts · 0 credits</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><button class="btn">Pull people</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Headcounts</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill ok">OK</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[Dec 1]</td><td style="border-top:1px solid rgba(120,130,144,.20)">employee counts · <span class="gap">uses credits: [312] of 500 this month</span></td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><button class="btn">Fill headcounts</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Tidy</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill gap">Stale</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[yesterday]</td><td style="border-top:1px solid rgba(120,130,144,.20)">suggestions on Today</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><button class="btn">Tidy now</button></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Research</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill bad">Failed</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[date]</td><td style="border-top:1px solid rgba(120,130,144,.20)" class="bad">[error text]</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><span class="mono">no control</span></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Visitor email</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill ok">OK</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">[today 7:00 AM]</td><td style="border-top:1px solid rgba(120,130,144,.20)">the team's morning email · <a class="lnk">Team emails ▸</a></td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><span class="mono">sent today</span></td></tr>
+          <tr><td style="height:44px;color:#E9ECF0;font-weight:500;border-top:1px solid rgba(120,130,144,.20)">Call notes</td><td style="border-top:1px solid rgba(120,130,144,.20)"><span class="pill ok">OK</span></td><td class="mono" style="border-top:1px solid rgba(120,130,144,.20)">Dec 1, 11:34 AM</td><td style="border-top:1px solid rgba(120,130,144,.20)">Fathom recordings → call notes · 10 stored</td><td style="text-align:right;border-top:1px solid rgba(120,130,144,.20)"><span class="mono">arrives by itself</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section style="margin-top:34px">
+      <div class="sec" style="padding-bottom:10px"><h2 style="margin:0;font-size:19px;font-weight:600">Accounts <span class="mk">C</span></h2><span class="mono">who is connected · never an address or a key</span></div>
+      <div class="fade" style="margin-bottom:16px"></div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="box">
+          <div style="display:flex;align-items:center;gap:12px;padding:14px 18px"><b style="font-size:15px;flex:1">Microsoft <span class="mono" style="font-weight:400">· your mailbox</span></b><span class="pill ok">Connected</span></div>
+          <div class="hl" style="padding:10px 18px;font-size:13.5px;color:#C9D0D9">Mailbox at homelover.com · organization …d36f · connected Nov 24, 9:57 AM · last refresh Dec 1, 11:31 PM</div>
+          <div class="hl" style="padding:10px 18px"><span class="mono">Calendars.Read · Mail.Read · Mail.Send · User.Read — reads mail and calendar; sends only the team emails, to the team's own list</span></div>
+          <div class="hl" style="padding:10px 18px;display:flex;gap:10px;align-items:center"><button class="btn">Reconnect</button><button class="btn">Check connection</button><a class="lnk" style="margin-left:6px">Disconnect</a><span style="flex:1"></span><a class="lnk">Preview sync ▸</a></div>
+        </div>
+        <div class="box">
+          <div style="display:flex;align-items:center;gap:12px;padding:14px 18px"><b style="font-size:15px;flex:1">Fathom <span class="mono" style="font-weight:400">· one per member</span></b><span class="info">i</span></div>
+          <div class="hl" style="padding:10px 18px;display:flex;align-items:center;gap:12px"><span style="font-weight:500;width:110px">Jack <span class="mono">(you)</span></span><span class="pill ok">Connected</span><span class="mono num" style="flex:1">last recording Dec 1 · 10 stored · webhook …cqiz</span><button class="btn">Test</button><a class="lnk">Disconnect</a></div>
+          <div class="hl" style="padding:10px 18px;display:flex;align-items:center;gap:12px"><span style="font-weight:500;width:110px">[Cyrus]</span><span class="pill nc">Not connected</span><span style="flex:1"></span><button class="btn">Connect for Cyrus ▾</button></div>
+          <div class="hl" style="padding:10px 18px;display:flex;align-items:center;gap:12px"><span class="mono num" style="flex:1">Calls read automatically today: 0 of 10 · past the cap a call waits on Today for an Extract click</span><span class="in num" style="width:64px;padding:5px 10px">10</span><button class="btn">Set cap</button><span class="mono">moves to Settings › Workspace in Stage 5</span></div>
+        </div>
+        <div class="box">
+          <div style="display:flex;align-items:center;gap:12px;padding:14px 18px"><b style="font-size:15px;flex:1">Apollo <span class="mono" style="font-weight:400">· managed in Apollo · read-only here</span></b><span class="pill ok">Connected</span></div>
+          <div class="hl" style="padding:10px 18px;display:flex;align-items:center;gap:12px"><span style="flex:1">Mailbox 1</span><span class="mono" title="Last error from Apollo: [code]" style="opacity:.6">old error · Dec 1, 11:11 PM</span><span class="pill ok">Active</span></div>
+          <div class="hl" style="padding:10px 18px;display:flex;align-items:center;gap:12px"><span style="flex:1">Mailbox 2</span><span class="mono">Dec 1, 10:10 PM</span><span class="pill ok">Active</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</div>
+</div>
+<div class="leg">
+  <div>
+    <h4>Blocks · treatment</h4>
+    <p><span class="mk">A</span> Page header — <span class="code">K11</span>: pink mono eyebrow + square scope tag, 44/600 title, one mono scope line, Sync all stale on the baseline · the screen's ONE dot grid <span class="code">K18</span> top right, behind nothing</p>
+    <p><span class="mk">B</span> Feeds — <span class="code">K1</span> faded line + <span class="code">K16</span> table, no card · every feed incl. OK · same names and status words as the drawer</p>
+    <p><span class="mk">C</span> Accounts — <span class="code">K1</span> + three <span class="code">K3</span> outlined boxes, hairlines inside, no box in a box (<span class="code">K20</span>: Apollo's mailbox rows lose their own boxes)</p>
+    <p>Removed: the Site visitors card (it is the Feeds row) · Fathom's four bullet paragraphs (→ ⓘ) · (the Fathom cap stays here, restyled, until Stage 5 — rulings N12) · the native "Connect for another member…" select (→ popover) · the "Microsoft 365" vs "Microsoft" double title</p>
+  </div>
+  <div>
+    <h4>Controls · shape</h4>
+    <p><span class="code">K9</span> "+ To-do" (header) is the one primary — the page has none of its own</p>
+    <p><span class="code">K7</span> soft: Sync all stale · every row verb · Reconnect · Check connection · Test · Connect for … ▾ (opens the Popover)</p>
+    <p><span class="code">K6</span> round: OK / Stale / Failed / Connected / Not connected / Active pills · ⓘ</p>
+    <p><span class="code">K8</span> square: the HomeLover scope tag · the Owner tag on Admin</p>
+    <p>Links: Disconnect · Backfill 14 d (Admin) · Team emails ▸ · Preview sync ▸ · Settings › Workspace ▸</p>
+    <p class="mono">Real: Microsoft, Fathom, Apollo lines and times (prod, Dec 2 audit PNG). Bracketed = placeholder. Buttons by role: Viewer none · Member feeds · Admin + Backfill, Fill headcounts, Connect for another member.</p>
+  </div>
+</div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

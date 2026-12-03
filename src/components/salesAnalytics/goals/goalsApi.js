@@ -139,7 +139,6 @@ export const goalsApi = {
   // actions-v2 A1 / A4 - Actions › Today: the ranked list ({ groups, strip, five, counts, verbs, rule, today, badge, members };
   // params owner=me, chips, source, q) and the Needs attention fixes. 0 AI, 0 Apollo.
   today: (id, params = {}) => call(id, `/today?${q(params)}`),
-  todayFixes: id => call(id, '/today/fixes'),
   // actions-v2 A2 - the work panel of one row: { grounds, steps, draft | brief | people, prompt_pack, usage }. A call that
   // failed still answers with what needed no call, so this resolves with `failed: { status, error }` instead of throwing.
   todayWork: async (id, key, body = {}) => {
@@ -148,7 +147,7 @@ export const goalsApi = {
     return res.ok ? data : { ...data, failed: { status: res.status, error: data.error || `Request failed (${res.status})` } };
   },
   // actions-home-attention-v1 D4 - sync status + counts; fresh = re-read the held partner moves (cached 15 min otherwise).
-  attention: (id, { fresh = false } = {}) => call(id, `/attention${fresh ? '?fresh=1' : ''}`),
+  attention: (id, { fresh = false, fixes = false } = {}) => call(id, `/attention${fresh || fixes ? `?${[fresh && 'fresh=1', fixes && 'fixes=1'].filter(Boolean).join('&')}` : ''}`),
   // campaign-tracking-v1 - a campaign is an Apollo sequence a workspace mailbox sent (Pipeline > Campaigns). Every
   // number and every sentence comes from the server; no response carries a mailbox or an address.
   campaignMeta: id => call(id, '/campaigns/meta'),

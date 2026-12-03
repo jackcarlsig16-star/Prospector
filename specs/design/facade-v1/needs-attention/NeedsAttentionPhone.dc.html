@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Needs attention — phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+
+</style>
+</helmet>
+<div style="width:390px;min-height:1560px;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px;display:flex;flex-direction:column">
+  <div class="fh" style="padding:0 12px;min-height:56px"><span class="btn" style="border:0;height:44px;padding:0 6px">← Back</span><h2 style="text-align:center">Needs attention</h2><span class="mono num" style="color:#E9ECF0;width:58px;text-align:right">[53]</span></div>
+  <div class="fade" style="margin-left:16px"></div>
+  <div class="fb" style="gap:24px">
+    <div class="mono num">Yours 51 · team clean-up 5 kinds · feeds [2] stale, [1] failed</div>
+    <section>
+      <div class="sec"><h3>Needs you</h3></div>
+      <div class="fade"></div>
+      <div class="row" style="min-height:52px"><span class="tag">You</span><span class="rt"><b class="num">51</b> overdue to-dos</span><a class="lnk">Open ▸</a></div>
+      <div class="row hl" style="min-height:52px"><span class="tag">Team</span><span class="rt"><b class="num">[2]</b> held Apollo moves</span><a class="lnk">Open ▸</a></div>
+      <div class="row hl" style="min-height:52px"><span class="tag">Team</span><span class="rt"><b class="num">[1]</b> context proposal</span><a class="lnk">Open ▸</a></div>
+    </section>
+    <section>
+      <div class="sec"><h3>Feeds</h3><a class="lnk">All feeds ▸</a></div>
+      <div class="box">
+        <div class="row" style="padding:8px 12px;min-height:56px"><span class="pill gap">Stale</span><span class="rt"><b>Site visitors</b><br><span class="mono">[Dec 1, 6:31 AM]</span></span><button class="btn" style="height:40px">Pull now</button></div>
+        <div class="row hl" style="padding:8px 12px;min-height:56px"><span class="pill gap">Stale</span><span class="rt"><b>Tidy</b><br><span class="mono">[yesterday]</span></span><button class="btn" style="height:40px">Tidy now</button></div>
+        <div class="row hl" style="padding:8px 12px;min-height:56px"><span class="pill bad">Failed</span><span class="rt"><b>Research</b><br><span class="mono">[error text]</span></span><span class="info" style="width:28px;height:28px">i</span></div>
+        <div class="hl" style="padding:12px;display:flex;flex-direction:column;gap:10px">
+          <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#C9D0D9"><input type="checkbox" style="margin-top:2px;width:18px;height:18px"> Also fill headcounts · <span class="gap">[312] of 500 Apollo credits this month</span></label>
+          <button class="btn" style="height:44px;justify-content:center">Sync all stale</button>
+          <span class="mono" style="font-size:11.5px">runs Site visitors · Tidy · skips Research (no control)</span>
+        </div>
+      </div>
+      <div class="mono num" style="margin-top:10px">5 more feeds OK · last sync 2 h ago</div>
+    </section>
+    <section>
+      <div class="sec"><h3>Fix the list</h3><span class="mono">team</span></div>
+      <div class="fade"></div>
+      <div class="row" style="min-height:56px"><span class="rt"><b class="num">10</b> calls to review</span><span class="info">i</span><button class="btn" style="height:40px">Review</button></div>
+      <div class="row hl" style="min-height:56px"><span class="rt"><b class="num">61</b> visited, never approached</span><span class="info">i</span><button class="btn" style="height:40px">Open ▸</button></div>
+      <div class="row hl" style="min-height:56px"><span class="rt"><b class="num">15</b> came back, untouched</span><span class="info">i</span><button class="btn" style="height:40px">Open ▸</button></div>
+      <div class="row hl" style="min-height:56px"><span class="rt"><b class="num">127</b> to-dos, no owner</span><span class="info">i</span><button class="btn" style="height:40px">Assign</button></div>
+      <div class="row hl" style="min-height:56px"><span class="rt"><b class="num">255</b> to-dos, no company</span><span class="info">i</span><button class="btn" style="height:40px">Link 4</button></div>
+    </section>
+    <div class="leg" style="grid-template-columns:1fr;padding:18px 0 0;border-top:1px solid rgba(120,130,144,.42)">
+      <div><h4>Phone</h4><p>The fixture's built sheet shape (← Back, no ✕) · 44 px targets · the ⓘ notes open as the built bottom-sheet popover · "Assign with Scout" shortens to "Assign", "Open list ▸" to "Open ▸" (the ⓘ carries the full sentence)</p></div>
+    </div>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

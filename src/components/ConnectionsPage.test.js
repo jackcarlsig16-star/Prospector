@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import ConnectionsPage, { describeRun } from './ConnectionsPage';
+import ConnectionsPage from './ConnectionsPage';
+import { describeRun } from './connections/microsoftConnect';
 
 // shell-facelift-v1 Stage 3: the three provider cards on one page. The Microsoft
 // cases come from microsoft-connect-v1 Stage 2 (the Outlook sync block) unchanged.

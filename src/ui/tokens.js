@@ -313,7 +313,7 @@ export const KIT_DRAWER = { headHeight: 36, gap: 8 };
 // A page opts in whole with <KitPage version={2}>; a page without it stays kit v1.
 export const KIT2 = {
   ground: '#0B0D10', track: '#12161B', raise: '#2E3540', text: '#E9ECF0', body: '#C9D0D9', muted: '#A8B2C0', link: '#AFC0FF', accent: '#8FA8FF',
-  line: 'rgba(120,130,144,.42)', hairline: 'rgba(120,130,144,.20)', good: '#3DD68C', gap: '#F2B544', scout: '#FF8A3D', teal: '#23B09F',
+  line: 'rgba(120,130,144,.42)', hairline: 'rgba(120,130,144,.20)', good: '#3DD68C', gap: '#F2B544', bad: '#FF6B6B', scout: '#FF8A3D', teal: '#23B09F',
   radius: { box: 10, card: 16, soft: 8, softInner: 5, round: 999, square: 0 },
   control: { height: 34, tag: 22, seg: 26 },
 };

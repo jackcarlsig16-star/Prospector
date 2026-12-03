@@ -8,7 +8,7 @@ import NoteReview from './NoteReview';
 import { acceptSummary } from '../../tasks/intakeBody';
 import { useTodayActions } from './useTodayActions';
 import { TODAY_CSS } from './todayStyles';
-import { SOURCE, SOURCE_IDS, scoutRow, todayQuery, bulkDates, dayWords, companyRow, TODAY_WORK, takeWork, REVIEW_NOTE } from './todayRows';
+import { SOURCE, SOURCE_IDS, scoutRow, todayQuery, bulkDates, dayWords, companyRow, TODAY_WORK, takeWork } from './todayRows';
 import { Strip, CompanyCell, PersonCell, OwnerCell, DueCell, FromCell, Verb, Check, MoreButton, RowMenu, Toast, Icon, CHECK } from './TodayParts';
 
 // actions-v2 Stage 2 - Actions is "Today": ONE ranked list (GET goals/today - the server groups and ranks; this
@@ -70,7 +70,6 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
     setWork(w => { if (w) setTimeout(() => document.querySelector(`[data-today-row="${w.key}"] [data-today-verb]`)?.focus(), 0); return null; });
   }, []);
   useEffect(() => { const h = e => { takeWork(); setWanted(e.detail); }; window.addEventListener(TODAY_WORK, h); return () => window.removeEventListener(TODAY_WORK, h); }, []);
-  useEffect(() => { const h = e => setReview({ noteId: e.detail.noteId, extractNow: false }); window.addEventListener(REVIEW_NOTE, h); return () => window.removeEventListener(REVIEW_NOTE, h); }, []);
   // a row that left the list (done, dropped, re-ranked away) takes its panel with it
   useEffect(() => { if (work && data && !data.groups.some(g => g.rows.some(r => r.key === work.key))) { wseq.current++; setWork(null); } }, [work, data]);
   useEffect(() => {
@@ -241,7 +240,7 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
       <section className="td-card td-rule" aria-label="How this is ranked"><span className="td-lbl">How this is ranked</span><span className="td-note">{data.rule}</span></section>
       {menuRow && <RowMenu key={`${menu.key}:${menu.sub || ''}`} row={menuRow} anchor={menu.anchor} today={today} members={members} initial={menu.sub} canFive={canFive} lines={canEdit ? planLines : []} onPick={p => pick(menuRow, p)} onClose={closeMenu} />}
       {compact && panel}
-      {review && canEdit && <NoteReview businessId={businessId} noteId={review.noteId} extractNow={review.extractNow} onClose={() => setReview(null)}
+      {review && canEdit && <NoteReview businessId={businessId} noteId={review.noteId} extractNow={review.extractNow} compact={compact} onClose={() => setReview(null)}
         onAccepted={(n, note, out) => { setReview(null); setCopied({ text: `From ${note.title ? `“${note.title}”` : 'the notes'}: ${acceptSummary(n, out)}` }); load(); }} />}
       {compose && <ComposePanel businessId={businessId} row={compose} onClose={() => setCompose(null)} onToast={t => setCopied({ text: t.text })} />}
       <Toast state={actions.state} copied={copied} onUndo={actions.undo} onClose={actions.dismiss} onCopiedClose={() => setCopied(null)} />

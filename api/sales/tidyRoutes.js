@@ -12,8 +12,8 @@ import { doneFlag, partnerDoneTouch, revertTouch, doneTouchEvent, undoDoneTouch 
 // call-notes-targets-v1 REV4 Stage 3 - Tidy: a daily propose-only pass. A run
 // writes sales_suggestions rows and one sales_tidy_runs row, nothing else.
 // It is kicked by a Member's first Goals & Sales load of the LA day or by
-// "Tidy now" (body.force) - crons never fire on prod, so nothing here waits
-// on a timer. Accept creates ONE open to-do; Dismiss / Snooze park the row
+// "Tidy now" (body.force); Tidy has no slot on the HomeLover scheduler
+// (api/sales/teamEmails/jobs.js), so nothing here waits on a timer. Accept creates ONE open to-do; Dismiss / Snooze park the row
 // for 7 days (the partial unique index only covers proposed rows, so a
 // parked key is skipped here, not by the database).
 export const SNOOZE_DAYS = 7;

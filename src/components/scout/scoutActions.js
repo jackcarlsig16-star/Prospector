@@ -57,6 +57,7 @@ export function cardTitle(card) {
   if (card.verb === 'task_done') return `Mark ${n} done`;
   if (card.verb === 'task_drop') return `Drop ${n}`;
   if (card.verb === 'task_due') return `Move ${n} to ${day(card.to)}`;
+  if (card.verb === 'send_now') return `Send the visitor email to ${plural(card.count, 'recipient', 'recipients')}`;
   return `${card.label} ${n}`;
 }
 export const cardFoot = card => (card.summary.skipped ? `${card.summary.will} will change · ${card.summary.skipped} skipped` : 'Nothing changes until you confirm.');

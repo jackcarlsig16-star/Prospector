@@ -100,7 +100,8 @@ async function checkManualLimits(supabase, businessId) {
 }
 
 // FIX people-apollo-visibility-v1 F3b - the daily first-load sync (trigger 'pageload'): a Member's first Sales &
-// Marketing load of the LA day starts one, because the 06:00 cron never fires. Never counted in the manual 6;
+// Marketing load of the LA day starts one, a backstop for the scheduler's 06:00 apollo-sync slot (Render only, server.js).
+// Never counted in the manual 6;
 // skipped when a page-load run already ran today (a failed one may retry), when the last good sync is under
 // 20 h old (REVISABLE) or when any run started in the last 10 min. runs = non-test runs, newest first.
 export const PAGELOAD_FRESH_HOURS = 20;

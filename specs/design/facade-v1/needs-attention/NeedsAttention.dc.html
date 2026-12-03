@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Needs attention — the fixture</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:900px;display:flex;overflow:hidden">
+<div class="nav">
+  <div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+  <div style="padding-top:10px">
+    <div class="ni">Home</div>
+    <div class="ni on">Today <span class="mono num">70</span></div>
+    <div class="ni ">Pipeline</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="ni ">Settings</div>
+  <div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div>
+</div>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr">
+  <div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div>
+  <div style="flex:1"></div>
+  <button class="btn HDRBTN" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button>
+  <button class="pri">＋ To-do</button>
+  <span class="ua">JC</span>
+</div>
+
+  <div style="padding:28px 32px;opacity:.9">
+    <h1 style="margin:0 0 18px;font-size:26px;font-weight:600;letter-spacing:-.02em">Wednesday, Dec 2</h1>
+    <div style="display:flex;gap:8px;margin-bottom:12px"><span class="btn">Mine <b class="num">185</b></span><span class="btn">Team <b class="num">390</b></span><span class="btn">Overdue <b class="num gap">51</b></span><span class="btn">Undated <b class="num">122</b></span></div>
+    <div class="mono" style="margin-bottom:10px">Showing 185 of 390 open · ranked for you, not sortable</div>
+    <div style="font-size:13.5px;color:#C9D0D9">
+      <div class="row hl"><span class="mono">1</span>Review call notes · Impromptu Zoom Meeting · 5 tasks · 4 companies · Dec 2</div>
+      <div class="row hl"><span class="mono">2</span>Review call notes · Impromptu Google Meet Meeting · 3 tasks · Dec 1</div>
+      <div class="row hl"><span class="mono">3</span>Review call notes · Impromptu Zoom Meeting · 6 tasks · Nov 25</div>
+      <div class="row hl"><span class="mono">4</span>Call notes not read yet · Impromptu Zoom Meeting · Nov 23</div>
+      <div class="row hl"><span class="mono">5</span>Call notes not read yet · Impromptu Zoom Meeting · Nov 20</div>
+      <div class="row hl"><span class="mono">12</span>Reply to Clayton Flotz · Powerhouse Gym</div>
+      <div class="row hl"><span class="mono">13</span>Reply to Samuel Courtnell · Enterprise</div>
+      <div class="row hl"><span class="mono">14</span>Reply to Emma Papworth · Barry's</div>
+    </div>
+  </div>
+</div>
+
+<aside class="fix" aria-label="Needs attention">
+  <div class="fh"><h2>Needs attention</h2><span class="mono num" style="color:#E9ECF0">[53]</span><span class="x">✕</span></div>
+  <div class="fade" style="margin-left:16px"></div>
+  <div class="fb">
+    <div class="mono num" style="margin-top:-6px">Yours 51 · team clean-up 5 kinds · feeds [2] stale, [1] failed</div>
+
+    <section>
+      <div class="sec"><h3><span class="mk">1</span> Needs you</h3><span class="mono">only what isn't zero</span></div>
+      <div class="fade"></div>
+      <div class="row"><span class="tag">You</span><span class="rt"><b class="num">51</b> overdue to-dos</span><a class="lnk">Open ▸</a></div>
+      <div class="row hl"><span class="tag">Team</span><span class="rt"><b class="num">[2]</b> held Apollo moves</span><a class="lnk">Open ▸</a></div>
+      <div class="row hl"><span class="tag">Team</span><span class="rt"><b class="num">[1]</b> context proposal to accept</span><a class="lnk">Open ▸</a></div>
+    </section>
+
+    <section>
+      <div class="sec"><h3><span class="mk">2</span> Feeds</h3><a class="lnk">All feeds ▸</a></div>
+      <div class="box">
+        <div class="row" style="padding:8px 12px"><span class="pill gap">Stale</span><span class="rt"><b>Site visitors</b><br><span class="mono">last pull [Dec 1, 6:31 AM]</span></span><button class="btn">Pull now</button></div>
+        <div class="row hl" style="padding:8px 12px"><span class="pill gap">Stale</span><span class="rt"><b>Tidy</b><br><span class="mono">last run [yesterday]</span></span><button class="btn">Tidy now</button></div>
+        <div class="row hl" style="padding:8px 12px"><span class="pill bad">Failed</span><span class="rt"><b>Research</b><br><span class="mono">[error text, 90 chars]</span></span><span class="info">i</span></div>
+        <div class="hl" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+          <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#C9D0D9"><input type="checkbox" style="margin-top:2px"> Also fill headcounts · <span class="gap">uses Apollo credits: [312] of 500 this month</span></label>
+          <div style="display:flex;align-items:center;gap:10px"><button class="btn">Sync all stale</button><span class="mono" style="font-size:11.5px">runs Site visitors · Tidy · skips Research (no control)</span></div>
+        </div>
+      </div>
+      <div class="mono num" style="margin-top:10px">Apollo sync · Outlook sync · Visitor people · Visitor email · Call notes — OK · last sync 2 h ago</div>
+    </section>
+
+    <section>
+      <div class="sec"><h3><span class="mk">3</span> Fix the list</h3><span class="mono">team · worst first · 5 max</span></div>
+      <div class="fade"></div>
+      <div class="row"><span class="rt"><b class="num">10</b> calls to review</span><span class="info">i</span><button class="btn">Review</button></div>
+      <div class="row hl"><span class="rt"><b class="num">61</b> visited in 7 days, never approached</span><span class="info">i</span><button class="btn">Open list ▸</button></div>
+      <div class="row hl"><span class="rt"><b class="num">15</b> came back, untouched ≥ 2 days</span><span class="info">i</span><button class="btn">Open list ▸</button></div>
+      <div class="row hl"><span class="rt"><b class="num">127</b> to-dos have no owner</span><span class="info">i</span><button class="btn">Assign with Scout</button></div>
+      <div class="row hl"><span class="rt"><b class="num">255</b> to-dos have no company · 10 name one</span><span class="info">i</span><button class="btn">Link 4</button></div>
+    </section>
+  </div>
+</aside>
+</div>
+
+<div class="leg">
+  <div>
+    <h4>Blocks · treatment</h4>
+    <p><span class="code">fixture</span> the built FixtureDrawer, attention 440 · no backdrop · the page behind stays usable</p>
+    <p><span class="mk">1</span> Needs you — <span class="code">K1</span> faded line + <span class="code">K2</span> hairline rows · only non-zero rows · each opens the list it counted</p>
+    <p><span class="mk">2</span> Feeds — <span class="code">K3</span> outlined box, hairlines inside · stale / failed / running only · healthy feeds = one mono line</p>
+    <p><span class="mk">3</span> Fix the list — <span class="code">K1</span> + <span class="code">K2</span> · one sentence + one verb per row · the note moves behind ⓘ (popover)</p>
+    <p>Removed: Quick add · eight zero rows · the eight OK feed lines · every per-row note paragraph · the "Never more than five" intro</p>
+    <p>No filled card (<span class="code">K19</span> zero is allowed) · no dot grid · no Scout gradient</p>
+  </div>
+  <div>
+    <h4>Controls · shape</h4>
+    <p><span class="code">K9</span> "+ To-do" in the header stays the screen's one primary — nothing in the drawer is round-filled</p>
+    <p><span class="code">K7</span> soft: Needs attention (header), Sync all stale, every row verb, Open list ▸</p>
+    <p><span class="code">K6</span> round: Stale / Failed / Running pills · ⓘ</p>
+    <p><span class="code">K8</span> square: You / Team scope tags</p>
+    <p>Links (accent): Open ▸ · All feeds ▸</p>
+    <p class="mono">Real: 51 · 10 · 61 · 15 · 127 · 255 / 10 / Link 4 · Apollo + Outlook OK 2 h ago (prod, Dec 2). Bracketed = placeholder.</p>
+  </div>
+</div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

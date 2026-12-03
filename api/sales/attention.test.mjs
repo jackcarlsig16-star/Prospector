@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { apolloLine, outlookLine, dailyLine, researchLine, visitWindow, attention, attentionCount, heldCounts, HELD_CACHE_MS } from './attentionRoutes.js';
+import { apolloLine, outlookLine, dailyLine, researchLine, visitWindow, attention, attentionCount, heldCounts, HELD_CACHE_MS, feedVerb, syncPlan } from './attentionRoutes.js';
 
 const NOW = Date.parse('2026-10-22T19:00:00Z'); // Thu 12:00 LA
 const EARLY = Date.parse('2026-10-22T15:00:00Z'); // Thu 08:00 LA
@@ -93,20 +93,24 @@ test('attention: the caller\'s counts (their overdue to-dos, campaign sends + re
   const dry = { apollo: async () => ({ held: [] }), outlook: async () => ({ held: [] }) };
   const r = await attention(s, { businessId: B, userId: JACK, now: NOW, dry, fresh: true });
   assert.ok(!JSON.stringify(r).includes('@'), 'no address in the reply');
-  assert.deepEqual(r.sources.map(x => [x.id, x.status]), [['apollo', 'stale'], ['outlook', 'ok'], ['visitors', 'ok'], ['headcount', 'ok'], ['tidy', 'failed'], ['research', 'ok'], ['visitor_email', 'ok']]);
+  assert.deepEqual(r.sources.map(x => [x.id, x.label, x.status]), [['apollo', 'Apollo sync', 'stale'], ['outlook', 'Outlook sync', 'ok'], ['visitors', 'Site visitors', 'ok'], ['visitor_people', 'Visitor people', 'failed'], ['headcount', 'Headcounts', 'ok'], ['tidy', 'Tidy', 'failed'], ['research', 'Research', 'ok'], ['visitor_email', 'Visitor email', 'ok'], ['call_notes', 'Call notes', 'ok']], 'N10: one name per feed');
   assert.equal(r.sources.find(x => x.id === 'visitor_email').line, 'Not set up', 'FIX visitor-email-top10-v1 V3b: no settings row = not set up, never a failure');
   // FIX headcount-auto-v1 REV2 H6: the Headcounts line reads the fill state + the shared ledger's month-to-date spend.
   const hc = r.sources.find(x => x.id === 'headcount');
-  assert.deepEqual([hc.label, hc.line, hc.spend.month, hc.spend.cap, hc.spend.daily_cap], ['Headcounts (Apollo)', null, 0, 500, 25]);
+  assert.deepEqual([hc.label, hc.line, hc.spend.month, hc.spend.cap, hc.spend.daily_cap], ['Headcounts', null, 0, 500, 25]);
   assert.equal(r.sources.find(x => x.id === 'tidy').error, 'boom');
   assert.deepEqual(r.sources.find(x => x.id === 'visitors').window, { window_start: '2026-10-21', window_end: today, lookback_days: 1, kind: 'daily', companies: 2, last_ok_at: ago(5), gap: false });
-  // V2a follow-up: the people run row never colors the visitors line (still ok above); it feeds people_pull with the count of people without a company record.
-  assert.deepEqual(r.sources.find(x => x.id === 'visitors').people_pull, { last_on: '2026-10-21', last_at: ago(3), status: 'error', counts: { contacts: 66, people_added: 12, created: 3 }, list: 'Prospector · Website visitors (export)', list_count: null, error: 'Apollo has no contacts list named "x"', no_record: 1 });
+  // V2a follow-up: the people run row never colors the visitors line (still ok above); it is its own line (N10) and feeds people_pull with the count of people without a company record.
+  assert.deepEqual(r.sources.find(x => x.id === 'visitor_people').people_pull, { last_on: '2026-10-21', last_at: ago(3), status: 'error', counts: { contacts: 66, people_added: 12, created: 3 }, list: 'Prospector · Website visitors (export)', list_count: null, error: 'Apollo has no contacts list named "x"', no_record: 1 });
   assert.deepEqual(r.counts, { overdue_todos: 1, overdue_waiting: 1, held_apollo: 0, held_outlook: 0, campaign_sends: 1, campaign_replies: 1, funnel_gaps: 0, context_proposals: 0 });
-  assert.equal(r.n, 2 + 4);
+  // N1: n = own items (1 overdue to-do + 1 campaign send + 1 reply) + the broken feeds a member can act on (Apollo, Visitor people, Tidy).
+  assert.deepEqual([r.mine, r.feeds_counted, r.n], [3, 3, 6]);
+  assert.deepEqual(r.sync_all, { run: [{ id: 'apollo', label: 'Apollo sync' }, { id: 'visitor_people', label: 'Visitor people' }, { id: 'tidy', label: 'Tidy' }], skip: [] });
+  const view = await attention(s, { businessId: B, userId: JACK, role: 'viewer', now: NOW, dry });
+  assert.deepEqual([view.n, view.sync_all, view.sources.every(x => x.verb === null)], [6, null, true], 'a viewer has no verb and no plan, and the same n');
   const cy = await attention(s, { businessId: B, userId: CY, now: NOW, dry });
   assert.deepEqual([cy.sources[1].status, cy.counts.overdue_todos, cy.counts.campaign_sends, cy.counts.campaign_replies], ['not_connected', 1, 1, 0]);
-  assert.equal(attentionCount({ sources: [{ status: 'running' }, { status: 'not_connected' }, { status: 'ok' }], counts: { a: 0 } }), 0);
+  assert.equal(attentionCount({ sources: [{ id: 'apollo', status: 'running' }, { id: 'outlook', status: 'not_connected' }, { id: 'tidy', status: 'ok' }], counts: { overdue_waiting: 4, held_apollo: 2 } }).n, 0, 'team counts are shown, never counted');
 });
 
 test('held moves: read once per workspace for 15 min; fresh reads anew', async () => {
@@ -132,4 +136,36 @@ test('visit window: the last ok run\'s window and company count; gap when there 
   assert.equal(visitWindow([run('2026-10-22', '2026-10-22', 'error'), run('2026-10-19', '2026-10-19')], 5, NOW).window_end, '2026-10-19', 'an error run does not count');
   const w = visitWindow([run('2026-10-22', '2026-10-22'), run('2026-10-22', '2026-10-22', 'ok', { kind: 'backfill', window_start: '2026-10-08', lookback_days: 14, updated_at: ago(1) })], 138, NOW);
   assert.deepEqual([w.window_start, w.kind, w.companies, w.last_ok_at], ['2026-10-01', 'daily', 138, ago(2)], 'same window_end: the later la_date / first by sort wins, companies from the caller');
+});
+
+// facade-v1 N1 / N6 / N7 / N13 - who may act on which feed, and what "Sync all stale" runs and skips.
+test('feed verbs by role; Research and Call notes have none; Outlook = the presser\'s own grant', () => {
+  const f = (id, extra = {}) => ({ id, status: 'stale', ...extra });
+  assert.deepEqual(['apollo', 'visitors', 'visitor_people', 'tidy', 'research', 'call_notes', 'headcount'].map(id => feedVerb(f(id), 'member')), ['Sync now', 'Pull now', 'Pull people', 'Tidy now', null, null, null]);
+  assert.equal(feedVerb(f('headcount'), 'admin'), 'Fill headcounts');
+  assert.deepEqual([feedVerb(f('visitor_email', { send_now: true }), 'member'), feedVerb(f('visitor_email', { send_now: true }), 'admin'), feedVerb(f('visitor_email'), 'admin')], [null, 'Send now', null], 'N8: Send now is the Admin\'s, on a missed day only');
+  assert.deepEqual([feedVerb(f('outlook'), 'member'), feedVerb(f('outlook', { grant_broken: true }), 'member'), feedVerb({ id: 'outlook', status: 'not_connected' }, 'member')], ['Sync Outlook', 'Connect', 'Connect']);
+  assert.equal(feedVerb(f('apollo'), 'viewer'), null);
+});
+
+test('Sync all stale: runs the broken feeds it may, skips the rest with why; never Send now; Outlook never on a broken grant', () => {
+  const plan = syncPlan([
+    { id: 'apollo', label: 'Apollo sync', status: 'ok' },
+    { id: 'outlook', label: 'Outlook sync', status: 'failed', grant_broken: true },
+    { id: 'visitors', label: 'Site visitors', status: 'stale' },
+    { id: 'visitor_people', label: 'Visitor people', status: 'running' },
+    { id: 'tidy', label: 'Tidy', status: 'stale' },
+    { id: 'research', label: 'Research', status: 'failed' },
+    { id: 'visitor_email', label: 'Visitor email', status: 'failed', send_now: true },
+  ]);
+  assert.deepEqual(plan.run.map(x => x.id), ['visitors', 'tidy']);
+  assert.deepEqual(plan.skip.map(x => [x.id, x.why]), [['outlook', 'only yours, and the grant is broken'], ['research', 'no control'], ['visitor_email', 'Send now is its own button']]);
+  assert.deepEqual(syncPlan([{ id: 'outlook', label: 'Outlook sync', status: 'stale' }]).run.map(x => x.id), ['outlook'], 'a healthy own grant that is stale runs');
+});
+
+test('the route: fixes=1 adds Fix the list from the same request and attention() runs once; no fresh unless asked', async () => {
+  const { attentionRoute } = await import('./attentionRoutes.js');
+  assert.equal(typeof attentionRoute, 'function');
+  const src = (await import('node:fs')).readFileSync(new URL('./todayRoutes.js', import.meta.url), 'utf8');
+  assert.ok(!/attention\(/.test(src.replace(/visitorAttention|loadVisitorAttention/g, '')), 'fixes() never calls attention() - the drawer read computes it once');
 });

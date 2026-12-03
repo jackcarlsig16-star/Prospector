@@ -8,6 +8,7 @@ const SANS = "'Geist', ui-sans-serif, system-ui, sans-serif";
 const CSS = `
 .ov-fixture{position:fixed;top:${HEADER_H}px;right:0;bottom:0;z-index:${OVERLAY_Z.fixture};max-width:100vw;background:${KIT2.ground};border-left:1px solid ${KIT2.line};color:${KIT2.text};font:14px ${SANS};display:flex;flex-direction:column;box-shadow:-18px 0 40px rgba(0,0,0,.45)}
 .ov-fixture--sheet{top:0;left:0;width:auto !important;border-left:0;box-shadow:none}
+.ov-fixture[hidden]{display:none}
 .ov-head{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
 .ov-head h2{margin:0;font:600 17px ${SANS};letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px}

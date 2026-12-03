@@ -133,7 +133,7 @@ export default function SalesAnalyticsTab({ businessId }) {
   // failed pull is retried on the next load and never blocks Tidy.
   // localStorage keys (per browser): prospector_tidy_ran_<businessId>,
   // prospector_visits_ran_<businessId>, prospector_apollo_sync_ran_<businessId> = 'YYYY-MM-DD'
-  // FIX people-apollo-visibility-v1 F3b: the Apollo sync starts alongside (the cron never fires); the server skips it
+  // FIX people-apollo-visibility-v1 F3b: the Apollo sync starts alongside (a backstop for the scheduler's 06:00 slot); the server skips it
   // when it already ran today, the last sync is fresh or another started in the last 10 min.
   // FIX loop-quickfixes Q5: a failed page-load pull / Tidy / Apollo sync never blocks the page; it shows in the Needs
   // attention drawer (actions-home-attention-v1) as Failed "on page load" ({ visits?, tidy?, apollo? } = the error text).

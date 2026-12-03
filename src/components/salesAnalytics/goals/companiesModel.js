@@ -38,6 +38,8 @@ export const windowParam = w => (w ? `${w.start}_${w.end}` : null);
 // campaign-tracking-v1 K9: ?attention=visited_never|visited_since (a Needs-attention row's link) = the list on the
 // records GET goals/visitors/attention names. attention = { kind, title, record_keys }.
 export const ATTENTION_KINDS = ['visited_never', 'visited_since'];
+// facade-v1 N4: Needs attention's "Open list ▸" on a Pipeline that is already open (no reload): detail { attention }.
+export const OPEN_COMPANIES_LIST = 'prospector:open-companies-list';
 export const readAttentionParam = (search = window.location.search) => { const v = new URLSearchParams(search).get('attention'); return ATTENTION_KINDS.includes(v) ? v : null; };
 export const inAttention = (r, a) => (a.record_keys || []).includes(`${r.type}:${r.id}`);
 export const inWindow = (r, w) => (r.type === 'visitor' ? (w.company_keys || []).includes(r.id) : (w.record_keys || []).includes(`${r.type}:${r.id}`));

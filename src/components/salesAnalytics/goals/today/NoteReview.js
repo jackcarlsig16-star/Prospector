@@ -1,24 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
-import SidePanel from '../../SidePanel';
+import { useMemo, useState } from 'react';
+import Modal from '../../../../ui/overlay/Modal';
 import CallNotesPanel from '../../tasks/CallNotesPanel';
 import { useLinkOptions } from '../../tasks/linkTargets';
 import { laWeekStart } from '../../periods';
 import { useShellMembers } from '../../shellReads';
 import { memberLookup } from '../goalsUi';
+import { SA_THEME_CLASS } from '../../theme';
 
-// fathom-notes-v1 F7 - "Review" on a Today row: the Intake review (CallNotesPanel) opened on a stored call note, in
-// the module's right-hand drawer. extractNow: the row said Extract (the note holds no proposal yet).
-export default function NoteReview({ businessId, noteId, extractNow = false, onClose, onAccepted }) {
+// fathom-notes-v1 F7 / facade-v1 P4 (2) - "Review": the Intake review (CallNotesPanel) on a stored call note, in the
+// built Modal, so it opens from any page (a Today row, Needs attention over Pipeline or Home). extractNow: the row said
+// Extract (the note holds no proposal yet).
+export default function NoteReview({ businessId, noteId, extractNow = false, compact = false, onClose, onAccepted }) {
   const members = useShellMembers(businessId);
   const [week] = useState(() => laWeekStart());
   const lookup = useMemo(() => memberLookup(members), [members]);
   const links = useLinkOptions(businessId, week);
   return (
-    <SidePanel label="Review call notes" onClose={onClose} width={560}>
-      <div data-note-review={noteId} style={{ margin: -20, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <Modal label="Review call notes" onClose={onClose} width={620} compact={compact}>
+      <div className={SA_THEME_CLASS} data-note-review={noteId} style={{ margin: '-14px -16px -20px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <CallNotesPanel businessId={businessId} members={members} lookup={lookup} links={links} noteId={noteId} extractNow={extractNow}
           onClose={onClose} onCreated={(n, note, out) => onAccepted(n, note, out)} onShowCalls={onClose} />
       </div>
-    </SidePanel>
+    </Modal>
   );
 }

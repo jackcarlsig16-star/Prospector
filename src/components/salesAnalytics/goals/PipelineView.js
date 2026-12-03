@@ -36,7 +36,7 @@ import PinControl from './topTargets/PinControl';
 import { TT_CSS } from './topTargets/topTargetsStyles';
 import { PRIORITY_TYPES } from './companyPanelModel';
 import {
-  EMPTY_FILTERS, activeFilterCount, channelFromParam, companiesView, inChannel, ownersOf, stagesOf, readWindowParam, readVisitorParam, readAttentionParam, windowParam,
+  EMPTY_FILTERS, activeFilterCount, channelFromParam, companiesView, inChannel, ownersOf, stagesOf, readWindowParam, readVisitorParam, readAttentionParam, OPEN_COMPANIES_LIST, windowParam,
   readHidden, writeHidden, readSort, writeSort, readCollapsed, writeCollapsed, prioritySetLabel, PRIORITY_GROUPS, priorityGroup,
 } from './companiesModel';
 
@@ -80,6 +80,7 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [pendingAttention, setPendingAttention] = useState(readAttentionParam); // campaign-tracking-v1 K9: ?attention=<kind> resolves against the attention route
   const [pendingWindow, setPendingWindow] = useState(readWindowParam); // visitor-trend-v1 T2: ?window=<start>_<end> resolves against the trend route
+  useEffect(() => { const h = e => setPendingAttention(e.detail.attention); window.addEventListener(OPEN_COMPANIES_LIST, h); return () => window.removeEventListener(OPEN_COMPANIES_LIST, h); }, []);
   const [hidden, setHidden] = useState(readHidden);
   const [sort, setSort] = useState(readSort);
   const [chooser, setChooser] = useState(null); // DOMRect of the Columns button while the chooser is open

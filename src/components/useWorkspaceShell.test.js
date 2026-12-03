@@ -95,7 +95,7 @@ test('P1: the nav is Home · Today · Pipeline with Settings below; Home is acti
   sales(h, 'settings', 'plan');
   expect(nav().active).toBe('settings');
   expect(h.result.current.settings.active).toBe('plan');
-  expect(h.result.current.settings.groups[0].items.map(p => p.label)).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Voice profile']);
+  expect(h.result.current.settings.groups[0].items.map(p => p.label)).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
   h.rerender({ ...h.props, businessPage: 'scout' });
   expect(nav().active).toBeNull();
 });

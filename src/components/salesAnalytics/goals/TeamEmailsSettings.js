@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { SA, SA_TYPE } from '../theme';
 import { goalsApi } from './goalsApi';
 import { ErrorNote, Btn, cardStyle, h3Style, inputStyle } from './goalsUi';
-import { connectMicrosoft, enableTeamSending } from '../../ConnectionsPage';
+import { connectMicrosoft, enableTeamSending } from '../../connections/microsoftConnect';
 
 // homelover-team-emails-v1 T2 (REV2) - Sales › Settings › Team emails. The owner edits everything; everyone else
 // reads (counts only - the server never hands a non-owner an address). Every list change can be undone for 10 s.

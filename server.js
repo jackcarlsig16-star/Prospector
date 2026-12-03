@@ -970,6 +970,8 @@ app.post('/api/sales/:businessId/goals/suggestions/:id/undo', salesModuleRoute('
 // sales-ia-v2 A1 - the Actions list (reads only).
 app.get('/api/sales/:businessId/goals/actions', salesModuleRoute('./api/sales/actionsRoutes.js', 'listActionsRoute', 'goals/actions'));
 app.get('/api/sales/:businessId/goals/attention', salesModuleRoute('./api/sales/attentionRoutes.js', 'attentionRoute', 'goals/attention'));
+// facade-v1 N9 - Settings › Connections: who connected what, first name + status only.
+app.get('/api/sales/:businessId/connections/accounts', salesModuleRoute('./api/sales/connectionsRoutes.js', 'connectionAccountsRoute', 'connections/accounts'));
 // lead-source-v1 Stage 2 - source edit / history, referred-by, Sources report + partner export, backfill (export / backfill before :id-style routes).
 app.get('/api/sales/:businessId/goals/sources', salesModuleRoute('./api/sales/sourceRoutes.js', 'sourcesReportRoute', 'goals/sources'));
 app.get('/api/sales/:businessId/goals/sources/funnel', salesModuleRoute('./api/sales/sourceRoutes.js', 'sourcesFunnelRoute', 'goals/sources/funnel'));

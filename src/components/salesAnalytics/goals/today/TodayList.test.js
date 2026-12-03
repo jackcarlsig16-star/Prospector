@@ -9,7 +9,7 @@ import { dueWords, doneWords, nextMonday, snoozeChoices, bulkDates, scoutRow, to
 // fold, Everything else collapsed, chips / source / search, the five strip, the check circle and the ⋯ menu through
 // Scout's plan -> act -> undo, the bulk-date card, the empty states, the Viewer, the phone list, and Fix the list.
 // Made-up rows; names, titles and companies only - no address or phone anywhere.
-jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayFixes: jest.fn(), todayWork: jest.fn(), planLines: jest.fn() } }));
+jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayWork: jest.fn(), planLines: jest.fn() } }));
 jest.mock('./NoteReview', () => ({ noteId, extractNow, onAccepted, onClose }) => <div data-review-stub>{noteId} · {extractNow ? 'extract now' : 'review'}<button type="button" onClick={() => onAccepted(1, { title: 'Northwind weekly' }, {})}>stub accept</button><button type="button" onClick={onClose}>stub close</button></div>);
 jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose-stub>{row.name} · {row.to} · {row.prefill.subject} · {row.prefill.body}</div>);
 jest.mock('../../../scout/scoutApi', () => ({ scoutApi: { plan: jest.fn(), act: jest.fn(), undo: jest.fn() } }));
@@ -245,20 +245,24 @@ test('Fix the list: at most five fixes, each button Scout\'s confirm card (rows 
     { id: 'replies', n: 4, title: '4 replies have no to-do', note: 'People wrote back and nothing on the list answers them.', action: { label: 'Add 4 to-dos', verb: 'reply_todos', rows: [{ entity: 'people', id: 'prospect:p2', title: 'Crys Pringle', company: null }] } },
     { id: 'undated', n: 9, title: '9 of your to-dos have no date', note: 'They sit in Everything else until dated.', action: { label: 'Date with Scout', verb: 'task_due', needs: 'date', rows: [{ entity: 'todos', id: 't1', title: 'Read the S-1' }] } },
   ] };
-  goalsApi.todayFixes.mockResolvedValue(FIXES);
   scoutApi.plan.mockResolvedValue(CARD('reply_todos', ['Crys Pringle']));
   scoutApi.act.mockResolvedValue(ACTED(['Crys Pringle'], 'Added 1'));
   scoutApi.undo.mockResolvedValue({ line: 'undone', rows: [] });
-  const onCount = jest.fn();
-  const r = render(<TodayFixes businessId="b1" canEdit onCount={onCount} />);
-  expect(await screen.findByText('4 replies have no to-do')).toBeInTheDocument();
-  expect(onCount).toHaveBeenCalledWith(2, []);
-  expect(screen.getByLabelText('Fix the list')).toHaveTextContent('The 2 things most worth fixing, worst first. Never more than five.');
+  const onChanged = jest.fn();
+  const r = render(<TodayFixes businessId="b1" canEdit data={FIXES} onChanged={onChanged} />);
+  // facade-v1 Board 1: one sentence with the count bold; the note sits behind ⓘ; the scope words on the section line
+  expect(screen.getByText('replies have no to-do').closest('[data-today-fix]').querySelector('b')).toHaveTextContent('4');
+  expect(screen.getByLabelText('Fix the list')).toHaveTextContent('team · worst first · 5 max');
+  expect(screen.queryByText('People wrote back and nothing on the list answers them.')).toBeNull();
+  fireEvent.click(within(screen.getByText('replies have no to-do').closest('[data-today-fix]')).getByRole('button', { name: /About:/ }));
+  expect(document.querySelector('[data-info-note]')).toHaveTextContent('People wrote back and nothing on the list answers them.');
+  fireEvent.keyDown(document.querySelector('[data-info-note]'), { key: 'Escape' });
   fireEvent.click(screen.getByRole('button', { name: 'Add 4 to-dos' }));
   const confirm = await waitFor(() => { const c = document.querySelector('[data-scout-confirm]'); expect(c).not.toBeNull(); return c; });
   expect(scoutApi.act).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   expect(await screen.findByText('Added 1 to-do.', { exact: false })).toBeInTheDocument();
+  expect(onChanged).toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /Undo 10 s/ }));
   await waitFor(() => expect(scoutApi.undo).toHaveBeenCalledWith({ plan_id: 'pl1' }));
   // the date first, then the card
@@ -268,9 +272,10 @@ test('Fix the list: at most five fixes, each button Scout\'s confirm card (rows 
   fireEvent.click(screen.getByRole('button', { name: 'Mon Nov 23' }));
   await waitFor(() => expect(scoutApi.plan).toHaveBeenLastCalledWith(expect.objectContaining({ verb: 'task_due', args: { date: '2026-11-23' }, keys: ['todos:t1'] })));
   r.unmount();
-  render(<TodayFixes businessId="b1" canEdit={false} />);
-  expect(await screen.findByText('4 replies have no to-do')).toBeInTheDocument();
+  render(<TodayFixes businessId="b1" canEdit={false} data={FIXES} />);
+  expect(screen.getByText('replies have no to-do')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add 4 to-dos' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /About:/ })).toBeNull();
 });
 
 // --- Stage 3: the work panel ---
@@ -618,23 +623,22 @@ test('phone: the review row is a card with its Review button and no Done', async
   expect(document.querySelector('[data-review-stub]')).toBeInTheDocument();
 });
 
-test('Fix the list: "n calls to review → Review" asks the list to open the newest one - no Scout card', async () => {
-  goalsApi.todayFixes.mockResolvedValue({ n: 1, today: TODAY, feeds: [], items: [{ id: 'reviews', n: 2, title: '2 calls to review', note: 'Recorded calls whose notes are stored and waiting.', action: { label: 'Review', review: 'n9' } }] });
-  goalsApi.today.mockResolvedValue(withReview());
-  await show();
-  render(<TodayFixes businessId="b1" canEdit />);
-  const fix = await screen.findByText('2 calls to review');
-  fireEvent.click(within(fix.closest('[data-today-fix]')).getByRole('button', { name: 'Review' }));
-  await waitFor(() => expect(document.querySelector('[data-review-stub]')).toHaveTextContent('n9 · review'));
+test('Fix the list: "n calls to review → Review" hands the newest note to the drawer (which opens the Review modal on any page) - no Scout card', () => {
+  const onReview = jest.fn();
+  render(<TodayFixes businessId="b1" canEdit onReview={onReview} data={{ n: 1, today: TODAY, items: [{ id: 'reviews', n: 2, title: '2 calls to review', note: 'Recorded calls whose notes are stored and waiting.', action: { label: 'Review', review: 'n9' } }] }} />);
+  const fix = screen.getByText('calls to review').closest('[data-today-fix]');
+  fireEvent.click(within(fix).getByRole('button', { name: 'Review' }));
+  expect(onReview).toHaveBeenCalledWith('n9');
   expect(scoutApi.plan).not.toHaveBeenCalled();
 });
 
-test('Fix the list: a visitor row is a link to Companies on its records - a Viewer follows it too, and no Scout card opens', async () => {
-  goalsApi.todayFixes.mockResolvedValue({ n: 1, today: TODAY, feeds: [], items: [{ id: 'visited_never', n: 3, title: 'Visited, never approached · 3 in 7 days', note: 'Companies with a record that came to the site.', action: { label: 'Open in Companies', href: '/?tab=pipeline&view=companies&attention=visited_never' } }] });
-  render(<TodayFixes businessId="b1" canEdit={false} />);
-  const fix = await screen.findByText('Visited, never approached · 3 in 7 days');
-  const link = within(fix.closest('[data-today-fix]')).getByRole('link', { name: 'Open in Companies' });
-  expect(link).toHaveAttribute('href', '/?tab=pipeline&view=companies&attention=visited_never');
-  expect(within(fix.closest('[data-today-fix]')).queryByRole('button')).toBeNull();
+test('Fix the list: a visitor row is "Open list ▸" - in-app, no reload; a Viewer follows it too, and no Scout card opens', () => {
+  const onOpenList = jest.fn();
+  const open = { tab: 'pipeline', view: 'companies', attention: 'visited_never' };
+  render(<TodayFixes businessId="b1" canEdit={false} onOpenList={onOpenList} data={{ n: 1, today: TODAY, items: [{ id: 'visited_never', n: 61, title: '61 visited in 7 days, never approached', note: 'Companies with a record that came to the site.', action: { label: 'Open list ▸', href: '/?tab=pipeline&view=companies&attention=visited_never', open } }] }} />);
+  const fix = screen.getByText('visited in 7 days, never approached').closest('[data-today-fix]');
+  expect(within(fix).queryByRole('link')).toBeNull();
+  fireEvent.click(within(fix).getByRole('button', { name: 'Open list ▸' }));
+  expect(onOpenList).toHaveBeenCalledWith(open);
   expect(scoutApi.plan).not.toHaveBeenCalled();
 });

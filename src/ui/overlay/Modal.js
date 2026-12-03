@@ -50,10 +50,10 @@ export default function Modal({ label, title = label, onClose, dirty = false, on
     <>
       <div className="ov-scrim no-print" style={{ zIndex: OVERLAY_Z.modal }} onMouseDown={ask} data-ui-modal-scrim />
       <div ref={ref} tabIndex={-1} className={`ov-modal${compact ? ' ov-modal--sheet' : ''} no-print`} role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} style={{ width, zIndex: OVERLAY_Z.modal + 1 }} data-ui-modal data-modal-shape={compact ? 'sheet' : 'centre'} {...rest}>
-        <header className="ov-head">
+        <div className="ov-head">
           <h2 id={`${id}-t`}>{title}</h2>
           <button type="button" className="ov-x" aria-label={`Close ${label}`} onClick={ask}><span aria-hidden="true">✕</span></button>
-        </header>
+        </div>
         <hr className="k2-fade" aria-hidden="true" style={{ marginLeft: 16 }} />
         <div className="ov-body" data-ui-modal-body>{children}</div>
         {guard

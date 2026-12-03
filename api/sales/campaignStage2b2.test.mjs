@@ -188,7 +188,7 @@ test('K9 the two Needs-attention rows read the funnel’s own lists with the set
   assert.deepEqual([wide.visited_never.n, wide.visited_since.rows.map(r => r.name), wide.visited_since.title], [2, ['Came back', 'Fresh touch'], 'Visited since our last touch, untouched ≥ 1 day · 2']);
   const view = { groups: [{ rows: [] }] };
   const fx = buildFixes({ team: view, mine: view, todos: [], records: [], visitors: a });
-  assert.deepEqual(fx.items.map(i => [i.id, i.n, i.title, i.action]), [['visited_never', 1, 'Visited, never approached · 1 in 7 days', { label: 'Open in Companies', href: COMPANIES_ATTENTION_URL('visited_never') }], ['visited_since', 1, 'Visited since our last touch, untouched ≥ 2 days · 1', { label: 'Open in Companies', href: '/?tab=pipeline&view=companies&attention=visited_since' }]]);
+  assert.deepEqual(fx.items.map(i => [i.id, i.n, i.title, i.action]), [['visited_never', 1, 'Visited, never approached · 1 in 7 days', { label: 'Open list ▸', href: COMPANIES_ATTENTION_URL('visited_never'), open: { tab: 'pipeline', view: 'companies', attention: 'visited_never' } }], ['visited_since', 1, 'Visited since our last touch, untouched ≥ 2 days · 1', { label: 'Open list ▸', href: '/?tab=pipeline&view=companies&attention=visited_since', open: { tab: 'pipeline', view: 'companies', attention: 'visited_since' } }]]);
   assert.deepEqual(buildFixes({ team: view, mine: view, todos: [], records: [], visitors: visitorAttention({ companies: [], untouched: [], today: '2026-11-20', windowDays: 7, untouchedDays: 2 }) }).items, [], 'nothing to say = no row');
   assert.deepEqual(buildFixes({ team: view, mine: view, todos: [], records: [] }).items, []);
 });

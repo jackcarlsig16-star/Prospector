@@ -1040,7 +1040,7 @@ export default function App({ me }) {
         const direct = url.searchParams.get('page');
         const directOk = !!landing && !!me.profile.is_platform_owner && DIRECT_VIEWS.includes(direct);
         if (landing) { setActiveBusiness(landing); if (directOk) setBusinessPage(direct); else if (deep) setBusinessPage('sales-analytics'); else landOn(landing); setPage('business-detail'); }
-        url.searchParams.delete('business'); url.searchParams.delete('page');
+        url.searchParams.delete('page');
         window.history.replaceState({}, '', url.pathname + url.search + url.hash);
       } else if (parseHkHash(window.location.hash)) {
         // hkos-project-shell-v1 S10 - a #hk/... link opens the Sales OS of the first hk_sales workspace you're in.
@@ -1050,6 +1050,15 @@ export default function App({ me }) {
     });
     return () => { cancelled = true; };
   }, [user?.email]);
+
+  // facade-v1 L3: the open workspace stays in the URL (?business=<id>), so a reload opens it again.
+  useEffect(() => {
+    if (businessesLoading) return;
+    const url = new URL(window.location.href), id = page === 'business-detail' && activeBusiness ? activeBusiness.id : null;
+    if ((url.searchParams.get('business') || null) === id) return;
+    if (id) url.searchParams.set('business', id); else url.searchParams.delete('business');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }, [businessesLoading, page, activeBusiness]);
 
   // ── Gmail thread indexer — background, fire-and-forget ────────────────────
   const threadIndexerRan = useRef(false);
@@ -1306,7 +1315,7 @@ export default function App({ me }) {
         {page==="analytics"&&<AnalyticsPage accounts={accounts} tasks={tasks} stealthList={stealthList} frontier={frontier} pool={claimJumper.filter(a=>!accounts.some(x=>poolKey(x)===poolKey(a)))} teamUsers={teamUsers} currentUser={user} activeRole={activeRole}/>}
         {page==="intelligence"&&<IntelligencePage user={user} activeUser={activeUser} outlookVoice={myBusinesses.some(b=>b.features?.outlook_voice)}/>}
         {page==="voice-profile"&&settingsWrap(<IntelligencePage only="Voice Profile" user={user} activeUser={activeUser} outlookVoice={myBusinesses.some(b=>b.features?.outlook_voice)}/>)}
-        {page==="connections"&&settingsWrap(ws.entry?.feeds&&activeBusiness?<ConnectionsPage businesses={[activeBusiness]} microsoftResult={microsoftResult} me={me} feeds={ws.entry.feeds}/>:<ConnectionsPage businesses={myBusinesses} microsoftResult={microsoftResult} me={me}/>)}
+        {page==="connections"&&settingsWrap(ws.entry?.feeds&&activeBusiness?<ConnectionsPage businesses={[activeBusiness]} microsoftResult={microsoftResult} me={me} feeds={ws.entry.feeds} compact={ws.shell.compact} onNav={(tab,view)=>ws.go({page:'sales-analytics',tab,view})}/>:<ConnectionsPage businesses={myBusinesses} microsoftResult={microsoftResult} me={me}/>)}
         {page==="business-detail"&&businessPage==="scout"&&activeBusiness&&<ScoutPage key={`scout-page-${activeBusiness.id}`} seed={ws.scout.pageSeed} compact={compact} workspace={activeBusiness} me={me} businesses={myBusinesses} onOpen={openScoutItem}/>}
         {page==="business-detail"&&businessPage==="marketing"&&activeBusiness&&<ComingSoon title="Marketing" note={`Coming soon. Campaigns, content and site work for ${activeBusiness.name} will live here.`}/>}
         {(page==="outbound"||page==="team")&&<OutboundPage accounts={accounts} onNav={navTo} user={user} activeUser={activeUser} perms={perms} stealthList={stealthList} onSaveStealthList={setStealthList} onPromoteToAccount={promoteToAccount} onSfStatus={setSfStatus} frontier={frontier} onSaveFrontier={setFrontier} onAssignToBDR={assignToBDR} onUnassignFromFrontier={unassignFromFrontier} onSetFrontierStatus={setFrontierStatus} onRemoveDemoAccount={()=>setFrontier(fl=>fl.filter(f=>!f.isDemo))} onHandoff={f=>{setAccounts(as=>as.map(a=>{if(a.name.toLowerCase()!==f.name.toLowerCase())return a;logStageChange('onHandoff (OutboundPage)',a.name,a.stage,'Engaged');return {...a,stage:"Engaged",last:new Date().toISOString().slice(0,10)};}));setFrontier(fl=>fl.filter(x=>x.id!==f.id));trackStat("tasks_assigned_to_bdr");}} teamUsers={teamUsers} setAccounts={setAccounts} onCreateTask={task=>setTasks(ts=>[...ts,task])}/>}

@@ -24,17 +24,19 @@ export default function FixtureDrawer({ id, label, title = label, open, onClose,
     return () => { window.removeEventListener(FIXTURE_OPEN, other); window.removeEventListener('keydown', onKey); };
   }, [open, id]);
   useEffect(() => { if (open && compact) ref.current?.querySelector('.ov-x')?.focus(); }, [open, compact]);
+  // a phone sheet is a dialog, which an <aside> may not be; on a desktop it stays a complementary region
+  const Tag = compact ? 'div' : 'aside';
   return (
-    <aside ref={ref} className={`ov-fixture${compact ? ' ov-fixture--sheet' : ''} no-print`} role={compact ? 'dialog' : 'complementary'} aria-modal={compact ? true : undefined} aria-label={label} hidden={!open}
+    <Tag ref={ref} className={`ov-fixture${compact ? ' ov-fixture--sheet' : ''} no-print`} role={compact ? 'dialog' : 'complementary'} aria-modal={compact ? true : undefined} aria-label={label} hidden={!open}
       style={{ width: FIXTURES[id], zIndex: OVERLAY_Z.fixture }} data-ui-fixture={id} data-fixture-shape={compact ? 'sheet' : 'drawer'}>
-      <header className="ov-head">
+      <div className="ov-head">
         {compact && <button type="button" className="ov-x" onClick={() => onClose(true)} data-fixture-back><span aria-hidden="true">←</span>Back</button>}
         <h2>{title}</h2>
         {tools}
         {!compact && <button type="button" className="ov-x" aria-label={`Close ${label}`} onClick={() => onClose(true)}><span aria-hidden="true">✕</span></button>}
-      </header>
+      </div>
       <hr className="k2-fade" aria-hidden="true" style={{ marginLeft: 16 }} />
       <div className="ov-body">{children}</div>
-    </aside>
+    </Tag>
   );
 }

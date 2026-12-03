@@ -14,7 +14,7 @@ import { dataKeysRan } from './dataKeysFlag.js';
 
 // actions-v2 A1 / A4 - the routes behind Actions › Today.
 //   GET  goals/today?owner=me|<user id>|unassigned&chips=overdue|undated|snoozed&source=&q=   the five groups (Viewer+)
-//   GET  goals/today/fixes                                   Needs attention: at most five fixes, computed on open
+//   GET  goals/today/fixes                                   Fix the list: at most five fixes (the drawer reads them via goals/attention?fixes=1)
 //   POST goals/today/:key/work { verb?, tone?, person? }     the work panel (Member; todayWork.js)
 // ONE read set feeds the list: the open to-dos, the stored scores, the People rows (their stored email summary and
 // heat) and the latest visit row per company - no score, heat or visit count is computed here. No model call.
@@ -69,11 +69,11 @@ export async function linkableRecords(supabase, businessId) {
   return linkRecords({ partners, opportunities: opportunities.filter(o => !o.archived_at), targets });
 }
 
-const FEEDS = [['apollo', 'Apollo sync'], ['visitors', 'Site visitors']];
 const todoRow = r => ({ entity: 'todos', id: r.id, title: r.text });
-// A4 - worst first, never more than five. A healthy feed never counts toward the number on the button.
+// A4 - worst first, never more than five; team clean-up, never counted on the button (facade-v1 N1). The feeds are
+// Needs attention's own section now, so no feed is a fix. open = an in-app list (N4: "Open list ▸", no reload).
 export const COMPANIES_ATTENTION_URL = kind => `/?tab=pipeline&view=companies&attention=${kind}`;
-export function buildFixes({ team, mine, todos, records, feeds = [], visitors = null }) {
+export function buildFixes({ team, mine, todos, records, visitors = null }) {
   const rows = v => v.groups.flatMap(g => g.rows);
   const teamRows = rows(team), myRows = rows(mine);
   const replies = teamRows.filter(r => r.kind === 'reply');
@@ -85,11 +85,10 @@ export function buildFixes({ team, mine, todos, records, feeds = [], visitors = 
   const calls = teamRows.filter(r => r.kind === 'review');
   const more = list => (list.length > BATCH ? ` The card takes ${BATCH} at a time.` : '');
   const items = [
-    ...feeds.filter(f => f.failed).map(f => ({ id: `feed:${f.id}`, n: 1, title: `${f.label} failed`, note: f.line, action: null })),
     calls.length && { id: 'reviews', n: calls.length, title: `${calls.length} call${calls.length === 1 ? '' : 's'} to review`, note: 'Recorded calls whose notes are stored and waiting: nothing reaches a record until a member accepts.',
       action: { label: 'Review', review: calls[0].note_id } },
     // K9: the visitors nobody answered - each row opens the Companies list on those records.
-    ...(visitors ? ['visited_never', 'visited_since'].filter(k => visitors[k].n).map(k => ({ id: k, n: visitors[k].n, title: visitors[k].title, note: k === 'visited_never' ? 'Companies with a record that came to the site and have had no email, call, meeting or LinkedIn message from us.' : 'They came back to the site after our last touch and nothing has gone out since.', action: { label: 'Open in Companies', href: COMPANIES_ATTENTION_URL(k) } })) : []),
+    ...(visitors ? ['visited_never', 'visited_since'].filter(k => visitors[k].n).map(k => ({ id: k, n: visitors[k].n, title: visitors[k].title, note: k === 'visited_never' ? 'Companies with a record that came to the site and have had no email, call, meeting or LinkedIn message from us.' : 'They came back to the site after our last touch and nothing has gone out since.', action: { label: 'Open list ▸', href: COMPANIES_ATTENTION_URL(k), open: { tab: 'pipeline', view: 'companies', attention: k } } })) : []),
     replies.length && { id: 'replies', n: replies.length, title: `${replies.length} repl${replies.length === 1 ? 'y has' : 'ies have'} no to-do`, note: 'People wrote back and nothing on the list answers them.',
       action: { label: `Add ${Math.min(replies.length, BATCH)} to-do${replies.length === 1 ? '' : 's'}`, verb: 'reply_todos', rows: replies.slice(0, BATCH).map(r => ({ entity: 'people', id: r.person.key, title: r.person.name, company: r.company?.id ? { type: r.company.type, id: r.company.id, name: r.company.name } : null })) } },
     unowned.length && { id: 'unowned', n: unowned.length, title: `${unowned.length} to-do${unowned.length === 1 ? ' has' : 's have'} no owner`, note: `They show under Team only, so nobody’s Today has them.${more(unowned)}`,
@@ -99,25 +98,17 @@ export function buildFixes({ team, mine, todos, records, feeds = [], visitors = 
     undated.length && { id: 'undated', n: undated.length, title: `${undated.length} of your to-dos have no date`, note: `They sit in Everything else until dated.${more(undated)}`,
       action: { label: 'Date with Scout', verb: 'task_due', needs: 'date', rows: undated.slice(0, BATCH).map(todoRow) } },
   ].filter(Boolean).slice(0, FIXES_MAX);
-  return { n: items.length, items, feeds };
+  return { n: items.length, items };
 }
 
 export async function fixes(supabase, { businessId, userId, now = Date.now(), reviews = false }) {
-  const { attention } = await import('./attentionRoutes.js');
-  const [t, records, att, note, visitors] = await Promise.all([
+  const [t, records, visitors] = await Promise.all([
     loadToday(supabase, businessId, { now, reviews }),
     linkableRecords(supabase, businessId),
-    attention(supabase, { businessId, userId, now }).catch(e => ({ sources: [], error: e.message })),
-    supabase.from('sales_call_notes').select('id, call_date').eq('business_id', businessId).order('call_date', { ascending: false }).limit(1).then(must),
     todayReads.visitors(supabase, businessId, { now }).catch(() => null),
   ]);
-  const made = note[0] ? must(await supabase.from('sales_week_goals').select('id').eq('business_id', businessId).eq('source_note_id', note[0].id)).length : 0;
-  const feeds = [
-    ...FEEDS.map(([id, label]) => { const s = att.sources.find(x => x.id === id); return s ? { id, label, status: s.status, failed: s.status === 'failed', line: s.error ? cleanText(String(s.error), 160) : s.last_at ? `Last ran ${s.last_at}` : 'No run yet', last_at: s.last_at || null } : { id, label, status: 'unknown', failed: false, line: att.error ? 'Could not be read' : 'No run yet', last_at: null }; }),
-    { id: 'call_notes', label: 'Call-note intake', status: note[0] ? 'ok' : 'none', failed: false, line: note[0] ? `Last note ${note[0].call_date} · ${made} to-do${made === 1 ? '' : 's'} made` : 'No call notes yet', last_at: note[0]?.call_date || null },
-  ];
   const mine = buildFiltered(t, { owner: userId });
-  return { ...buildFixes({ team: t.view, mine, todos: t.todos, records, feeds, visitors }), today: t.view.today };
+  return { ...buildFixes({ team: t.view, mine, todos: t.todos, records, visitors }), today: t.view.today };
 }
 // The same material under another filter (no second read).
 function buildFiltered(t, filter) {

@@ -295,19 +295,20 @@ test('work: Prep call = one call with the Brief + grounds; Next steps = one call
   assert.equal(full.log.filter(l => l[0] === 'call').length, 0);
 });
 
-test('A4 fixes: worst first, never more than five, a failed feed on top; each button is a Scout verb with its rows (25 at most)', () => {
+test('A4 fixes: worst first, never more than five, no feed rows (facade-v1: feeds are their own section); each button is a Scout verb with its rows (25 at most)', () => {
   const team = buildToday({ ...base, filter: {} }), mine = { groups: [{ rows: flat(team).filter(r => r.owner_user_id === ANA) }] };
   const records = [{ type: 'target', id: CO.flow, name: 'Flowserve' }, { type: 'employer', id: CO.cloud, name: 'Cloudflare' }];
-  const f = buildFixes({ team, mine, todos: TODOS, records, feeds: [{ id: 'apollo', label: 'Apollo sync', failed: false, line: 'ok' }] });
+  const f = buildFixes({ team, mine, todos: TODOS, records });
   assert.deepEqual(f.items.map(i => [i.id, i.n, i.action?.verb, i.action?.rows.length]), [['replies', 2, 'reply_todos', 2], ['unowned', 2, 'assign_owner', 2], ['unlinked', 7, 'link_named', 1], ['undated', 2, 'task_due', 2]]);
-  assert.equal(f.n, 4, 'a healthy feed does not count');
+  assert.equal(f.n, 4);
   assert.equal(f.items[0].title, '2 replies have no to-do'); assert.equal(f.items[0].action.label, 'Add 2 to-dos');
   assert.deepEqual(f.items[0].action.rows[0], { entity: 'people', id: 'prospect:p2', title: 'Crys Pringle', company: { type: 'employer', id: CO.qub, name: 'Qubika' } });
   assert.match(f.items[2].note, /1 name a company in their text/);
   assert.equal(f.items[3].action.needs, 'date');
-  const bad = buildFixes({ team, mine, todos: TODOS, records, feeds: [{ id: 'apollo', label: 'Apollo sync', failed: true, line: 'timed out' }, { id: 'visitors', label: 'Site visitors', failed: true, line: 'no pull' }] });
-  assert.deepEqual(bad.items.map(i => i.id), ['feed:apollo', 'feed:visitors', 'replies', 'unowned', 'unlinked']);
-  assert.equal(bad.n, 5);
+  const seen = buildFixes({ team, mine, todos: TODOS, records, visitors: { visited_never: { n: 61, title: '61 visited in 7 days, never approached' }, visited_since: { n: 0, title: '' } } });
+  assert.ok(seen.items.some(i => i.id === 'visited_never') && seen.items.length <= 5 && !seen.items.some(i => i.id.startsWith('feed:')));
+  const open = seen.items.find(i => i.id === 'visited_never').action;
+  assert.deepEqual([open.label, open.open], ['Open list ▸', { tab: 'pipeline', view: 'companies', attention: 'visited_never' }], 'N4: an in-app list, no reload');
   assert.ok(!JSON.stringify(f).includes('@'));
 });
 
