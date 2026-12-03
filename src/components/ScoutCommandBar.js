@@ -7,8 +7,7 @@ import { WorkingPanel, AnswerPanel, EdgePanel } from './scout/ScoutAnswer';
 import { ConfirmCard, ActWorking, DoneLine, CantDo, ActNote, DraftBlock } from './scout/ScoutActionCard';
 import { useScoutActions } from './scout/useScoutActions';
 import { looksLikeCommand, planRows, keyOf, focusLabel } from './scout/scoutActions';
-import ComposePanel from './salesAnalytics/goals/priorities/ComposePanel';
-import { SA_THEME_CSS, SA_THEME_CLASS } from './salesAnalytics/theme';
+import WriteEmail from './salesAnalytics/goals/compose/WriteEmail';
 import { StarGlyph, ScopePill, StaticScope } from './scout/ScoutParts';
 import { MIN_CHARS, DEBOUNCE_MS, THREAD_MAX, isQuestion, readThread, saveThread, threadMessages, canActIn } from './scout/scoutModel';
 
@@ -40,7 +39,6 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
   const [menu, setMenu] = useState(null);
   const [members, setMembers] = useState([]);
   const [compose, setCompose] = useState(null);
-  const [composeToast, setComposeToast] = useState('');
   const [inlineKey, setInlineKey] = useState(null);
   const [retry, setRetry] = useState(0);
   // scout-v3.1 C8: the record(s) a follow-up narrowed the conversation to - what "her" / "it" mean until cleared
@@ -105,11 +103,6 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
   const actRef = useRef(null);
   const actKey = actions.act ? `${actions.act.kind}:${actions.act.text || ''}` : '';
   useEffect(() => { if (actKey) actRef.current?.scrollIntoView({ block: 'nearest' }); }, [actKey]);
-  useEffect(() => {
-    if (!composeToast) return undefined;
-    const t = setTimeout(() => setComposeToast(''), 4000);
-    return () => clearTimeout(t);
-  }, [composeToast]);
   useEffect(() => { setMembers([]); }, [scope]);
   // the members of the answer's workspace: owner names on task rows, the Assign ▸ list (with each member's colour)
   const salesScope = scope !== 'all' && !!businesses.find(b => b.id === scope)?.features?.goals_sales;
@@ -252,8 +245,7 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
       {panel && <div className={`scout-pop ui-theme-dark${answerish ? ' scout-pop--answer' : ''}`} data-scout-pop>{panel}</div>}
       {mode === 'window' && bar}
       {/* the panel's colours are the sales page's variables: outside that page they come from the theme class */}
-      {compose && <span className={`${SA_THEME_CLASS} ui-theme-dark`} data-scout-compose><style>{SA_THEME_CSS}</style><ComposePanel businessId={scope} row={compose} onClose={() => setCompose(null)} onToast={t => setComposeToast(t.text)} /></span>}
-      {composeToast && <div className="scout-toast ui-theme-dark" role="status" data-scout-toast>{composeToast}</div>}
+      {compose && <WriteEmail businessId={scope} target={{ kind: 'compose', ...compose }} compact={sheet} onClose={() => setCompose(null)} />}
     </div>
   );
 }

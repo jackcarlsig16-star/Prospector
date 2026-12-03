@@ -12,7 +12,7 @@ import { exportWidgetCsv } from '../../exportCsv';
 let mockNarrow = false;
 jest.mock('../../../../utils/useMediaQuery', () => () => mockNarrow);
 jest.mock('../../exportCsv', () => ({ exportWidgetCsv: jest.fn() }));
-jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose>{row.name}</div>);
+jest.mock('../compose/WriteEmail', () => ({ target: row }) => <div data-compose>{row.name}</div>);
 jest.mock('../goalsApi', () => ({
   OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record',
   goalsApi: { meetingSources: jest.fn(() => Promise.resolve({ meetings: [], sources: [], source_words: {} })), accountFunnel: jest.fn(), funnelCheck: jest.fn(), funnelUndoCheck: jest.fn(), saveFunnelSettings: jest.fn(), saveFunnelTier: jest.fn(), deleteFunnelTier: jest.fn(), editCompanyFields: jest.fn(), headcountFill: jest.fn(), createTarget: jest.fn(), addToPipeline: jest.fn(), createWeekGoal: jest.fn(), campaignMeta: jest.fn(), saveCampaignThresholds: jest.fn() },
@@ -218,8 +218,8 @@ test('gaps: five lists with counts; Type it, Link, Add record and Add to-do go t
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add Gamma as a record' }).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Add Gamma as a record' }));
   await waitFor(() => expect(goalsApi.addToPipeline).toHaveBeenCalledWith('b1', { type: 'visitor', id: 'v6' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Draft an email to Delta' }).disabled).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: 'Draft an email to Delta' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Draft an email to Delta, uses a Claude call' }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Draft an email to Delta, uses a Claude call' }));
   expect(text('[data-compose]')).toBe('Delta');
   fireEvent.click(kinds.getByRole('button', { name: /^People without a company/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Link Zeta Corp' }));

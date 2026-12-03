@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { priorityColor } from '../../palette';
 import { companyWindowUrl } from '../../salesNav';
 import HeatPill from '../../people/HeatPill';
-import { SOURCE, VERB_LABEL, dueWords, dayWords, snoozeChoices, dueChoices } from './todayRows';
+import { SOURCE, VERB_LABEL, PAID_VERBS, isDraftVerb, dueWords, dayWords, snoozeChoices, dueChoices } from './todayRows';
+import { PaidDot, PAID_WORDS } from '../../../../ui/kit2';
 
 // actions-v2 - the pieces of the Today list (specs/design/actions-v2/ActionsToday · States · Phone): the five strip,
 // a row's cells, the check circle, the verb button, the ⋯ menu that changes in place, the done line. Every control
@@ -15,33 +16,23 @@ const STAR = 'M8 1.800l1.900 3.900 4.300.600-3.100 3 .700 4.300L8 11.600l-3.800 
 const DOTS = 'M3.500 8h.010M8 8h.010M12.500 8h.010';
 export const Icon = Svg;
 
-// onRemove(slot): given only when the viewer may change the five (a member, after the data-keys migration).
-export function Strip({ strip, five, open, onToggle, onRemove = null }) {
+// facade-v1 Today board C - This week's five as ONE outlined line, only when it holds something: the eyebrow, how many
+// are set, each one's text (× to take it off, a member's only), Hide / Show. onRemove(slot): given only when the viewer
+// may change the five.
+export function Five({ strip, five, open, onToggle, onRemove = null }) {
   if (!strip.length) return null;
   return (
-    <section className="td-card td-strip" aria-label="This week’s five" data-today-strip>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-          <span className="td-star" style={{ margin: 0 }}><Svg d={TARGET} /></span>
-          <b style={{ fontWeight: 600 }}>This week’s five</b>
-          <span className="td-note"><span className="td-num">{five.used} of {five.max}</span> · they stay on top and out of the ranking · clears Monday</span>
-        </span>
-        <button type="button" className="td-btn td-btn--ghost" aria-expanded={open} onClick={onToggle}>{open ? 'Hide' : 'Show'}</button>
-      </div>
-      {open && (
-        <div className="td-slots" style={{ flexWrap: 'wrap' }}>
-          {strip.map(s => (
-            <div key={s.id} className="td-slot" data-today-slot={s.slot} style={{ minWidth: 150 }}>
-              <span className="n">{s.slot}</span>
-              <div style={{ minWidth: 0 }}>
-                <div className="t">{s.text}</div>
-                <div className="s">{s.company || 'no company'} · {s.late_days ? `${s.late_days} d late` : s.due ? dayWords(s.due) : 'no date'}</div>
-              </div>
-              {onRemove && s.todo_id && <button type="button" className="td-mb" style={{ marginLeft: 'auto', flex: 'none' }} aria-label={`Remove from this week’s five: ${s.text}`} onClick={() => onRemove(s)} data-today-slot-remove>×</button>}
-            </div>
-          ))}
-        </div>
-      )}
+    <section className="k2-box td-five" aria-label="This week’s five" data-today-strip>
+      <span className="k2-eb">This week’s five</span>
+      <span className="k2-mono td-num" style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: '2px 6px' }}>
+        <span>{five.used} of {five.max} set</span>
+        {open && strip.map(s => (
+          <span key={s.id} data-today-slot={s.slot} title={`${s.company || 'no company'} · ${s.late_days ? `${s.late_days} d late` : s.due ? dayWords(s.due) : 'no date'}`}>
+            · {s.text}{onRemove && s.todo_id && <button type="button" className="td-x" aria-label={`Remove from this week’s five: ${s.text}`} onClick={() => onRemove(s)} data-today-slot-remove>×</button>}
+          </span>
+        ))}
+      </span>
+      <button type="button" className="ov-link" aria-expanded={open} onClick={onToggle}>{open ? 'Hide' : 'Show'}</button>
     </section>
   );
 }
@@ -71,9 +62,17 @@ export function DueCell({ row, today, canEdit, onSetDate }) {
   return canEdit && row.kind === 'todo' ? <button type="button" className="td-link" onClick={onSetDate} data-today-setdate>Set date</button> : <span className="td-dash">—</span>;
 }
 export const FromCell = ({ source }) => { const [label, d] = SOURCE[source] || SOURCE.manual; return <span className="td-og" title={`From: ${label}`} role="img" aria-label={`From: ${label}`}><Svg d={d} /></span>; };
-// D30: the row's one verb. It opens Scout's work panel on the row (filled while open); nothing is generated before the click.
-// facade-v1 (G class 1): "Find people" ran no search - a row whose verb is find_people shows no verb button.
-export const Verb = ({ row, open, onClick }) => row.verb !== 'find_people' && <button type="button" className="td-vb" aria-expanded={open} aria-label={`${VERB_LABEL[row.verb]}: ${row.text}`} onClick={onClick} data-today-verb={row.verb}><Svg d={SPARK} size={12} />{VERB_LABEL[row.verb]}</button>;
+// D30: the row's one verb (nothing is generated before the click), in Scout's Creamsicle outline (K21) with the paid dot
+// when it spends a Claude call (T3). facade-v1 T6: "Find people" ran no search - that row shows no verb.
+export const Verb = ({ row, open, onClick }) => {
+  if (!VERB_LABEL[row.verb]) return null;
+  const paid = PAID_VERBS.has(row.verb);
+  return (
+    <button type="button" className="td-vb" aria-expanded={isDraftVerb(row.verb) ? undefined : open} aria-label={`${VERB_LABEL[row.verb]}: ${row.text}${paid ? `, ${PAID_WORDS}` : ''}`} onClick={onClick} data-today-verb={row.verb}>
+      <Svg d={SPARK} size={12} />{VERB_LABEL[row.verb]}{paid && <PaidDot />}
+    </button>
+  );
+};
 export const Check = ({ row, onDone }) => <button type="button" className="td-ck" aria-label={`Done: ${row.text}`} onClick={onDone} data-today-done><Svg d={CHECK} size={12} /></button>;
 export const MoreButton = ({ row, open, onClick, buttonRef }) => <button type="button" ref={buttonRef} className="td-mb" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${row.text}`} onClick={onClick} data-today-more><Svg d={DOTS} size={16} sw={2.2} /></button>;
 
@@ -129,7 +128,8 @@ export function RowMenu({ row, anchor, today, members, initial = null, canFive =
   );
 }
 
-// copied = { text, onDone? }: the line after Copy (D37) - it offers Done in place of Undo; Copy never marks done itself.
+// copied = { text, onDone? }: the line after a copy from the work panel (D37) - it offers Done in place of Undo; Copy
+// never marks done itself. A draft's copy is the Write email modal's own ("Copy + mark done", T10).
 export function Toast({ state, copied = null, onUndo, onClose, onCopiedClose }) {
   if (copied && (!state || state.kind === 'card')) {
     return (

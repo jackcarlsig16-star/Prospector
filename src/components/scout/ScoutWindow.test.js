@@ -8,7 +8,7 @@ import { OPEN_ATTENTION } from '../salesAnalytics/goals/goalsApi';
 // a command plans its card in the window, Esc / the close button / an opened record close it, shut it stays mounted;
 // the page is the same thread with no field of its own. Names and to-do texts only.
 jest.mock('../salesAnalytics/goals/goalsApi', () => ({ OPEN_TASKS: 'test:open-tasks', OPEN_ATTENTION: 'test:open-attention', goalsApi: { members: () => Promise.resolve([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }]) } }));
-jest.mock('../salesAnalytics/goals/priorities/ComposePanel', () => () => null);
+jest.mock('../salesAnalytics/goals/compose/WriteEmail', () => () => null);
 
 const B1 = { id: 'b1', name: 'Northwind', color: '#E2418A', features: { goals_sales: true } };
 const member = { profile: { id: 'u1' }, memberships: [{ business_id: 'b1', role: 'member' }] };

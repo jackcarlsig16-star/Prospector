@@ -10,7 +10,7 @@ jest.mock('../salesAnalytics/goals/goalsApi', () => ({ goalsApi: {
   members: () => Promise.resolve([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }, { user_id: 'u2', name: 'Bo Member', color: '#C97626' }]),
   addToPipeline: (...a) => mockAdd(...a),
 } }));
-jest.mock('../salesAnalytics/goals/priorities/ComposePanel', () => () => null);
+jest.mock('../salesAnalytics/goals/compose/WriteEmail', () => () => null);
 
 const B1 = { id: 'b1', name: 'HomeLover', color: '#E2418A', features: { goals_sales: true } };
 const member = { profile: { id: 'u1' }, memberships: [{ business_id: 'b1', role: 'member' }] };

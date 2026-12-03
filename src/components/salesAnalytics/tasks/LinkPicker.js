@@ -10,15 +10,16 @@ export const chipStyle = { ...saSans, display: 'inline-flex', alignItems: 'cente
 export const fieldChip = { ...saSans, height: 24, boxSizing: 'border-box', padding: '0 6px', borderRadius: 6, border: `1px solid ${SA.border}`, background: SA.inset, color: SA.text, fontSize: 12, cursor: 'pointer' };
 
 // Typeahead over commitments, goals, partners, companies, targets and employers, grouped.
-// onChange(type, id) - both null clears the link.
-export default function LinkPicker({ link, links, onChange, disabled, taskText, placeholder = 'Commitment, goal, partner, company or employer', empty = '🔗 Link' }) {
-  const [editing, setEditing] = useState(false);
+// onChange(type, id) - both null clears the link. inline: the search shows at once and closing it calls onCancel
+// (facade-v1 T7: the Link ▾ popover holds it).
+export default function LinkPicker({ link, links, onChange, disabled, taskText, placeholder = 'Commitment, goal, partner, company or employer', empty = '🔗 Link', inline = false, onCancel }) {
+  const [editing, setEditing] = useState(inline);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listId = useId();
   const groups = filterLinkOptions(links.options, query);
   const flat = groups.flatMap(g => g.items.map(o => ({ type: g.type, ...o })));
-  const close = () => { setEditing(false); setQuery(''); setActive(0); };
+  const close = () => { if (inline) { onCancel?.(); return; } setEditing(false); setQuery(''); setActive(0); };
   const pick = o => { close(); onChange(o.type, o.id); };
   const what = taskText ? ` for ${taskText}` : '';
 
@@ -37,7 +38,7 @@ export default function LinkPicker({ link, links, onChange, disabled, taskText, 
   }
 
   const onKey = e => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key === 'Escape') { if (inline) return; e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(i + 1, flat.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (flat[active]) pick(flat[active]); }
@@ -46,7 +47,7 @@ export default function LinkPicker({ link, links, onChange, disabled, taskText, 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
       <input autoFocus value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKey}
-        onBlur={e => { if (!e.currentTarget.parentElement.contains(e.relatedTarget)) close(); }}
+        onBlur={e => { if (!inline && !e.currentTarget.parentElement.contains(e.relatedTarget)) close(); }}
         role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={flat[active] ? `${listId}-${active}` : undefined}
         aria-label={`Search what to link${what}`} placeholder={placeholder}
         style={{ ...saSans, fontSize: 13, height: 34, boxSizing: 'border-box', background: SA.inset, border: `1px solid ${SA.accent}`, borderRadius: 8, color: SA.text, padding: '0 10px' }} />

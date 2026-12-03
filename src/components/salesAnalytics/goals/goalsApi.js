@@ -294,7 +294,8 @@ export const goalsApi = {
   runCompanyResearch: (id, type, recordId) => call(id, `/company/${type}/${recordId}/research`, { method: 'POST' }),
   checkCompanyApollo: (id, type, recordId) => call(id, `/company/${type}/${recordId}/apollo-check`, { method: 'POST' }),
   // REV5 - what counterparts owe us (kind 'waiting' rows; open ones only). No partnerId = every partner.
-  // Got it = updateWeekGoal { status: 'done' }; nudge = our own to-do, due today, owned by the clicker.
+  // Got it = updateWeekGoal { status: 'done' }; + Follow-up to-do (the nudge route) = our own to-do, due today, owned by the clicker.
+  followUpWaiting: (id, wid) => call(id, `/waiting/${wid}/nudge`, { method: 'POST', body: {} }),
   waitingRows: (id, partnerId) => call(id, `/tasks?${q({ link_type: 'partner', link_id: partnerId, kind: 'waiting' })}`).then(d => d.tasks.filter(t => t.status === 'open')),
 
   createStep: (id, goalId, body) => call(id, `/week/${goalId}/steps`, { method: 'POST', body }).then(d => d.step),

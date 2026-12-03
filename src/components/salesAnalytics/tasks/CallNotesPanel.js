@@ -13,6 +13,7 @@ import IntakeInsights from './IntakeInsights';
 import LeadListPanel from './LeadListPanel';
 import CallAbout from './CallAbout';
 import Segmented from '../../../ui/Segmented';
+import { PaidDot, LiveDot, PAID_WORDS } from '../../../ui/kit2';
 
 // call-notes-to-tasks-v1 - paste or upload call notes, review what the AI
 // proposes, create the ones kept. call-notes-targets-v1 REV3 ("Intake"): any
@@ -204,7 +205,7 @@ export default function CallNotesPanel({ businessId, members, lookup, links, onC
             <b style={{ fontWeight: 600, color: SA.text }}>{stored.title || 'Call notes'} · {md(stored.call_date)}</b>
             {stored.accepted_at
               ? <span style={{ color: SA.soft }}>These notes were already reviewed and accepted.</span>
-              : <span style={{ color: SA.soft }}>These notes are stored and have not been read yet. Extract makes the proposal - one AI call, under today’s cap. Nothing is saved until Accept.</span>}
+              : <span style={{ color: SA.soft }}>Nothing has been taken from these notes. Extract reads them once and proposes to-dos, companies and touches for you to accept - one Claude call, under today’s cap. Nothing is saved until Accept.</span>}
           </div>
         )}
         {!reviewing && storedId && stored && (
@@ -330,10 +331,13 @@ export default function CallNotesPanel({ businessId, members, lookup, links, onC
           </>
         ) : (
           <>
-            {busy && <span role="status" style={{ fontSize: 13, color: SA.muted }}>{busy === 'load' ? 'Opening the notes…' : busy === 'about' ? 'Saving…' : 'Reading the notes - about 20 seconds…'}</span>}
+            {busy && (busy === 'extract'
+              ? <span role="status" style={{ fontSize: 13, color: SA.muted, display: 'inline-flex', alignItems: 'center', gap: 10 }} data-extracting><LiveDot /><span><b style={{ color: SA.text }}>Extracting…</b> · one Claude call, about 20 seconds</span></span>
+              : <span role="status" style={{ fontSize: 13, color: SA.muted }}>{busy === 'load' ? 'Opening the notes…' : 'Saving…'}</span>)}
+            {/* facade-v1 T4: the call is spent here, on this click (or on the Today row's Extract), never on opening */}
             {storedId
-              ? stored && !stored.accepted_at && <Btn primary style={{ marginLeft: 'auto' }} disabled={!!busy} onClick={() => extract()}>Extract</Btn>
-              : <Btn primary style={{ marginLeft: 'auto' }} disabled={!text.trim() || text.length > MAX_CHARS || !!busy || !!result?.duplicate || !!twin} onClick={() => extract()}>Read notes</Btn>}
+              ? stored && !stored.accepted_at && <Btn primary style={{ marginLeft: 'auto' }} disabled={!!busy} onClick={() => extract()} aria-label={`Extract, ${PAID_WORDS}`} data-extract>Extract <PaidDot /></Btn>
+              : <Btn primary style={{ marginLeft: 'auto' }} disabled={!text.trim() || text.length > MAX_CHARS || !!busy || !!result?.duplicate || !!twin} onClick={() => extract()} aria-label={`Read notes, ${PAID_WORDS}`}>Read notes <PaidDot /></Btn>}
           </>
         )}
       </footer>

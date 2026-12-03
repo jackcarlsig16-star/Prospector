@@ -19,16 +19,26 @@ export default function Popover({ anchorRef, label, role = 'dialog', onClose, co
     setPos({ left, top });
   }, [anchorRef, compact, align, width, gap]);
   useLayoutEffect(() => { place(); }, [place]);
+  // focus moves in once the popover is placed: a hidden element can't take focus (Stage 2 found Esc then reaching the
+  // fixture underneath, with focus still on the opener)
+  const placed = compact || !!pos;
+  const focused = useRef(false);
   useEffect(() => {
+    if (!placed || focused.current) return;
+    focused.current = true;
     const first = roving ? ref.current?.querySelector(`[aria-selected=true], ${roving}`) : ref.current?.querySelector('input, textarea, select, button');
     first?.focus();
+  }, [placed, roving]);
+  useEffect(() => {
     const out = e => { if (!ref.current?.contains(e.target) && !anchorRef?.current?.contains(e.target)) closeRef.current(false); };
+    // capture phase on window, like the Modal: the Escape is the popover's alone, wherever focus is
+    const esc = e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); closeRef.current(true); anchorRef?.current?.focus(); };
     document.addEventListener('mousedown', out);
+    window.addEventListener('keydown', esc, true);
     window.addEventListener('resize', place);
-    return () => { document.removeEventListener('mousedown', out); window.removeEventListener('resize', place); };
-  }, [roving, anchorRef, place]);
+    return () => { document.removeEventListener('mousedown', out); window.removeEventListener('keydown', esc, true); window.removeEventListener('resize', place); };
+  }, [anchorRef, place]);
   const onKeyDown = e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.nativeEvent?.stopImmediatePropagation?.(); onClose(true); anchorRef?.current?.focus(); return; }
     if (!roving || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
     const rows = [...ref.current.querySelectorAll(roving)], i = rows.indexOf(document.activeElement);
     e.preventDefault();

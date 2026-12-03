@@ -4,7 +4,8 @@ import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
 import { labelStyle, numStyle, h3Style, inputStyle, ErrorNote } from '../goalsUi';
 import Button from '../../../../ui/Button';
 import StatusPill from '../../../../ui/StatusPill';
-import ComposePanel from '../priorities/ComposePanel';
+import WriteEmail from '../compose/WriteEmail';
+import { PaidDot, PAID_WORDS } from '../../../../ui/kit2';
 import { exportWidgetCsv } from '../../exportCsv';
 import { laWeekStart } from '../../periods';
 import { num, md, plural, TYPE_WORD, GAP_CSV } from './funnelText';
@@ -81,7 +82,7 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
     if (kind === 'visited_untouched') return r.id ? (
       <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
         <Button size="sm" disabled={!!busy} aria-label={`Add a to-do for ${r.name}`} onClick={() => addTodo(r)}>Add to-do</Button>
-        <Button size="sm" variant="tertiary" aria-label={`Draft an email to ${r.name}`} onClick={() => setCompose({ type: r.type, id: r.id, name: r.name, key: `${r.type}-${r.id}` })}>Draft email</Button>
+        <Button size="sm" variant="tertiary" aria-label={`Draft an email to ${r.name}, ${PAID_WORDS}`} onClick={() => setCompose({ type: r.type, id: r.id, name: r.name })}>Draft email <PaidDot /></Button>
       </span>
     ) : <Button size="sm" disabled={!!busy} aria-label={`Add ${r.name} as a record`} onClick={() => addRecord(r)}>Add record</Button>;
     return null;
@@ -153,7 +154,7 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
         </div>
       )}
       {list.length > SHOWN && <button type="button" className="ui-link" style={{ fontSize: 13, alignSelf: 'flex-start' }} onClick={() => setAll(a => !a)}>{all ? `Show the first ${SHOWN}` : `Show all ${num(list.length)}`}</button>}
-      {compose && <ComposePanel businessId={businessId} row={compose} onClose={() => setCompose(null)} onToast={t => setNote(t.text)} />}
+      {compose && <WriteEmail businessId={businessId} target={{ kind: 'compose', ...compose }} onClose={() => setCompose(null)} />}
     </section>
   );
 }

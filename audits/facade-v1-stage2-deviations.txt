@@ -1,0 +1,35 @@
+facade-v1 Stage 2 (Today) - board vs build, full page, 1440 / 390. Dec 3, 2026.
+Shots: .screenshots/facade-v1/stage2/sidebyside-{Today,TodayTasks,TodayPhone}.png (read-only run 38/38, real HomeLover data).
+Boards: specs/design/facade-v1/today/*.dc.html. Boards hold Dec 2 placeholder rows; the build holds Dec 3 live rows, so
+row text, counts and dates differ by data and are not listed.
+
+NOT COMPARED (paid checks NOT RUN - Anthropic credits, rulings 0930)
+ 1 TodayWriteEmail (A ready / B drafting / C the guard): board only. The build's drafting state was shot in the stopped
+   paid run (write-drafting-1440.png, Drafting... + Esc held: PASS), but ready + guard need a landed draft.
+ 2 TodayTasks E "Extracting..." and the extract review: not shot (paid). The free Review modal is shot (review-1440).
+ 3 TodayPhone Write email bottom sheet: not shot (paid).
+
+DEVIATIONS
+ 4 "This week's five" band (board C): absent in the build because no five is set this week - the board's rule is "only
+   when it holds something". Not a defect; will show once a five is set.
+ 5 Section headings ("Due and overdue", "Pinned or P1 company"): kit 19 px vs board 15 px - left for Stage 5 (rulings
+   0750 #4).
+ 6 Left nav: the build lists Settings under Pipeline at the top; the board parks Settings at the bottom. Shell (Stage 0),
+   not touched in Stage 2.
+ 7 Tasks fixture at 380: the Whose segmented (Me · Cyrus · Self · Marina · Team · Unassigned) wraps "Unassigned" to a
+   second line; the board's four segments fit on one. Live member count, not a layout bug - flagged for Stage 5.
+ 8 Tasks fixture header: build "Tasks 71" (plain count) vs board "Tasks ⓘ". Count kept (= the nav's Today badge, checked).
+ 9 Tasks fixture body: Jack's Me list holds 1 to-do this week, so the board's Overdue group + an expanded row (Owner ▾ /
+   Due ▾ / Link ▾, steps, Open in Today ▸ / Drop) do not appear in the full-page shot. The expanded row is checked by the
+   run (PASS: popovers, no native inputs), just not in this PNG.
+10 today-1440: the Source: All ▾ button carries a focus ring - left by the run's Source popover check, not a resting
+   state.
+11 Quick capture (board C) vs capture-guard-1440: the build shows the guard row "Not saved yet. Save it, or Discard. ·
+   Save · Discard · Keep editing" - the shot is taken mid-guard on purpose; the board shows the resting modal.
+12 Review modal (board E shows the un-extracted card with "Extract ●"): the build shot is a note already extracted, so
+   it shows the full review (summary, This call is about, Companies mentioned, Decisions). The un-extracted copy and
+   the paid Extract button are covered by the Jest suite (CallNotesPanel).
+13 tasks-390: the full-page capture lets the Today list run on below the fixed sheet (FULL style frees the scroll
+   container). A capture artifact; on the phone the sheet covers the screen with Back.
+14 Viewer (viewer-today-1440): the "View only" pill sits top right of the page; the board has no viewer frame. Verbs,
+   checks, ⋯ and "+ To-do" are all gone (PASS).

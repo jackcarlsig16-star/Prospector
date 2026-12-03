@@ -11,9 +11,9 @@ jest.mock('../salesAnalytics/goals/goalsApi', () => ({ goalsApi: {
   members: () => Promise.resolve([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }, { user_id: 'u2', name: 'Bo Member', color: '#C97626' }]),
   copyBundle: () => Promise.resolve('# Cloudflare — employer\n\n## Ask\n'),
 } }));
-jest.mock('../salesAnalytics/goals/priorities/ComposePanel', () => ({ row, onClose, onToast }) => (
-  <div role="dialog" aria-label={`Write email · ${row.name}`} data-to={row.to || ''}>
-    <button type="button" onClick={() => onToast({ text: 'Draft copied' })}>Copy</button><button type="button" onClick={onClose}>Close draft</button>
+jest.mock('../salesAnalytics/goals/compose/WriteEmail', () => ({ target: row, onClose }) => (
+  <div role="dialog" aria-label={`Write email · ${row.name}`} data-to={row.to || ''} data-kind={row.kind}>
+    <button type="button" onClick={onClose}>Close draft</button>
   </div>
 ));
 
@@ -102,7 +102,7 @@ test.each(CASES)('%s row · %s (%s) ends in a visible line, scrolled into view',
   else if (id === 'draft') {
     expect(block.querySelector('[data-scout-note="opened"]').textContent).toBe('Opened Write email for Cloudflare · address it to Dana Mayer');
     expect(screen.getByRole('dialog', { name: 'Write email · Cloudflare' }).getAttribute('data-to')).toBe('Dana Mayer');
-    expect(screen.getByRole('dialog', { name: 'Write email · Cloudflare' }).closest('.sa-theme.ui-theme-dark')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Write email · Cloudflare' }).dataset.kind).toBe('compose');
     expect(clip).toHaveLength(0);
   } else if (id === 'bundle') {
     expect(block.querySelector('[data-scout-note="copied"]').textContent).toBe(bundleLine('Dana Mayer', clip[0].length));
@@ -167,6 +167,7 @@ test('a person with no company record: Copy draft bundle copies the person\'s ow
   replies.plan = () => json(200, { verb: 'draft', ...OPENS.draft });
   type(input, 'draft an email to Dana Mayer');
   await waitFor(() => expect(screen.getByRole('dialog', { name: 'Write email · Cloudflare' })).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-  expect(container.querySelector('[data-scout-toast]').textContent).toBe('Draft copied');
+  // facade-v1 T1: Scout opens the ONE Write email modal (its copy line is the shell's one toast, not Scout's own)
+  expect(screen.getByRole('dialog', { name: 'Write email · Cloudflare' }).dataset.kind).toBe('compose');
+  expect(container.querySelector('[data-scout-toast]')).toBeNull();
 });

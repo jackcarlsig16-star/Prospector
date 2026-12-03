@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today — phone, list + Write email sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;height:34px;border-bottom:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;padding-right:10px}
+.t td{height:42px;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;padding-right:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.t td.task{color:#E9ECF0}
+.t tr.g td{height:36px;color:#E9ECF0;font-weight:600;border-top:1px solid rgba(120,130,144,.42)}
+.chk{display:inline-block;width:18px;height:18px;border-radius:999px;border:1.5px solid #A8B2C0}
+.sv{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 12.5px Geist,sans-serif;white-space:nowrap}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.dim{opacity:.38}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px;padding:0 18px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+</style>
+</helmet>
+<div style="width:390px;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+  <div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:2px solid #E2418A"><span class="av">H</span><b style="flex:1">HomeLover</b><button class="btn" style="height:44px;min-width:44px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> <b>[53]</b></button><span class="pri" style="height:40px;width:40px;padding:0;justify-content:center">＋</span></div>
+  <div style="padding:20px 16px">
+    <span style="display:flex;gap:8px;align-items:center"><span class="eb" style="color:#EE6FA8">Today</span><span class="tag">Mine</span></span>
+    <h1 style="margin:8px 0 6px;font-size:30px;font-weight:600;letter-spacing:-.03em">Wed, Dec 2</h1>
+    <div class="mono num">185 of 390 open · ranked for you ⓘ</div>
+    <div style="display:flex;gap:8px;margin-top:12px;overflow:hidden"><button class="btn" style="height:40px">Mine 185</button><button class="btn" style="height:40px">Overdue <b class="gap">51</b></button><button class="btn" style="height:40px">Filters ▾</button><button class="btn" style="height:40px">Tasks ▸</button></div>
+    <div class="sec" style="margin-top:20px"><h3 style="margin:0;font-size:15px">Due and overdue <span class="mono num">63</span></h3></div>
+    <div class="fade"></div>
+    <div class="hl" style="padding:12px 0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;gap:10px"><span class="mono">12</span><span style="color:#E9ECF0;font-weight:500">Reply to Clayton Flotz</span></div>
+  <div class="mono" style="margin-left:26px">Powerhouse Gym · Clayton Flotz · Jack · <span class="bad">12 d late</span></div>
+  <div style="display:flex;gap:8px;margin-left:26px"><span class="sv" style="height:44px;flex:1;justify-content:center">✺ Draft reply <i class="paid"></i></span><button class="btn" style="height:44px;width:84px;justify-content:center">Done</button><button class="btn" style="height:44px;width:44px;justify-content:center">⋯</button></div>
+</div><div class="hl" style="padding:12px 0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;gap:10px"><span class="mono">13</span><span style="color:#E9ECF0;font-weight:500">Reply to Samuel Courtnell</span></div>
+  <div class="mono" style="margin-left:26px">Enterprise · Samuel Courtnell · Jack · <span class="bad">12 d late</span></div>
+  <div style="display:flex;gap:8px;margin-left:26px"><span class="sv" style="height:44px;flex:1;justify-content:center">✺ Draft reply <i class="paid"></i></span><button class="btn" style="height:44px;width:84px;justify-content:center">Done</button><button class="btn" style="height:44px;width:44px;justify-content:center">⋯</button></div>
+</div><div class="hl" style="padding:12px 0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;gap:10px"><span class="mono">4</span><span style="color:#E9ECF0;font-weight:500">Call notes not read yet · Impromptu Zoom Meeting · Nov 23</span></div>
+  <div class="mono" style="margin-left:26px">— · Jack · —</div>
+  <div style="display:flex;gap:8px;margin-left:26px"><span class="sv" style="height:44px;flex:1;justify-content:center">✺ Extract <i class="paid"></i></span><button class="btn" style="height:44px;width:84px;justify-content:center">Done</button><button class="btn" style="height:44px;width:44px;justify-content:center">⋯</button></div>
+</div><div class="hl" style="padding:12px 0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;gap:10px"><span class="mono">1</span><span style="color:#E9ECF0;font-weight:500">Review call notes · Impromptu Zoom Meeting · Dec 2</span></div>
+  <div class="mono" style="margin-left:26px">— · Jack · —</div>
+  <div style="display:flex;gap:8px;margin-left:26px"><span class="sv" style="height:44px;flex:1;justify-content:center">✺ Review </span><button class="btn" style="height:44px;width:84px;justify-content:center">Done</button><button class="btn" style="height:44px;width:44px;justify-content:center">⋯</button></div>
+</div>
+  </div>
+  <div style="height:24px;background:#12161B;border-top:1px solid rgba(120,130,144,.42);border-bottom:1px solid rgba(120,130,144,.42)" class="mono">&nbsp; ↓ the Write email sheet (opened from Draft reply)</div>
+  <div style="min-height:844px;display:flex;flex-direction:column;background:#12161B">
+    <div class="fh" style="padding:0 12px 0 16px;min-height:56px"><h2 style="font-size:16px">Write email</h2><span class="x" style="width:44px;height:44px">✕</span></div>
+    <div class="fade" style="margin:0 16px 12px"></div>
+    <div class="mono" style="padding:0 16px 10px">Reply to Clayton Flotz · Powerhouse Gym</div>
+    <div class="fld" style="padding:0 16px"><span class="eb">Subject</span><div class="in">[Re: subject]</div></div>
+    <div class="fld" style="padding:0 16px;margin-top:12px"><span class="eb">Body</span><div class="in" style="height:300px;color:#C9D0D9">[The draft, edited in place …]</div></div>
+    <div style="display:flex;gap:8px;padding:12px 16px 0"><button class="btn" style="height:40px">Shorter <i class="paid"></i></button><button class="btn" style="height:40px">Warmer <i class="paid"></i></button><button class="btn" style="height:40px">Try again <i class="paid"></i></button></div>
+    <div class="guard" style="margin-top:16px;padding:12px 16px"><span style="flex:1;min-width:200px"><b style="color:#E9ECF0">This draft isn't kept anywhere.</b> Copy it, or Discard.</span><button class="btn" style="height:40px">Copy</button><button class="btn" style="height:40px">Discard</button><a class="lnk">Keep editing</a></div>
+    <div class="mono" style="padding:10px 16px 20px;line-height:1.5">Shown after ✕ on an edited draft (the built modal is a full sheet on a phone). Without edits ✕ just closes. Footer when no guard: Open in mail app · Copy · Copy + mark done (44 px).</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

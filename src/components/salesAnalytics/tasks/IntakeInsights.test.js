@@ -22,7 +22,7 @@ test('"From these notes": Track (already tracked starts unticked) · Optimize ·
   goalsApi.createFromCallNotes.mockResolvedValue({ goals: [], note: { id: 'n1' } });
   render(<CallNotesPanel businessId="b1" members={[]} lookup={() => ({ first: 'x', color: '#888' })} links={links} onClose={jest.fn()} onCreated={jest.fn()} onShowCalls={jest.fn()} />);
   fireEvent.change(screen.getByLabelText('Call notes'), { target: { value: 'Brad: most come from Chicago.' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   const sec = await screen.findByRole('region', { name: 'From these notes' });
   expect([...sec.querySelectorAll('[data-insight-group]')].map(g => g.textContent)).toEqual(['Track · 2', 'Optimize · 1', 'Channel links · 1']);
   expect(sec).toHaveTextContent('Already tracked: Referring office');

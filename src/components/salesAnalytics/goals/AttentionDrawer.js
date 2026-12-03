@@ -97,7 +97,7 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
   };
   const go = target => {
     setOpen(false);
-    if (target === 'tasks') openTasks({ link: null, filter: 'me' });
+    if (target === 'tasks') openTasks({ link: null, filter: 'me', view: 'overdue' });
     else if (target === 'waiting') openTasks({ link: null, filter: 'team', view: 'waiting' });
     else if (target === 'funnel') onNav('dashboard', 'funnel');
     else if (target === 'context') onNav('settings', 'company-context');

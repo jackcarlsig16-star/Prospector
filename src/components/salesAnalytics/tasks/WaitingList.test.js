@@ -6,8 +6,8 @@ import { buildTimeline } from '../goals/partners/activityTimeline';
 import { tasksSummary } from '../goals/partners/PartnerDetails';
 
 // call-notes-targets-v1 REV5 - what counterparts owe us: Got it closes the
-// row, Nudge makes our own to-do; a Viewer sees the list with no buttons.
-jest.mock('../goals/goalsApi', () => ({ goalsApi: { updateWeekGoal: jest.fn() } }));
+// row, + Follow-up to-do makes our own to-do; a Viewer sees the list with no buttons.
+jest.mock('../goals/goalsApi', () => ({ goalsApi: { updateWeekGoal: jest.fn(), followUpWaiting: jest.fn() } }));
 jest.mock('../periods', () => ({ laDateString: () => '2026-10-25' }));
 
 const ROWS = [
@@ -16,7 +16,7 @@ const ROWS = [
 ];
 beforeEach(() => { goalsApi.updateWeekGoal.mockResolvedValue({}); });
 
-test('rows sort by due date, show who · partner · what · due (late in words); Got it = status done; no Nudge button (it sent nothing)', async () => {
+test('rows sort by due date, show who · partner · what · due (late in words); Got it = status done; no "Nudge" (T5: it is "+ Follow-up to-do", an honest label)', async () => {
   const onChanged = jest.fn();
   render(<WaitingList businessId="b1" rows={ROWS} partnerName={() => 'Equifax'} canEdit onChanged={onChanged} />);
   const items = screen.getAllByRole('listitem');
@@ -63,4 +63,16 @@ test('timeline: a decision note carries the Decision chip and reads as itself; a
 test('Tasks drawer summary counts waiting-on separately from our to-dos', () => {
   expect(tasksSummary([], () => [], '2026-10-25', 4)).toBe('none this week · waiting on them 4');
   expect(tasksSummary([], () => [], '2026-10-25', 0)).toBe('none this week');
+});
+
+// facade-v1 T5: "+ Follow-up to-do" (was "Nudge →") writes OUR to-do through the nudge route, once; it says so.
+test('+ Follow-up to-do adds our own to-do through the existing route, then says so and stays done', async () => {
+  goalsApi.followUpWaiting.mockResolvedValue({ todo: { id: 'n1' } });
+  const onChanged = jest.fn();
+  render(<WaitingList businessId="b1" rows={ROWS} partnerName={() => 'Equifax'} canEdit onChanged={onChanged} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add a follow-up to-do: Priya - Share the API docs' }));
+  await waitFor(() => expect(goalsApi.followUpWaiting).toHaveBeenCalledWith('b1', 'w1'));
+  expect(await screen.findByText('Follow-up to-do added for today')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add a follow-up to-do: Priya - Share the API docs' })).toBeDisabled();
+  expect(onChanged).toHaveBeenCalled();
 });

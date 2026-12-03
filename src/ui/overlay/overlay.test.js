@@ -225,3 +225,64 @@ test('the one toast: a polite status; Undo runs once and clears it; a new one re
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
   expect(container.querySelector('[data-ui-toast]')).toBeNull();
 });
+
+// facade-v1 Stage 2 - a popover inside a modal or a fixture takes its own Esc first, wherever focus is; the draft guard.
+test('Esc with a popover open closes the popover only - not the modal under it, not the fixture', () => {
+  function Both() {
+    const ref = useRef(null);
+    const [pop, setPop] = useState(true);
+    const [modal, setModal] = useState(true);
+    return modal && (
+      <Modal label="Quick capture" onClose={() => setModal(false)}>
+        <button ref={ref} type="button">opener</button>
+        {pop && <Popover anchorRef={ref} label="Due" onClose={() => setPop(false)}><button type="button">Tomorrow</button></Popover>}
+      </Modal>
+    );
+  }
+  render(<Both />);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Due' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Quick capture' })).toBeInTheDocument();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Quick capture' })).toBeNull();
+});
+
+test('T2: the draft guard - Copy where Save sits, its own words; a form-raised ask shows the guard in the footer and Discard runs the ask', () => {
+  const onCopy = jest.fn(), onClose = jest.fn(), onDiscard = jest.fn();
+  const { rerender } = render(<Modal label="Write email" dirty onCopy={onCopy} onClose={onClose} footer={<span>foot</span>}><textarea aria-label="Body" data-guard-focus /></Modal>);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  const guard = screen.getByRole('alertdialog', { name: 'Draft not kept' });
+  expect(guard).toHaveTextContent("This draft isn't kept anywhere. Copy it, or Discard.");
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+  expect(onCopy).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByLabelText('Body')).toHaveFocus();
+  rerender(<Modal label="Write email" onCopy={onCopy} onClose={onClose} ask={{ onDiscard }} footer={<span>foot</span>}><textarea aria-label="Body" /></Modal>);
+  expect(screen.queryByText('foot')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('hold: while a paid call lands, Esc and the backdrop do nothing; Close still closes', () => {
+  const onClose = jest.fn();
+  render(<Modal label="Write email" hold onClose={onClose}><p>Drafting…</p></Modal>);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  fireEvent.mouseDown(document.querySelector('[data-ui-modal-scrim]'));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Write email' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('a rewrite asked while the close guard is up: the guard becomes the rewrite\'s - Discard runs it and closes nothing', () => {
+  const onClose = jest.fn(), onDiscard = jest.fn();
+  const { rerender } = render(<Modal label="Write email" dirty onCopy={jest.fn()} onClose={onClose}><textarea aria-label="Body" /></Modal>);
+  fireEvent.mouseDown(document.querySelector('[data-ui-modal-scrim]'));
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  rerender(<Modal label="Write email" dirty onCopy={jest.fn()} onClose={onClose} ask={{ onDiscard }}><textarea aria-label="Body" /></Modal>);
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+});

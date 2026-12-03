@@ -35,7 +35,7 @@ test('nothing is written until Create; only ticked, edited proposals are sent', 
   setup({ onCreated });
   fireEvent.change(screen.getByLabelText('Call title'), { target: { value: 'Weekly sync' } });
   paste('Jack will send the BenefitHub deck. Cyrus to call Brad by Friday.');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   await screen.findByText('Decided A');
   expect(goalsApi.extractCallNotes).toHaveBeenCalledWith('b1', expect.objectContaining({ title: 'Weekly sync' }));
   expect(goalsApi.createFromCallNotes).not.toHaveBeenCalled();
@@ -67,9 +67,9 @@ test('notes pasted before: says so, offers the earlier tasks, no Find', async ()
   const onShowCalls = jest.fn();
   setup({ onShowCalls });
   paste('same notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   expect(await screen.findByText(/already pasted as “Weekly sync” for the call on Oct 6 - 3 tasks came from them/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Read notes' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Read notes, uses a Claude call' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Show tasks from calls' }));
   expect(onShowCalls).toHaveBeenCalled();
   expect(goalsApi.createFromCallNotes).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ test('a server error shows and keeps the review', async () => {
   goalsApi.createFromCallNotes.mockRejectedValue(new Error('This week is finalized - reopen it to edit'));
   setup();
   paste('notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Accept 1' }));
   expect(await screen.findByText('This week is finalized - reopen it to edit')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Accept 1' })).toBeEnabled();
@@ -92,7 +92,7 @@ test('summary reaches report §1 only on click, as one draft line for this week'
   setup();
   fireEvent.change(screen.getByLabelText('Call title'), { target: { value: 'Weekly sync' } });
   paste('notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   await screen.findByText('Decided A.');
   expect(goalsApi.appendToSection).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Add to report §1' }));
@@ -108,7 +108,7 @@ test('a finalized week says so and the button stays', async () => {
   goalsApi.appendToSection.mockRejectedValue(new Error('This week is finalized - reopen it to edit'));
   setup();
   paste('notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Add to report §1' }));
   expect(await screen.findByText('This week is finalized - reopen it to edit')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add to report §1' })).toBeEnabled();
@@ -149,7 +149,7 @@ test('Intake: five sections in order; only ticked rows are sent; rows on a skipp
   fireEvent.change(screen.getByLabelText('What these notes are'), { target: { value: 'partner_update' } });
   fireEvent.change(screen.getByLabelText('Source label'), { target: { value: 'Brad weekly 10/13' } });
   paste('notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   await screen.findByRole('region', { name: 'Companies mentioned' });
   expect(goalsApi.extractCallNotes).toHaveBeenCalledWith('b1', expect.objectContaining({ source_type: 'partner_update', source_label: 'Brad weekly 10/13' }));
   expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).slice(1)).toEqual(['Companies mentioned', 'People', 'Touches', 'Tasks', 'Ownership & intel']);
@@ -194,7 +194,7 @@ test('review: Decisions · Waiting on them · Terms · Next meeting after Touche
   goalsApi.createFromCallNotes.mockResolvedValue({ goals: [], note: { id: 'n1' } });
   setup();
   paste('Equifax sync notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   await screen.findByText('Pilot agreed');
   expect(screen.getByRole('note')).toHaveTextContent('⚠ Another note on Equifax was accepted 42 min ago (5 to-dos, 3 events)');
   const order = [...document.querySelectorAll('section[aria-label]')].map(s => s.getAttribute('aria-label'));
@@ -228,7 +228,7 @@ test('Intake: referred_by shows as editable fields on a new target, edits ride w
   goalsApi.createFromCallNotes.mockResolvedValue({ goals: [], note: { id: 'n3', title: null }, targets: [] });
   setup();
   paste('notes');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   await screen.findByRole('region', { name: 'Companies mentioned' });
   expect(screen.getByLabelText('Person who referred Lockton')).toHaveValue('Brad');
   expect(screen.getByText('✓ in Pipeline')).toBeInTheDocument();
@@ -278,13 +278,13 @@ test('noteId: the panel opens AT the review of the stored note - no paste box, n
 test('noteId with no extract yet: one button, Extract; past the cap the reason shows and the button stays; an accepted note says so', async () => {
   goalsApi.reviewCallNote.mockResolvedValue({ note: NOTE, needs_extract: true });
   const { unmount } = setup({ noteId: 'n9' });
-  await screen.findByText(/have not been read yet\. Extract makes the proposal - one AI call/);
+  await screen.findByText(/Nothing has been taken from these notes\. Extract reads them once .* one Claude call/);
   expect(fathomApi.extractNote).not.toHaveBeenCalled();
   fathomApi.extractNote.mockRejectedValueOnce(new Error('Today’s extractions for this workspace are used - an Owner can raise the daily cap'));
-  fireEvent.click(screen.getByRole('button', { name: 'Extract' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Extract, uses a Claude call' }));
   await screen.findByText(/an Owner can raise the daily cap/);
   fathomApi.extractNote.mockResolvedValue(REVIEW);
-  fireEvent.click(screen.getByRole('button', { name: 'Extract' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Extract, uses a Claude call' }));
   await screen.findByText('Pilot agreed');
   expect(fathomApi.extractNote).toHaveBeenLastCalledWith('b1', 'n9');
   unmount();
@@ -304,10 +304,10 @@ test('paste: the same text as a Fathom note warns with the note to open instead;
   goalsApi.extractCallNotes.mockResolvedValueOnce({ fathom_match: { id: 'n9', title: 'Northwind weekly', call_date: '2026-11-20', accepted: false, fathom_url: null } });
   setup();
   paste('## Decisions - Northwind will pilot in January');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   const warn = await screen.findByText('Same text as the Fathom note ‘Northwind weekly’ (Nov 20) — open it instead.');
   expect(warn.closest('[data-fathom-twin]')).toHaveAttribute('role', 'status');
-  expect(screen.getByRole('button', { name: 'Read notes' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Read notes, uses a Claude call' })).toBeDisabled();
   goalsApi.extractCallNotes.mockResolvedValueOnce({ call_date: '2026-11-20', summary: ['From the paste'], tasks: [proposal('Typed task')] });
   fireEvent.click(screen.getByRole('button', { name: 'Read these notes anyway' }));
   await screen.findByText('From the paste');
@@ -320,7 +320,7 @@ test('paste warning → Open the Fathom note: the panel turns into that note’s
   goalsApi.reviewCallNote.mockResolvedValue(REVIEW);
   setup();
   paste('same words');
-  fireEvent.click(screen.getByRole('button', { name: 'Read notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read notes, uses a Claude call' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Open the Fathom note' }));
   await screen.findByText('Pilot agreed');
   expect(goalsApi.reviewCallNote).toHaveBeenCalledWith('b1', 'n9');

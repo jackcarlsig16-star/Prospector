@@ -11,6 +11,7 @@ import { OwnerChip } from '../FlowChips';
 import { FIT_WORD, DEPRIORITIZE_REASON_WORD } from '../../../../constants/fitLevels';
 import { STAGE_LABELS } from '../../pipelineStages';
 import { PIPELINE_STATUSES } from '../../../../constants/partnerPipeline';
+import { PaidDot } from '../../../../ui/kit2';
 
 // homelover-flow-v1 F5 (mockup B) - the Map's quick menu follows the flow. Header: name · NEW today · "Visitor · n
 // visits · n people · top page · Fit <level> <score>" · owner chip. CLAIM IT (Me · each member) while nobody owns it;
@@ -95,7 +96,6 @@ export default function QuickMenu({ businessId, row, members, meId, canEdit, com
   const oc = ownerChip({ ownerUserId: row.owner_user_id, ownerTeam: row.owner_team, coOwnerName: row.co_owner_name, members, meId });
   const lockTitle = locked ? LOCK_REASON : undefined;
   const disabled = id => busy === id || (locked && TOUCHING.has(id));
-  const composeLabel = compose ? `Write email · ${compose.cost_estimate_usd != null ? `~$${Number(compose.cost_estimate_usd).toFixed(2)}` : '—'} · ${compose.used}/${compose.max} today` : 'Write email';
   const composeCapped = !!compose && compose.used >= compose.max;
   const label = { display: 'block', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: SA.muted, fontFamily: "'Geist Mono', ui-monospace, monospace" };
   return (
@@ -137,7 +137,7 @@ export default function QuickMenu({ businessId, row, members, meId, canEdit, com
       {sheet === 'they-replied' && <TheyRepliedForm businessId={businessId} row={rec} expect={row.stage} onDone={() => setSheet(null)} onCancel={() => setSheet(null)} onToast={onToast} onChanged={onChanged} onPatch={() => {}} />}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={btn} onClick={onBrief}>Brief</button>
-        {canEdit && <button type="button" className={btn} disabled={locked || composeCapped} aria-disabled={locked || composeCapped} title={lockTitle || (composeCapped ? 'Daily Write email cap reached' : 'One Claude call, never sends')} onClick={onCompose}>{composeLabel}</button>}
+        {canEdit && <button type="button" className={btn} disabled={locked || composeCapped} aria-disabled={locked || composeCapped} title={lockTitle || (composeCapped ? 'Daily Write email cap reached' : `One Claude call, never sends${compose ? ` · ${compose.used}/${compose.max} today` : ''}`)} onClick={onCompose}>Write email <PaidDot /></button>}
         <span style={{ fontSize: 11, color: SA.muted }}>Every action: Activity row + Undo 10 s</span>
       </div>
     </div>

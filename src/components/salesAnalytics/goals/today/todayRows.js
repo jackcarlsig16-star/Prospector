@@ -16,7 +16,10 @@ export const SOURCE = {
 };
 export const SOURCE_IDS = Object.keys(SOURCE);
 // review / extract belong to a stored call note's row (fathom-notes-v1 F7): they open the Intake review, not the work panel.
-export const VERB_LABEL = { draft_reply: 'Draft reply', prep_call: 'Prep call', draft_email: 'Draft email', find_people: 'Find people', next_steps: 'Next steps', review: 'Review', extract: 'Extract' };
+export const VERB_LABEL = { draft_reply: 'Draft reply', prep_call: 'Prep call', draft_email: 'Draft email', next_steps: 'Next steps', review: 'Review', extract: 'Extract' };
+// facade-v1 T3: every verb but Review spends a Claude call (the paid dot). T1: the two drafts open Write email.
+export const PAID_VERBS = new Set(['draft_reply', 'prep_call', 'draft_email', 'next_steps', 'extract']);
+export const isDraftVerb = v => v === 'draft_email' || v === 'draft_reply';
 
 const say = (d, opts) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...opts });
 export const dayWords = d => say(d, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
@@ -59,8 +62,8 @@ export function doneWords(verb, result, { date = null, ownerName = null } = {}) 
 }
 
 // --- the work panel (Stage 3) ---
-export const PANE_TITLE = { draft_email: 'Draft · email', draft_reply: 'Draft · reply', prep_call: 'Brief · call prep', find_people: 'People · not on a to-do yet' };
-export const TAB_LABEL = { draft_email: 'Draft', draft_reply: 'Draft', prep_call: 'Brief', find_people: 'People' };
+export const PANE_TITLE = { prep_call: 'Brief · call prep' };
+export const TAB_LABEL = { prep_call: 'Brief' };
 export const firstName = name => String(name || '').trim().split(/\s+/)[0] || '';
 // The company of a Today row as one of Scout's rows (Add to-do links it).
 export const companyRow = c => (c?.id ? { entity: `${c.type}s`, id: c.id, title: c.name } : null);

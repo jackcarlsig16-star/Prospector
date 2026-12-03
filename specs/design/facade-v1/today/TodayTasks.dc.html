@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today — Tasks fixture, + To-do, Extract on click</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;height:34px;border-bottom:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;padding-right:10px}
+.t td{height:42px;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;padding-right:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.t td.task{color:#E9ECF0}
+.t tr.g td{height:36px;color:#E9ECF0;font-weight:600;border-top:1px solid rgba(120,130,144,.42)}
+.chk{display:inline-block;width:18px;height:18px;border-radius:999px;border:1.5px solid #A8B2C0}
+.sv{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 12.5px Geist,sans-serif;white-space:nowrap}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.dim{opacity:.38}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px;padding:0 18px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:900px;display:flex;overflow:hidden">
+<div class="nav">
+  <div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+  <div style="padding-top:10px">
+    <div class="ni">Home</div>
+    <div class="ni on">Today <span class="mono num">70</span></div>
+    <div class="ni ">Pipeline</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="ni ">Settings</div>
+  <div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div>
+</div>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr">
+  <div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div>
+  <div style="flex:1"></div>
+  <button class="btn HDRBTN" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button>
+  <button class="pri">＋ To-do</button>
+  <span class="ua">JC</span>
+</div>
+
+<main style="padding:26px 32px">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end"><h1 style="margin:0;font-size:44px;font-weight:600;letter-spacing:-.03em">Wednesday, Dec 2</h1></div>
+  <div class="mono" style="margin-top:10px">Showing 185 of 390 open · ranked for you</div>
+  <div style="margin-top:18px;opacity:.85">
+    <div class="row hl"><span class="mono">12</span><span class="chk"></span>Reply to Clayton Flotz · Powerhouse Gym</div>
+    <div class="row hl"><span class="mono">13</span><span class="chk"></span>Reply to Samuel Courtnell · Enterprise</div>
+    <div class="row hl"><span class="mono">14</span><span class="chk"></span>Reply to Emma Papworth · Barry's</div>
+  </div>
+</main>
+</div>
+<aside class="fix" style="width:380px">
+  <div class="fh"><h2>Tasks <span class="mk">A</span></h2><button class="btn">＋ To-do</button><span class="x">✕</span></div>
+  <div class="fade" style="margin-left:16px"></div>
+  <div class="fb" style="gap:14px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mk">B</span>
+      <span style="display:inline-flex;border:1px solid rgba(120,130,144,.42);border-radius:8px;padding:3px;gap:2px;font-size:13px"><span style="height:26px;padding:0 10px;border-radius:5px;background:#2E3540;display:inline-flex;align-items:center">Me</span><span style="height:26px;padding:0 10px;display:inline-flex;align-items:center;color:#A8B2C0">Cyrus</span><span style="height:26px;padding:0 10px;display:inline-flex;align-items:center;color:#A8B2C0">Team</span><span style="height:26px;padding:0 10px;display:inline-flex;align-items:center;color:#A8B2C0">Unassigned</span></span>
+      <button class="btn">To-dos ▾</button>
+    </div>
+    <section>
+      <div class="sec"><h3 class="bad" style="font-size:14px">Overdue <span class="mono num">[51]</span></h3></div>
+      <div class="fade"></div>
+      <div class="row"><span class="chk"></span><span class="rt" style="color:#E9ECF0">Reply to Clayton Flotz<br><span class="mono">Powerhouse Gym · <span class="bad">12 d late</span></span></span></div>
+      <div class="row hl"><span class="chk"></span><span class="rt" style="color:#E9ECF0">[to-do text]<br><span class="mono">[company] · [due]</span></span></div>
+      <div class="hl" style="padding:10px 0 12px">
+        <div class="row" style="min-height:30px;padding:0"><span class="chk"></span><span class="rt" style="color:#E9ECF0;font-weight:500">[to-do text, expanded]</span></div>
+        <div style="display:flex;gap:8px;margin:8px 0 0 28px;flex-wrap:wrap"><button class="btn">Owner: Jack ▾</button><button class="btn">Due: [Dec 4] ▾</button><button class="btn">Link ▾</button></div>
+        <div style="margin:10px 0 0 28px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#C9D0D9"><span>☐ [step one]</span><span style="color:#A8B2C0">+ Add a step</span></div>
+        <div style="margin:10px 0 0 28px;display:flex;gap:14px"><a class="lnk">Open in Today ▸</a><a class="lnk" style="color:#FF6B6B">Drop</a></div>
+      </div>
+    </section>
+    <section>
+      <div class="sec"><h3 style="font-size:14px">This week <span class="mono num">[n]</span></h3></div>
+      <div class="fade"></div>
+      <div class="row"><span class="chk"></span><span class="rt" style="color:#E9ECF0">[to-do text]<br><span class="mono">[company]</span></span></div>
+      <div class="row hl"><span class="chk"></span><span class="rt" style="color:#E9ECF0">[to-do text]<br><span class="mono">from call [Nov 25]</span></span></div>
+    </section>
+    <a class="lnk">▸ Done this week · [n]</a>
+  </div>
+</aside>
+</div>
+
+<div style="padding:32px;display:grid;grid-template-columns:560px 380px 380px;gap:32px;border-top:1px solid rgba(120,130,144,.42);align-items:start">
+  <div>
+    <div class="eb" style="margin-bottom:8px">C · "+ To-do" (header or the fixture) → the one Quick capture modal</div>
+    <div class="modal" style="position:static;transform:none;width:560px">
+      <div class="mh"><span style="display:inline-flex;border:1px solid rgba(120,130,144,.42);border-radius:8px;padding:3px;gap:2px;font-size:13px"><span style="height:26px;padding:0 12px;border-radius:5px;background:#2E3540;display:inline-flex;align-items:center">Task <span class="mono" style="margin-left:6px">T</span></span><span style="height:26px;padding:0 12px;display:inline-flex;align-items:center;color:#A8B2C0">Note <span class="mono" style="margin-left:6px">N</span></span><span style="height:26px;padding:0 12px;display:inline-flex;align-items:center;color:#A8B2C0">Idea <span class="mono" style="margin-left:6px">I</span></span></span><span style="flex:1"></span><span class="x">✕</span></div>
+      <div class="fade" style="margin:0 18px 14px"></div>
+      <div class="fld"><div class="in" style="border-color:#8FA8FF">[Call Brad re: Upside target list]</div></div>
+      <div style="display:flex;gap:8px;padding:12px 18px 0"><button class="btn">Owner: Jack ▾</button><button class="btn">Due: [Fri] ▾</button><button class="btn">Link: [Upside] ▾</button></div>
+      <div class="foot"><span class="mono" style="flex:1">Enter saves · the guard asks if you close with text typed</span><button class="pri" style="height:32px">Add to-do</button></div>
+    </div>
+    <p class="mono" style="margin-top:8px;line-height:1.5">The modal's own primary is round (<span class="code">K9</span>): a modal is its own screen while open. Owner / Due / Link are Popovers, not selects.</p>
+  </div>
+  <div>
+    <div class="eb" style="margin-bottom:8px">D · Waiting on (List ▾ → Waiting on)</div>
+    <div style="border:1px solid rgba(120,130,144,.42);padding:0 14px">
+      <div class="row"><span class="rt" style="color:#E9ECF0">[Brad · joint deck feedback]<br><span class="mono">waiting since [Nov 24] · <span class="gap">due [Dec 1]</span></span></span></div>
+      <div style="display:flex;gap:8px;padding:0 0 12px"><button class="btn">Got it ✓</button><button class="btn">＋ Follow-up to-do</button></div>
+      <div class="row hl"><span class="rt" style="color:#E9ECF0">[Marina · SEO script]<br><span class="mono">waiting since [Nov 20]</span></span></div>
+      <div style="display:flex;gap:8px;padding:0 0 12px"><button class="btn">Got it ✓</button><button class="btn">＋ Follow-up to-do</button></div>
+    </div>
+    <p class="mono" style="margin-top:8px;line-height:1.5">"Nudge →" sends nothing — it adds our own to-do (audit). Relabelled, not removed (decision T5).</p>
+  </div>
+  <div>
+    <div class="eb" style="margin-bottom:8px">E · Review modal · Extract runs on click</div>
+    <div class="modal" style="position:static;transform:none;width:380px">
+      <div class="mh"><h2 style="font-size:15px">Call notes · Impromptu Zoom Meeting</h2><span class="x">✕</span></div>
+      <div class="fade" style="margin:0 18px 12px"></div>
+      <div style="padding:0 18px 14px;font-size:13.5px;color:#C9D0D9;line-height:1.5"><span class="mono">Nov 23 · stored · not read yet</span><br>Nothing has been taken from these notes. Extract reads them once and proposes to-dos, companies and touches for you to accept.</div>
+      <div class="foot hl"><span style="flex:1"></span><button class="btn">Extract <i class="paid"></i></button></div>
+      <div class="hl" style="padding:12px 18px;display:flex;gap:10px;align-items:center"><span style="width:10px;height:10px;border-radius:999px;background:#39FF14;box-shadow:0 0 10px #39FF14"></span><span><b>Extracting…</b> <span class="mono">· one Claude call</span></span></div>
+    </div>
+    <p class="mono" style="margin-top:8px;line-height:1.5">Today, OPENING the note spends the call (CallNotesPanel). Now: the row's "Extract ●" runs it (the click is the consent, the dot warns) and opens this modal on Extracting…; opening a note any other way (Review, Needs attention, Dashboard › Calls) never runs it — the Extract button inside does (decision T4).</p>
+  </div>
+</div>
+<div class="leg">
+  <div>
+    <h4>Blocks · treatment</h4>
+    <p><span class="mk">A</span> Tasks — the built FixtureDrawer (380, no backdrop, page usable) · header: title · "+ To-do" (soft, opens Quick capture) · ✕ · the in-drawer quick-add field and "📝 Paste notes" are gone (both live in Quick capture)</p>
+    <p><span class="mk">B</span> Whose segmented (Me · each member · Team · Unassigned) + "To-dos ▾" — one Popover listing the six lists with counts (To-dos · Targets · Suggested · Signals · Snoozed · Waiting on) instead of five toggle chips</p>
+    <p>Groups — <span class="code">K1</span> faded line + <span class="code">K2</span> rows (Overdue · This week · From calls · Done) as today's buildTaskGroups · the expanded row has no box (hairlines only, <span class="code">K20</span>)</p>
+  </div>
+  <div>
+    <h4>Controls · shape</h4>
+    <p><span class="code">K7</span> soft: "+ To-do" (in the fixture) · Owner ▾ / Due ▾ / Link ▾ (Popovers, replacing the row's native select and date input) · To-dos ▾ · Got it ✓ · + Follow-up to-do · Extract</p>
+    <p><span class="code">K6</span> round: check circles · <span class="code">K9</span> the header's "+ To-do" and the Quick capture modal's "Add to-do"</p>
+    <p>Relabels: "Open in Sales →" → "Open in Today ▸" (opens that to-do's row) · "Open Actions →" → gone (Today is the page behind) · "Nudge →" → "+ Follow-up to-do" · "Add a task, press Enter" → the field says "to-do" like the button</p>
+    <p class="mono">Fixture counts are placeholders [n]; the 51 overdue is real (Today, Dec 2).</p>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

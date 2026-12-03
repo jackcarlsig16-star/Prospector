@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import HeatPill from '../../people/HeatPill';
 import { draftCost } from '../../../scout/scoutActions';
 import { VERB_LABEL, PANE_TITLE, TAB_LABEL, firstName, readLine } from './todayRows';
 import { Icon, SPARK } from './TodayParts';
+import { PaidDot, PAID_WORDS } from '../../../../ui/kit2';
 
 // actions-v2 Stage 3 - Scout's work panel for ONE row (specs/design/actions-v2/ActionsTodayDo · ...DoPhone). It opens
 // when the row's verb is clicked and nothing is generated before that. Three panes: the suggested next steps (each
-// with the stored fact it is based on), the verb's own pane (a draft, a call brief, or the stored people not yet on a
-// to-do; Next steps has none) and the prompt to take to Claude. Nothing here sends or writes: every button calls back.
+// with the stored fact it is based on), the call brief (Prep call; Next steps has none) and the prompt to take to Claude.
+// Nothing here sends or writes: every button calls back.
+// facade-v1 T1 / T6: a draft opens the Write email modal instead (nothing to hand over from here, so "Use draft" and
+// "Open in Write email" are gone), and Find people with its People pane is gone - its list was never filled.
 //   work: { key, verb, state: 'working' | 'ready' | 'failed', data, error }
 const Gen = ({ children }) => <span className="td-gen td-genl"><Icon d={SPARK} size={12} />{children}</span>;
 const Bars = () => <><div className="td-sk td-sk--gen" style={{ width: '70%' }} /><div className="td-sk" style={{ width: '90%' }} /><div className="td-sk" style={{ width: '55%' }} /></>;
 
-function Steps({ work, row, canEdit, onUseDraft, onAddTodo }) {
+const Again = ({ onClick }) => <button type="button" className="td-btn" onClick={onClick} aria-label={`Try again, ${PAID_WORDS}`} data-work-again>Try again <PaidDot /></button>;
+
+function Steps({ work, row, canEdit, onAddTodo }) {
   const d = work.data, steps = d?.steps || [];
-  const hasDraft = !!d?.draft && !d.draft.withheld;
   return (
     <section className="td-pane" aria-label="Next steps" data-work-pane="steps">
       <Gen>{work.state === 'working' ? `Reading ${row.company?.name || 'the to-do'}…` : 'Next steps · suggested'}</Gen>
@@ -23,11 +26,10 @@ function Steps({ work, row, canEdit, onUseDraft, onAddTodo }) {
           <div key={s.text} className="td-st" data-work-step={s.source}>
             <span className="n td-num">{i + 1}</span>
             <div style={{ flex: 1, minWidth: 0 }}><b>{s.text}</b><div className="td-note">{s.based_on}</div></div>
-            {i === 0 && hasDraft ? <button type="button" className="td-btn" onClick={onUseDraft}>Use draft</button>
-              : canEdit ? <button type="button" className="td-btn" onClick={() => onAddTodo(s.text)} aria-label={`Add to-do: ${s.text}`}>Add to-do</button> : null}
+            {canEdit && <button type="button" className="td-btn" onClick={() => onAddTodo(s.text)} aria-label={`Add to-do: ${s.text}`}>Add to-do</button>}
           </div>
         ))}
-        {!steps.length && <p className="td-note" style={{ margin: 0 }} data-work-nosteps>{work.state === 'failed' ? 'No steps: the call did not finish.' : d?.note || 'Nothing to suggest beyond the draft.'}</p>}
+        {!steps.length && <p className="td-note" style={{ margin: 0 }} data-work-nosteps>{work.state === 'failed' ? 'No steps: the call did not finish.' : d?.note || 'Nothing to suggest from what is stored.'}</p>}
         <p className="td-note" style={{ margin: 0 }}>Each line says what it is based on. A step with nothing behind it is not shown.</p>
       </>}
     </section>
@@ -35,59 +37,21 @@ function Steps({ work, row, canEdit, onUseDraft, onAddTodo }) {
 }
 
 function Failed({ work, onRetry }) {
-  return <div role="alert" data-work-failed style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}><span className="td-bad" style={{ fontSize: 13 }}>{work.error || 'That did not work.'}</span>{work.data?.failed?.status !== 429 && <button type="button" className="td-btn" onClick={() => onRetry()}>Try again</button>}</div>;
+  return <div role="alert" data-work-failed style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}><span className="td-bad" style={{ fontSize: 13 }}>{work.error || 'That did not work.'}</span>{work.data?.failed?.status !== 429 && <Again onClick={() => onRetry()} />}</div>;
 }
 
-function Middle({ work, row, canEdit, phone, bodyRef, copied, onRetry, onCopy, onCompose, onDraftFor, onAddPerson }) {
-  const d = work.data, verb = work.verb;
-  const head = <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><Gen>{phone && work.state === 'working' ? `Reading ${row.company?.name || 'the to-do'}…` : PANE_TITLE[verb]}</Gen><span className="td-note">{phone ? 'Nothing is sent' : 'Nothing is sent from Prospector'}</span></div>;
+function Middle({ work, row, phone, copied, onRetry, onCopy }) {
+  const d = work.data;
+  const head = <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><Gen>{phone && work.state === 'working' ? `Reading ${row.company?.name || 'the to-do'}…` : PANE_TITLE.prep_call}</Gen><span className="td-note">{phone ? 'Nothing is sent' : 'Nothing is sent from Prospector'}</span></div>;
   const big = phone ? ' td-big' : '';
-  let body;
-  if (work.state === 'working') body = <Bars />;
-  else if (work.state === 'failed') body = <Failed work={work} onRetry={onRetry} />;
-  else if (verb === 'find_people') {
-    body = d.people.length ? (
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {d.people.map(p => (
-          <li key={p.key} className="td-st" data-work-person={p.key}>
-            <div style={{ flex: 1, minWidth: 0 }}><b>{p.name}</b>{p.heat_band && <span style={{ marginLeft: 7, verticalAlign: 'middle', display: 'inline-flex' }}><HeatPill heat={p.heat} band={p.heat_band} size="sm" /></span>}<div className="td-note">{p.title || 'no title stored'}{p.buyer ? ' · a buyer title' : ''}</div></div>
-            {canEdit && <button type="button" className="td-btn" onClick={() => onAddPerson(p)} aria-label={`Add a to-do for ${p.name}`}>Add</button>}
-            <button type="button" className="td-btn" onClick={() => onDraftFor(p)} aria-label={`Draft an email to ${p.name}`}>Draft</button>
-          </li>
-        ))}
-      </ul>
-    ) : <p className="td-note" style={{ margin: 0 }} data-work-nopeople>Everyone stored at {row.company?.name || 'this company'} is already on a to-do, or nobody is stored yet. No search is run from here.</p>;
-  } else if (verb === 'prep_call') {
-    body = d.brief?.withheld ? <Withheld reason={d.brief.reason} onRetry={onRetry} />
-      : <><p className="td-draft" style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-work-brief>{d.brief?.text}</p>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" className={`td-btn td-btn--pri${big}`} onClick={() => onCopy(d.brief.text, 'Brief')}>{copied ? '✓ Copied' : 'Copy'}</button><button type="button" className="td-btn td-btn--ghost" onClick={() => onRetry()}>Try again</button></div></>;
-  } else {
-    body = d.draft.withheld ? <Withheld reason={d.draft.reason} onRetry={onRetry} /> : <Draft key={`${d.draft.subject}\n${d.draft.body}`} draft={d.draft} phone={phone} bodyRef={bodyRef} copied={copied} onRetry={onRetry} onCopy={onCopy} onCompose={onCompose} />;
-  }
-  return <section className="td-pane" aria-label={PANE_TITLE[verb]} data-work-pane="middle">{head}{body}</section>;
+  const body = work.state === 'working' ? <Bars />
+    : work.state === 'failed' ? <Failed work={work} onRetry={onRetry} />
+      : d.brief?.withheld ? <Withheld reason={d.brief.reason} onRetry={onRetry} />
+        : <><p className="td-draft" style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-work-brief>{d.brief?.text}</p>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" className={`td-btn td-btn--pri${big}`} onClick={() => onCopy(d.brief.text, 'Brief')}>{copied ? '✓ Copied' : 'Copy'}</button><Again onClick={() => onRetry()} /></div></>;
+  return <section className="td-pane" aria-label={PANE_TITLE.prep_call} data-work-pane="middle">{head}{body}</section>;
 }
-// The draft as written, editable in place: the edits are what Copy and Open in Write email carry. A new draft is a new box.
-function Draft({ draft: t, phone, bodyRef, copied, onRetry, onCopy, onCompose }) {
-  const [text, setText] = useState(t.body);
-  const to = t.to || {}, big = phone ? ' td-big' : '';
-  const tone = id => <button type="button" className={phone ? 'td-chip' : 'td-btn td-btn--ghost'} onClick={() => onRetry({ tone: id })} data-work-tone={id}>{id === 'shorter' ? 'Shorter' : 'Warmer'}</button>;
-  const again = <button type="button" className={phone ? 'td-chip' : 'td-btn td-btn--ghost'} onClick={() => onRetry()} data-work-again>Try again</button>;
-  return (
-    <>
-      <div className="td-kv"><span className="td-note">To</span><span data-work-to>{[to.name, to.title].filter(Boolean).join(' · ')}{to.name ? ', ' : ''}{to.company}</span><span className="td-note">Subject</span><span style={{ color: 'var(--sa-text)' }} data-work-subject>{t.subject}</span></div>
-      <textarea ref={bodyRef} className="td-draft" aria-label="Draft body" value={text} onChange={e => setText(e.target.value)} rows={phone ? 12 : 13} style={phone ? { fontSize: 15 } : undefined} data-work-body />
-      {t.lint && !t.lint.ok && <span className="td-note" data-work-lint>{t.lint.issues} rule {t.lint.issues === 1 ? 'issue' : 'issues'} - Open in Write email shows {t.lint.issues === 1 ? 'it' : 'them'}.</span>}
-      {(t.voice || t.footer) && <span className="td-note" data-work-wrote>{t.voice && <span data-work-voice>{t.voice}</span>}{t.voice && t.footer ? ' · ' : ''}{t.footer && <span data-work-footer>{t.footer}</span>}</span>}
-      {phone && <div style={{ display: 'flex', gap: 6 }}>{tone('shorter')}{tone('warmer')}{again}</div>}
-      <div style={{ display: 'flex', gap: phone ? 8 : 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className={`td-btn td-btn--pri${big}`} onClick={() => onCopy(`Subject: ${t.subject}\n\n${text}\n`, 'Draft')} data-work-copy>{copied ? '✓ Copied' : 'Copy'}</button>
-        <button type="button" className={`td-btn${big}`} onClick={() => onCompose({ subject: t.subject, body: text })} data-work-compose>Open in Write email</button>
-        {!phone && <><span className="td-sep" aria-hidden="true" />{tone('shorter')}{tone('warmer')}{again}</>}
-      </div>
-    </>
-  );
-}
-const Withheld = ({ reason, onRetry }) => <div data-work-withheld style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}><span className="td-note" style={{ color: 'var(--sa-text)' }}>{reason}</span><button type="button" className="td-btn" onClick={() => onRetry()}>Try again</button></div>;
+const Withheld = ({ reason, onRetry }) => <div data-work-withheld style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}><span className="td-note" style={{ color: 'var(--sa-text)' }}>{reason}</span><Again onClick={() => onRetry()} /></div>;
 
 function Claude({ work, row, phone, onCopy, onFull }) {
   const pack = work.data?.prompt_pack;
@@ -126,24 +90,23 @@ function Claude({ work, row, phone, onCopy, onFull }) {
   );
 }
 
-// onRetry({ tone?, person? }) re-calls · onCopy(text, what) -> true when copied · onCompose({ subject, body }) opens the
-// Write email panel with THAT draft · onDone / onFinish: the to-do done / done + its person marked contacted (Scout's
-// verbs, one Undo) · onAddTodo(text) / onAddPerson(person): Scout's Add task card · notice: the confirm card, when one is up.
-export default function WorkPanel({ work, row, canEdit, phone = false, notice = null, onClose, onRetry, onCopy, onFull, onCompose, onDone, onFinish, onAddReply, onAddTodo, onAddPerson, onDraftFor }) {
-  const draft = work.data?.draft;
+// onRetry() re-calls · onCopy(text, what) -> true when copied · onDone / onFinish: the to-do done / done + its person
+// marked contacted (Scout's verbs, one Undo) · onAddTodo(text): Scout's Add task card · notice: the confirm card.
+export default function WorkPanel({ work, row, canEdit, phone = false, notice = null, onClose, onRetry, onCopy, onFull, onDone, onFinish, onAddReply, onAddTodo }) {
+  const brief = work.data?.brief;
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState('middle');
-  const bodyRef = useRef(null), boxRef = useRef(null);
-  useEffect(() => { setCopied(false); }, [draft]);
-  useEffect(() => { setTab(work.verb === 'next_steps' ? 'steps' : 'middle'); }, [work.key, work.verb]);
+  const boxRef = useRef(null);
+  useEffect(() => { setCopied(false); }, [brief]);
+  useEffect(() => { setTab(work.verb === 'prep_call' ? 'middle' : 'steps'); }, [work.key, work.verb]);
   useEffect(() => { boxRef.current?.focus(); }, [work.key]);
   const copy = async (t, what) => { const ok = await onCopy(t, what); if (ok && what !== 'Prompt') setCopied(true); return ok; };
   const esc = e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); } };
-  const hasMiddle = work.verb !== 'next_steps';
+  const hasMiddle = work.verb === 'prep_call';
   const who = work.data?.row?.person || row.person;
   const cost = work.data?.usage?.calls ? draftCost({ cost: { usd: work.data.usage.cost_usd }, cap: work.data.usage.cap }) : null;
-  const steps = <Steps work={work} row={row} canEdit={canEdit} onUseDraft={() => { setTab('middle'); setTimeout(() => bodyRef.current?.focus(), 0); }} onAddTodo={onAddTodo} />;
-  const middle = hasMiddle && <Middle work={work} row={row} canEdit={canEdit} phone={phone} bodyRef={bodyRef} copied={copied} onRetry={onRetry} onCopy={copy} onCompose={onCompose} onDraftFor={onDraftFor} onAddPerson={onAddPerson} />;
+  const steps = <Steps work={work} row={row} canEdit={canEdit} onAddTodo={onAddTodo} />;
+  const middle = hasMiddle && <Middle work={work} row={row} phone={phone} copied={copied} onRetry={onRetry} onCopy={copy} />;
   const claude = <Claude work={work} row={row} phone={phone} onCopy={copy} onFull={onFull} />;
   const big = phone ? ' td-big' : '';
   const finish = canEdit && (

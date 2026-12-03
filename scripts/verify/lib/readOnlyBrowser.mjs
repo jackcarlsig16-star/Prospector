@@ -2,7 +2,7 @@
 // no Apollo key), ownerSession's one-time session, and a context whose every write is aborted in the browser (every
 // non-GET to /api or /proxy, every non-auth non-GET to Supabase, every third-party host but the font CDN). The
 // page-load pull / tidy / sync keys are pre-set to today so no page load starts one.
-// allowPost / allowPut: the exact local paths a run declared it will write through (everything else stays refused).
+// allowPost / allowPut: the exact local paths (or RegExps) a run declared it will write through (all else stays refused).
 //   const h = await readOnlyBrowser({ port, capMs });  h.context(width, { viewer }) -> ctx;  h.blocked;  await h.close()
 import { createRequire } from 'module';
 import path from 'path';
@@ -40,7 +40,8 @@ export async function readOnlyBrowser({ port = 3996, capMs = 230000, allowPost =
       const req = route.request(); const u = new URL(req.url());
       if (u.protocol !== 'http:' && u.protocol !== 'https:') return route.continue();
       const isLocal = u.host === `localhost:${port}`, isSupa = u.host === SUPA_HOST, isFont = /fonts\.(googleapis|gstatic)\.com$/.test(u.host);
-      const allowed = isLocal && (allowPost.some(p => req.method() === 'POST' && u.pathname === p) || allowPut.some(p => req.method() === 'PUT' && u.pathname === p));
+      const hit = p => (p instanceof RegExp ? p.test(u.pathname) : u.pathname === p);
+      const allowed = isLocal && (allowPost.some(p => req.method() === 'POST' && hit(p)) || allowPut.some(p => req.method() === 'PUT' && hit(p)));
       const write = !allowed && ((isLocal && req.method() !== 'GET' && /^\/(api|proxy)\//.test(u.pathname)) || (isSupa && req.method() !== 'GET' && !u.pathname.startsWith('/auth/v1/')) || (!isLocal && !isSupa && !isFont));
       if (write) { blocked.push(`${req.method()} ${u.host === `localhost:${port}` ? '' : u.host}${u.pathname}`); return route.abort(); }
       return route.continue();

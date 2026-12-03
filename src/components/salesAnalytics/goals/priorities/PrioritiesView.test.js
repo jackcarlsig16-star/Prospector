@@ -120,7 +120,7 @@ test('click selects (ring + the card pinned beside the dot with the quick menu i
   expect(card.getAttribute('data-html2canvas-ignore')).toBe('true');
   const menu = within(card).getByRole('toolbar', { name: 'Actions for Quarry Labs' });
   // homelover-flow-v1 F5: an owned target - Draft first email leads; Deprioritize…, then Brief / Write email at the end.
-  expect(within(menu).getAllByRole('button').map(b => b.textContent.replace(/\s+/g, ' ').trim())).toEqual(['Draft first email', 'Mark contacted', 'Research', 'To-do', 'Open account', '↓ Deprioritize…', 'Brief', 'Write email · ~$0.03 · 2/30 today']);
+  expect(within(menu).getAllByRole('button').map(b => b.textContent.replace(/\s+/g, ' ').trim())).toEqual(['Draft first email', 'Mark contacted', 'Research', 'To-do', 'Open account', '↓ Deprioritize…', 'Brief', 'Write email (uses a Claude call)']);
   expect(menu.getAttribute('data-flow-state')).toBe('target:researching');
   expect(menu.querySelector('[data-menu-summary]').textContent).toMatch(/visits? · \d+ people.*Fit Good 64 · reached 3 of 11$/);
   expect(goalsApi.pipelineBoard).toHaveBeenCalledWith('b1', true);
@@ -142,13 +142,16 @@ test('click selects (ring + the card pinned beside the dot with the quick menu i
   expect(dot('Quarry Labs').getAttribute('data-selected')).toBe('true');
 });
 
-test('no observed costs yet: Write email shows a dash and Research reads cost: n/a yet (never a constant)', async () => {
+test('facade-v1 T3: Write email carries the paid dot and no figure (the cap count is in its title); Research shows no cost', async () => {
   goalsApi.composeStatus.mockResolvedValue({ used: 0, max: 30, cost_estimate_usd: null, research_cost_usd: null, custom_prompt: false });
   render(<PrioritiesView businessId="b1" canEdit isAdmin meId="u1" />);
   await waitFor(() => expect(dots()).toHaveLength(3));
   fireEvent.click(dot('Quarry Labs'));
   const menu = await screen.findByRole('toolbar', { name: 'Actions for Quarry Labs' });
-  expect(within(menu).getByRole('button', { name: 'Write email · — · 0/30 today' })).toBeInTheDocument();
+  const write = within(menu).getByRole('button', { name: 'Write email (uses a Claude call)' });
+  expect(write.querySelector('[data-paid]')).toBeTruthy();
+  expect(write.textContent).not.toMatch(/\$/);
+  expect(write.title).toMatch(/0\/30 today/);
   expect(within(menu).getByRole('button', { name: 'Research' })).toBeInTheDocument();
 });
 

@@ -12,7 +12,7 @@ jest.mock('../salesAnalytics/goals/goalsApi', () => ({ goalsApi: {
   members: () => Promise.resolve([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }, { user_id: 'u2', name: 'Bo Member', color: '#C97626' }]),
   copyBundle: () => Promise.resolve('# Cloudflare — employer\n'),
 } }));
-jest.mock('../salesAnalytics/goals/priorities/ComposePanel', () => ({ row, onClose }) => <div role="dialog" aria-label={`Write email · ${row.name}`} data-to={row.to || ''} data-person={row.person?.name || ''} data-prefill={row.prefill ? `${row.prefill.subject}|${row.prefill.cost}` : ''}><button type="button" onClick={onClose}>Close draft</button></div>);
+jest.mock('../salesAnalytics/goals/compose/WriteEmail', () => ({ target: row, onClose }) => <div role="dialog" aria-label={`Write email · ${row.name}`} data-to={row.to || ''} data-person={row.person?.name || ''} data-prefill={row.prefill ? `${row.prefill.subject}|${row.prefill.cost}` : ''}><button type="button" onClick={onClose}>Close draft</button></div>);
 
 const B1 = { id: 'b1', name: 'HomeLover', color: '#E2418A', features: { goals_sales: true } };
 const member = { profile: { id: 'u1' }, memberships: [{ business_id: 'b1', role: 'member' }] };

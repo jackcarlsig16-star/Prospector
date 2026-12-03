@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { SA, SA_TYPE, SA_SHAPE, SA_THEME_ROOT_ID } from '../theme';
-import { laWeekStart, laDateString } from '../periods';
+import { SA, SA_THEME_ROOT_ID } from '../theme';
+import { laWeekStart } from '../periods';
 import { FRAME_TOOLS_ID } from '../salesFrame';
 import { roleAtLeast } from '../../../constants/roles';
 import { useShellMe, useShellMembers } from '../shellReads';
@@ -28,7 +28,6 @@ import TopTargetsView from './topTargets/TopTargetsView';
 import TeamEmailsSettings from './TeamEmailsSettings';
 import MailboxMapSettings from './MailboxMapSettings';
 import HomeView, { PERIODS, DEFAULT_PERIOD } from './HomeView';
-import { dayTitle } from './todayModel';
 import { linkedTo } from '../tasks/LinkedTasks';
 import { exportWidgetCsv } from '../exportCsv';
 import {
@@ -151,7 +150,6 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   const tasksFor = (type, id) => linkedTo(todos, type, id);
   const myPartners = partners.filter(p => ownedBy(owner, p.owner_user_id));
 
-  const today = laDateString();
   const meId = me?.profile?.id;
   // Every Goals link goes through here (goals-surface-v1 Stage 4). Targets:
   // 'overview[:<widget>]', 'view:<view>', 'section:<key>', 'missing',
@@ -201,11 +199,9 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   // fixed-height row, portaled into SalesAnalyticsTab's #sales-frame-tools).
   const showPeople = ['partners', 'overview'].includes(view);
   const overview = section === 'dashboard' && view === 'overview';
-  const title = dayTitle(today, compact);
   const exportRect = exportOpen && document.getElementById('sales-export-btn')?.getBoundingClientRect();
   const tools = (
     <>
-      {section === 'actions' && <h1 style={{ margin: '0 auto 0 0', ...SA_TYPE.pageTitle, fontSize: 22, color: SA.text, whiteSpace: 'nowrap' }}>{title}</h1>}
       {me && !canEdit && (
         <Chip title="You have view access to this workspace, so Sales & Marketing is read-only for you." style={{ height: 26, color: SA.soft, flex: 'none' }}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="2" /></svg>

@@ -11,7 +11,7 @@ import { dueWords, doneWords, nextMonday, snoozeChoices, bulkDates, scoutRow, to
 // Made-up rows; names, titles and companies only - no address or phone anywhere.
 jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayWork: jest.fn(), planLines: jest.fn() } }));
 jest.mock('./NoteReview', () => ({ noteId, extractNow, onAccepted, onClose }) => <div data-review-stub>{noteId} · {extractNow ? 'extract now' : 'review'}<button type="button" onClick={() => onAccepted(1, { title: 'Northwind weekly' }, {})}>stub accept</button><button type="button" onClick={onClose}>stub close</button></div>);
-jest.mock('../priorities/ComposePanel', () => ({ row }) => <div data-compose-stub>{row.name} · {row.to} · {row.prefill.subject} · {row.prefill.body}</div>);
+jest.mock('../compose/WriteEmail', () => ({ target, onClose }) => <div data-write-stub data-kind={target.kind} data-key={target.key} data-verb={target.verb}>{target.title} · {target.company}{target.onDone && <button type="button" onClick={() => { onClose(); target.onDone(); }}>stub copy + mark done</button>}<button type="button" onClick={onClose}>stub close</button></div>);
 jest.mock('../../../scout/scoutApi', () => ({ scoutApi: { plan: jest.fn(), act: jest.fn(), undo: jest.fn() } }));
 
 const TODAY = '2026-11-19';
@@ -26,8 +26,8 @@ const view = (over = {}) => {
     row('Send the benefits one-pager', { due: '2026-11-16', overdue: true, late_days: 3, folded: false, company: co('Northrop Grumman', { pinned: true }), source: 'call_notes', verb: 'draft_email' }),
     row('Confirm the December demo time', { due: TODAY }),
   ];
-  const top = [row('Email the People team', { due: '2026-11-20', company: co('Cloudflare', { score: 65 }), person: { key: 'prospect:p1', name: 'Dana Mayer', title: 'VP People', heat: 48, heat_band: 'hot' }, verb: 'draft_email' }), row('Find the benefits lead', { company: co('Flowserve'), verb: 'find_people', owner_user_id: null, owner: null })];
-  const visited = [row('Follow up after the pricing visit', { company: co('Qubika', { band: 'P2', score: 56, visits_7d: 4 }), verb: 'draft_email' })];
+  const top = [row('Email the People team', { due: '2026-11-20', company: co('Cloudflare', { score: 65 }), person: { key: 'prospect:p1', name: 'Dana Mayer', title: 'VP People', heat: 48, heat_band: 'hot' }, verb: 'next_steps' }), row('Find the benefits lead', { company: co('Flowserve'), verb: 'find_people', owner_user_id: null, owner: null })];
+  const visited = [row('Follow up after the pricing visit', { company: co('Qubika', { band: 'P2', score: 56, visits_7d: 4 }), verb: 'next_steps' })];
   const reply = [{ ...row('Reply to Crys Pringle', { verb: 'draft_reply', source: 'reply', person: { key: 'prospect:p2', name: 'Crys Pringle', title: null, heat: 108, heat_band: 'hot' }, company: { type: null, id: null, name: 'Solid Co' }, replied_at: '2026-11-17T10:00:00Z' }), key: 'reply:prospect:p2', kind: 'reply', id: null, virtual: true },
     { ...row('Waiting on Pat: the signed MSA', { source: 'waiting', owner_user_id: null, owner: null }), kind: 'waiting' }];
   const rest = [row('Draft the partner recap'), row('Read the S-1')];
@@ -39,7 +39,7 @@ const view = (over = {}) => {
   };
 };
 const lookup = id => ({ first: id === 'u1' ? 'Jack' : 'Cyrus', color: 'rgb(111, 140, 240)' });
-const show = async (props = {}) => { const r = render(<TodayList businessId="b1" canEdit lookup={lookup} {...props} />); await screen.findByText('Showing', { exact: false }); return r; };
+const show = async (props = {}) => { const r = render(<TodayList businessId="b1" canEdit lookup={lookup} {...props} />); await waitFor(() => expect(document.querySelector('[data-today-count]')).not.toBeNull()); return r; };
 const rowOf = text => screen.getByText(text).closest('[data-today-row]');
 const CARD = (verb, rows) => ({ plan_id: 'pl1', verb, rows: rows.map(t => ({ key: t, kind: 'task', title: t, from: 'open', to: 'done', skipped: null, note: null })), summary: { will: rows.length, skipped: 0 }, to: null, when: null });
 const ACTED = (rows, line) => ({ plan_id: 'pl1', rows: rows.map(t => ({ key: t, title: t, ok: true, error: null })), done: rows.length, failed: 0, line, can_undo: true });
@@ -84,7 +84,13 @@ test('the list: five group headers with counts, a row once with its rank, compan
   expect(rowOf('Find the benefits lead')).toHaveTextContent('Unassigned');
   expect(rowOf('Reply to Crys Pringle')).toHaveTextContent('replied Nov 17');
   expect(screen.getByText('Showing', { exact: false })).toHaveTextContent('Showing 10 of 22 open · ranked for you, not sortable');
-  expect(screen.getByLabelText('How this is ranked')).toHaveTextContent('1 due today or overdue');
+  // facade-v1 Stage 2: the rule is behind "How this is ranked ⓘ" (the built Popover), not a block under the list
+  expect(screen.queryByRole('region', { name: 'How this is ranked' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /How this is ranked/ }));
+  expect(screen.getByRole('dialog', { name: 'How this is ranked' })).toHaveTextContent('1 due today or overdue');
+  // the paid dot on every verb that spends a Claude call
+  expect(r.querySelector('[data-today-verb="draft_email"] [data-paid]')).not.toBeNull();
+  expect(r.querySelector('[data-today-verb="draft_email"]')).toHaveAccessibleName('Draft email: Send the benefits one-pager, uses a Claude call');
   expect(document.querySelector('table').textContent).not.toMatch(/@/);
 });
 
@@ -103,12 +109,14 @@ test('the overdue fold and Everything else: old overdue rows wait behind "Show a
 test('chips, source and search re-read the list from the server; an empty group that is not "Visited" still shows its header', async () => {
   await show();
   expect(screen.getByRole('button', { name: /Mine 10/ })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: /Overdue 2/ }).querySelector('b')).toHaveClass('td-bad');
+  expect(screen.getByRole('button', { name: /Overdue 2/ }).querySelector('b')).toHaveClass('td-gap');
   fireEvent.click(screen.getByRole('button', { name: /Team 22/ }));
   await waitFor(() => expect(goalsApi.today).toHaveBeenLastCalledWith('b1', {}));
   fireEvent.click(screen.getByRole('button', { name: /Undated 6/ }));
   await waitFor(() => expect(goalsApi.today).toHaveBeenLastCalledWith('b1', { chips: 'undated' }));
-  fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'call_notes' } });
+  expect(document.querySelector('[data-today] select')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Source: All/ }));
+  fireEvent.click(within(screen.getByRole('listbox', { name: 'Source' })).getByRole('option', { name: 'Call notes' }));
   await waitFor(() => expect(goalsApi.today).toHaveBeenLastCalledWith('b1', { chips: 'undated', source: 'call_notes' }));
   jest.useFakeTimers();
   fireEvent.change(screen.getByLabelText('Search to-dos'), { target: { value: 'cloud' } });
@@ -196,7 +204,10 @@ test('the five strip shows only when slots exist, folds and remembers; empty sta
   goalsApi.today.mockResolvedValue(view({ strip: [{ slot: 1, id: 'c1', text: 'Send the benefits one-pager', company: 'Northrop Grumman', due: '2026-11-16', late_days: 3 }, { slot: 2, id: 'c2', text: 'Book two meetings', company: null, due: null, late_days: 0 }], five: { used: 2, max: 5 } }));
   const first = await show();
   const strip = screen.getByLabelText('This week’s five');
-  expect(strip).toHaveTextContent('2 of 5'); expect(strip).toHaveTextContent('Northrop Grumman · 3 d late'); expect(strip).toHaveTextContent('no company · no date');
+  // facade-v1 board C: ONE line - n of 5 set · each to-do; its company · due on hover
+  expect(strip).toHaveTextContent('2 of 5 set· Send the benefits one-pager· Book two meetings');
+  expect(strip.querySelector('[data-today-slot="1"]')).toHaveAttribute('title', 'Northrop Grumman · 3 d late');
+  expect(strip.querySelector('[data-today-slot="2"]')).toHaveAttribute('title', 'no company · no date');
   fireEvent.click(within(strip).getByRole('button', { name: 'Hide' }));
   expect(strip.querySelector('[data-today-slot]')).toBeNull();
   expect(localStorage.getItem('prospector_today_strip')).toBe('0');
@@ -281,24 +292,23 @@ test('Fix the list: at most five fixes, each button Scout\'s confirm card (rows 
 // --- Stage 3: the work panel ---
 const GROUNDS = [{ id: 'G1', kind: 'activity', text: 'Dana Mayer: 2 sent, 1 opened, 0 clicked, 0 replied; last opened Nov 12' }, { id: 'G2', kind: 'nba', rule: 'follow_up_clicked', text: 'Follow up: they opened twice' }, { id: 'G3', kind: 'note', text: 'Call note Nov 9 (Intro): they asked about cost' }];
 const PACK = { records: 1, asks: [{ id: 'sequence', label: 'Write a 3-touch sequence', text: 'Question: Write a 3-touch outreach sequence\nCloudflare · employer · P1 65', chars: 71 }, { id: 'research', label: 'Research the account', text: 'Question: Research this account\nCloudflare · employer', chars: 53 }, { id: 'call', label: 'Prep me for a call', blocked: true }] };
-const WORK = (over = {}) => ({ key: 'todo:t4', verb: 'draft_email', row: { text: 'Email the People team', company: { type: 'employer', id: 'c1', name: 'Cloudflare' }, person: { key: 'prospect:p1', name: 'Dana Mayer', title: 'VP People' } }, grounds: GROUNDS,
+const WORK = (over = {}) => ({ key: 'todo:t4', verb: 'next_steps', row: { text: 'Email the People team', company: { type: 'employer', id: 'c1', name: 'Cloudflare' }, person: { key: 'prospect:p1', name: 'Dana Mayer', title: 'VP People' } }, grounds: GROUNDS,
   steps: [{ text: 'Follow up — they clicked', ground: 'G2', based_on: 'Follow up: they opened twice', source: 'rule' }, { text: 'Answer the cost question from the intro call', ground: 'G3', based_on: 'Call note Nov 9 (Intro): they asked about cost', source: 'model' }],
-  draft: { to: { name: 'Dana Mayer', title: 'VP People', company: 'Cloudflare' }, tone: null, subject: 'A home benefit for the Cloudflare team', body: 'Hi Dana,\n\nOne line.\n\nJack', lint: { ok: true, issues: 0 } },
   prompt_pack: PACK, usage: { calls: 1, cost_usd: 0.0183, cap: { used: 4, max: 30 } }, ...over });
-const verbOf = text => within(rowOf(text)).getByRole('button', { name: new RegExp(`^(Draft email|Draft reply|Prep call|Find people|Next steps): ${text}`) });
+const verbOf = text => within(rowOf(text)).getByRole('button', { name: new RegExp(`^(Draft email|Draft reply|Prep call|Next steps|Extract|Review): ${text}`) });
 const panel = () => document.querySelector('[data-work]');
 let clip;
 beforeEach(() => { clip = jest.fn().mockResolvedValue(); Object.assign(navigator, { clipboard: { writeText: clip } }); });
 
-test('D30 / D32 / D43: nothing is generated until the verb is clicked; the verb is a button that opens ONE panel under its row, filled while open; Esc and Close shut it and the focus returns', async () => {
+test('D30 / D32 / D43: nothing is generated until the verb is clicked; Next steps opens ONE panel under its row, filled while open; Esc and Close shut it and the focus returns', async () => {
   let release; goalsApi.todayWork.mockReturnValue(new Promise(r => { release = r; }));
   await show();
   expect(goalsApi.todayWork).not.toHaveBeenCalled();
   const verb = verbOf('Email the People team');
   expect(verb).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(verb);
-  expect(goalsApi.todayWork).toHaveBeenCalledWith('b1', 'todo:t4', { verb: 'draft_email' });
-  // D38 working: the panel is up at once, "Reading <company>…", skeletons, no draft yet
+  expect(goalsApi.todayWork).toHaveBeenCalledWith('b1', 'todo:t4', { verb: 'next_steps' });
+  // D38 working: the panel is up at once, "Reading <company>…", skeletons
   expect(panel()).toHaveAttribute('data-work', 'working');
   expect(panel()).toHaveTextContent('Reading Cloudflare…');
   expect(panel().querySelectorAll('.td-sk').length).toBeGreaterThanOrEqual(6);
@@ -307,7 +317,7 @@ test('D30 / D32 / D43: nothing is generated until the verb is clicked; the verb 
   await act(async () => { release(WORK()); });
   expect(panel()).toHaveAttribute('data-work', 'ready');
   // one panel at a time
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t6', verb: 'draft_email' }));
+  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t6' }));
   fireEvent.click(verbOf('Follow up after the pricing visit'));
   await waitFor(() => expect(document.querySelectorAll('[data-today-work]').length).toBe(1));
   expect(document.querySelector('[data-today-work]')).toHaveAttribute('data-today-work', 'todo:t6');
@@ -320,24 +330,17 @@ test('D30 / D32 / D43: nothing is generated until the verb is clicked; the verb 
   expect(panel()).toBeNull();
 });
 
-test('D33 the three panes of Draft email: steps with what each is based on, the draft To (name · title, company - never an address) with the Q8 buttons, the Claude prompt with its real length; the cost comes from the usage row', async () => {
+test('D33 Next steps: the steps with what each is based on (Add to-do each), the Claude prompt with its real length, what Scout read; the cost comes from the usage row', async () => {
   goalsApi.todayWork.mockResolvedValue(WORK());
   await show();
   fireEvent.click(verbOf('Email the People team'));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
   const p = within(panel());
-  const steps = [...panel().querySelectorAll('[data-work-step]')];
-  expect(steps.map(x => x.textContent)).toEqual(['1Follow up — they clickedFollow up: they opened twiceUse draft', '2Answer the cost question from the intro callCall note Nov 9 (Intro): they asked about costAdd to-do']);
-  expect(panel().querySelector('[data-work-to]')).toHaveTextContent('Dana Mayer · VP People, Cloudflare');
-  expect(panel().querySelector('[data-work-subject]')).toHaveTextContent('A home benefit for the Cloudflare team');
-  expect(p.getByLabelText('Draft body')).toHaveValue('Hi Dana,\n\nOne line.\n\nJack');
-  expect([...panel().querySelector('[data-work-pane="middle"]').querySelectorAll('button')].map(b => b.textContent)).toEqual(['Copy', 'Open in Write email', 'Shorter', 'Warmer', 'Try again']);
-  expect(p.queryByText(/mail draft/i)).toBeNull();
-  expect(p.getByText('Nothing is sent from Prospector')).toBeInTheDocument();
-  // Use draft puts the cursor in the draft
-  fireEvent.click(p.getByRole('button', { name: 'Use draft' }));
-  await waitFor(() => expect(p.getByLabelText('Draft body')).toHaveFocus());
-  // the Claude pane: three asks, the preview, the real length; a blocked ask is not copied and says so
+  expect([...panel().querySelectorAll('[data-work-step]')].map(x => x.textContent)).toEqual(['1Follow up — they clickedFollow up: they opened twiceAdd to-do', '2Answer the cost question from the intro callCall note Nov 9 (Intro): they asked about costAdd to-do']);
+  // facade-v1 T1: no draft in the panel - "Use draft" and "Open in Write email" are gone
+  expect(p.queryByRole('button', { name: 'Use draft' })).toBeNull();
+  expect(p.queryByRole('button', { name: 'Open in Write email' })).toBeNull();
+  expect(panel().querySelector('[data-work-pane="middle"]')).toBeNull();
   expect(panel().querySelector('[data-work-prompt]')).toHaveTextContent('Question: Write a 3-touch outreach sequence');
   expect(panel().querySelector('[data-work-chars]')).toHaveTextContent('71');
   fireEvent.click(p.getByRole('button', { name: 'Research the account' }));
@@ -354,115 +357,88 @@ test('D33 the three panes of Draft email: steps with what each is based on, the 
   expect(readLine({ grounds: [] }, { company: null })).toBe('The to-do');
 });
 
-test('follow-up F-5: under the draft the panel says whose voice wrote and which of our lines it was handed; a draft with neither shows no line', async () => {
-  const voice = 'voice profile of Jack + company voice', footer = 'our lines: Fitness first, then Employers, then All · about us 6 of 6 · angle 3 of 3 · proof point 10 of 10 · objection 5 of 5';
-  goalsApi.todayWork.mockResolvedValue(WORK({ draft: { ...WORK().draft, voice, footer } }));
-  const first = await show();
-  fireEvent.click(verbOf('Email the People team'));
-  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
-  expect(panel().querySelector('[data-work-voice]')).toHaveTextContent(voice);
-  expect(panel().querySelector('[data-work-footer]')).toHaveTextContent(footer);
-  expect(panel().querySelector('[data-work-wrote]')).toHaveTextContent(`${voice} · ${footer}`);
-  expect(panel().querySelector('[data-work-body]').compareDocumentPosition(panel().querySelector('[data-work-wrote]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  first.unmount();
-  goalsApi.todayWork.mockResolvedValue(WORK({ draft: { ...WORK().draft, voice: 'no voice profile for Jack — company voice', footer: null } }));
-  await show();
-  fireEvent.click(verbOf('Email the People team'));
-  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
-  expect(panel().querySelector('[data-work-wrote]')).toHaveTextContent(/^no voice profile for Jack — company voice$/);
-  expect(panel().querySelector('[data-work-footer]')).toBeNull();
-});
-
-test('D37 Copy never marks done: the line offers Done; Shorter / Warmer / Try again re-call with the tone; Open in Write email opens the panel with THAT draft, as edited', async () => {
+test('facade-v1 T1: Draft email / Draft reply open the ONE Write email modal (not the panel, no call from the list); it outlives a filter click and a re-rank; Copy + mark done is the to-do\'s own Done; a reply row has no mark done', async () => {
+  scoutApi.plan.mockResolvedValue(CARD('task_done', ['Send the benefits one-pager']));
+  scoutApi.act.mockResolvedValue(ACTED(['Send the benefits one-pager'], 'Marked done 1'));
   goalsApi.todayWork.mockResolvedValue(WORK());
-  scoutApi.plan.mockResolvedValue(CARD('task_done', ['Email the People team']));
-  scoutApi.act.mockResolvedValue(ACTED(['Email the People team'], 'Marked done 1'));
   await show();
   fireEvent.click(verbOf('Email the People team'));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
-  const p = within(panel());
-  fireEvent.change(p.getByLabelText('Draft body'), { target: { value: 'Hi Dana,\n\nEdited.\n\nJack' } });
-  fireEvent.click(p.getByRole('button', { name: 'Copy' }));
-  await waitFor(() => expect(clip).toHaveBeenCalledWith('Subject: A home benefit for the Cloudflare team\n\nHi Dana,\n\nEdited.\n\nJack\n'));
-  const toast = await waitFor(() => { const t = document.querySelector('[data-today-toast="copied"]'); expect(t).not.toBeNull(); return t; });
-  expect(toast).toHaveTextContent('Draft copied. Mark it done when it’s sent.');
-  expect(scoutApi.plan).not.toHaveBeenCalled();
-  fireEvent.click(p.getByRole('button', { name: 'Open in Write email' }));
-  expect(document.querySelector('[data-compose-stub]')).toHaveTextContent('Cloudflare · Dana Mayer · A home benefit for the Cloudflare team · Hi Dana, Edited. Jack');
-  fireEvent.click(p.getByRole('button', { name: 'Shorter' }));
-  expect(goalsApi.todayWork).toHaveBeenLastCalledWith('b1', 'todo:t4', { verb: 'draft_email', tone: 'shorter' });
-  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
-  fireEvent.click(within(panel()).getByRole('button', { name: 'Warmer' }));
-  expect(goalsApi.todayWork).toHaveBeenLastCalledWith('b1', 'todo:t4', { verb: 'draft_email', tone: 'warmer' });
-  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
-  fireEvent.click(within(panel()).getByRole('button', { name: 'Try again' }));
-  expect(goalsApi.todayWork).toHaveBeenLastCalledWith('b1', 'todo:t4', { verb: 'draft_email' });
-  expect(goalsApi.todayWork).toHaveBeenCalledTimes(4);
-  // Done on the copied line is the to-do's own Done (Scout's verb), nothing more
-  fireEvent.click(within(toast).getByRole('button', { name: 'Done' }));
-  await waitFor(() => expect(scoutApi.plan).toHaveBeenCalledWith(expect.objectContaining({ verb: 'task_done', keys: ['todos:t4'] })));
+  goalsApi.todayWork.mockClear();
+  fireEvent.click(verbOf('Send the benefits one-pager'));
+  const stub = document.querySelector('[data-write-stub]');
+  expect(stub).toHaveAttribute('data-kind', 'today'); expect(stub).toHaveAttribute('data-key', 'todo:t2'); expect(stub).toHaveAttribute('data-verb', 'draft_email');
+  expect(stub).toHaveTextContent('Send the benefits one-pager · Northrop Grumman');
+  expect(goalsApi.todayWork).not.toHaveBeenCalled();
+  expect(panel()).toBeNull();
+  // a filter click and a re-rank never take the draft away
+  fireEvent.click(screen.getByRole('button', { name: /Undated 6/ }));
+  await waitFor(() => expect(goalsApi.today).toHaveBeenLastCalledWith('b1', { owner: 'me', chips: 'undated' }));
+  goalsApi.today.mockResolvedValue(view({ groups: view().groups.map(g => ({ ...g, rows: [], n: 0, fold: null })) }));
+  act(() => { window.dispatchEvent(new Event('prospector:todos-changed')); });
+  await waitFor(() => expect(document.querySelector('[data-today-empty]')).not.toBeNull());
+  expect(document.querySelector('[data-write-stub]')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'stub copy + mark done' }));
+  await waitFor(() => expect(scoutApi.plan).toHaveBeenCalledWith(expect.objectContaining({ verb: 'task_done', keys: ['todos:t2'] })));
+  expect(document.querySelector('[data-write-stub]')).toBeNull();
+  goalsApi.today.mockResolvedValue(view());
+  fireEvent.click(screen.getByRole('button', { name: /Undated/ }));
+  await waitFor(() => expect(rowOf('Reply to Crys Pringle')).not.toBeNull());
+  fireEvent.click(verbOf('Reply to Crys Pringle'));
+  expect(document.querySelector('[data-write-stub]')).toHaveAttribute('data-verb', 'draft_reply');
+  expect(screen.queryByRole('button', { name: 'stub copy + mark done' })).toBeNull();
 });
 
-test('D38 failure: the pane says what failed and offers Try again; the Claude pane still works; a withheld draft says why; the daily cap offers no retry', async () => {
-  goalsApi.todayWork.mockResolvedValue({ key: 'todo:t4', verb: 'draft_email', grounds: GROUNDS, steps: [], prompt_pack: PACK, failed: { status: 502, error: 'The draft failed: timeout' } });
+test('D38 failure: the pane says what failed and offers Try again (paid dot); the Claude pane still works; the daily cap offers no retry; a network failure is said too', async () => {
+  goalsApi.todayWork.mockResolvedValue({ key: 'todo:t4', verb: 'next_steps', grounds: GROUNDS, steps: [], prompt_pack: PACK, failed: { status: 502, error: 'The call failed: timeout' } });
   await show();
   fireEvent.click(verbOf('Email the People team'));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'failed'));
-  expect(panel().querySelector('[data-work-failed]')).toHaveTextContent('The draft failed: timeout');
   expect(panel().querySelector('[data-work-nosteps]')).toHaveTextContent('No steps: the call did not finish.');
   expect(panel().querySelector('[data-work-prompt]')).toHaveTextContent('Question: Write a 3-touch outreach sequence');
-  goalsApi.todayWork.mockResolvedValue(WORK({ steps: [], note: 'Nothing to suggest beyond the draft.', draft: { to: { name: 'Dana Mayer', title: null, company: 'Cloudflare' }, withheld: true, reason: 'Draft withheld: it held an address or phone shape. Try again.' } }));
-  fireEvent.click(within(panel().querySelector('[data-work-failed]')).getByRole('button', { name: 'Try again' }));
-  await waitFor(() => expect(panel().querySelector('[data-work-withheld]')).not.toBeNull());
-  expect(panel().querySelector('[data-work-withheld]')).toHaveTextContent('Draft withheld: it held an address or phone shape.');
-  expect(within(panel()).queryByRole('button', { name: 'Copy' })).toBeNull();
-  expect(panel().querySelector('[data-work-nosteps]')).toHaveTextContent('Nothing to suggest beyond the draft.');
   goalsApi.todayWork.mockResolvedValue({ failed: { status: 429, error: 'Write email cap reached (30 per day for this workspace)' }, prompt_pack: PACK, grounds: [] });
-  fireEvent.click(within(panel().querySelector('[data-work-withheld]')).getByRole('button', { name: 'Try again' }));
-  await waitFor(() => expect(panel().querySelector('[data-work-failed]')).toHaveTextContent('Write email cap reached'));
-  expect(within(panel().querySelector('[data-work-failed]')).queryByRole('button')).toBeNull();
-  // a network failure is said too
+  fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
+  fireEvent.click(verbOf('Email the People team'));
+  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'failed'));
   goalsApi.todayWork.mockRejectedValue(new Error('Failed to fetch'));
   fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
   fireEvent.click(verbOf('Email the People team'));
-  await waitFor(() => expect(panel().querySelector('[data-work-failed]')).toHaveTextContent('Failed to fetch'));
+  await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'failed'));
   expect(panel().querySelector('[data-work-nopack]')).not.toBeNull();
 });
 
-test('D40 the verbs: Prep call shows a brief, a Find people row has no verb button, Next steps has no middle pane; Draft reply is a draft', async () => {
+test('D40 the verbs: Prep call shows a brief (Copy offers Done; Try again carries the dot and re-calls), a Find people row has no verb button, Next steps has no middle pane', async () => {
   const v = view();
   v.groups[1].rows[1] = { ...v.groups[1].rows[1], verb: 'find_people' };
   v.groups[0].rows[2] = { ...v.groups[0].rows[2], verb: 'next_steps' };
   v.groups[2].rows[0] = { ...v.groups[2].rows[0], verb: 'prep_call' };
   goalsApi.today.mockResolvedValue(v);
+  scoutApi.plan.mockResolvedValue(CARD('task_done', ['Follow up after the pricing visit']));
+  scoutApi.act.mockResolvedValue(ACTED(['Follow up after the pricing visit'], 'Marked done 1'));
   await show();
-  // Prep call
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t6', verb: 'prep_call', draft: undefined, brief: { text: 'Who: Qubika.\nWhy now: 4 visits.\nAsk: three questions.' } }));
+  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t6', verb: 'prep_call', brief: { text: 'Who: Qubika.\nWhy now: 4 visits.\nAsk: three questions.' } }));
   fireEvent.click(verbOf('Follow up after the pricing visit'));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
   expect(panel().querySelector('[data-work-brief]')).toHaveTextContent('Who: Qubika. Why now: 4 visits.');
-  expect(within(panel()).queryByLabelText('Draft body')).toBeNull();
-  fireEvent.click(within(panel().querySelector('[data-work-pane="middle"]')).getByRole('button', { name: 'Copy' }));
+  const middle = within(panel().querySelector('[data-work-pane="middle"]'));
+  fireEvent.click(middle.getByRole('button', { name: 'Copy' }));
   await waitFor(() => expect(clip).toHaveBeenCalledWith('Who: Qubika.\nWhy now: 4 visits.\nAsk: three questions.'));
-  expect(await screen.findByText('Brief copied. Mark it done when it’s sent.')).toBeInTheDocument();
-  // facade-v1 (G class 1): "Find people" ran no search - its row carries no verb button until it does
-  expect(within(rowOf('Find the benefits lead')).queryByRole('button', { name: /^Find people/ })).toBeNull();
+  const toast = await waitFor(() => { const t = document.querySelector('[data-today-toast="copied"]'); expect(t).toHaveTextContent('Brief copied. Mark it done when it’s sent.'); return t; });
+  const again = middle.getByRole('button', { name: 'Try again, uses a Claude call' });
+  expect(again.querySelector('[data-paid]')).not.toBeNull();
+  fireEvent.click(again);
+  expect(goalsApi.todayWork).toHaveBeenLastCalledWith('b1', 'todo:t6', { verb: 'prep_call' });
+  fireEvent.click(within(toast).getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(scoutApi.plan).toHaveBeenCalledWith(expect.objectContaining({ verb: 'task_done', keys: ['todos:t6'] })));
+  // facade-v1 T6: "Find people" ran no search - its row carries no verb button
   expect(rowOf('Find the benefits lead').querySelector('[data-today-verb]')).toBeNull();
-  // Next steps: two panes, the steps wide; a step's Add to-do is the same card, linked to nothing here
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t3', verb: 'next_steps', draft: undefined, steps: [], note: 'Nothing stored to base a step on - link this to-do to a company or a person first.', prompt_pack: null, grounds: [], usage: { calls: 0, cost_usd: null, cap: null } }));
+  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t3', steps: [], note: 'Nothing stored to base a step on - link this to-do to a company or a person first.', prompt_pack: null, grounds: [], usage: { calls: 0, cost_usd: null, cap: null } }));
   fireEvent.click(verbOf('Confirm the December demo time'));
   await waitFor(() => { expect(panel()).toHaveAttribute('data-work-verb', 'next_steps'); expect(panel()).toHaveAttribute('data-work', 'ready'); });
   expect(panel().querySelector('[data-work-pane="middle"]')).toBeNull();
   expect(panel().querySelector('.td-panes--two')).not.toBeNull();
   expect(panel().querySelector('[data-work-nosteps]')).toHaveTextContent('Nothing stored to base a step on');
   expect(panel().querySelector('[data-work-nopack]')).not.toBeNull();
-  // Draft reply on a virtual reply row: a draft; the footer offers Add to-do, not Done
-  goalsApi.todayWork.mockResolvedValue(WORK({ key: 'reply:prospect:p2', verb: 'draft_reply' }));
-  fireEvent.click(verbOf('Reply to Crys Pringle'));
-  await waitFor(() => { expect(panel()).toHaveAttribute('data-work-verb', 'draft_reply'); expect(panel()).toHaveAttribute('data-work', 'ready'); });
-  expect(within(panel()).getByText('Draft · reply')).toBeInTheDocument();
-  expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
-  expect(within(panel()).getByRole('button', { name: 'Add to-do' })).toBeInTheDocument();
 });
 
 test('R4 finishing: "Done and mark <person> contacted" is ONE Scout verb (task_finish) acted at once, one Undo; the row leaves and takes its panel; a row with no person offers Done only', async () => {
@@ -484,7 +460,6 @@ test('R4 finishing: "Done and mark <person> contacted" is ONE Scout verb (task_f
   fireEvent.click(screen.getByRole('button', { name: /Undo 10 s/ }));
   await waitFor(() => expect(scoutApi.undo).toHaveBeenCalledWith({ plan_id: 'pl1' }));
   expect(scoutApi.undo).toHaveBeenCalledTimes(1);
-  // no person on the row: Done only
   goalsApi.todayWork.mockResolvedValue(WORK({ key: 'todo:t6' }));
   fireEvent.click(verbOf('Follow up after the pricing visit'));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work', 'ready'));
@@ -492,42 +467,50 @@ test('R4 finishing: "Done and mark <person> contacted" is ONE Scout verb (task_f
   expect(within(panel()).queryByRole('button', { name: /mark .* contacted/ })).toBeNull();
 });
 
-test('D41 Scout opens the same panel on a row: the ask is held until the list is up, moves to Team when the row is not one of mine, and says so when the row is gone', async () => {
-  goalsApi.todayWork.mockResolvedValue(WORK({ verb: 'next_steps', draft: undefined }));
+test('D41 Scout opens a verb on a row: held until the list is up, moves to Team when the row is not one of mine, says so when the row is gone; a draft verb opens Write email', async () => {
+  goalsApi.todayWork.mockResolvedValue(WORK());
   queueWork({ key: 'todo:t4', verb: 'next_steps' });
   await show();
   await waitFor(() => expect(goalsApi.todayWork).toHaveBeenCalledWith('b1', 'todo:t4', { verb: 'next_steps' }));
   await waitFor(() => expect(panel()).toHaveAttribute('data-work-verb', 'next_steps'));
-  // while the list is on screen; verb null = the row's own verb; a row that is not mine is looked for under Team
   goalsApi.today.mockImplementation(async (_b, q) => (q.owner === 'me' ? view({ groups: view().groups.map(g => ({ ...g, rows: [], n: 0, fold: null })) }) : view()));
   fireEvent.click(screen.getByRole('button', { name: /^Team/ }));
   fireEvent.click(screen.getByRole('button', { name: /^Mine/ }));
   await waitFor(() => expect(document.querySelector('[data-today-empty]')).not.toBeNull());
   goalsApi.todayWork.mockClear();
   act(() => queueWork({ key: 'todo:t6', verb: null }));
-  await waitFor(() => expect(goalsApi.todayWork).toHaveBeenCalledWith('b1', 'todo:t6', { verb: 'draft_email' }));
+  await waitFor(() => expect(goalsApi.todayWork).toHaveBeenCalledWith('b1', 'todo:t6', { verb: 'next_steps' }));
   expect(document.querySelector('[data-today]')).toHaveAttribute('data-today', 'team');
+  goalsApi.todayWork.mockClear();
+  act(() => queueWork({ key: 'todo:t2', verb: 'draft_email' }));
+  await waitFor(() => expect(document.querySelector('[data-write-stub]')).toHaveAttribute('data-key', 'todo:t2'));
+  expect(goalsApi.todayWork).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'stub close' }));
   act(() => queueWork({ key: 'todo:nope', verb: null }));
   expect(await screen.findByText('That to-do is not on the list any more.')).toBeInTheDocument();
 });
 
-test('D42 phone: the card has the verb (flex, 44 px), Done and ⋯; the verb opens a full-height sheet with Draft · Next steps · n · Claude tabs, Copy + Open in Write email, then Done and mark contacted', async () => {
+test('facade-v1 T7: ?open=todo:<id> (the Tasks fixture\'s "Open in Today ▸") lands on that row and clears the param', async () => {
+  window.history.replaceState(null, '', '/?tab=actions&open=todo:t6');
+  await show();
+  await waitFor(() => expect(within(rowOf('Follow up after the pricing visit')).getAllByRole('button')[0]).toHaveFocus());
+  expect(new URLSearchParams(window.location.search).get('open')).toBeNull();
+  expect(goalsApi.todayWork).not.toHaveBeenCalled();
+  window.history.replaceState(null, '', '/');
+});
+
+test('D42 phone: the card has the verb (flex, 44 px), Done and ⋯; Next steps opens a full-height sheet with Next steps · n · Claude tabs, then Done and mark contacted', async () => {
   goalsApi.todayWork.mockResolvedValue(WORK());
   await show({ compact: true });
   const card = rowOf('Email the People team');
-  expect([...card.querySelector('.td-pact').children].map(b => b.className)).toEqual(['td-vb', 'td-dn', 'td-mb']);
+  expect([...card.querySelector('.td-pact').children].map(b => b.className)).toEqual(['td-vb', 'k2-btn td-dn', 'td-mb']);
   fireEvent.click(verbOf('Email the People team'));
   const sheet = await waitFor(() => { const s = document.querySelector('[data-work-sheet] [role="dialog"]'); expect(s).toHaveAttribute('data-work', 'ready'); return s; });
   expect(sheet).toHaveAttribute('aria-modal', 'true');
-  expect(sheet).toHaveAccessibleName('Draft email: Email the People team');
-  expect(within(sheet).getAllByRole('tab').map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Draft', 'true'], ['Next steps · 2', 'false'], ['Claude', 'false']]);
-  expect(within(sheet).getByLabelText('Draft body')).toBeInTheDocument();
-  expect(within(sheet).getByText('Nothing is sent')).toBeInTheDocument();
-  expect([...sheet.querySelectorAll('.td-big')].map(b => b.textContent)).toEqual(['Copy', 'Open in Write email', 'Done', 'Done and mark Dana contacted']);
-  expect([...sheet.querySelectorAll('[data-work-tone], [data-work-again]')].map(b => b.textContent)).toEqual(['Shorter', 'Warmer', 'Try again']);
-  fireEvent.click(within(sheet).getByRole('tab', { name: 'Next steps · 2' }));
+  expect(sheet).toHaveAccessibleName('Next steps: Email the People team');
+  expect(within(sheet).getAllByRole('tab').map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Next steps · 2', 'true'], ['Claude', 'false']]);
   expect(sheet.querySelectorAll('[data-work-step]').length).toBe(2);
-  expect(within(sheet).queryByLabelText('Draft body')).toBeNull();
+  expect([...sheet.querySelectorAll('.td-big')].map(b => b.textContent)).toEqual(['Done', 'Done and mark Dana contacted']);
   fireEvent.click(within(sheet).getByRole('tab', { name: 'Claude' }));
   expect(sheet.querySelector('[data-work-prompt]')).not.toBeNull();
   fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));

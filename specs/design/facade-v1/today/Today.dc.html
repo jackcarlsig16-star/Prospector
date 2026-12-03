@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today — Kit v2, the list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;height:34px;border-bottom:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;padding-right:10px}
+.t td{height:42px;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;padding-right:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.t td.task{color:#E9ECF0}
+.t tr.g td{height:36px;color:#E9ECF0;font-weight:600;border-top:1px solid rgba(120,130,144,.42)}
+.chk{display:inline-block;width:18px;height:18px;border-radius:999px;border:1.5px solid #A8B2C0}
+.sv{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 12.5px Geist,sans-serif;white-space:nowrap}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.dim{opacity:.38}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px;padding:0 18px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:1040px;display:flex;overflow:hidden">
+<div class="nav">
+  <div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+  <div style="padding-top:10px">
+    <div class="ni">Home</div>
+    <div class="ni on">Today <span class="mono num">70</span></div>
+    <div class="ni ">Pipeline</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="ni ">Settings</div>
+  <div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div>
+</div>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr">
+  <div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div>
+  <div style="flex:1"></div>
+  <button class="btn HDRBTN" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button>
+  <button class="pri">＋ To-do</button>
+  <span class="ua">JC</span>
+</div>
+
+<main style="padding:26px 32px;position:relative">
+  <div style="position:absolute;top:8px;right:32px;width:240px;height:110px;background-image:radial-gradient(rgba(143,168,255,.22) 1px,transparent 1.2px);background-size:14px 14px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 60%);mask-image:linear-gradient(90deg,transparent,#000 60%)"></div>
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:20px;position:relative">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span style="display:flex;gap:8px;align-items:center"><span class="eb" style="color:#EE6FA8">Today</span><span class="tag">Mine</span><span class="mk">A</span></span>
+      <h1 style="margin:0;font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1">Wednesday, Dec 2</h1>
+      <span class="mono num">Showing 185 of 390 open · ranked for you, not sortable · <a class="lnk" style="font-family:Geist">How this is ranked ⓘ</a></span>
+    </div>
+    <button class="btn" style="height:34px">Tasks ▸ <span class="mono num" style="color:#E9ECF0">[24]</span></button>
+  </div>
+
+  <div class="box" style="margin-top:22px;display:flex;align-items:center;gap:10px;padding:8px 12px;flex-wrap:wrap"><span class="mk">B</span>
+    <span class="k2seg" style="display:inline-flex;border:1px solid rgba(120,130,144,.42);border-radius:8px;padding:3px;gap:2px"><span style="height:26px;padding:0 12px;border-radius:5px;background:#2E3540;display:inline-flex;align-items:center;font-weight:500">Mine <b class="num" style="margin-left:6px">185</b></span><span style="height:26px;padding:0 12px;display:inline-flex;align-items:center;color:#A8B2C0">Team <b class="num" style="margin-left:6px;color:#C9D0D9">390</b></span></span>
+    <span style="width:1px;height:22px;background:rgba(120,130,144,.20)"></span>
+    <span class="btn">Overdue <b class="num gap">51</b></span><span class="btn">Undated <b class="num">122</b></span><span class="btn">Snoozed <b class="num">0</b></span>
+    <span style="width:1px;height:22px;background:rgba(120,130,144,.20)"></span>
+    <span class="btn">Source: All ▾</span>
+    <span style="flex:1"></span>
+    <span class="in" style="width:230px;padding:5px 10px;color:#A8B2C0;font-size:13px">Search to-dos</span>
+  </div>
+
+  <div class="box" style="margin-top:14px;display:flex;align-items:center;gap:14px;padding:10px 14px"><span class="mk">C</span><span class="eb">This week's five</span><span class="mono" style="flex:1">[2 of 5 set] · [Upside joint deck] · [Equifax call]</span><a class="lnk">Hide</a></div>
+
+  <div style="margin-top:18px;position:relative"><span class="mk" style="position:absolute;left:-22px;top:8px">D</span><table class="t">
+  <thead><tr><th style="width:34px">#</th><th style="width:28px"></th><th>Task</th><th style="width:150px">Company</th><th style="width:150px">Person</th><th style="width:70px">Owner</th><th style="width:80px">Due</th><th style="width:44px">From</th><th style="width:150px">Scout can</th><th style="width:30px"></th></tr></thead>
+  <tbody>
+    <tr class="g"><td colspan="10">Due and overdue <span class="mono num">63 · due today or earlier, earliest first</span></td></tr>
+    <tr><td class="mono">1</td><td></td><td class="task">Review call notes · Impromptu Zoom Meeting · 5 tasks · 4 companies · Dec 2</td><td>—</td><td>—</td><td>Jack</td><td>—</td><td>☏</td><td><span class="sv">✺ Review</span></td><td></td></tr>
+    <tr><td class="mono">2</td><td></td><td class="task">Review call notes · Impromptu Google Meet Meeting · 3 tasks · Dec 1</td><td>—</td><td>—</td><td>Jack</td><td>—</td><td>☏</td><td><span class="sv">✺ Review</span></td><td></td></tr>
+    <tr><td class="mono">4</td><td></td><td class="task">Call notes not read yet · Impromptu Zoom Meeting · Nov 23</td><td>—</td><td>—</td><td>Jack</td><td>—</td><td>☏</td><td><span class="sv">✺ Extract <i class="paid" title="Uses a Claude call"></i></span></td><td></td></tr>
+    <tr><td class="mono">5</td><td></td><td class="task">Call notes not read yet · Impromptu Zoom Meeting · Nov 20</td><td>—</td><td>—</td><td>Jack</td><td>—</td><td>☏</td><td><span class="sv">✺ Extract <i class="paid"></i></span></td><td></td></tr>
+    <tr><td class="mono">12</td><td><span class="chk"></span></td><td class="task">Reply to Clayton Flotz</td><td>Powerhouse Gym</td><td>Clayton Flotz <span class="pill gap" style="height:18px;font-size:10.5px">Warm 10</span></td><td>Jack</td><td class="bad">12 d late</td><td>↩</td><td><span class="sv">✺ Draft reply <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+    <tr><td class="mono">13</td><td><span class="chk"></span></td><td class="task">Reply to Samuel Courtnell</td><td>Enterprise</td><td>Samuel Courtnell <span class="mono">26</span></td><td>Jack</td><td class="bad">12 d late</td><td>↩</td><td><span class="sv">✺ Draft reply <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+    <tr><td class="mono">14</td><td><span class="chk"></span></td><td class="task">Reply to Emma Papworth</td><td>Barry's</td><td>Emma Papworth <span class="mono">26</span></td><td>Jack</td><td class="bad">12 d late</td><td>↩</td><td><span class="sv">✺ Draft reply <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+    <tr><td class="mono">15</td><td><span class="chk"></span></td><td class="task">Deliver investor report with e…</td><td>—</td><td>—</td><td>Jack</td><td>Today</td><td>☏</td><td><span class="sv">✺ Next steps <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+    <tr><td colspan="10" style="height:34px"><a class="lnk">Show all 51 overdue · oldest is 55 d late</a></td></tr>
+    <tr class="g"><td colspan="10">Pinned or P1 company <span class="mono num">7 · the company is pinned or in the top band</span></td></tr>
+    <tr><td class="mono">16</td><td><span class="chk"></span></td><td class="task">Send cold outreach to Justw…</td><td>Justworks ★</td><td>—</td><td>Jack</td><td><a class="lnk">Set date</a></td><td>☏</td><td><span class="sv">✺ Draft email <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+    <tr><td class="mono">18</td><td><span class="chk"></span></td><td class="task">Sync with Cyrus regarding th…</td><td>Equifax ★</td><td>—</td><td>Jack</td><td><a class="lnk">Set date</a></td><td>☏</td><td><span class="sv">✺ Prep call <i class="paid"></i></span></td><td class="mono">⋯</td></tr>
+  </tbody>
+</table>
+</div>
+</main>
+</div>
+</div>
+<div class="leg">
+  <div>
+    <h4>Blocks · treatment (Today flips to Kit v2 with this board)</h4>
+    <p><span class="mk">A</span> Page header — <span class="code">K11</span>: pink eyebrow + square "Mine" tag, 44/600 day, the count line in mono with "How this is ranked ⓘ" (the "How this is ranked" block at the bottom goes into a Popover) · <b>Tasks ▸</b> opens the Tasks fixture · the screen's one dot grid top right</p>
+    <p><span class="mk">B</span> Filter bar — <span class="code">K3</span> outlined box (a group of filters), hairline dividers inside · Source is a soft button opening the built Popover (no native select)</p>
+    <p><span class="mk">C</span> This week's five — <span class="code">K3</span> one line, only when it holds something (content as today, placeholders)</p>
+    <p><span class="mk">D</span> Ranked list — <span class="code">K16</span> table, no card · group headers on a 42 % rule, rows on <span class="code">K2</span> hairlines · rows 3, 6–11 omitted on the board</p>
+    <p>No filled card on Today (<span class="code">K19</span>: the Scout verbs already pop) · rows real from prod Dec 2</p>
+  </div>
+  <div>
+    <h4>Controls · shape</h4>
+    <p><span class="code">K9</span> "+ To-do" (header) = the one primary</p>
+    <p><span class="code">K7</span> soft: Tasks ▸ · Overdue / Undated / Snoozed · Source ▾ · Mine | Team segmented · search</p>
+    <p><span class="code">K6</span> round: the done check circle · heat pill</p>
+    <p><b>Scout verbs</b> keep their Creamsicle outline (<span class="code">K21</span>, rulings Q3) · <b>paid glyph</b> = a 6 px orange dot after the label on every control that spends a Claude call (Draft email · Draft reply · Prep call · Next steps · Extract · Shorter · Warmer · Try again) · Review has none (free)</p>
+    <p>Removed: "Find people" (lists stored people, runs no search — audit) · the bottom "How this is ranked" block (→ ⓘ)</p>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1460}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

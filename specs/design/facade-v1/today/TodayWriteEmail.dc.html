@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today — Write email modal + guard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#8FA8FF;color:#0B0D10;font:700 10px 'Geist Mono',monospace}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid rgba(120,130,144,.42);color:#A8B2C0;font:600 10.5px Geist,sans-serif;flex:none}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 11px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:1px 5px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.fix{position:absolute;top:56px;right:0;bottom:0;width:440px;background:#0B0D10;border-left:1px solid rgba(120,130,144,.42);box-shadow:-18px 0 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px}
+.fh h2{margin:0;font:600 17px Geist,sans-serif;letter-spacing:-.01em;flex:1}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0}
+.fb{padding:12px 16px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:14px}
+.row b{font-weight:600;color:#E9ECF0}
+.rt{flex:1;min-width:0;color:#C9D0D9;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;height:34px;border-bottom:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;padding-right:10px}
+.t td{height:42px;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;padding-right:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.t td.task{color:#E9ECF0}
+.t tr.g td{height:36px;color:#E9ECF0;font-weight:600;border-top:1px solid rgba(120,130,144,.42)}
+.chk{display:inline-block;width:18px;height:18px;border-radius:999px;border:1.5px solid #A8B2C0}
+.sv{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 12.5px Geist,sans-serif;white-space:nowrap}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.dim{opacity:.38}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px;padding:0 18px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:900px;display:flex;overflow:hidden">
+<div class="nav">
+  <div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+  <div style="padding-top:10px">
+    <div class="ni">Home</div>
+    <div class="ni on">Today <span class="mono num">70</span></div>
+    <div class="ni ">Pipeline</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="ni ">Settings</div>
+  <div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div>
+</div>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr">
+  <div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div>
+  <div style="flex:1"></div>
+  <button class="btn HDRBTN" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button>
+  <button class="pri">＋ To-do</button>
+  <span class="ua">JC</span>
+</div>
+
+<main style="padding:26px 32px"><h1 style="margin:0;font-size:44px;font-weight:600;letter-spacing:-.03em">Wednesday, Dec 2</h1><div class="mono" style="margin-top:10px">Showing 185 of 390 open</div></main>
+</div>
+<div class="scrim"></div>
+<div class="modal" style="width:680px">
+  <div class="mh"><h2>Write email</h2><span class="mono">Reply to Clayton Flotz · Powerhouse Gym</span><span class="x">✕</span></div>
+  <div class="fade" style="margin:0 18px 14px"></div>
+  <div class="fld"><span class="eb">To</span><div class="in" style="color:#C9D0D9">Clayton Flotz <span class="mono">· the address stays in your mail app</span></div></div>
+  <div class="fld" style="margin-top:12px"><span class="eb">Subject</span><div class="in">[Re: subject from the draft]</div></div>
+  <div class="fld" style="margin-top:12px"><span class="eb">Body</span><div class="in" style="height:230px;line-height:1.55;color:#C9D0D9">[The draft from one Claude call, edited in place. Hi Clayton — … ]</div></div>
+  <div style="padding:10px 18px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mono">Lint: [0 issues] · </span><a class="lnk">Lint again</a><span style="flex:1"></span><span class="mono">Rewrite:</span><button class="btn">Shorter <i class="paid"></i></button><button class="btn">Warmer <i class="paid"></i></button><button class="btn">Try again <i class="paid"></i></button></div>
+<div class="foot hl" style="margin-top:14px"><span class="mono" style="flex:1">One Claude call spent on this draft · it isn't kept anywhere</span><button class="btn">Open in mail app</button><button class="btn">Copy</button><button class="btn">Copy + mark done</button></div></div>
+</div>
+<div style="padding:32px;display:grid;grid-template-columns:680px 680px;gap:32px;border-top:1px solid rgba(120,130,144,.42)">
+  <div><div class="eb" style="margin-bottom:8px">B · opening: Drafting… (the row's verb opens the modal at once)</div><div style="position:relative;height:330px"><div class="modal" style="width:680px;position:static;transform:none">
+  <div class="mh"><h2>Write email</h2><span class="mono">Reply to Samuel Courtnell · Enterprise</span><span class="x">✕</span></div>
+  <div class="fade" style="margin:0 18px 14px"></div>
+  <div style="padding:30px 18px 40px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+    <span style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:999px;background:#39FF14;box-shadow:0 0 10px #39FF14"></span><b>Drafting…</b></span>
+    <span class="mono">one Claude call · Esc here stops nothing that has been paid for — the draft opens when it lands</span>
+  </div>
+  <div class="foot hl"><span style="flex:1"></span><button class="btn dis">Copy</button></div>
+</div></div></div>
+  <div><div class="eb" style="margin-bottom:8px">C · Esc / backdrop / ✕ on an edited draft → the one dirty guard</div><div style="position:relative"><div class="modal" style="width:680px;position:static;transform:none">
+  <div class="mh"><h2>Write email</h2><span class="mono">Reply to Clayton Flotz · Powerhouse Gym</span><span class="x">✕</span></div>
+  <div class="fade" style="margin:0 18px 14px"></div>
+  <div class="fld"><span class="eb">To</span><div class="in" style="color:#C9D0D9">Clayton Flotz <span class="mono">· the address stays in your mail app</span></div></div>
+  <div class="fld" style="margin-top:12px"><span class="eb">Subject</span><div class="in">[Re: subject from the draft]</div></div>
+  <div class="fld" style="margin-top:12px"><span class="eb">Body</span><div class="in" style="height:110px;line-height:1.55;color:#C9D0D9">[The draft from one Claude call, edited in place. Hi Clayton — … ]</div></div>
+  <div style="padding:10px 18px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mono">Lint: [0 issues] · </span><a class="lnk">Lint again</a><span style="flex:1"></span><span class="mono">Rewrite:</span><button class="btn">Shorter <i class="paid"></i></button><button class="btn">Warmer <i class="paid"></i></button><button class="btn">Try again <i class="paid"></i></button></div>
+<div class="guard" style="margin-top:14px"><span style="flex:1;min-width:200px"><b style="color:#E9ECF0">This draft isn't kept anywhere.</b> Copy it, or Discard.</span><button class="btn">Copy</button><button class="btn">Discard</button><a class="lnk">Keep editing</a></div></div></div></div>
+</div>
+<div class="leg">
+  <div>
+    <h4>What this replaces</h4>
+    <p>Today: the work panel's Draft pane (inline under the row) AND the Write email side drawer (ComposePanel). Both drop a paid draft on Esc, a filter chip or a re-rank (audit A.6, Escape safety). Now ONE built Modal (P2b), width 680, opened by every draft verb: Draft email · Draft reply · a person's "Draft" in the work panel · Scout's "Open in Write email" · Pipeline › Map · Funnel gaps.</p>
+    <p>The work panel keeps Next steps · Brief · People · Take it to Claude; "Open in Write email" and "Use draft" go (there is nothing to hand over).</p>
+    <p>Treatment: the built modal (16 px, raised surface) · inside: <span class="code">K1</span> faded line under the title, <span class="code">K2</span> hairline over the footer · no box in a box (fields are inputs, not cards)</p>
+  </div>
+  <div>
+    <h4>Controls · shape</h4>
+    <p><span class="code">K7</span> soft: Open in mail app (was "Open in Outlook as draft") · Copy · Copy + mark done · Shorter · Warmer · Try again · Discard · paid dot on the three rewrites</p>
+    <p>No round primary in the modal: nothing here saves (<span class="code">K9</span> stays the header's) · links: Lint again · Keep editing</p>
+    <p>Guard copy for a draft (unsaveable) — "This draft isn't kept anywhere. Copy it, or Discard." · Copy closes nothing · Discard closes · Keep editing returns focus to the body · Try again on an edited body asks the same guard first</p>
+    <p>Neon dot = Scout working (<span class="code">K21</span>), the only neon here</p>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

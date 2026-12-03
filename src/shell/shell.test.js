@@ -117,7 +117,8 @@ test('Settings is one list: WORKSPACE (Plan and Connections in it - facade-v1 N9
   const onGo = jest.fn();
   const { rerender } = render(<SettingsFrame groups={frame({ role: 'owner' })} active="connections" onGo={onGo}><p>the page</p></SettingsFrame>);
   const items = g => [...document.querySelectorAll(`[data-settings-group="${g}"] [data-settings-item]`)].map(n => n.textContent);
-  expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
+  // facade-v1 Stage 1 rulings, deviation 1: Connections has its own K11 header, so the frame's heading steps aside
+  expect(screen.queryByRole('heading', { level: 1, name: 'Settings' })).toBeNull();
   expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
   expect(items('Admin')).toEqual(['Team']);
   expect(screen.getByRole('button', { name: 'Connections' }).getAttribute('aria-current')).toBe('page');
@@ -125,6 +126,7 @@ test('Settings is one list: WORKSPACE (Plan and Connections in it - facade-v1 N9
   expect(onGo.mock.calls[0][0].to).toEqual({ page: 'admin', section: 'users' });
   rerender(<SettingsFrame groups={frame({ role: 'member', isPlatformOwner: true })} active={null} onGo={onGo}><p>the page</p></SettingsFrame>);
   expect(items('Admin')).toEqual(['Team', 'Switches']);
+  expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
   for (const role of ['viewer', 'member', 'admin']) {
     rerender(<SettingsFrame groups={frame({ role })} active="team-emails" onGo={onGo}><p>the page</p></SettingsFrame>);
     expect(document.querySelector('[data-settings-group="Admin"]')).toBeNull();

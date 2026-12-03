@@ -20,7 +20,7 @@ import BarsChart from './BarsChart';
 import PrioritiesTable from './PrioritiesTable';
 import QuickMenu from './QuickMenu';
 import BriefCard from './BriefCard';
-import ComposePanel from './ComposePanel';
+import WriteEmail from '../compose/WriteEmail';
 import { Y_METRICS, VIEWS, EMPTY_FILTERS, PAGE_SIZE, filterParams, filtersFromView, activeFilterCount, toggleLit, pageOf, readPrefs, writePrefs, heightPx, ownerKeyOf } from './prioritiesModel';
 import { ownerChip, OTHER_COLOR } from '../flowModel';
 import { UNASSIGNED_COLOR } from '../../../../constants/memberColors';
@@ -302,7 +302,7 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
       )}
       {effectiveView === 'table' && menu}
       {brief && selected && brief.key === selected.key && <BriefCard brief={brief.brief} error={brief.error} onClose={() => setBrief(null)} copyText={() => goalsApi.copyBundle(businessId, selected.type, selected.id)} />}
-      {composeFor && <ComposePanel businessId={businessId} row={composeFor} onClose={() => { setComposeFor(null); goalsApi.composeStatus(businessId).then(setCompose).catch(() => {}); }} onToast={setToast} />}
+      {composeFor && <WriteEmail businessId={businessId} target={{ kind: 'compose', type: composeFor.type, id: composeFor.id, name: composeFor.name }} compact={phone} onClose={() => { setComposeFor(null); goalsApi.composeStatus(businessId).then(setCompose).catch(() => {}); }} />}
       {panelRow && (
         <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={reloadAll} onToast={setToast}
           onConvert={reloadAll} onClose={() => setPanelKey(null)} onOpenPeople={onOpenPeople && (c => { setPanelKey(null); onOpenPeople(c); })} />

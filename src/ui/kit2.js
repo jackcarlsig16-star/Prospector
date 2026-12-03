@@ -36,6 +36,9 @@ export const KIT2_CSS = `
 .k2-seg button[aria-pressed=true]{background:${KIT2.raise};color:${KIT2.text};font-weight:500}
 .k2-tag{display:inline-flex;align-items:center;gap:6px;height:${KIT2.control.tag}px;padding:0 8px;border-radius:${KIT2.radius.square}px;border:1px solid ${KIT2.line};font:500 11px ${MONO};letter-spacing:.06em;text-transform:uppercase;color:${KIT2.body};white-space:nowrap}
 .k2-pill{display:inline-flex;align-items:center;gap:6px;height:${KIT2.control.tag}px;padding:0 10px;border-radius:${KIT2.radius.round}px;border:1px solid currentColor;font:600 12px ${SANS};white-space:nowrap}
+.k2-paid{display:inline-block;flex:none;width:6px;height:6px;border-radius:999px;background:${KIT2.scout};margin-left:2px}
+.k2-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.k2-live{display:inline-block;flex:none;width:10px;height:10px;border-radius:999px;background:#39FF14;box-shadow:0 0 10px #39FF14}
 @media (max-width:899px){.k2-btn{min-height:40px}.k2-seg button{min-height:36px}}
 `;
 if (typeof document !== 'undefined' && !document.getElementById('ui-kit2-css')) {
@@ -82,4 +85,11 @@ export function K2Seg({ label, items, value, onChange }) {
 }
 export const K2Pill = ({ color = KIT2.muted, children, ...rest }) => <span className="k2-pill" style={{ color }} data-k2-shape="round" {...rest}>{children}</span>;
 export const K2Tag = ({ color, children, ...rest }) => <span className="k2-tag" style={color ? { borderColor: color, color: KIT2.text } : undefined} data-k2-shape="square" {...rest}>{children}</span>;
-export const Eyebrow = ({ color, children, style }) => <span className="k2-eb" style={{ ...(color ? { color } : null), ...style }}>{children}</span>;
+// facade-v1 P6 / T3 - the "uses Claude" glyph: a 6 px Scout-orange dot after the label of every control that spends a
+// Claude call, never a figure. Its words reach a screen reader only where the control has no aria-label of its own;
+// a control with one adds PAID_WORDS to it.
+export const PAID_WORDS = 'uses a Claude call';
+export const PaidDot = () => <><i className="k2-paid" aria-hidden="true" title="Uses a Claude call" data-paid /><span className="k2-sr">({PAID_WORDS})</span></>;
+// The neon dot: Scout is working (K21) - the only neon on a page.
+export const LiveDot = () => <i className="k2-live" aria-hidden="true" data-live />;
+export const Eyebrow =({ color, children, style }) => <span className="k2-eb" style={{ ...(color ? { color } : null), ...style }}>{children}</span>;

@@ -5,6 +5,7 @@ import ShellHeader, { ShortcutsDialog } from './ShellHeader';
 import { PhoneTop, PhoneTabs, MoreSheet } from './ShellPhone';
 import Icon from './icons';
 import { ToastHost } from '../ui/overlay/Toast';
+import { kit2Ink } from '../ui/tokens';
 
 // app-shell-v2 - the one shell: the left nav (sections only), the header (the one field, Needs attention, + To-do, the
 // account menu) and the page. Under 900 px: a top bar, the page, bottom tabs. Everything a workspace shows comes in as
@@ -35,7 +36,7 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
     const tabs = tabIds.map(id => all.find(i => i.id === id)).filter(Boolean);
     const rest = all.filter(i => !tabIds.includes(i.id));
     return (
-      <div className="sh-root" style={hue ? { '--sh-hue': hue } : undefined} data-shell="phone">
+      <div className="sh-root" style={hue ? { '--sh-hue': hue, '--sh-ink': kit2Ink(hue) } : undefined} data-shell="phone">
         <style>{SHELL_CSS}</style>
         <PhoneTop workspace={workspace} attention={<>{!search && legacySearch}{attention?.({ short: true })}</>} onAddTodo={onAddTodo} />
         <main id="main-content" className="sh-main"><div className="sh-pad">{children}</div></main>
@@ -54,7 +55,7 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
     );
   }
   return (
-    <div className="sh-root" style={hue ? { '--sh-hue': hue } : undefined} data-shell="desk">
+    <div className="sh-root" style={hue ? { '--sh-hue': hue, '--sh-ink': kit2Ink(hue) } : undefined} data-shell="desk">
       <style>{SHELL_CSS}</style>
       <ShellNav workspace={workspace} role={role} workspaces={workspaces} items={nav.items} footer={nav.footer} active={nav.active} rail={rail} onRail={onRail} onGo={onGo} onPickWorkspace={onPickWorkspace} onAllWorkspaces={onAllWorkspaces} />
       <div className="sh-col">
@@ -68,10 +69,13 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
 }
 
 // The Settings page's frame: the WORKSPACE group (everyone reads) and the ADMIN group (the owner; absent otherwise).
+// A page with its own K11 header (its eyebrow already says SETTINGS) hides the frame's heading (facade-v1 Stage 1
+// rulings, deviation 1); the rest keep it until Stage 5.
+export const K11_SETTINGS = new Set(['connections']);
 export function SettingsFrame({ groups, active, onGo, children }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-shell-settings>
-      <h1 className="sh-h1">Settings</h1>
+      {!K11_SETTINGS.has(active) && <h1 className="sh-h1">Settings</h1>}
       <div className="sh-settings">
         <nav aria-label="Settings" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {groups.filter(g => g.items.length).map((g, i) => (

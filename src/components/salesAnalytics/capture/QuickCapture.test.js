@@ -37,7 +37,7 @@ test('C opens the panel from the page, but not while typing in a field; Esc clos
   expect(dialog()).toBeNull();
   fireEvent.keyDown(container, { key: 'c' });
   expect(dialog()).toBeTruthy();
-  await screen.findByLabelText('New task');
+  await screen.findByLabelText('New to-do');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(dialog()).toBeNull();
   // Meta+C (copy) never opens it.
@@ -48,7 +48,7 @@ test('C opens the panel from the page, but not while typing in a field; Esc clos
 test('mode keys switch the mode only while focus is outside a text field', async () => {
   setup();
   await openCapture();
-  const input = await screen.findByLabelText('New task');
+  const input = await screen.findByLabelText('New to-do');
   expect(document.activeElement).toBe(input);
   fireEvent.keyDown(input, { key: 'n' });
   expect(pressed('Task')).toBe('true');
@@ -83,7 +83,7 @@ test('a Viewer never sees the "+"; neither does a workspace without Sales & Mark
 test('Task mode saves through QuickAdd as a this-week to-do and says so', async () => {
   setup();
   await openCapture();
-  const input = await screen.findByLabelText('New task');
+  const input = await screen.findByLabelText('New to-do');
   fireEvent.change(input, { target: { value: 'Send the deck' } });
   fireEvent.submit(input.closest('form'));
   await screen.findByText('Added: Send the deck');
@@ -98,7 +98,7 @@ test('an Idea save appends exactly one item in the Ideas page shape', async () =
   const onSaveNuggets = jest.fn();
   setup({ onSaveNuggets });
   await openCapture();
-  await screen.findByLabelText('New task');
+  await screen.findByLabelText('New to-do');
   fireEvent.keyDown(document.body, { key: 'i' });
   fireEvent.change(screen.getByLabelText('Idea'), { target: { value: '  Joint webinar with a broker partner  ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save idea ⌘↵' }));
@@ -155,14 +155,34 @@ test('scout-v3 R4: Scout\'s capture event opens the panel on Task, prefilled (te
   setup();
   await plus();
   act(() => { window.dispatchEvent(new CustomEvent(SCOUT_CAPTURE, { detail: { businessId: 'other', text: 'Not mine' } })); });
-  expect(screen.queryByLabelText('New task')).toBeNull();
+  expect(screen.queryByLabelText('New to-do')).toBeNull();
   act(() => { window.dispatchEvent(new CustomEvent(SCOUT_CAPTURE, { detail: { businessId: 'b1', text: 'Call Cloudflare', due_date: '2026-11-12', link: { type: 'employer', id: 'e1', name: 'Cloudflare' } } })); });
-  const input = await screen.findByLabelText('New task');
+  const input = await screen.findByLabelText('New to-do');
   expect(input.value).toBe('Call Cloudflare');
-  expect(screen.getByLabelText('Due date of the new task').value).toBe('2026-11-12');
+  expect(screen.getByRole('button', { name: /^Due: Thu Nov 12/ })).toBeInTheDocument();
   expect(goalsApi.createWeekGoal).not.toHaveBeenCalled();
   goalsApi.createWeekGoal.mockResolvedValue({ id: 'new' });
   fireEvent.submit(input.closest('form'));
   await waitFor(() => expect(goalsApi.createWeekGoal).toHaveBeenCalledTimes(1));
-  expect(goalsApi.createWeekGoal.mock.calls[0][1]).toMatchObject({ text: 'Call Cloudflare', due_date: '2026-11-12', link_type: 'employer', link_id: 'e1' });
+  expect(goalsApi.createWeekGoal.mock.calls[0][1]).toMatchObject({ text: 'Call Cloudflare', due_date: '2026-11-12', link_type: 'employer', link_id: 'e1', origin: 'scout' });
+});
+
+// facade-v1 Stage 2 - the ONE Quick capture: the built Modal with the guard; the header's / the Tasks fixture's
+// "+ To-do" send a blank form, which is the member's own to-do (only a form Scout filled in is Scout's).
+test('a blank "+ To-do" opens Quick capture; its to-do is not Scout\'s; Owner / Due / Link are popovers; Esc with text typed asks first', async () => {
+  setup({ hideTrigger: true });
+  await waitFor(() => expect(fetchMe).toHaveBeenCalled());
+  act(() => { window.dispatchEvent(new CustomEvent(SCOUT_CAPTURE, { detail: { businessId: 'b1', text: '' } })); });
+  const input = await screen.findByLabelText('New to-do');
+  expect(document.querySelector('[data-capture-panel]').querySelectorAll('select, input[type=date]')).toHaveLength(0);
+  expect(document.querySelectorAll('[data-capture-panel] [data-todo-pick]')).toHaveLength(3);
+  fireEvent.change(input, { target: { value: 'Book the review' } });
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(dialog()).toBeTruthy();
+  expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to-do' }));
+  await waitFor(() => expect(goalsApi.createWeekGoal).toHaveBeenCalledTimes(1));
+  expect(goalsApi.createWeekGoal.mock.calls[0][1]).toMatchObject({ text: 'Book the review', kind: 'todo' });
+  expect(goalsApi.createWeekGoal.mock.calls[0][1].origin).toBeUndefined();
 });
