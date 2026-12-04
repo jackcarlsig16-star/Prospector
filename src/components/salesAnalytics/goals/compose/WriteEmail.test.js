@@ -114,3 +114,18 @@ test('a failed draft says why and offers Try again (paid); a withheld draft says
   await waitFor(() => expect(document.querySelector('[data-write-failed]')).toHaveTextContent('Draft withheld'));
   expect(screen.queryByRole('button', { name: 'Copy' })).toBeDisabled();
 });
+
+test('T2: a backdrop click on an EDITED draft raises the guard and never reaches the page behind (a filter stays as it was)', async () => {
+  goalsApi.todayWork.mockResolvedValue(DRAFT());
+  const onClose = jest.fn(), onFilter = jest.fn();
+  render(<><button type="button" aria-pressed="false" onClick={onFilter} onMouseDown={onFilter}>Overdue</button><WriteEmail businessId="b1" target={TODAY()} onClose={onClose} /></>);
+  await waitFor(() => expect(body()).not.toBeNull());
+  fireEvent.change(body(), { target: { value: 'Hi Dana,\n\nEdited.\n\nJack' } });
+  const scrim = document.querySelector('[data-ui-modal-scrim]');
+  fireEvent.mouseDown(scrim); fireEvent.click(scrim);
+  expect(screen.getByRole('alertdialog', { name: 'Draft not kept' })).toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onFilter).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Overdue', hidden: true })).toHaveAttribute('aria-pressed', 'false');
+  expect(body()).toHaveValue('Hi Dana,\n\nEdited.\n\nJack');
+});

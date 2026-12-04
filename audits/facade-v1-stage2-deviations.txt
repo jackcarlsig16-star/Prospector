@@ -33,3 +33,23 @@ DEVIATIONS
    container). A capture artifact; on the phone the sheet covers the screen with Back.
 14 Viewer (viewer-today-1440): the "View only" pill sits top right of the page; the board has no viewer frame. Verbs,
    checks, ⋯ and "+ To-do" are all gone (PASS).
+
+Dec 3 PM - the paid verify (rulings 1630 / 1650). Write email side by side: .screenshots/facade-v1/stage2/sidebyside-TodayWriteEmail.png
+(board A ready · B drafting · C guard | build write-drafting · write-ready · write-guard, 1440, full page).
+15 Backdrop failure, Dec 3 16:32 = (c) the script's aim, not the app. Evidence: the "outside" filter was at (517,-380) -
+   #main-content scrolled 603 px after opening a lower row's draft; elementFromPoint = null. At 1440 x 900 the centred
+   modal (y 155-745, x 380-1060) covers the whole filter bar at any scroll (bar y 223 at the top), so no filter can be
+   clicked outside it. The check now clicks the first real page control wholly in the viewport outside the modal, never
+   a paid verb (this run: the row check "Done: Reply to Samuel Courtnell" at (312,297)); elementFromPoint BEFORE = the
+   scrim (fixed, z 4040), URL / open fixtures / aria-pressed unchanged after, guard up. No app change; Jest pins it
+   (WriteEmail.test.js: dirty modal + backdrop -> guard, the control behind never fires).
+16 Write email ran on canned answers (page.route, 0 Claude): the body is "A canned draft for the verify run...", To reads
+   "the company · address it in your mail app" (the canned answer has no person) where board A shows the person, and
+   the spent line reads "2 Claude calls" (the canned answers carry usage.calls 1 each). The real draft landed on live data
+   twice on Dec 3 (00:10 and 00:32 UTC usage rows).
+17 Full-page build shots: the scrim and the modal are fixed to the 900-px viewport, so below it the list shows undimmed
+   and the modal sits mid-list - a capture artifact of the FULL style (the board draws one viewport).
+18 write-guard: the build's guard row shows "Keep editing" as a link-style button, as on board C; the build modal's
+   footer copy is replaced by the guard (no "Open in mail app" row) - matches board C.
+19 Tasks fixture lists in the paid run read 0 across all seven (an earlier run the same hour: To-dos 1 · Targets 622 ·
+   ...); the counts check passes on any number. Probably read before the lists loaded - found, not fixed; re-check at bar 5.

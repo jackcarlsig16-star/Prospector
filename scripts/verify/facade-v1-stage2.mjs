@@ -1,8 +1,9 @@
 // facade-v1 Stage 2 - Today, live on localhost as Jack over the real HomeLover data.
-// Read-only by default: every non-GET is aborted in the browser (readOnlyBrowser). With --paid, exactly two routes may
-// write: POST goals/today/:key/work (a draft, then one rewrite) and POST fathom/notes/:id/extract (one extract) - the
-// declared 3 Claude calls. The extract's note row is snapshotted and restored exactly; business_anthropic_usage rows
-// are logs and are kept. Viewer is a browser-side stand-in (/api/me rewritten), no user is created. 0 Apollo.
+// Read-only by default: every non-GET is aborted in the browser (readOnlyBrowser). Write email runs on canned answers
+// (page.route fulfils the today-work / compose POSTs in the browser - 0 Claude). With --paid, exactly one route may
+// write: POST fathom/notes/:id/extract - the declared 1 Claude call. The extract's note row is snapshotted and restored
+// exactly; business_anthropic_usage rows are logs and are kept. Viewer is a browser-side stand-in (/api/me rewritten),
+// no user is created. 0 Apollo.
 // DECLARED: 14 page loads + 4 board files; est. 300 s (+120 s paid); about 450 data requests (warn 3x, stop 10x);
 // cap 600 s. PNGs (full page): .screenshots/facade-v1/stage2/.   Usage: node scripts/verify/facade-v1-stage2.mjs [--paid]
 import fs from 'fs';
@@ -11,7 +12,7 @@ import { readOnlyBrowser } from './lib/readOnlyBrowser.mjs';
 
 const PAID = process.argv.includes('--paid');
 const DECLARED = 450;
-const h = await readOnlyBrowser({ port: 3993, capMs: 600000, allowPost: PAID ? [/\/goals\/today\/[^/]+\/work$/, /\/fathom\/notes\/[^/]+\/extract$/] : [] });
+const h = await readOnlyBrowser({ port: 3993, capMs: 600000, allowPost: PAID ? [/\/fathom\/notes\/[^/]+\/extract$/] : [] });
 const OUT = path.join(h.ROOT, '.screenshots', 'facade-v1', 'stage2');
 const BOARD = path.join(h.ROOT, 'specs', 'design', 'facade-v1', 'today');
 fs.mkdirSync(OUT, { recursive: true });
@@ -139,47 +140,79 @@ try {
   } else ok('overdue Open ▸', true, 'skipped: no overdue row in Needs you');
   await ctx.close();
 
-  // ── paid: draft -> edit -> filter click / re-rank -> rewrite guard -> Esc -> guard -> Discard; Extract on click ──
-  if (PAID) {
-    ctx = await h.context(1440); watch(ctx);
-    page = await ctx.newPage(); page.setDefaultTimeout(90000);
-    await openToday(page);
+  // ── Write email on a canned answer (rulings 1650): the compose / rewrite routes are answered in the browser, 0 Claude.
+  // draft -> edit -> filter click (backdrop) -> guard -> re-rank -> rewrite guard -> Esc -> guard -> Discard
+  ctx = await h.context(1440); watch(ctx);
+  page = await ctx.newPage(); page.setDefaultTimeout(30000);
+  let canned = 0;
+  const CANNED = n => ({ draft: { subject: 'Verify draft (canned)', body: `Hi there,\n\nA canned draft for the verify run, answer ${n} - no Claude call was made.\n\nJack`, lint: { ok: true, issues: [] }, to: null }, usage: { calls: 1 }, row: {} });
+  const cannedRoute = safe(async route => { canned += 1; await new Promise(r => setTimeout(r, 1500)); await route.fulfill({ json: CANNED(canned) }); });
+  await page.route(/\/goals\/today\/[^/]+\/work$/, cannedRoute);
+  await page.route(/\/goals\/compose\/(?!lint|status)[^/]+\/[^/]+$/, cannedRoute);
+  await openToday(page);
+  {
     const draftVerb = page.locator('[data-today-verb="draft_reply"], [data-today-verb="draft_email"]').first();
     if (!await draftVerb.count()) ok('a draft row on Mine', false, 'none to draft');
     else {
       const ua = await usage();
       await draftVerb.click(); await page.waitForSelector('[data-write-email]');
-      ok('the verb opens Write email at once, on Drafting… (Esc held while paid)', await page.locator('[data-write-drafting]').count() === 1);
+      ok('the verb opens Write email at once, on Drafting… (Esc held while drafting)', await page.locator('[data-write-drafting]').count() === 1);
       await page.keyboard.press('Escape'); await page.waitForTimeout(200);
       ok('Esc while drafting closes nothing', await page.locator('[data-write-email]').count() === 1);
       await shot(page, 'write-drafting-1440', ['[data-ui-modal]']);
-      await page.waitForSelector('[data-write-email="ready"], [data-write-email="failed"]', { timeout: 90000 });
-      ok('the draft lands editable (call 1)', await page.locator('[data-write-email="ready"]').count() === 1, await page.locator('[data-write-failed]').innerText().catch(() => ''));
-      // rulings 0750: a draft that does not land stops the run - no rewrite, no extract, no retry
-      if (!await page.locator('[data-write-email="ready"]').count()) throw new Error(`STOP: the draft did not land (usage ${ua} -> ${await usage()})`);
+      await page.waitForSelector('[data-write-email="ready"], [data-write-email="failed"]');
+      ok('the draft lands editable (canned answer 1)', await page.locator('[data-write-email="ready"]').count() === 1, await page.locator('[data-write-failed]').innerText().catch(() => ''));
       const body = page.locator('[data-write-body]');
       await body.click(); await page.keyboard.press('End'); await page.keyboard.type(' [verify edit]');
-      const chip = await page.evaluate(() => { const r = document.querySelector('[data-today-chip="overdue"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-      await page.mouse.click(chip.x, chip.y); await page.waitForTimeout(500);
-      ok('a filter click lands on the backdrop: the chip is not pressed, the guard asks', await page.locator('[data-today-chip="overdue"][aria-pressed="true"]').count() === 0 && await page.locator('[data-ui-dirty-guard="draft"]').count() === 1);
+      // at 1440 x 900 the centred modal (y 155-745) covers the whole filter bar at any scroll (Dec 3 evidence: bar at
+      // y 223 when #main-content is at the top, y -380 at 603), so the backdrop click goes to the first real page
+      // control wholly in the viewport outside the modal (never a paid verb): Today's own buttons first, then the left nav
+      const chip = await page.evaluate(() => {
+        const m = document.querySelector('[data-ui-modal]').getBoundingClientRect();
+        const pick = sel => [...document.querySelectorAll(sel)].find(b => { if (b.closest('[data-ui-modal]') || b.matches('[data-today-verb]') || b.querySelector('[data-paid]')) return false; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return r.width && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x < m.left || x > m.right || y < m.top || y > m.bottom); });
+        const el = pick('.td-bar button, [data-today-chip]') || pick('[data-today] button') || pick('nav a, nav button');
+        if (!el) return null;
+        el.setAttribute('data-verify-target', '');
+        const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const at = document.elementFromPoint(x, y);
+        const desc = n => n && `${n.tagName.toLowerCase()}.${String(n.className || '').trim().replace(/\s+/g, '.')} [${[...n.attributes].filter(a => a.name.startsWith('data-') || a.name === 'aria-pressed').map(a => `${a.name}=${a.value}`).join(' ')}] z=${getComputedStyle(n).zIndex}`;
+        const scrim = document.querySelector('[data-ui-modal-scrim]');
+        return { x, y, label: (el.innerText.replace(/\s+/g, ' ').trim() || el.getAttribute('aria-label') || desc(el)).slice(0, 60), pressed: el.getAttribute('aria-pressed'), at: desc(at), atIsTarget: at === el || el.contains(at), atIsScrim: at === scrim, scrim: scrim && `${getComputedStyle(scrim).position} z=${getComputedStyle(scrim).zIndex}`, url: location.href, fixtures: document.querySelectorAll('[data-ui-fixture]:not([hidden])').length };
+      });
+      if (chip) { await page.mouse.click(chip.x, chip.y); await page.waitForTimeout(500); }
+      const after = chip ? await page.locator('[data-verify-target]').getAttribute('aria-pressed') : null;
+      const guardUp = await page.locator('[data-ui-dirty-guard="draft"]').count() === 1;
+      const behind = await page.evaluate(() => ({ url: location.href, fixtures: document.querySelectorAll('[data-ui-fixture]:not([hidden])').length }));
+      const untouched = chip && after === chip.pressed && behind.url === chip.url && behind.fixtures === chip.fixtures;
+      if (chip) console.log(`EVIDENCE backdrop click at (${Math.round(chip.x)},${Math.round(chip.y)}) on "${chip.label}": elementFromPoint BEFORE = ${chip.at} (is the filter: ${chip.atIsTarget}, is the scrim: ${chip.atIsScrim}) · scrim ${chip.scrim} · aria-pressed ${chip.pressed} -> ${after} · url ${behind.url === chip.url ? 'same' : 'CHANGED'} · open fixtures ${chip.fixtures} -> ${behind.fixtures} · guard ${guardUp ? 'up' : 'NOT up'} -> ${chip.atIsTarget ? '(a) pass-through' : chip.atIsScrim ? (guardUp ? 'scrim hit, guard up' : '(b) backdrop but no guard') : '(c) script aim'}`);
+      ok('a click on a page control outside the modal lands on the backdrop: the page behind is untouched, the guard asks', chip && chip.atIsScrim && untouched && guardUp, chip ? `clicked "${chip.label}"` : 'no page control outside the modal');
+      if (!guardUp) throw new Error('STOP: no guard after the backdrop click (see EVIDENCE)');
       await page.locator('[data-ui-dirty-guard] button', { hasText: 'Keep editing' }).click();
       await page.evaluate(() => window.dispatchEvent(new Event('prospector:todos-changed'))); await settle(page, 1500);
-      ok('a filter click and a re-rank never lose the draft (the edit is still there)', (await body.inputValue()).includes('[verify edit]') && await page.locator('[data-write-email="ready"]').count() === 1);
+      ok('a backdrop click and a re-rank never lose the draft (the edit is still there)', (await body.inputValue()).includes('[verify edit]') && await page.locator('[data-write-email="ready"]').count() === 1);
       await page.locator('[data-write-tone="shorter"]').click(); await page.waitForTimeout(200);
       ok('Shorter on an edited body asks the guard first (copy + discard)', await page.locator('[data-ui-dirty-guard="draft"]').count() === 1 && (await page.locator('[data-ui-dirty-guard="draft"]').innerText()).includes("This draft isn't kept anywhere."));
+      await shot(page, 'write-guard-1440', ['[data-ui-modal]']);
       await page.locator('[data-ui-dirty-guard] button', { hasText: 'Discard' }).click();
-      await page.waitForSelector('[data-write-email="ready"], [data-write-email="failed"]', { timeout: 90000 });
+      await page.waitForSelector('[data-write-email="ready"], [data-write-email="failed"]');
       await page.waitForTimeout(300);
-      ok('the rewrite lands (call 2)', await page.locator('[data-write-email="ready"]').count() === 1 && /2 Claude calls/.test(await page.locator('[data-write-spent]').innerText()));
+      ok('the rewrite under the guard lands (canned answer 2)', await page.locator('[data-write-email="ready"]').count() === 1 && /answer 2/.test(await body.inputValue()) && /2 Claude calls/.test(await page.locator('[data-write-spent]').innerText()));
       await shot(page, 'write-ready-1440', ['[data-ui-modal]']);
       await body.click(); await page.keyboard.type(' [edit 2]');
       await page.keyboard.press('Escape'); await page.waitForTimeout(250);
       ok('Esc on an edited draft: the one guard, with Copy where Save sits', await page.locator('[data-ui-dirty-guard="draft"] button', { hasText: 'Copy' }).count() === 1 && await page.locator('[data-write-email]').count() === 1);
-      await shot(page, 'write-guard-1440', ['[data-ui-modal]']);
       await page.locator('[data-ui-dirty-guard] button', { hasText: 'Discard' }).click(); await page.waitForTimeout(300);
       ok('Discard closes the modal', await page.locator('[data-write-email]').count() === 0);
-      ok('2 Claude calls for draft + rewrite (usage rows)', await usage() - ua === 2, `${ua} -> ${await usage()}`);
+      ok('2 canned answers, 0 Claude calls (usage rows unchanged)', canned === 2 && await usage() === ua, `canned ${canned} · usage ${ua} -> ${await usage()}`);
     }
+  }
+  await ctx.close();
+
+  // ── paid (--paid): ONE real Extract, on the click ──────────────────────────────────────────────────────
+  if (PAID) {
+    ctx = await h.context(1440); watch(ctx);
+    page = await ctx.newPage(); page.setDefaultTimeout(90000);
+    await openToday(page);
     // Extract: once, and only on the click
     const ex = page.locator('[data-today-verb="extract"]').first();
     if (!await ex.count()) ok('an Extract row', false, 'none');
@@ -235,7 +268,7 @@ try {
   const mp = await plain.newPage();
   const pairs = [
     ['Today', 1440, ['today-1440.png', 'viewer-today-1440.png'], 'Today.dc.html (1440): K11 header, filter box, K16 table, paid dot'],
-    ['TodayWriteEmail', 1440, PAID ? ['write-drafting-1440.png', 'write-ready-1440.png', 'write-guard-1440.png'] : [], 'TodayWriteEmail.dc.html: A ready · B drafting · C the guard'],
+    ['TodayWriteEmail', 1440, ['write-drafting-1440.png', 'write-ready-1440.png', 'write-guard-1440.png'], 'TodayWriteEmail.dc.html: A ready · B drafting · C the guard'],
     ['TodayTasks', 1440, ['tasks-1440.png', 'capture-guard-1440.png', 'review-1440.png', ...(PAID ? ['extracting-1440.png'] : [])], 'TodayTasks.dc.html: A fixture · C Quick capture · E Review / Extract'],
     ['TodayPhone', 390, ['today-390.png', 'tasks-390.png'], 'TodayPhone.dc.html (390)'],
   ];
@@ -256,5 +289,5 @@ try {
   ok('writes: only the declared paid routes reached a server', true, h.blocked.length ? `aborted: ${[...new Set(h.blocked)].join(', ')}` : 'none tried');
 } catch (e) { ok('run', false, e.message.split('\n')[0]); }
 finally { await h.close(); }
-console.log(`${checks.filter(Boolean).length}/${checks.length} · ${total} data requests (declared ${DECLARED}) · ${Math.round((Date.now() - T0) / 1000)} s · ${PAID ? 'paid run: 3 Claude calls declared' : '0 Claude'} · 0 Apollo · restored: yes`);
+console.log(`${checks.filter(Boolean).length}/${checks.length} · ${total} data requests (declared ${DECLARED}) · ${Math.round((Date.now() - T0) / 1000)} s · ${PAID ? 'paid run: 1 Claude call declared (Extract)' : '0 Claude (Write email on canned answers)'} · 0 Apollo · restored: yes`);
 process.exit(checks.every(Boolean) ? 0 : 1);
