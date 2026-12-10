@@ -10,6 +10,7 @@ import { recordFunnel } from './stageMarks.js';
 import { ALL_STAGES } from './sourceFunnel.js';
 import { SOURCE_LABEL } from '../../src/constants/leadSources.js';
 import { contextFor, loadContextRows, recordSegment } from './companyContext.js';
+import { briefLine } from '../../src/utils/visitorMetrics.js';
 
 // intent-score-v1 S3 Brief - ONE server-built block per company: score + breakdown, source + referrer, visits + pages,
 // people (names + titles only), research findings, open tasks, last touches, the suggested next step. Every line has
@@ -44,9 +45,8 @@ export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourc
   if (meta.visits_7d != null) {
     const v = detail.visits?.[0] || {};
     const pages = (v.top_paths || []).slice(0, 3).map(p => p.path || p).filter(Boolean);
-    // FIX claude-pack-dossier P3: visits and visitors are separate labelled lines - a visits count is never people.
-    push('visit', `visits (page loads) in 7 d: ${meta.visits_7d}${pages.length ? ` · pages ${pages.join(', ')}` : ''}${meta.last_visit ? ` · last ${md(meta.last_visit)}` : ''}`);
-    if (meta.unique_visitors_7d != null) push('visit', `distinct visitors in 7 d: ${meta.unique_visitors_7d}`);
+    // A page-view count is never people (composeLint reads this line back through the same definition).
+    push('visit', `${briefLine(meta.visits_7d)}${pages.length ? ` · pages ${pages.join(', ')}` : ''}${meta.last_visit ? ` · last ${md(meta.last_visit)}` : ''}`);
   }
   for (const p of (detail.people || []).slice(0, PEOPLE_MAX)) push('person', `${p.name}${p.title ? ` — ${p.title}` : ''}${p.source === 'web_visit' || p.identified ? ' (identified visitor)' : ''}`);
   const done = (detail.research?.runs || []).find(r => r.status === 'done' && r.result);

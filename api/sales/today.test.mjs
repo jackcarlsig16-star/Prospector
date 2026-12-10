@@ -165,7 +165,7 @@ test('grounds: stored facts only, one id each, nothing with an address or phone 
   const g = groundsFor({ row, person: crys, visit: visits[0], score: scores[3], pinReason: null, siblings: [], notes: [{ call_date: '2026-11-12', title: 'Intro call', text: 'They asked about the pilot.\nReach me at 415-555-0199' }, { call_date: '2026-11-01', title: null, text: 'Budget resets in January' }] });
   assert.deepEqual(g.map(x => x.id), g.map((_, i) => `G${i + 1}`));
   assert.deepEqual(g.map(x => x.kind), ['visit', 'activity', 'nba', 'heat', 'title', 'stage', 'note', 'note']);
-  assert.equal(g[0].text, 'Qubika was on the site: 4 visits in 7 days, last Nov 17; top page /pricing');
+  assert.equal(g[0].text, 'Qubika was on the site: 4 page views in 7 days, last Nov 17; top page /pricing');
   assert.equal(g[1].text, 'Crys Pringle: 3 sent, 2 opened, 1 clicked, 1 replied; last replied Nov 17 (willing to meet)');
   assert.deepEqual([g[2].rule, g[2].text], ['book_meeting', 'Book meeting: Replied willing to meet']);
   assert.equal(g[5].text, 'Qubika is at contacted; no touch recorded');
@@ -179,7 +179,7 @@ test('grounds: stored facts only, one id each, nothing with an address or phone 
 });
 
 test('steps: a template from the matched NBA rule needs no model text; a model step is kept only when it cites ONE real ground - "based on" is the ground\'s text', () => {
-  const grounds = [{ id: 'G1', kind: 'visit', text: 'Qubika was on the site: 4 visits in 7 days' }, { id: 'G2', kind: 'nba', rule: 'book_meeting', text: 'Book meeting: Replied willing to meet' }, { id: 'G3', kind: 'nba', rule: 'let_run', text: 'Let sequence run' }];
+  const grounds = [{ id: 'G1', kind: 'visit', text: 'Qubika was on the site: 4 page views in 7 days' }, { id: 'G2', kind: 'nba', rule: 'book_meeting', text: 'Book meeting: Replied willing to meet' }, { id: 'G3', kind: 'nba', rule: 'let_run', text: 'Let sequence run' }];
   const rule = templateSteps(grounds);
   assert.deepEqual(rule, [{ text: 'Book the meeting', ground: 'G2', based_on: 'Book meeting: Replied willing to meet', source: 'rule' }]);
   assert.deepEqual(templateSteps([grounds[2]]), [], 'let_run has no step');
@@ -188,7 +188,7 @@ test('steps: a template from the matched NBA rule needs no model text; a model s
     { text: 'Ask about their Q1 budget', ground: null }, { text: 'Invented step', ground: 'G9' }, { text: 'No ground at all' },
     { text: 'Book the meeting', ground: 'G2' }, { text: 'Write to them at 415-555-0199', ground: 'G1' }, { text: 'Two grounds', ground: ['G1', 'G2'] },
   ], grounds, rule);
-  assert.deepEqual(steps, [rule[0], { text: 'Mention the pricing page they read', ground: 'G1', based_on: 'Qubika was on the site: 4 visits in 7 days', source: 'model' }]);
+  assert.deepEqual(steps, [rule[0], { text: 'Mention the pricing page they read', ground: 'G1', based_on: 'Qubika was on the site: 4 page views in 7 days', source: 'model' }]);
   assert.equal(citedSteps(Array.from({ length: 9 }, (_, i) => ({ text: `Step ${i}`, ground: 'G1' })), grounds).length, STEPS_MAX);
   assert.deepEqual(citedSteps('nonsense', grounds), []);
   assert.match(stepsAsk(grounds, { replyTo: 'Crys Pringle', tone: 'shorter' }), /REPLY, not a first email: Crys Pringle[\s\S]*shorter[\s\S]*\[G1\] Qubika/);

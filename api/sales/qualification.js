@@ -1,5 +1,6 @@
 import { LENDING_WORDS } from '../../src/constants/verticals.js';
 import { cleanText } from './scrubText.js';
+import { activeWeeks, identifiedPeople, ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // qualification-score-v1 D1 - the Dec 2 framework (Jack + Seif) as one pure function: a gate, then 0-7 points, then a
 // tier A Hot · B Qualified · C Watch · NQ with a reason, plus the "always-on" flag. No model, no Apollo, no database.
@@ -133,7 +134,7 @@ export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now() } = {}) {
   if (!reason && tier === 'NQ') reason = 'low_intent';
   const always_on = isAlwaysOn(inp.visits, rules, now) && !deciders.length;
   const why = reason && reason !== 'low_intent' ? REASON_WORD[reason]
-    : `size ${parts.size.points} · ${weeks} week${weeks === 1 ? '' : 's'} ${parts.repeat.points} · ${people.length} identified ${parts.people.points} · decider ${parts.decider.points} = ${points}`;
+    : `size ${parts.size.points} · ${activeWeeks(weeks)} ${parts.repeat.points} · ${identifiedPeople(people.length)} ${parts.people.points} · decider ${parts.decider.points} = ${points}`;
   return { tier, points, parts, gate: { ok: !reason || reason === 'low_intent', reason }, always_on, why };
 }
 
@@ -153,7 +154,7 @@ export function qualSummary(items) {
   return { tiers, nq_reasons: reasons, qualified, always_on: alwaysOn, companies: items.length };
 }
 
-export const QUAL_CSV_COLUMNS = ['Company', 'Tier', 'Points', 'Size', 'Repeat', 'People', 'Decider', 'Gate reason', 'Always-on', 'Employees', 'Size band', 'Weeks', 'Identified people', 'Decider titles'];
+export const QUAL_CSV_COLUMNS = ['Company', 'Tier', 'Points', 'Size', 'Repeat', 'Identified (points)', 'Decider', 'Gate reason', 'Always-on', 'Employees', 'Size band', ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD, 'Decider titles'];
 const cell = v => { const s = cleanText(String(v ?? ''), 300).replace(/"/g, '""'); return /[",\n]/.test(s) ? `"${s}"` : s; };
 // Titles only: no person's name, address or number is in a row by construction.
 export function qualCsv(items) {

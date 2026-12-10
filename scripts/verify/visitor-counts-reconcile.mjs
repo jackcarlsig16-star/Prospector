@@ -1,8 +1,15 @@
-// AUDIT visitor-counts-reconcile - READ-ONLY (0 writes, 0 Claude, 0 Apollo). HomeLover only.
+// AUDIT visitor-counts-reconcile - READ-ONLY (0 writes, 0 Claude, 0 Apollo unless --apollo). HomeLover only.
 // Scope: web_visits (all rows of the workspace, ~1,500), visit_pull_runs, sales_people from web visits, and four
 // narrow reads for one company (R4). Estimated 8 paged reads, under 30 s. Hard cap 120 s (exit 1).
 // Prints companies, counts and dates. Never a person's name, an address or a phone.
-// Usage: node scripts/verify/visitor-counts-reconcile.mjs
+// Usage: node scripts/verify/visitor-counts-reconcile.mjs [--companies=Hilton,Flowserve] [--apollo]
+// FIX daily-visitor-email-accuracy-v1 R11 / R14 - the last two sections (R7, R14) are the check to rerun whenever a new
+// discrepancy is suspected: per named company (default Hilton, Flowserve, Cloudflare, MetLife) every figure as
+// visitorMetrics shows it beside the stored Apollo fields, one line per figure, then the email-scanner check.
+// Adds: one more paged read of web_visits (~1,800 rows) + the qualification rows + delivered emails for the named
+// companies' people (bounded by 100 ids per read). Still 0 writes, 0 Claude.
+// --apollo (off by default): DECLARED 3 Apollo calls, hard cap 4, 0 credits expected - balance, ONE website-visitor
+// company search scoped to the named companies' domains, balance - and prints Apollo's own fields beside the stored ones.
 import { createRequire } from 'module';
 import path from 'path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
@@ -13,6 +20,7 @@ const { selectAllPages } = await import('../../api/lib/selectAllPages.js');
 const { liveVisitRows } = await import('../../api/sales/funnelMath.js');
 const { laMonday } = await import('../../api/sales/goalsShared.js');
 const { laDateString } = await import('../../api/sales/laDate.js');
+const { normName } = await import('../../api/sales/normName.js');
 
 const T0 = Date.now();
 setTimeout(() => { console.log('CAP: 120 s - aborted'); process.exit(1); }, 120000).unref();
@@ -149,7 +157,6 @@ console.log('\nADDENDUM what the stored "unique visitors" equals');
 console.log(`  unique_visitors_7d = Σweekly exactly ${live.filter(r => wsum(r) === r.unique_visitors_7d).length} of ${live.length} · unique_visitors_7d = visits_7d ${live.filter(r => r.unique_visitors_7d === r.visits_7d).length} · visits_7d = the last weekly bucket ${withW.filter(r => r.weekly[r.weekly.length - 1].count === r.visits_7d).length} of ${withW.length}`);
 console.log(`  earliest first_visit on any row ${live.map(r => r.first_visit).sort()[0]} · earliest week with a count > 0 ${live.flatMap(r => r.weekly.filter(w => w.count > 0).map(w => w.week_start)).sort()[0]} · rows whose weekly starts 12 weeks before its last bucket ${withW.filter(r => daysBetween(r.weekly[0].week_start, r.weekly[r.weekly.length - 1].week_start) === 84).length}`);
 console.log(`  last bucket's week_start = the row's seen_to/pulled_on minus: ${Object.entries(withW.reduce((m, r) => { const d = daysBetween(r.weekly[r.weekly.length - 1].week_start, r.pulled_on); m[d] = (m[d] || 0) + 1; return m; }, {})).map(([d, n]) => `${d} d:${n}`).join(' ')}`);
-const { normName } = await import('../../api/sales/normName.js');
 const pBy = new Map();
 for (const p of people) { const k = p.opportunity_id ? `opportunity:${p.opportunity_id}` : p.target_id ? `target:${p.target_id}` : `name:${normName(p.company_name || '')}`; pBy.set(k, (pBy.get(k) || 0) + 1); }
 let pc = 0, pNoRows = 0, pGtUv = 0, pGtWeeklyMax = 0, pGtV = 0;
@@ -163,5 +170,64 @@ for (const [k, n] of pBy) {
 }
 console.log(`  identified people by company (record id, else name): ${pc} companies · with no live visit row ${pNoRows} · people > the stored unique visitors ${pGtUv} · people > max visits_7d ${pGtV} · people > the largest single week ${pGtWeeklyMax}`);
 console.log(`  identified people: with opportunity_id ${people.filter(p => p.opportunity_id).length} · target_id ${people.filter(p => p.target_id).length} · name only ${people.filter(p => !p.opportunity_id && !p.target_id).length} · created_at days ${new Set(people.map(p => laDateString(new Date(p.created_at)))).size} (${people.map(p => laDateString(new Date(p.created_at))).sort()[0]}..${people.map(p => laDateString(new Date(p.created_at))).sort().pop()})`);
-console.log(`\ndone in ${((Date.now() - T0) / 1000).toFixed(1)} s · writes 0 · Claude 0 · Apollo 0`);
+
+// --- R7: the figures, stored vs shown (vs Apollo with --apollo) --------------------------------------------------------
+const { loadVisitorMetrics } = await import('../../api/sales/visitorMetrics.js');
+const { figuresLine, pageViewsSinceStart, ALWAYS_ON_TAG } = await import('../../src/utils/visitorMetrics.js');
+const arg = k => process.argv.find(x => x.startsWith(`--${k}=`))?.slice(k.length + 3) || null;
+const NAMED = (arg('companies') || 'Hilton,Flowserve,Cloudflare,MetLife').split(',').map(x => x.trim()).filter(Boolean);
+const metrics = await loadVisitorMetrics(svc, HL);
+console.log(`\nR7 figures as visitorMetrics shows them (tracking start ${metrics.start}, computed · identified people = our Apollo visitor list, last added ${metrics.last_added || 'never'} · excluded ${metrics.excluded})`);
+const newestOf = l => [...l].sort((a, b) => `${a.pulled_on}${a.seen_to || ''}`.localeCompare(`${b.pulled_on}${b.seen_to || ''}`)).pop();
+const named = NAMED.map(name => {
+  const want = normName(name);
+  const key = byCo.has(want) ? want : [...byCo.keys()].find(k => k.startsWith(want)) || null;
+  return { name, key, rows: key ? byCo.get(key) : [] };
+});
+let apollo = null, apolloCalls = 0, credits = 0;
+if (process.argv.includes('--apollo')) {
+  const { apolloRequest, apolloBalance } = await import('../../api/sales/apolloClient.js');
+  const { VISITOR_DOMAINS, mergeResults, toVisit } = await import('../../api/sales/visitRules.js');
+  const ctx = { callCounter: { count: 0, max: 4 }, endpointCounts: {} };
+  const domains = [...new Set(named.flatMap(c => c.rows.map(r => r.domain)).filter(Boolean))];
+  console.log(`  Apollo: DECLARED 3 calls (cap 4), 0 credits expected · ${domains.length} domains`);
+  const before = await apolloBalance(ctx);
+  const json = domains.length ? await apolloRequest({ method: 'POST', path: '/mixed_companies/search', ctx, body: { website_visitors_from_domains: VISITOR_DOMAINS, website_visitors_from_past: 90, q_organization_domains_list: domains, per_page: 100, page: 1 } }) : {};
+  const after = await apolloBalance(ctx);
+  apollo = new Map(mergeResults(json).map(r => toVisit(r, true)).map(v => [v.company_key, v]));
+  apolloCalls = ctx.callCounter.count; credits = before - after;
+  console.log(`  Apollo: calls ${apolloCalls} · balance ${before} -> ${after} · credits ${credits} · companies returned ${apollo.size}`);
+}
+const vsApollo = (a, b) => (b == null ? '' : a === b ? ' = Apollo' : ` ≠ Apollo ${b}`);
+for (const c of named) {
+  if (!c.key) { console.log(`  ${c.name}: no live web_visits row`); continue; }
+  const r = newestOf(c.rows), f = metrics.figuresOf(c.key), a = apollo?.get(c.key) || null, q = metrics.qual.get(c.key);
+  console.log(`  ${r.company_name} (newest pull ${r.pulled_on}, window ${r.seen_from || '-'}..${r.seen_to || '-'})`);
+  console.log(`    shown: ${figuresLine(f, metrics.settings)}${f.always_on ? ` · ${ALWAYS_ON_TAG}` : ''}${metrics.notCounted(c.key) ? ` · NOT COUNTED (${metrics.notCounted(c.key)})` : ''}`);
+  console.log(`    page views this week   shown ${f.this_week} · stored visits_7d (Apollo seven_day_count) ${r.visits_7d}${vsApollo(r.visits_7d, a?.visits_7d)}`);
+  console.log(`    page views since start shown ${f.since_start} · stored Σ weekly ${wsum(r)} · stored all-time total (Apollo total_visits = unique_visitors) ${pageViewsSinceStart(r)}${a ? vsApollo(wsum(r), a.weekly.reduce((n, w) => n + w.count, 0)) : ''}`);
+  console.log(`    active weeks           shown ${f.active_weeks} of ${f.weeks_total} · newest pull's buckets with a count since ${metrics.start}: ${(r.weekly || []).filter(w => w.count > 0).length} · stored qualification weeks ${q?.parts?.repeat?.weeks ?? '-'}`);
+  console.log(`    identified people      shown ${f.identified} · stored qual_parts.people.count ${q?.parts?.people?.count ?? '-'} · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)`);
+  console.log(`    always-on              shown ${f.always_on} · stored qual_always_on ${q?.always_on ?? '-'} · tier ${q?.tier ?? '-'} · gate reason ${q?.reason ?? 'none'}`);
+}
+
+// --- R14: could email-security scanners be part of it? ------------------------------------------------------------------
+// The ruling asks for a page view within 10 minutes after a delivered email. Apollo's company data carries days, not
+// times (first_visit / last_visit are dates, weekly is a week), so 10 minutes cannot be tested from what is stored. What
+// can be: the days a delivered email reached the company, beside the days a pull last saw the company on the site.
+console.log('\nR14 email-scanner check (same LA day; the stored page views have no time of day - a 10-minute test needs our own site log, first-party-visits-v1)');
+for (const c of named) {
+  if (!c.key) continue;
+  const name = newestOf(c.rows).company_name;
+  const ps = await selectAllPages(() => svc.from('sales_prospect_state').select('contact_id, company').eq('business_id', HL).ilike('company', `%${c.name}%`).order('contact_id'));
+  const ids = ps.map(p => p.contact_id);
+  let delivered = [];
+  for (let i = 0; i < ids.length; i += 100) { const d = await svc.from('sales_email_delivered').select('contact_id, delivered_day').eq('business_id', HL).in('contact_id', ids.slice(i, i + 100)); delivered = delivered.concat(d.data || []); }
+  const mailDays = new Set(delivered.map(d => d.delivered_day).filter(Boolean));
+  const siteDays = new Set(c.rows.map(r => r.last_visit).filter(Boolean));
+  const both = [...mailDays].filter(d => siteDays.has(d)).sort();
+  const dayAfter = [...mailDays].filter(d => siteDays.has(shift(d, 1)) && !siteDays.has(d)).sort();
+  console.log(`  ${name}: people emailed ${ids.length} · delivered emails ${delivered.length} on ${mailDays.size} days · days last seen on the site ${siteDays.size} · same day ${both.length}${both.length ? ` (${both.join(', ')})` : ''} · next day only ${dayAfter.length}`);
+}
+console.log(`\ndone in ${((Date.now() - T0) / 1000).toFixed(1)} s · writes 0 · Claude 0 · Apollo calls ${apolloCalls} · credits ${credits}`);
 process.exit(0);

@@ -36,9 +36,9 @@ import { engineOf } from './engineMath.js';
 //    line, "Partner reach (channel)", never added to it. Every sum carries how many companies it left out as unknown.
 export const INCONSISTENT_NOTE = 'stores more visitors than visits - counted as a visit, left out of visitor counts';
 // AUDIT visitor-counts-reconcile R5: the stored visitor number is a running total since a company's first visit, on every
-// row, so no distinct-visitor number is shown anywhere; visit weeks and identified people stand in for it.
+// row, so no distinct-visitor number is shown anywhere; active weeks and identified people stand in for it.
 export const VISITORS_REVIEW = 'Distinct visitors under review';
-export const VISITORS_REVIEW_NOTE = 'The stored visitor count is a running total since a company’s first visit, not people in a week. Until that is fixed the funnel reads visit weeks and identified people.';
+export const VISITORS_REVIEW_NOTE = 'The stored visitor count is a running total since a company’s first visit, not people in a week. Until that is fixed the funnel reads active weeks and identified people.';
 export const PARTIAL_HISTORY_NOTE = `Touch history before ${new Date(`${FUNNEL_SINCE}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} is partial: only emails that were opened, clicked or answered were kept.`;
 export const STEP_KEYS = ['visited', 'returned', 'identified', 'replied', 'meeting', 'client'];
 export const CHECK_VERDICTS = { looks_right: STEP_KEYS, not_meeting: ['meeting'], not_reply: ['replied'] };

@@ -7,6 +7,7 @@ import { seenBeforeKeys, isNewCompany } from '../visitRules.js';
 import { DEFAULT_WEIGHTS } from '../intentScore.js';
 import { esc, recordUrl, visitorUrl, MAP_URL, VISITORS_URL, ORIGIN, DARK, BAND_HUE, SANS, MONO, dlink, tagPill, outlinePill, memberDot, tileGrid, dataTable, darkShell } from './format.js';
 import { STEPS, STEP_WORD } from '../funnelMath.js';
+import { GLOSSARY, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG, PAGE_VIEWS_WEEK_TILE, figuresLine, notCountedLine } from '../../../src/utils/visitorMetrics.js';
 
 // homelover-team-emails-v1 T4 (REV2) - the weekday visitor email. Pure builder over rows the loader reads; no person
 // names, emails or phones ever reach it (people = a count + job titles).
@@ -17,6 +18,9 @@ import { STEPS, STEP_WORD } from '../funnelMath.js';
 // row tagged with the day(s) its pull window covered - never a silent merge. A row belongs to the window when the pull
 // that produced it asked Apollo for a window starting inside it (seen_from) and ending by the send day (seen_to), so a
 // visit is never reported twice. is_new = no earlier pull window ever listed the company.
+// FIX daily-visitor-email-accuracy-v1 - every page-view / identified-people figure comes from visitorMetrics (the row
+// line, the always-on tag, the footnote); the lists and the header count hold VISITING COMPANIES only (a company the
+// stored gate calls partner track or outside the US, or one on the exclusions list, is named in the footer count).
 // FIX visitor-email-v2 - three lists: A0 "New yesterday" (is_new, ranked by intent: score desc, then visitors), A "Worth
 // a look yesterday" (qualifies, the same rank) and B "Top 10 right now - whole book"; NEW / RETURNING as filled tags on
 // every A0 / A row; the stat tiles 2 x 2; the intent line with outlined band pills; "How to read this" with the band
@@ -24,8 +28,8 @@ import { STEPS, STEP_WORD } from '../funnelMath.js';
 // table-based HTML with % column widths so a 390 phone keeps all four columns.
 export const TOP_N = 10;
 const DAY_MS = 864e5;
-export const qualifies = c => c.people >= 1 || c.pages >= 2 || c.visitors >= 2 || c.band === 'P1' || c.band === 'P2';
-export const QUALIFIED_WORDS = 'Warm or hotter, a named person, or 2+ visitors or pages';
+export const qualifies = c => c.figures.identified >= 1 || c.pages >= 2 || c.figures.active_weeks >= 2 || c.band === 'P1' || c.band === 'P2';
+export const QUALIFIED_WORDS = 'Warm or hotter, an identified person, 2+ active weeks, or 2+ pages';
 export const BANDS = ['P1', 'P2', 'P3', 'P4'];
 export const BAND_WORD = { P1: 'Hot', P2: 'Warm', P3: 'Cool', P4: 'Cold' };
 export const SETTINGS_URL = `${ORIGIN}/?tab=settings&view=team-emails`;
@@ -79,7 +83,7 @@ export function dayTag(row, w) {
 export async function loadRankedBook(supabase, businessId, { now = Date.now(), members, top = TOP_N }) {
   const today = laClock(now).date;
   const [stored, settings] = await Promise.all([
-    selectAllPages(() => supabase.from('sales_company_scores').select('company_type, company_id, score, band, closed, flagged_out, duplicate_of, components').eq('business_id', businessId).order('score', { ascending: false }).order('company_id')),
+    selectAllPages(() => supabase.from('sales_company_scores').select('company_type, company_id, score, band, closed, flagged_out, duplicate_of, components, qual_always_on').eq('business_id', businessId).order('score', { ascending: false }).order('company_id')),
     supabase.from('sales_settings').select('score_weights').eq('business_id', businessId).maybeSingle().then(r => r.data),
   ]);
   const ranked = stored.filter(s => !s.flagged_out && !s.duplicate_of && !s.closed && s.components?.meta?.fit?.level !== 'deprioritized');
@@ -94,7 +98,7 @@ export async function loadRankedBook(supabase, businessId, { now = Date.now(), m
     const meta = s.components?.meta || {};
     const p = prev.get(`${s.company_type}:${s.company_id}`);
     return {
-      rank: i + 1, company: meta.name || 'Unnamed company', type: s.company_type, id: s.company_id, score: s.score, band: s.band, stage: meta.stage || null,
+      rank: i + 1, company: meta.name || 'Unnamed company', type: s.company_type, id: s.company_id, score: s.score, band: s.band, stage: meta.stage || null, always_on: !!s.qual_always_on,
       owner: meta.owner_user_id ? nameOf.get(meta.owner_user_id) || meta.owner || 'Unassigned' : meta.owner || 'Unassigned', owner_color: meta.owner_user_id ? colorOf.get(meta.owner_user_id) || null : null,
       trend: p == null ? 'new' : s.score > p ? 'up' : s.score < p ? 'down' : 'flat', prev_score: p ?? null,
       touches: touchCellOf(touches[i], nameOf),
@@ -112,8 +116,9 @@ export async function loadCumulative(supabase, businessId) {
 // The companies seen in the window w (dayWindowFor): the pull rows whose Apollo window started inside the days and ended
 // by the send day, the latest row per company. is_new = the one rule in visitRules.js (seenBeforeKeys / isNewCompany,
 // visitor-trend-v1 R5): no pull window before the first day ever listed the company - the query below is the DB prefilter.
-export async function loadVisitorData(supabase, businessId, { window: w, members }) {
-  const rows = await selectAllPages(() => supabase.from('web_visits').select('id, company_key, company_name, domain, visits_7d, unique_visitors_7d, top_paths, intent_score, priority, matched_type, matched_id, pulled_on, seen_from, seen_to').eq('business_id', businessId).gte('seen_from', w.first).lte('seen_to', w.date).order('id'));
+// metrics = loadVisitorMetrics's result: each company's figures and whether it counts as a visiting company.
+export async function loadVisitorData(supabase, businessId, { window: w, members, metrics }) {
+  const rows = await selectAllPages(() => supabase.from('web_visits').select('id, company_key, company_name, domain, top_paths, intent_score, priority, matched_type, matched_id, pulled_on, seen_from, seen_to').eq('business_id', businessId).gte('seen_from', w.first).lte('seen_to', w.date).order('id'));
   const latest = new Map();
   for (const r of rows) { const cur = latest.get(r.company_key); if (!cur || r.pulled_on > cur.pulled_on || (r.pulled_on === cur.pulled_on && r.seen_to > cur.seen_to)) latest.set(r.company_key, r); }
   const visits = [...latest.values()];
@@ -147,7 +152,7 @@ export async function loadVisitorData(supabase, businessId, { window: w, members
     return {
       company: v.company_name, company_key: v.company_key, type, id: v.matched_id || null, visit_id: v.id,
       score: s ? s.score : v.intent_score != null ? Math.round(Number(v.intent_score)) : null, band: s ? s.band : v.priority,
-      visits: v.visits_7d || 0, visitors: v.unique_visitors_7d || 0, people: ppl.length, buyers: ppl.filter(p => isBuyer(p.title)).length, titles,
+      figures: metrics.figuresOf(v.company_key, { asOf: w.date }), not_counted: metrics.notCounted(v.company_key), buyers: ppl.filter(p => isBuyer(p.title)).length, titles,
       pages: paths.length, paths: paths.slice(0, 2), top_page: paths[0] || null,
       stage: r?.stage || null, owner: r?.owner ? nameOf.get(r.owner) || 'Unassigned' : 'Unassigned', owner_color: r?.owner ? colorOf.get(r.owner) || null : null,
       is_new: isNewCompany(v.company_key, seenBefore), days: dayTag(v, w),
@@ -155,20 +160,21 @@ export async function loadVisitorData(supabase, businessId, { window: w, members
   });
   // Touches for the rows the two lists can show (A0 = the new, A = the qualified): a record by its id, a company with no
   // record by its name (the Apollo emails the funnel's join ties to that name) - one read set for all of them.
-  const shown = [...new Set([...rankVisitors(out.filter(c => c.is_new)).slice(0, TOP_N), ...rankVisitors(out.filter(qualifies)).slice(0, TOP_N)])];
+  const counted = out.filter(c => !c.not_counted);
+  const shown = [...new Set([...rankVisitors(counted.filter(c => c.is_new)).slice(0, TOP_N), ...rankVisitors(counted.filter(qualifies)).slice(0, TOP_N)])];
   const touches = shown.length ? await touchesFor(supabase, businessId, shown.map(c => (c.type ? { type: c.type, id: c.id } : { name: c.company }))) : [];
   shown.forEach((c, i) => { c.touches = touchCellOf(touches[i], nameOf); });
   return out;
 }
 
-// V1: both visitor lists rank by intent - score desc, then unique visitors, then pages, then the name.
-export const rankVisitors = companies => [...companies].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.visitors || 0) - (a.visitors || 0) || (b.pages || 0) - (a.pages || 0) || a.company.localeCompare(b.company));
+// V1: both visitor lists rank by intent - score desc, then page views this week, then pages, then the name.
+export const rankVisitors = companies => [...companies].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.figures.this_week - a.figures.this_week || (b.pages || 0) - (a.pages || 0) || a.company.localeCompare(b.company));
 const home = p => (p === '/' ? '/ (home)' : p);
-// E9 line 2: "17 visits · 58 people · last 7 days · pages: /partners/realtors · 1 named: VP People".
-export const detailOf = c => [
-  plural(c.visits || 0, 'visit', 'visits'), c.visitors ? plural(c.visitors, 'person', 'people') : null, 'last 7 days',
+// Line 2: "Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 0 · pages: / (home), /about +3".
+export const detailOf = (c, settings = METRIC_DEFAULTS) => [
+  figuresLine(c.figures, settings),
   (c.paths || []).length ? `pages: ${c.paths.map(home).join(', ')}${c.pages > c.paths.length ? ` +${c.pages - c.paths.length}` : ''}` : null,
-  c.people ? `${c.people} named: ${(c.titles || []).slice(0, 2).join(', ') || 'title unknown'}` : null,
+  c.figures.identified > 0 && (c.titles || []).length ? `titles: ${c.titles.slice(0, 2).join(', ')}` : null,
 ].filter(Boolean).join(' · ');
 export const thresholdWords = t => `Hot ≥ ${t.P1} · Warm ${t.P2}–${t.P1 - 1} · Cool ${t.P3}–${t.P2 - 1} · Cold < ${t.P3}`;
 
@@ -189,11 +195,11 @@ export function trendStrip(trend) {
 <div style="font:11.5px ${SANS};color:${DARK.muted};margin-top:3px">${esc(STRIP_CAPTION)} ${dlink(TREND_URL, '30-day graph →', true)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;margin-top:6px"><tr>${wins.map(cell).join('')}</tr></table>
 <div style="font:11.5px ${SANS};color:${DARK.faint};margin-top:6px">A Monday pull covers Fri–Sun as one window · ${tagPill('NEW', BAND_HUE.P1).replace('margin-left:6px', 'margin-left:0')} first time on the site</div>`;
-  const text = [`COMPANIES IDENTIFIED · LAST ${wins.length} PULL WINDOWS`, ...wins.map(w => `${w.label} · ${plural(w.companies, 'company', 'companies')} (${w.new} new) · ${w.visits_7d} 7-day visits`), `${STRIP_CAPTION} 30-day graph → ${TREND_URL}`].join('\n');
+  const text = [`COMPANIES IDENTIFIED · LAST ${wins.length} PULL WINDOWS`, ...wins.map(w => `${w.label} · ${plural(w.companies, 'company', 'companies')} (${w.new} new) · ${Number(w.visits_7d || 0).toLocaleString('en-US')} ${PAGE_VIEWS_WEEK_TILE}`), `${STRIP_CAPTION} 30-day graph → ${TREND_URL}`].join('\n');
   return { html, text, windows: wins.length };
 }
 
-// -> { subject, html, text, rows, new_rows, qualified, visited, more, overall, new, returning, cumulative }. date = the LA
+// -> { subject, html, text, rows, new_rows, qualified, visited, not_counted, more, overall, new, returning, cumulative }. date = the LA
 // date it is sent on; window = dayWindowFor(date); overall = loadRankedBook's result (list B + the thresholds);
 // cumulative = loadCumulative's; pullNote = the "Visitor pull failed …" line.
 // email-funnel-v1 F4 (rulings R2 / R3 / R5) - the three small tables at the top of the email, from the funnel route's
@@ -243,9 +249,11 @@ export function funnelTables(funnel, { when = 'yesterday' } = {}) {
   return { html, text, tables: weekRows ? 3 : 2 };
 }
 
-export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds }) {
+// metrics = { footnote, settings } from loadVisitorMetrics (the footnote text is built there, once).
+export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds, metrics }) {
   const strip = trendStrip(trend);
-  const sorted = rankVisitors(companies);
+  const notCounted = notCountedLine(companies.map(c => c.not_counted));
+  const sorted = rankVisitors(companies.filter(c => !c.not_counted));
   const n = sorted.length, multi = w.days.length > 1, days = windowDays(w);
   const when = multi ? 'Fri–Sun' : 'yesterday', whose = multi ? "Fri–Sun's" : "yesterday's";
   // FIX email-simplify-v1 E2: the tables ship only when the owner's switch is on (HTML and text alike).
@@ -261,7 +269,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
 
   const eyebrow = `HomeLover · Website visitors · ${when}`;
   const head = `${days} — ${plural(n, 'company', 'companies')} visited, ${fresh.length} for the first time`;
-  const subWords = `Companies Apollo matched to visits on homelover.com, ${multi ? 'Friday through Sunday, ' : ''}midnight to midnight PT. Sent ${sentDay} 7:00 AM.`;
+  const subWords = `Companies Apollo matched to page views on homelover.com, ${multi ? 'Friday through Sunday, ' : ''}midnight to midnight PT. Sent ${sentDay} 7:00 AM.`;
   const subject = `Website visitors · ${days} — ${fresh.length} new, ${q} worth a look${book[0] ? `, top: ${book[0].company}` : ''}`;
   const tiles = [[n, 'visited', `companies on the site ${when}`], [fresh.length, 'new', 'never seen before', BAND_HUE.P1], [returning, 'returning', 'seen before, came back', BAND_HUE.P3], [q, 'worth a look', QUALIFIED_WORDS]];
   const inProspectorWords = `already in Prospector: ${plural(matched('employer'), 'employer', 'employers')} · ${plural(matched('target'), 'target', 'targets')} · ${plural(matched('partner'), 'partner', 'partners')}`;
@@ -274,13 +282,17 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const cumulativeWords = cumulative ? `${cumulative.companies.toLocaleString('en-US')} companies identified since ${cumulative.since ? mdOf(cumulative.since) : 'the first pull'}.` : null;
   const glossary = [
     ['NEW / RETURNING', `whether we had seen the company on the site before ${when}.`],
-    ['Visits · people', `Apollo's rolling 7-day counts, not just ${when}. Pages — the paths Apollo reported on this pull.`],
+    ...GLOSSARY.filter(g => g.shown !== false).map(g => [g.term, g.means]),
+    ['Always-on', 'a page view in every week since tracking began and no decision maker identified yet: the next task is to find the buyer.'],
+    ['Pages', 'the paths Apollo reported on this pull.'],
     ['Intent', `the Map's score, 0–100: ${thresholdWords(thresholds)}.`],
     ['In Prospector', 'the record type and stage, or "Not in Prospector" with an Add link.'],
   ];
   const anonymous = `Most visitors stay anonymous; Apollo names a company only when it can match the traffic.${cumulativeWords ? ` ${cumulativeWords}` : ''}`;
 
   const intent = c => (c.band in BAND_WORD ? `${BAND_WORD[c.band]}${c.score != null ? ` ${c.score}` : ''}` : c.score != null ? String(c.score) : '—');
+  const alwaysOn = c => !!(c.figures ? c.figures.always_on : c.always_on);
+  const intentText = c => `${intent(c)}${alwaysOn(c) ? ` · ${ALWAYS_ON_TAG}` : ''}`;
   const tagOf = c => (c.is_new ? 'NEW' : 'RETURNING');
   const inProspector = c => (c.type ? `${KIND_LABEL[c.type]} · ${c.stage ? sentence(c.stage) : 'No stage'} · ${c.owner || 'Unassigned'}` : 'Not in Prospector');
   const touch = c => (c.touches?.count ? `${c.touches.count} · last ${[shortDay(c.touches.at), c.touches.what].filter(Boolean).join(' ')}${c.touches.by ? ` · ${c.touches.by}` : ''}` : 'None yet');
@@ -289,8 +301,8 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const inWorkspace = u => (businessId ? `${u}&business=${businessId}` : u);
   const url = c => inWorkspace(c.type ? recordUrl(c.type, c.id) : c.company_key ? visitorUrl(c.company_key) : VISITORS_URL);
 
-  const textRow = (c, i) => [`${i + 1}. ${c.company} [${tagOf(c)}${c.days ? ` · ${c.days}` : ''}] — ${intent(c)} · ${inProspector(c)}${c.type ? '' : ` · Add → ${url(c)}`} · Touches ${touch(c)}`, `   ${detailOf(c)}`, `   ${url(c)}`].join('\n');
-  const textBook = c => [`${c.rank}. ${c.company} — ${intent(c)} · ${trendText(c)} · ${inProspector(c)} · Touches ${touch(c)}`, `   ${url(c)}`].join('\n');
+  const textRow = (c, i) => [`${i + 1}. ${c.company} [${tagOf(c)}${c.days ? ` · ${c.days}` : ''}] — ${intentText(c)} · ${inProspector(c)}${c.type ? '' : ` · Add → ${url(c)}`} · Touches ${touch(c)}`, `   ${detailOf(c, metrics.settings)}`, `   ${url(c)}`].join('\n');
+  const textBook = c => [`${c.rank}. ${c.company} — ${intentText(c)} · ${trendText(c)} · ${inProspector(c)} · Touches ${touch(c)}`, `   ${url(c)}`].join('\n');
   const text = [
     eyebrow.toUpperCase(), head, `${subWords} Open the Map → ${MAP_URL}`, '',
     ...(strip ? [strip.text, ''] : []),
@@ -301,6 +313,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
     ...(overall ? ['', `TOP ${TOP_N} RIGHT NOW — WHOLE BOOK`, bookSub, ...(book.length ? book.map(textBook) : ['No ranked companies yet'])] : []),
     '', TOUCHES_LEGEND,
     '', 'HOW TO READ THIS', ...glossary.map(([k, v]) => `${k} — ${v}`), anonymous,
+    '', metrics.footnote, ...(notCounted ? [notCounted] : []),
     ...(pullNote ? ['', pullNote] : []),
     '', '—', FOOTER_WORDS,
   ].join('\n');
@@ -309,11 +322,11 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const sub = t => `<div style="font:13px ${SANS};color:${DARK.muted};margin-top:3px">${esc(t)}</div>`;
   const foot = t => `<div style="font:12.5px ${SANS};color:${DARK.muted};margin-top:10px">${esc(t.replace(/ · all .*$/, ''))}${/ · all /.test(t) ? ` · ${dlink(MAP_URL, t.slice(t.indexOf('all ')))}` : dlink(MAP_URL, t)}</div>`;
   const section = inner => `<tr><td style="padding:26px 0 0">${inner}</td></tr>`;
-  const pillOf = c => (c.band in BAND_HUE ? outlinePill(intent(c), BAND_HUE[c.band]) : `<span style="color:${DARK.faint}">${esc(intent(c))}</span>`);
+  const pillOf = c => `${c.band in BAND_HUE ? outlinePill(intent(c), BAND_HUE[c.band]) : `<span style="color:${DARK.faint}">${esc(intent(c))}</span>`}${alwaysOn(c) ? `<div style="font-size:11px;color:${DARK.muted};line-height:1.35;margin-top:4px">${esc(ALWAYS_ON_TAG)}</div>` : ''}`;
   const whoCell = c => (c.type ? `${esc(`${KIND_LABEL[c.type]} · ${c.stage ? sentence(c.stage) : 'No stage'}`)} · ${memberDot(c.owner_color)}${esc(c.owner || 'Unassigned')}</span>` : `<span style="color:${DARK.muted}">Not in Prospector</span> · ${dlink(url(c), 'Add →', true)}`);
   const touchCell = c => (c.touches?.count ? esc(touch(c)) : `<span style="color:${DARK.faint}">None yet</span>`);
   const row = c => [
-    `<div style="font-size:14px;line-height:1.3">${dlink(url(c), c.company, true)}${tagPill(tagOf(c), c.is_new ? BAND_HUE.P1 : BAND_HUE.P3)}${c.days ? ` <span style="font-size:11px;color:${DARK.faint}">· ${esc(c.days)}</span>` : ''}</div><div style="font-size:12px;color:${DARK.muted};line-height:1.45;margin-top:3px">${esc(detailOf(c))}</div>`,
+    `<div style="font-size:14px;line-height:1.3">${dlink(url(c), c.company, true)}${tagPill(tagOf(c), c.is_new ? BAND_HUE.P1 : BAND_HUE.P3)}${c.days ? ` <span style="font-size:11px;color:${DARK.faint}">· ${esc(c.days)}</span>` : ''}</div><div style="font-size:12px;color:${DARK.muted};line-height:1.45;margin-top:3px">${esc(detailOf(c, metrics.settings))}</div>`,
     pillOf(c), whoCell(c), touchCell(c),
   ];
   const bookRow = c => [
@@ -334,8 +347,9 @@ ${overall ? section(`${h2(`Top ${TOP_N} right now — whole book`)}${sub(bookSub
 ${pullNote ? `<tr><td style="padding:16px 0 0;font:12.5px ${SANS};color:${DARK.muted}"><i>${esc(pullNote)}</i></td></tr>` : ''}
 <tr><td style="padding:26px 0 0"><div style="border-top:1px solid ${DARK.rule};padding-top:20px"><div style="font:600 11px ${MONO};letter-spacing:.08em;text-transform:uppercase;color:${DARK.faint};margin-bottom:8px">How to read this</div>
 <div style="font:12.5px ${SANS};color:${DARK.muted};line-height:1.55">${glossary.map(([k, v]) => `<b style="color:${DARK.soft}">${esc(k)}</b> — ${esc(v)}`).join('<br>')}<br>${esc(anonymous)}</div>
+<div style="font:12.5px ${SANS};color:${DARK.muted};line-height:1.55;margin-top:10px">${esc(metrics.footnote)}${notCounted ? `<br>${esc(notCounted)}` : ''}</div>
 <div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px">Sent by Prospector to the HomeLover team · ${dlink(SETTINGS_URL, 'manage recipients')} · Sales › Settings › Team emails</div></div></td></tr>
 </table>`;
   const html = darkShell({ eyebrow, title: head, sub: `${esc(subWords)} ${dlink(MAP_URL, 'Open the Map →')}`, body });
-  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0 };
+  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, not_counted: companies.length - n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0 };
 }

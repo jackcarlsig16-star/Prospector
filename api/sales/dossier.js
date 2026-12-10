@@ -8,6 +8,7 @@ import { selectAllPages } from '../lib/selectAllPages.js';
 import { normalizeLinkedinUrl } from '../lib/linkedinUrl.js';
 import { TEAM_LABEL } from '../../src/constants/ownership.js';
 import { PIPELINE_STATUSES } from '../../src/constants/partnerPipeline.js';
+import { PAGE_VIEWS_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // FIX claude-pack-dossier P1 - the ONE Copy-for-Claude builder: a company's dossier, sections in a fixed order, every
 // line a stored fact with its date. No AI call. Every free string passes cleanText; the pack is refused whole if an
@@ -55,9 +56,9 @@ function companySection({ type, row, rec, lines, names }) {
 function whyNowSection({ visit, messages, people, lines, today }) {
   const out = [];
   if (visit) {
-    out.push(`Visits (page loads), 7 d to ${onDay(visit.pulled_on)}: ${visit.visits_7d ?? 'unknown'}${visit.unique_visitors_7d != null ? ` · distinct visitors: ${visit.unique_visitors_7d}` : ''}${visit.last_visit ? ` · last visit ${onDay(visit.last_visit)}` : ''}`);
+    out.push(`${PAGE_VIEWS_HEAD}, 7 d to ${onDay(visit.pulled_on)}: ${visit.visits_7d ?? 'unknown'}${visit.last_visit ? ` · last visit ${onDay(visit.last_visit)}` : ''}`);
     const weeks = (Array.isArray(visit.weekly) ? visit.weekly : []).filter(w => w?.week_start && w.week_start >= addDays(today, -30)).sort((a, b) => String(b.week_start).localeCompare(String(a.week_start)));
-    if (weeks.length) out.push(`Visits by week, last 30 d: ${weeks.map(w => `week of ${shortDay(w.week_start)}: ${w.count}`).join(' · ')} (total ${weeks.reduce((n, w) => n + (Number(w.count) || 0), 0)})`);
+    if (weeks.length) out.push(`${PAGE_VIEWS_HEAD} by week, last 30 d: ${weeks.map(w => `week of ${shortDay(w.week_start)}: ${w.count}`).join(' · ')} (total ${weeks.reduce((n, w) => n + (Number(w.count) || 0), 0)})`);
     const pages = (Array.isArray(visit.top_paths) ? visit.top_paths : []).slice(0, 5).map(p => cleanText(typeof p === 'string' ? p : p?.path || '', 120)).filter(Boolean);
     if (pages.length) out.push(`Top pages (${onDay(visit.pulled_on)}): ${pages.join(', ')}`);
   } else out.push('No site visits on record');
@@ -144,7 +145,7 @@ export async function dossier(supabase, { businessId, type, id, names, first = n
     selectAllPages(() => supabase.from('sales_person_activity').select('person_key, contact_id, heat, heat_band').eq('business_id', businessId).order('person_key')),
     type === 'partner' ? [] : supabase.from('sales_people').select('id, created_at').eq('business_id', businessId).eq(type === 'employer' ? 'opportunity_id' : 'target_id', id).eq('source_kind', 'web_visit').limit(200).then(must),
     type === 'partner' ? supabase.from('partner_contacts').select('id, role_in_notes').eq('business_id', businessId).eq('goal_id', id).limit(200).then(must) : [],
-    supabase.from('web_visits').select('pulled_on, last_visit, visits_7d, unique_visitors_7d, weekly, top_paths').eq('business_id', businessId).eq('matched_type', type).eq('matched_id', id).order('pulled_on', { ascending: false }).limit(1).then(must),
+    supabase.from('web_visits').select('pulled_on, last_visit, visits_7d, weekly, top_paths').eq('business_id', businessId).eq('matched_type', type).eq('matched_id', id).order('pulled_on', { ascending: false }).limit(1).then(must),
     historyFor(supabase, businessId, type, id, { detail, names }),
     callsFor(supabase, businessId, type, id, row),
   ]);

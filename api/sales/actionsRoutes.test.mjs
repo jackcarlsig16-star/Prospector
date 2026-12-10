@@ -38,7 +38,7 @@ test('buildActions: six kinds, company + priority resolved, ranked band -> compa
     row('waiting', { id: 'wait-fine', text: 'the deck', waiting_on: 'Sam', due_date: '2026-10-30', owner_user_id: null }),
   ];
   const signals = [
-    { id: 'sig-web', status: 'new', source: 'web_visit', company_name: 'Acme Widgets', company_key: 'acme widgets', why_now: 'P1 Act today: US 500+ with 5+ visits', signal: '6 visits in 7 days', match: null, score: null, created_at: '2026-10-20T08:00:00Z' },
+    { id: 'sig-web', status: 'new', source: 'web_visit', company_name: 'Acme Widgets', company_key: 'acme widgets', why_now: 'P1 Act today: US 500+ with 5+ visits', signal: '6 page views in 7 days', match: null, score: null, created_at: '2026-10-20T08:00:00Z' },
     { id: 'sig-scout', status: 'new', source: 'scout', company_name: 'Zeta Labs', company_key: 'zeta labs', who: 'Head of People', signal: 'Opened a new office', why_now: 'Hiring', score: 61, match: { type: 'target', id: T.zeta, name: 'Zeta Labs' }, created_at: '2026-10-20T09:00:00Z' },
     { id: 'sig-hot', status: 'new', source: 'scout', company_name: 'Hot Co', company_key: 'hot co', signal: 'Raised a round', why_now: null, score: 90, match: null, created_at: '2026-10-20T09:30:00Z' },
     { id: 'sig-old', status: 'dismissed', source: 'scout', company_name: 'Gone', company_key: 'gone', match: null, created_at: '2026-10-20T09:00:00Z' },

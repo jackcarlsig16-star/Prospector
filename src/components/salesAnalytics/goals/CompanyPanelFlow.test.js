@@ -82,7 +82,7 @@ test('an employer (Contacted, setup done, live interest): head = title · Intere
   expect([...fitIntel.querySelectorAll('[data-section]')].map(s => s.dataset.section)).toEqual(['fit', 'research']);
   expect(dlg.querySelectorAll('[data-section="research"]')).toHaveLength(1);
   expect(fitIntel.querySelector('[data-fit-radar]').getAttribute('data-fit-radar')).toBe('scored');
-  expect([...fitIntel.querySelectorAll('[data-axis]')].map(el => el.textContent)).toEqual(['Visits 9 of 25', 'People 0 of 15', 'Fit 15 of 15', 'Research ✓ 10', 'Engagement 3 of 10']);
+  expect([...fitIntel.querySelectorAll('[data-axis]')].map(el => el.textContent)).toEqual(['Page views 9 of 25', 'Identified people 0 of 15', 'Fit 15 of 15', 'Research ✓ 10', 'Engagement 3 of 10']);
   expect(within(fitIntel).getByText('intent components · score 37 · Nov 5')).toBeInTheDocument();
   expect(within(fitIntel).queryByRole('button', { name: /^Use /})).toBeNull(); // Employees is set (1,250): no Use n
   // SETUP is gone once every step is done; the Interest band has Follow up + Not now only.

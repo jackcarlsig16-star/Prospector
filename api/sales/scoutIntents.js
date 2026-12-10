@@ -5,6 +5,7 @@ import { addDays, laMonday } from './goalsShared.js';
 import { splitSnoozed } from './snoozed.js';
 import { laDateString } from './laDate.js';
 import { rateText } from './campaignMath.js';
+import { figuresLine, activeWeeks, ALWAYS_ON_TAG } from '../../src/utils/visitorMetrics.js';
 
 // scout-v2 REV2 Stage 1 (D1 (2)) - the sales module's intents: a parsed ask -> the EXISTING server read that answers it
 // (never a second query layer) -> items for the context pack. Reads are reached through salesReads so tests swap them
@@ -15,6 +16,7 @@ export const salesReads = {
   companyBrief: lazy('./companyBrief.js', 'companyBrief'),
   openTodosFor: lazy('./openTodos.js', 'openTodosFor'),
   loadVisitorData: lazy('./teamEmails/visitorEmail.js', 'loadVisitorData'),
+  loadVisitorMetrics: lazy('./visitorMetrics.js', 'loadVisitorMetrics'),
   listScores: lazy('./scoresRoutes.js', 'listScores'),
   peopleActivity: lazy('./peopleActivityRoutes.js', 'peopleActivity'),
   loadPulse: lazy('./pulseRoutes.js', 'loadPulse'),
@@ -292,7 +294,7 @@ export const ACCOUNT_FUNNEL_RULE = 'Account funnel: a company is approached once
 const ACCOUNT_FUNNEL_ASK = /\b(?:accounts|companies) (?:have we|we have|we\Wve) (?:approached|reached(?: out to)?)\b|\baudience\b[^.?!]{0,40}\b(?:reached|approached)\b|\b(?:accounts|companies)\b[^.?!]{0,20}\b(?:returned|came back|come back)\b|\baccount funnel\b|\b[a-z0-9][a-z0-9 .&-]*(?:\Ws|s\W) funnel\b/;
 export const isAccountFunnel = ask => ACCOUNT_FUNNEL_ASK.test(String(ask.q || '').toLowerCase()) && !/\b(?:referral|email|weekly)\b/.test(String(ask.q || '').toLowerCase());
 const share = p => (p.d ? `${(100 * p.n / p.d).toFixed(1)} % (${p.n} of ${p.d})` : '—');
-export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${c.visit_weeks} week${c.visit_weeks === 1 ? '' : 's'}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
+export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${activeWeeks(c.visit_weeks)}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
 
 // company-plan-v1 C6: "how are we doing against the plan", "Cyrus's goals", "what's behind" - the plan route's own rows
 // (every to-date read from the Funnel or the Scorecard there); no number is computed here and no model is asked for one.
@@ -416,7 +418,7 @@ export const salesIntents = [
       items.push({ entity: 'funnel', id: 'account_funnel:how', title: 'How the account funnel is computed', text: `${ACCOUNT_FUNNEL_RULE} Visitor counts are not used: ${r.body.wording.inconsistent}. No likelihood is shown until an owner types the tiers.` });
       return { read: 'goals/account-funnel?cohort=all', items };
     } },
-  { id: 'brief', example: 'what do we know about Hilton', title: 'Brief', context: true, rule: 'Everything on file for the record named: score, visits, people, notes and recent email.', match: ask => ask.company.length > 0 && !ask.carried && !isCampaignAsk(ask),
+  { id: 'brief', example: 'what do we know about Hilton', title: 'Brief', context: true, rule: 'Everything on file for the record named: score, page views, identified people, notes and recent email.', match: ask => ask.company.length > 0 && !ask.carried && !isCampaignAsk(ask),
     async run(sb, { businessId, ask, today }) {
       const items = [], reads = [], records = [], missing = [];
       let grid = null, owner = null;
@@ -492,9 +494,10 @@ export const salesIntents = [
       const first = ask.since || last;
       const days = []; for (let d = first; d <= last; d = addDays(d, 1)) days.push(d);
       const w = { date: today, days, first, last };
-      const rows = await salesReads.loadVisitorData(sb, businessId, { window: w, members: await membersOf(sb, businessId) });
-      const ranked = [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.visitors || 0) - (a.visitors || 0)).slice(0, 40);
-      return { read: `visitors ${first}${last !== first ? ` to ${last}` : ''} · ${rows.length} companies`, items: ranked.map(c => ({ company: c.company, row: c.type ? { kind: 'company', type: c.type, id: c.id, name: c.company, score: c.score ?? null, band: c.band || null } : c.company_key ? { kind: 'visitor', company_key: c.company_key } : null, entity: c.type ? ENTITY_OF[c.type] : 'visitor', id: c.type ? c.id : c.visit_id, title: c.company, score: c.score ?? null, text: [c.company, c.band ? `${c.band}${c.score != null ? ` score ${c.score}` : ''}` : null, `${c.visits} visits · ${c.visitors} visitors · ${c.pages} pages${c.paths?.length ? ` (${c.paths.join(', ')})` : ''}`, c.people ? `${c.people} named people${c.titles?.length ? ` (${c.titles.join('; ')})` : ''}` : null, c.is_new ? 'new to the site' : 'returning', c.type ? `in Prospector as ${c.type} · ${c.stage || 'no stage'} · owner ${c.owner}` : 'not in Prospector yet', c.last_touch ? `last touch ${day(c.last_touch.at)}${c.last_touch.what ? ` ${c.last_touch.what}` : ''}` : null].filter(Boolean).join(' · ') })) };
+      const metrics = await salesReads.loadVisitorMetrics(sb, businessId);
+      const rows = (await salesReads.loadVisitorData(sb, businessId, { window: w, members: await membersOf(sb, businessId), metrics })).filter(c => !c.not_counted);
+      const ranked = [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.figures.this_week - a.figures.this_week).slice(0, 40);
+      return { read: `visitors ${first}${last !== first ? ` to ${last}` : ''} · ${rows.length} visiting companies · ${metrics.footnote()}`, items: ranked.map(c => ({ company: c.company, row: c.type ? { kind: 'company', type: c.type, id: c.id, name: c.company, score: c.score ?? null, band: c.band || null } : c.company_key ? { kind: 'visitor', company_key: c.company_key } : null, entity: c.type ? ENTITY_OF[c.type] : 'visitor', id: c.type ? c.id : c.visit_id, title: c.company, score: c.score ?? null, text: [c.company, c.band ? `${c.band}${c.score != null ? ` score ${c.score}` : ''}` : null, `${figuresLine(c.figures, metrics.settings)}${c.figures.always_on ? ` · ${ALWAYS_ON_TAG}` : ''} · ${c.pages} pages${c.paths?.length ? ` (${c.paths.join(', ')})` : ''}`, c.figures.identified > 0 && c.titles?.length ? `titles: ${c.titles.join('; ')}` : null, c.is_new ? 'new to the site' : 'returning', c.type ? `in Prospector as ${c.type} · ${c.stage || 'no stage'} · owner ${c.owner}` : 'not in Prospector yet', c.last_touch ? `last touch ${day(c.last_touch.at)}${c.last_touch.what ? ` ${c.last_touch.what}` : ''}` : null].filter(Boolean).join(' · ') })) };
     } },
   { id: 'ranked', example: 'hot targets Brad referred', match: ask => !isTopTargets(ask) && !isCampaignAsk(ask) && COMPANY_ENTITIES.has(ask.entity) && !ask.flags.visitors && !ask.flags.emails && !ask.flags.attention && (ask.flags.ranked || !!ask.band || !!ask.source || (!!ask.entity && (ask.mine || !!ask.member || !!ask.since)) || (ask.flags.funnel && !!ask.band)),
     async run(sb, { businessId, auth, ask, now }) {

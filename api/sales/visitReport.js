@@ -6,6 +6,7 @@ import { normName } from './normName.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { PRIORITY_LABEL } from './visitRules.js';
 import { loadOverrides, effectiveVisit } from './visitPriority.js';
+import { pageViewsSinceStart, PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // signals-v1 REV4 Stage 5 (D12) - the daily "Website visitors" report, built
 // only from what the visit pull stored (web_visits) plus records Prospector
@@ -95,7 +96,7 @@ export function buildReport({ visits, skipKeys, records, signals, sources, today
       priority: v.priority, priority_rule: v.priority_rule, maybe_user: !!v.maybe_user, skipped: skipKeys.has(v.company_key), override: v.override || null,
       type: typeOf(v, rec), size: v.us_500 ? 'US 500+' : 'size unknown',
       match: rec ? { type: v.matched_type, label: MATCH_LABEL[v.matched_type], id: v.matched_id, record_id: rec.record_id || null, owner_team: team, upside: UPSIDE_TEAMS.includes(team) } : null,
-      visits_7d: v.visits_7d ?? 0, unique_visitors_apollo: v.unique_visitors_7d ?? 0,
+      visits_7d: v.visits_7d ?? 0, page_views_total: pageViewsSinceStart(v),
       first_visit: v.first_visit, last_visit: v.last_visit, pulled_on: v.pulled_on,
       top_pages: (v.top_paths || []).map(p => p.path),
       sources: [...(sources.get(v.company_key) || [])].sort(),
@@ -111,7 +112,7 @@ export function buildReport({ visits, skipKeys, records, signals, sources, today
       company_key: key, company_name: rec.name, domain: rec.domain || null, priority: null, priority_rule: PERSON_ONLY_RULE, maybe_user: false, skipped: false, override: null,
       type: rec.type === 'partner' ? 'Partner' : rec.type === 'employer' ? 'Employer' : 'Target (employer)', size: 'size unknown',
       match: { type: rec.type, label: MATCH_LABEL[rec.type], id: rec.id, record_id: rec.record_id || null, owner_team: rec.owner_team || null, upside: UPSIDE_TEAMS.includes(rec.owner_team) },
-      visits_7d: 0, unique_visitors_apollo: people.length, first_visit: null, last_visit: people.map(p => p.last_visit).filter(Boolean).sort().pop() || null, pulled_on: null,
+      visits_7d: 0, page_views_total: 0, first_visit: null, last_visit: people.map(p => p.last_visit).filter(Boolean).sort().pop() || null, pulled_on: null,
       top_pages: [], sources: [], next_action: `Review ${people.length} identified ${people.length === 1 ? 'person' : 'people'}`,
       people, created: createdKeys.has(key), filed_by_prospector: true,
     });
@@ -192,8 +193,8 @@ export const EXPORT_COLUMNS = [
   { header: 'Size', width: 13, value: r => r.size },
   { header: 'Match', width: 18, value: r => (r.match ? `${r.match.label}${r.match.upside ? ` · ${r.match.owner_team === 'both' ? 'joint' : 'Upside-owned'}` : ''}` : '') },
   { header: 'Record ID', width: 12, value: r => r.match?.record_id || '' },
-  { header: 'Visits (7 d)', width: 11, value: r => r.visits_7d },
-  { header: 'Unique visitors (Apollo)', width: 14, value: r => r.unique_visitors_apollo },
+  { header: PAGE_VIEWS_7D_HEAD, width: 14, value: r => r.visits_7d },
+  { header: PAGE_VIEWS_APOLLO_HEAD, width: 16, value: r => r.page_views_total },
   { header: 'First visit', width: 12, value: r => r.first_visit || '' },
   { header: 'Last visit', width: 12, value: r => r.last_visit || '' },
   { header: 'Top pages', width: 36, value: r => r.top_pages.join(', ') },

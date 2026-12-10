@@ -113,7 +113,7 @@ test('F3 axes: each from the stored components; no data = null ("—"), never a 
     research: { points: 10, inputs: { researched: true, decayed: false, competing_perk: false, watch_out: false } }, source: { points: 12, inputs: { label: 'partner_referral' } },
   } });
   assert.deepEqual(Object.fromEntries(Object.entries(full).map(([k, v]) => [k, v.value])), { intent: 80, industry: 100, size: 100, us_footprint: 100, buyers: 40, warm_path: 100 });
-  assert.match(full.intent.why, /6 visits · 3 people/); assert.match(full.size.why, /1,250 employees/); assert.equal(full.us_footprint.why, 'Mostly US');
+  assert.match(full.intent.why, /Page views: 6 in 7 d, 3 since tracking began/); assert.match(full.size.why, /1,250 employees/); assert.equal(full.us_footprint.why, 'Mostly US');
   assert.deepEqual(fitScoreOf(full), { score: 87, used: 6, of: 6 });
   const bare = axesFrom({ caps, usFootprint: null, components: { research: { points: -3, inputs: { researched: false } }, fit: { points: 4, inputs: { employees: null, why: 'headcount unknown' } } } });
   assert.deepEqual(Object.fromEntries(Object.entries(bare).map(([k, v]) => [k, v.value])), { intent: 0, industry: null, size: null, us_footprint: null, buyers: 0, warm_path: 0 });

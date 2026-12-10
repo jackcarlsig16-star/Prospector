@@ -3,6 +3,7 @@ import { selectAllPages } from '../lib/selectAllPages.js';
 import { DEFAULT_WEIGHTS } from './intentScore.js';
 import { fitSettings, effectiveFit } from './fitLevel.js';
 import { FIT_AXIS_IDS, US_FOOTPRINT_WORD } from '../../src/constants/fitLevels.js';
+import { PAGE_VIEWS_HEAD, pageViewPair } from '../../src/utils/visitorMetrics.js';
 
 // homelover-flow-v1 F3 - "Fit at a glance": six axes, each 0-100, computed from the score components the recompute
 // already stores (sales_company_scores.components, ruling F-a) plus the record's US footprint. No new Claude or
@@ -20,7 +21,7 @@ export function axesFrom({ components = {}, caps = DEFAULT_WEIGHTS.caps, usFootp
   const visits = c('visits'), pages = c('pages'), apollo = c('apollo_intent'), people = c('people'), fit = c('fit'), research = c('research'), source = c('source');
   const intentCap = caps.visits + caps.pages + caps.apollo_intent;
   const vi = visits.inputs || {}, pi = pages.inputs || {}, ai = apollo.inputs || {};
-  const intentWhy = [`${vi.visits_7d ?? 0} visits · ${vi.unique_visitors_7d ?? 0} people in 7 d${vi.decayed ? ' (older)' : ''}`, pi.paths?.length ? pi.paths.slice(0, 2).join(', ') : null, ai.intent ? `Apollo intent ${ai.intent}` : null].filter(Boolean).join(' · ');
+  const intentWhy = [`${PAGE_VIEWS_HEAD}: ${pageViewPair(vi)}${vi.decayed ? ' (older)' : ''}`, pi.paths?.length ? pi.paths.slice(0, 2).join(', ') : null, ai.intent ? `Apollo intent ${ai.intent}` : null].filter(Boolean).join(' · ');
   const ri = research.inputs || {};
   const industry = ri.researched && !ri.decayed
     ? { value: pct(research.points + caps.research, 2 * caps.research), why: [`research: ${research.points > 0 ? 'why HomeLover fits' : 'weak fit'}`, ri.competing_perk ? 'competing housing perk' : 'no perk found', ri.watch_out ? 'watch-out' : null].filter(Boolean).join(' · ') }

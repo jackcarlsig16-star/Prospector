@@ -55,7 +55,7 @@ const P = q => parseAsk(q, vocab, { today: TODAY, names });
 const intents = a => salesIntents.filter(i => i.match(a)).map(i => i.id);
 const model = text => { const calls = []; askDeps.now = () => NOW; askDeps.callAnthropic = async a => { calls.push(a); return { content: [{ type: 'text', text }], usage: { input_tokens: 800, output_tokens: 50 } }; }; return calls; };
 actDeps.now = () => NOW;
-const briefOf = (type, id, name, ownerId = null, owner = null) => async () => ({ status: 200, body: { company: { type, id, name, owner_user_id: ownerId, owner }, score: { score: 61, band: 'P2' }, next_step: null, lines: [{ ref: 'B1', kind: 'company', text: `${name} · ${type} · stage researching` }, { ref: 'B2', kind: 'visit', text: '4 visits in 7 days' }] } });
+const briefOf = (type, id, name, ownerId = null, owner = null) => async () => ({ status: 200, body: { company: { type, id, name, owner_user_id: ownerId, owner }, score: { score: 61, band: 'P2' }, next_step: null, lines: [{ ref: 'B1', kind: 'company', text: `${name} · ${type} · stage researching` }, { ref: 'B2', kind: 'visit', text: '4 page views in 7 days' }] } });
 
 test('S1 index: records by normName whatever the case, a matched visit is an alias of its record, a visitor-only company carries its days and last visit, older than 90 d is out', () => {
   assert.deepEqual([names.find('greyorange').type, names.find('GREYORANGE').id, names.find('Grey Orange').name], ['target', u('5'), 'GreyOrange']);
@@ -110,7 +110,7 @@ test('S2 / S3 the exact Nov 19 ask: one part, the brief of the record with an Ow
   const sb = seed(), registry = await reg();
   salesReads.companyBrief = briefOf('target', u('5'), 'GreyOrange', u('c'), 'Cyrus Vale');
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [] } });
-  const calls = model('It is a researching target with 4 visits this week.');
+  const calls = model('It is a researching target with 4 page views this week.');
   const r = await ask(sb, registry, { auth: ana, body: { q: 'tell me about greyorange and who owns', scope: A } });
   assert.equal(r.status, 200); assert.equal(calls.length, 1);
   assert.equal(r.body.context_stats.intent, 'brief');

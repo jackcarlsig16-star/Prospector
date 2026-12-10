@@ -91,7 +91,7 @@ test('personDetail.heat: a prospect at a visited employer carries the visit why 
   // heat-v2 H5: the last 30 LA days of day rows, oldest first; a 40-day-old row is out; another person's rows never leak.
   assert.deepEqual(p.body.history.map(h => [h.heat, h.band]), [[110, 'hot'], [114, 'hot']]);
   assert.ok(p.body.history.every(h => /^\d{4}-\d{2}-\d{2}$/.test(h.day)));
-  assert.ok(p.body.heat.why.includes('Company on the site · 3 visits · 2 people (7 d) +14'), JSON.stringify(p.body.heat));
+  assert.ok(p.body.heat.why.includes('Company on the site · 3 page views (7 d) +14'), JSON.stringify(p.body.heat));
   assert.ok(p.body.heat.why[0].startsWith('Replied (follow up question) +100'), 'the email lines come first');
   assert.ok(['hot', 'warm'].includes(p.body.heat.band) && p.body.heat.score >= 114);
   const q = await personDetail(db, B, { key: 'prospect:Q', now: NOW });

@@ -107,7 +107,7 @@ export const csvColumns = (members = []) => [
   { label: 'Sent', value: r => r.emails.sent }, { label: 'Opened (human)', value: r => r.emails.opened }, { label: 'Clicked', value: r => r.emails.clicked }, { label: 'Replied', value: r => r.emails.replied },
   { label: 'Last email', value: r => (r.last_email ? `${md(r.last_email.at)} ${r.last_email.what}` : '') },
   { label: 'Heat', value: r => (r.heat == null ? '' : r.heat) }, { label: 'Heat band', value: r => r.heat_band || '' },
-  { label: 'Company visits 7 d', value: r => r.visits?.visits_7d ?? '' }, { label: 'Last visit', value: r => r.visits?.last_visit || '' },
+  { label: 'Company page views 7 d', value: r => r.visits?.visits_7d ?? '' }, { label: 'Last visit', value: r => r.visits?.last_visit || '' },
   { label: 'Identified', value: r => r.identified_at || '' }, { label: 'Buyer title', value: r => (r.buyer ? 'yes' : '') }, { label: 'Address on file', value: r => (r.has_email ? 'yes' : '') },
   { label: 'Last touch', value: r => md(r.last_touch_at) },
 ];

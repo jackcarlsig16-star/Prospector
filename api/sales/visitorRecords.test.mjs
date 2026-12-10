@@ -8,11 +8,11 @@ import path from 'node:path';
 import { autoCreateDecision, autoCreatePlan, visitEvidence, recordPayload, autoSignalPatch, attachNote, undoPlan, matchLabel, recordDecision, visitLookup, isUS, hasBuyerTitle, AUTO_CREATE_DAILY_CAP, RECORD_MIN_EMPLOYEES, UNKNOWN_COUNTRY_IS_US } from './visitorRecords.js';
 
 const B = 'biz-1', NOW = new Date('2026-10-27T17:00:00Z');
-const visit = (name, over = {}) => ({ id: `v-${name.toLowerCase().replace(/\W/g, '')}`, company_name: name, company_key: name.toLowerCase(), domain: `${name.toLowerCase().replace(/\W/g, '')}.example`, priority: 'P1', priority_rule: 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)', noise_reason: null, maybe_user: false, us_500: true, visits_7d: 6, unique_visitors_7d: 3, top_paths: [{ path: '/pricing', visits: 3 }, { path: '/employer-partners', visits: 2 }, { path: '/', visits: 1 }, { path: '/blog', visits: 1 }], apollo_intent: 'high', last_visit: '2026-10-26', pulled_on: '2026-10-27', matched_type: null, matched_id: null, employees: 1200, ...over });
+const visit = (name, over = {}) => ({ id: `v-${name.toLowerCase().replace(/\W/g, '')}`, company_name: name, company_key: name.toLowerCase(), domain: `${name.toLowerCase().replace(/\W/g, '')}.example`, priority: 'P1', priority_rule: 'US 500+ with 5+ page views in 7 days or 3+ since tracking began (Apollo)', noise_reason: null, maybe_user: false, us_500: true, visits_7d: 6, unique_visitors_7d: 3, top_paths: [{ path: '/pricing', visits: 3 }, { path: '/employer-partners', visits: 2 }, { path: '/', visits: 1 }, { path: '/blog', visits: 1 }], apollo_intent: 'high', last_visit: '2026-10-26', pulled_on: '2026-10-27', matched_type: null, matched_id: null, employees: 1200, ...over });
 
 test('V1 bar: P1 creates; P2 creates only with us_500; P3 / noise / maybe_user / skip list wait with a named reason', () => {
   assert.equal(autoCreateDecision(visit('Zz Alder')).action, 'create');
-  assert.deepEqual(autoCreateDecision(visit('Zz Birch', { priority: 'P2' })), { action: 'create', reason: 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)' });
+  assert.deepEqual(autoCreateDecision(visit('Zz Birch', { priority: 'P2' })), { action: 'create', reason: 'US 500+ with 5+ page views in 7 days or 3+ since tracking began (Apollo)' });
   assert.deepEqual(autoCreateDecision(visit('Zz Cedar', { priority: 'P2', us_500: false })), { action: 'wait', reason: 'p2_without_us_500' });
   assert.deepEqual(autoCreateDecision(visit('Zz Dune', { priority: 'P3' })), { action: 'wait', reason: 'below_bar' });
   assert.deepEqual(autoCreateDecision(visit('Zz Elm', { priority: 'P4', noise_reason: 'ISP, hosting or bot traffic' })), { action: 'wait', reason: 'noise' });
@@ -56,7 +56,7 @@ test('evidence: count, top 3 pages, intent, last visit; singular; <= 400 chars; 
 test('recordPayload: an employer target via insertCompanyRecord, channel website_visit, source web_visit, owner unassigned, employees from the row as apollo, visit id in noteMeta', () => {
   const p = recordPayload(visit('Zz Alder'), { businessId: B, userId: null });
   assert.deepEqual([p.to, p.kind, p.channel, p.owner, p.employees, p.employeesSource, p.domain, p.name], ['target', 'employer', 'website_visit', null, 1200, 'apollo', 'zzalder.example', 'Zz Alder']);
-  assert.deepEqual(p.noteMeta, { visit_id: 'v-zzalder', priority_rule: 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)' });
+  assert.deepEqual(p.noteMeta, { visit_id: 'v-zzalder', priority_rule: 'US 500+ with 5+ page views in 7 days or 3+ since tracking began (Apollo)' });
   assert.deepEqual(p.targetExtra, { visit_id: 'v-zzalder', source: 'web_visit' });
   assert.deepEqual(p.source, { source_kind: 'website', source_note: 'Website visit 2026-10-27' });
   const none = recordPayload(visit('Zz Small', { employees: null }), { businessId: B });

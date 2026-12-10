@@ -43,7 +43,7 @@ export default function ChartToolbar({ view, setView, y, setY, topN, setTopN, he
       </>}
       <span style={{ flex: 1 }} />
       <span {...keep}>
-        {chart && <ToggleChip pressed={rings} title="Draw the component rings (visits, people, fit, research, engagement) around each dot" onClick={() => setRings(!rings)}><IconRings size={13} />Rings</ToggleChip>}
+        {chart && <ToggleChip pressed={rings} title="Draw the component rings (page views, identified people, fit, research, engagement) around each dot" onClick={() => setRings(!rings)}><IconRings size={13} />Rings</ToggleChip>}
         <ToggleChip pressed={showTrend} count={counts.band_changed ?? ''} title="Mark companies whose band changed since the last snapshot (▲ / ▼)" onClick={() => setShowTrend(!showTrend)}><IconTrend size={13} />Since yesterday</ToggleChip>
         {chart && <>{lbl('Names')}<Segmented label="Names" items={NAME_MODES.map(([id, label]) => ({ id, label }))} value={names} onChange={setNames} /></>}
       </span>

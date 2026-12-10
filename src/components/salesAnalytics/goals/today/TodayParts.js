@@ -4,6 +4,7 @@ import { companyWindowUrl } from '../../salesNav';
 import HeatPill from '../../people/HeatPill';
 import { SOURCE, VERB_LABEL, PAID_VERBS, isDraftVerb, dueWords, dayWords, snoozeChoices, dueChoices } from './todayRows';
 import { PaidDot, PAID_WORDS } from '../../../../ui/kit2';
+import { pageViews } from '../../../../utils/visitorMetrics';
 
 // actions-v2 - the pieces of the Today list (specs/design/actions-v2/ActionsToday · States · Phone): the five strip,
 // a row's cells, the check circle, the verb button, the ⋯ menu that changes in place, the done line. Every control
@@ -46,7 +47,7 @@ export function CompanyCell({ company }) {
       <a href={companyWindowUrl({ type: company.type, id: company.id })} style={{ color: 'var(--sa-link)', textDecoration: 'none' }}>{company.name || 'Open the record'}</a>
       {company.pinned && <span className="td-star" title="Pinned company" role="img" aria-label="Pinned company"><Svg d={STAR} size={12} fill /></span>}
       {company.band && <span className="td-pill" style={{ color: hue, borderColor: hue }}>{company.band}<small className="td-num">{company.score}</small></span>}
-      {company.visits_7d > 0 && <span className="td-note td-num" style={{ marginLeft: 7 }}>{company.visits_7d} visit{company.visits_7d === 1 ? '' : 's'}</span>}
+      {company.visits_7d > 0 && <span className="td-note td-num" style={{ marginLeft: 7 }}>{pageViews(company.visits_7d)}</span>}
     </>
   );
 }

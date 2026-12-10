@@ -96,7 +96,8 @@ test('intents route to the existing reads: tasks -> openTodos (mine), hot target
   const stub = (name, out) => async (...a) => { calls.push([name, a]); return out; };
   salesReads.openTodosFor = stub('openTodosFor', { rows: [{ id: u('6'), text: 'Call Hilton about the pilot', due_date: '2026-11-07', owner_user_id: u('a'), created_at: '2026-11-05', steps: [] }], total: 1 });
   salesReads.listScores = stub('listScores', { status: 200, body: { rows: [{ type: 'target', id: u('5'), name: 'Mission Lane', score: 72, band: 'P1', rank: 1, source_label: 'upside', co_owner_name: 'Brad Pitt', stage: 'candidate', owner: null, last_touch_at: '2026-11-04T00:00:00Z' }], counts: { shown: 1 } } });
-  salesReads.loadVisitorData = stub('loadVisitorData', [{ company: 'Hilton', type: 'employer', id: u('3'), visit_id: 'v1', score: 61, band: 'P1', visits: 7, visitors: 3, pages: 2, paths: ['/pricing'], people: 1, titles: ['VP Benefits'], is_new: false, stage: 'contacted', owner: 'Cyrus', last_touch: null }, { company: 'Newco', type: null, id: null, visit_id: 'v2', score: 12, band: 'P4', visits: 1, visitors: 1, pages: 1, paths: ['/'], people: 0, titles: [], is_new: true, stage: null, owner: 'Unassigned' }]);
+  salesReads.loadVisitorMetrics = async () => ({ settings: { week_days: 7 }, footnote: () => 'Page views, not people. Tracking started Oct 16.' });
+  salesReads.loadVisitorData = stub('loadVisitorData', [{ company: 'Hilton', type: 'employer', id: u('3'), visit_id: 'v1', score: 61, band: 'P1', figures: { this_week: 7, since_start: 20, start: '2026-10-16', active_weeks: 3, weeks_total: 8, identified: 1, always_on: false }, not_counted: null, pages: 2, paths: ['/pricing'], titles: ['VP Benefits'], is_new: false, stage: 'contacted', owner: 'Cyrus', last_touch: null }, { company: 'Newco', type: null, id: null, visit_id: 'v2', score: 12, band: 'P4', figures: { this_week: 1, since_start: 1, start: '2026-10-16', active_weeks: 1, weeks_total: 8, identified: 0, always_on: false }, not_counted: null, pages: 1, paths: ['/'], titles: [], is_new: true, stage: null, owner: 'Unassigned' }]);
   salesReads.companyBrief = stub('companyBrief', { status: 200, body: { company: { type: 'employer', id: u('4'), name: 'Equifax' }, score: { score: 55, band: 'P2' }, next_step: 'Send agreement', lines: [{ ref: 'B1', kind: 'company', text: 'Equifax · employer · stage launched' }, { ref: 'B2', kind: 'touch', text: 'Last touch: 3 days ago' }] } });
   const reg = createRegistry(); await register(reg);
   reg.modules[0].glossary = async () => ({ lines: [], vocabulary: { sources: { brad: 'upside' } } });
@@ -121,8 +122,8 @@ test('intents route to the existing reads: tasks -> openTodos (mine), hot target
   assert.equal(calls.at(-1)[0], 'loadVisitorData');
   assert.deepEqual(calls.at(-1)[1][2].window.days, ['2026-11-05']);
   // Stage 3 re-run: a read that names a date keeps it clear of the count, so it never reads as a phone number on screen.
-  assert.equal(v.stats.reads[0], 'visitors 2026-11-05 · 2 companies'); assert.ok(v.stats.reads.every(r => !hasPii(r)));
-  assert.match(v.lines[0], /^\[r1\] Hilton · P1 score 61 · 7 visits · 3 visitors · 2 pages \(\/pricing\) · 1 named people \(VP Benefits\) · returning · in Prospector as employer · contacted · owner Cyrus/);
+  assert.equal(v.stats.reads[0], 'visitors 2026-11-05 · 2 visiting companies · Page views, not people. Tracking started Oct 16.'); assert.ok(v.stats.reads.every(r => !hasPii(r)));
+  assert.match(v.lines[0], /^\[r1\] Hilton · P1 score 61 · Page views: 7 this week · 20 since Oct 16 · active 3 of 8 weeks · identified people: 1 · 2 pages \(\/pricing\) · titles: VP Benefits · returning · in Prospector as employer · contacted · owner Cyrus/);
   assert.equal(v.items.get('r2').entity, 'visitor'); assert.match(v.lines[1], /^\[r2\] Newco · .* · new to the site · not in Prospector yet/);
 
   const n = await run('notes from last week about Equifax');

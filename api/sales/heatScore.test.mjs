@@ -58,9 +58,9 @@ test('H1 fade schedule (R1): whole through 7 d, ×0.5 through 30 d, then ×0.25 
 test('H1 separate clocks per family: an old click fades while a fresh visit is whole, an old visit fades alone, an old reply fades on replied_at / replied_seen_at, else delivered_at', () => {
   const v = visitSignal({ visit: visitRow(), now: NOW });
   const oldClick = scoreProspect([sentMsg()], [click(daysAgo(20))], v, NOW);
-  assert.deepEqual([oldClick.score, oldClick.why, oldClick.badges.visit], [34, ['Clicked on 1 day · 40 × 0.5 (20 d) +20', 'Company on the site · 3 visits · 2 people (7 d) +14'], { kind: 'company', visits: 3, people: 2, fade: 1 }]);
+  assert.deepEqual([oldClick.score, oldClick.why, oldClick.badges.visit], [34, ['Clicked on 1 day · 40 × 0.5 (20 d) +20', 'Company on the site · 3 page views (7 d) +14'], { kind: 'company', visits: 3, people: 2, fade: 1 }]);
   const oldVisit = scoreProspect([sentMsg()], [click(daysAgo(1))], visitSignal({ visit: visitRow({ last_visit: '2026-10-20', seen_to: '2026-11-06' }), now: NOW }), NOW);
-  assert.deepEqual([oldVisit.score, oldVisit.why, oldVisit.badges.visit.fade], [47, ['Clicked on 1 day +40', 'Company on the site · 3 visits · 2 people (7 d) · 14 × 0.5 (17 d) +7'], 0.5]);
+  assert.deepEqual([oldVisit.score, oldVisit.why, oldVisit.badges.visit.fade], [47, ['Clicked on 1 day +40', 'Company on the site · 3 page views (7 d) · 14 × 0.5 (17 d) +7'], 0.5]);
   const reply = over => scoreProspect([sentMsg('m1', { replied: true, reply_class: 'willing_to_meet', ...over })], [], null, NOW);
   assert.deepEqual([reply({ replied_at: daysAgo(18) }).score, reply({ replied_at: daysAgo(18) }).why], [50, ['Replied (willing to meet) · 100 × 0.5 (18 d) +50']], 'the spec example: 18 d old, half');
   assert.deepEqual([reply({ replied_seen_at: daysAgo(3) }).score, reply({ replied_seen_at: daysAgo(3) }).why], [100, ['Replied (willing to meet) +100']], 'seen 3 d ago (no exact time): whole');
@@ -76,7 +76,7 @@ test('R3 human clicks only: the Cloudflare shape (2 scanner clicks 11 d ago + an
   const realOpen = { id: 'o1', apollo_message_id: 'm1', contact_id: 'c1', event: 'open', occurred_at: new Date(Date.parse(delivered) + 300e3).toISOString(), user_agent: 'Chrome', tracking_service: null };
   const visit = visitSignal({ visit: visitRow({ visits_7d: 22, unique_visitors_7d: 69, last_visit: daysAgo(2) }), now: NOW });
   const s = scoreProspect(msgs, [...scanner, realOpen], visit, NOW);
-  assert.deepEqual([s.score, s.band, s.why, s.points, s.badges.click_days], [26, 'warm', ['Opened ×1 · 5 × 0.5 (11 d) +3', 'Company on the site · 22 visits · 69 people (7 d) +23'], { reply: 0, click: 0, open: 3, visit: 23 }, 0]);
+  assert.deepEqual([s.score, s.band, s.why, s.points, s.badges.click_days], [26, 'warm', ['Opened ×1 · 5 × 0.5 (11 d) +3', 'Company on the site · 22 page views (7 d) +23'], { reply: 0, click: 0, open: 3, visit: 23 }, 0]);
   const human = scoreProspect(msgs, [...scanner, realOpen, click(new Date(Date.parse(delivered) + 600e3).toISOString())], visit, NOW);
   assert.deepEqual([human.score, human.band, human.why[0], human.badges.click_days], [46, 'hot', 'Clicked on 1 day · 40 × 0.5 (11 d) +20', 1]);
   assert.deepEqual(scoreProspect([{ ...msgs[0], delivered_at: null }], [click(daysAgo(1))], null, NOW).points, { reply: 0, click: 0, open: 5, visit: 0 }, 'a click with no delivery time cannot be cleared as human');

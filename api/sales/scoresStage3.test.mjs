@@ -41,7 +41,7 @@ test('scoreOf: 404 before a recompute, then the row + breakdown lines (no meta l
   const r = await scoreOf(db, B, { type: 'target', id: ID.quarry, now: NOW });
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.row.name, r.body.row.band, 'meta' in r.body.row.components], ['Quarry Labs', 'P1', false]);
-  assert.ok(r.body.lines.some(l => /^\+\d+ visits/.test(l)) && r.body.lines.some(l => /people \(VP People\)/.test(l)));
+  assert.ok(r.body.lines.some(l => /^\+\d+ page views/.test(l)) && r.body.lines.some(l => /identified people \(VP People\)/.test(l)));
   assert.deepEqual(r.body.caps, DEFAULT_WEIGHTS.caps); // company-window-v4 B1: the radar's caps = the Map's
   assert.equal((await scoreOf(db, B, { type: 'visitor', id: 'x' })).status, 400);
 });

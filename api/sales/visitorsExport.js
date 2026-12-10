@@ -3,6 +3,7 @@ import { selectAllPages } from '../lib/selectAllPages.js';
 import { laDateString } from './laDate.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { hasPii } from './scrubText.js';
+import { IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // FIX visitor-email-period-v1 P4 / P5 - "Export visitors" for fundraising validation (Pipeline › Web visitors, owner /
 // admin): one row per company Apollo saw on the site inside the window, company data only - no person names, no
@@ -11,7 +12,7 @@ import { hasPii } from './scrubText.js';
 // stored (no industry name is stored anywhere). The CSV is built here; the PDF is the same table printed from the
 // page's print area (no new dependency). No Apollo call, no Claude call, no write.
 export const WINDOWS = { 7: 'last 7 days', 30: 'last 30 days', 90: 'last 90 days', all: 'since the first pull' };
-export const COLUMNS = ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Visits (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', 'People identified', 'Band', 'In Prospector'];
+export const COLUMNS = ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Page views (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', IDENTIFIED_HEAD, 'Band', 'In Prospector'];
 const BAND_WORD = { P1: 'Hot', P2: 'Warm', P3: 'Cool', P4: 'Cold' };
 const KIND = { partner: 'Partner', employer: 'Employer', target: 'Target' };
 const SOURCE_WORD = { research: 'research', manual: 'typed', apollo: 'Apollo' };

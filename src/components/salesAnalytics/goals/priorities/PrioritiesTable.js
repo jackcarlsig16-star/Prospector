@@ -9,6 +9,7 @@ import { ownerChip } from '../flowModel';
 import { FIT_WORD } from '../../../../constants/fitLevels';
 import { md } from '../companyPanelFacts';
 import { headcountSortValue, HEADCOUNT_SOURCE_GLYPH, HEADCOUNT_SOURCE_WORD } from '../../../../constants/headcount';
+import { PAGE_VIEWS_HEAD, IDENTIFIED_HEAD } from '../../../../utils/visitorMetrics';
 
 // priorities-v2 T - the detail table: the chart's rows (same page, legend state and filters) as # · Company · Source ·
 // Intent · Visits · People · Fit · Research · Engagement · Touched · Band (+ Change while "Since yesterday" is on). A row
@@ -54,8 +55,8 @@ export default function PrioritiesTable({ rows, live = [], lit, selectedKey, onS
     { id: 'fit_level', label: 'Fit', width: 92, sortValue: r => (r.fit_level === 'deprioritized' ? -1 : r.fit_score ?? -0.5), render: r => (r.fit_level ? <span data-fit-cell={r.fit_level} style={{ ...numStyle, color: FIT_COLOR[r.fit_level] }}>{r.fit_level === 'deprioritized' ? 'Deprior.' : `${FIT_WORD[r.fit_level]}${r.fit_score != null ? ` ${r.fit_score}` : ''}`}</span> : <span style={{ color: SA.muted }}>—</span>) },
     { id: 'reached', label: 'Reached', width: 76, sortValue: r => reached(r)?.reached ?? null, render: r => { const x = reached(r); return x && x.known ? <span data-reached-cell style={numStyle}>{x.reached}/{x.known}</span> : <span style={{ color: SA.muted }}>—</span>; }, title: r => { const x = reached(r); return x && x.known ? `${x.reached} of ${x.known} people reached · ${x.replies} replies` : 'Nobody known yet'; } },
     { id: 'score', label: 'Intent', width: 76, sortValue: r => r.score, render: r => <span style={{ ...numStyle, fontWeight: 600 }}>{r.score}</span> },
-    { id: 'visits', label: 'Visits', width: 66, sortValue: r => r.visits_7d, render: r => <span style={numStyle}>{n(r.visits_7d)}</span> },
-    { id: 'people', label: 'People', width: 66, sortValue: r => r.people, render: r => <span style={numStyle}>{n(r.people)}</span> },
+    { id: 'visits', label: PAGE_VIEWS_HEAD, width: 84, sortValue: r => r.visits_7d, render: r => <span style={numStyle}>{n(r.visits_7d)}</span> },
+    { id: 'people', label: IDENTIFIED_HEAD, width: 118, sortValue: r => r.people, render: r => <span style={numStyle}>{n(r.people)}</span> },
     { id: 'employees', label: 'Headcount', width: 100, sortValue: r => headcountSortValue(r.employees), render: r => <HeadcountCell employees={r.employees} source={r.employees_source} />, title: headcountTitle },
     { id: 'fit', label: 'Size pts', width: 70, sortValue: r => r.components?.fit?.points ?? null, render: r => <span style={numStyle}>{r.components?.fit ? `${r.components.fit.points}/${caps.fit ?? DEFAULT_CAPS.fit}` : '—'}</span> },
     { id: 'research', label: 'Research', width: 78, sortValue: r => (hollowness(r) === 'solid' ? 2 : hollowness(r) === 'decayed' ? 1 : 0), render: r => <span title={hollowness(r) === 'decayed' ? 'Research older than 60 days' : undefined} style={{ color: hollowness(r) === 'hollow' ? SA.muted : SA.text }}>{hollowness(r) === 'solid' ? '✓' : hollowness(r) === 'decayed' ? '✓ old' : '—'}</span> },

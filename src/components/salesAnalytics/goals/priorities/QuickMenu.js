@@ -12,6 +12,7 @@ import { FIT_WORD, DEPRIORITIZE_REASON_WORD } from '../../../../constants/fitLev
 import { STAGE_LABELS } from '../../pipelineStages';
 import { PIPELINE_STATUSES } from '../../../../constants/partnerPipeline';
 import { PaidDot } from '../../../../ui/kit2';
+import { pageViews, identifiedPeople } from '../../../../utils/visitorMetrics';
 
 // homelover-flow-v1 F5 (mockup B) - the Map's quick menu follows the flow. Header: name · NEW today · "Visitor · n
 // visits · n people · top page · Fit <level> <score>" · owner chip. CLAIM IT (Me · each member) while nobody owns it;
@@ -32,7 +33,7 @@ const stageWord = r => (r.type === 'partner' ? PIPELINE_STATUSES.find(s => s.id 
 export function summaryLine(r) {
   const page = r.components?.pages?.inputs?.paths?.[0] || null;
   const fit = r.fit_level === 'deprioritized' ? `Deprioritized · ${DEPRIORITIZE_REASON_WORD[r.deprioritized_reason] || ''}`.trim() : r.fit_level ? `Fit ${FIT_WORD[r.fit_level]}${r.fit_score != null ? ` ${r.fit_score}` : ''}` : 'Fit —';
-  return [kindWord(r), stageWord(r), `${r.visits_7d ?? 0} visit${r.visits_7d === 1 ? '' : 's'}`, `${r.people ?? 0} people`, page, fit].filter(Boolean).join(' · ');
+  return [kindWord(r), stageWord(r), pageViews(r.visits_7d ?? 0), identifiedPeople(r.people ?? 0), page, fit].filter(Boolean).join(' · ');
 }
 
 export default function QuickMenu({ businessId, row, members, meId, canEdit, compose, reach = null, onBrief, onCompose, onChanged, onToast, onOpen, nextStep, onSubClose }) {

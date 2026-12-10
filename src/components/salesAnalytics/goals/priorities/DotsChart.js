@@ -1,3 +1,4 @@
+import { PAGE_VIEWS_HEAD, IDENTIFIED_HEAD } from '../../../../utils/visitorMetrics';
 import { useState } from 'react';
 import { SA } from '../../theme';
 import { sourceColor, SOURCE_LABELS } from '../../palette';
@@ -41,11 +42,11 @@ export function ChartKey({ ringsOn = false }) {
       {item(<Glyph><circle cx="9" cy="9" r="8" fill="none" stroke="currentColor" strokeOpacity=".4" strokeWidth="1.5" /><circle cx="9" cy="9" r="3" fill="currentColor" /></Glyph>, 'touched ≤ 30 d')}
       {item(<Glyph><circle cx="9" cy="9" r="8" fill="none" stroke={SA.text} strokeWidth="1.5" /><circle cx="9" cy="9" r="3" fill="currentColor" /></Glyph>, 'selected · row below')}
       {item(<Glyph><circle cx="9" cy="9" r="4" fill="currentColor" /><path d="M13.5 1.5l3 3-3 3-3-3z" fill={SA.accent} stroke={SA.inset} strokeWidth="1" /></Glyph>, 'pinned')}
-      <span style={{ flex: '1 1 200px' }}>Color = owner · size = intent · accent ring = NEW today · white ring = touched.{ringsOn ? ` Rings: ${ringKey}.` : ' Visits, people, fit, engagement are columns below, not rings.'}</span>
+      <span style={{ flex: '1 1 200px' }}>Color = owner · size = intent · accent ring = NEW today · white ring = touched.{ringsOn ? ` Rings: ${ringKey}.` : ' Page views, identified people, fit, engagement are columns below, not rings.'}</span>
     </div>
   );
 }
-const COMPONENT_LABEL = { visits: 'Visits', pages: 'Pages', apollo_intent: 'Apollo intent', people: 'People', fit: 'Fit', research: 'Research', source: 'Source', engagement: 'Engagement', stage: 'Stage', recency: 'Recency' };
+const COMPONENT_LABEL = { visits: PAGE_VIEWS_HEAD, pages: 'Pages', apollo_intent: 'Apollo intent', people: IDENTIFIED_HEAD, fit: 'Fit', research: 'Research', source: 'Source', engagement: 'Engagement', stage: 'Stage', recency: 'Recency' };
 
 // The breakdown card. Hover = a transient tooltip under the mark. FIX priorities-select-vs-open-v1: pinned = the
 // selected mark's card, placed beside the dot on the side with room (above a bar), never over the mark; the name is a

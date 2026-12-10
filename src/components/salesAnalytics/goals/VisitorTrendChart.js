@@ -11,12 +11,12 @@ import { cardStyle, h3Style, subStyle, numStyle, ErrorNote } from './goalsUi';
 // GET goals/visitors/trend (every number the route's; this file draws and formats). One bar per window (a Monday pull's
 // Fri–Sun is one bar), stacked NEW (first window ever listing the company) / RETURNING in the email's two hues, and the
 // line = Σ visits_7d of the window's companies - Apollo's rolling 7-day count, never "visits that day". Hover = the
-// window's days · companies (new · returning) · 7-day visits; click a bar = the Companies list filtered to that window
+// window's days · companies (new · returning) · 7-day page views; click a bar = the Companies list filtered to that window
 // (onPickWindow). The Explorer's Chart draws it with the R6 props (stacked + countLine); 390 shows 14 bars and swipes.
 export const DAYS = 30;
 export const PHONE_BARS = 14;
 export const NEW_COLOR = PRIORITY_COLORS.P1, RETURNING_COLOR = PRIORITY_COLORS.P3, LINE_COLOR = SA.link;
-export const LINE_LABEL = "7-day visits, Apollo's rolling count";
+export const LINE_LABEL = "7-day page views, Apollo's rolling count";
 const n = v => Number(v || 0).toLocaleString('en-US');
 const wd = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
 const dayNum = d => Number(d.slice(8, 10));
@@ -42,7 +42,7 @@ function HoverCard({ w, geom, index }) {
     <div data-trend-hover role="status" style={{ position: 'absolute', top: 8, left: `${left}%`, transform: left > 60 ? 'translateX(-100%)' : 'none', zIndex: 3, minWidth: 200, padding: '8px 10px', borderRadius: 8, background: SA.surface2, border: `1px solid ${SA.borderStrong}`, boxShadow: '0 8px 24px rgba(0,0,0,.4)', fontSize: 12, pointerEvents: 'none' }}>
       <div style={{ fontWeight: 600, color: SA.text, marginBottom: 4 }}>{w.label}{w.merged > 1 ? ` · ${w.merged} pulls` : ''}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: SA.soft }}><span>Companies</span><span style={{ ...numStyle, color: SA.text }}>{n(w.companies)} <span style={{ color: SA.muted }}>({n(w.new)} new · {n(w.returning)} returning)</span></span></div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: SA.soft }}><span>7-day visits</span><span style={{ ...numStyle, color: SA.text }}>{n(w.visits_7d)}</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: SA.soft }}><span>7-day page views</span><span style={{ ...numStyle, color: SA.text }}>{n(w.visits_7d)}</span></div>
       <div style={{ color: SA.faint, marginTop: 4 }}>Click the bar to list these companies</div>
     </div>
   );
@@ -85,7 +85,7 @@ export default function VisitorTrendChart({ businessId, onPickWindow, onLoaded }
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Swatch color={NEW_COLOR} />New <b style={{ ...numStyle, color: SA.text }}>{n(s.new)}</b></span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Swatch color={RETURNING_COLOR} />Returning <b style={{ ...numStyle, color: SA.text }}>{n(s.returning)}</b></span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Swatch color={LINE_COLOR} line />{LINE_LABEL} <b style={{ ...numStyle, color: SA.text }}>{n(s.visits_7d)}</b></span>
-        <span style={{ color: SA.faint }}>One bar per pull window (a Monday pull covers Fri–Sun) · companies on the left, 7-day visits on the right · click a bar to list its companies</span>
+        <span style={{ color: SA.faint }}>One bar per pull window (a Monday pull covers Fri–Sun) · companies on the left, 7-day page views on the right · click a bar to list its companies</span>
       </div>
     </section>
   );

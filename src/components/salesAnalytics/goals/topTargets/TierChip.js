@@ -1,3 +1,4 @@
+import { ALWAYS_ON_TAG } from '../../../../utils/visitorMetrics';
 // qualification-score-v1 D6 - the qualification tier as one chip: the letter is always shown, so "Hot" never reads as
 // the intent band. The hover says why (the gate reason, or the four parts); always-on sits beside it as a flag.
 export const TIER_WORD = { A: 'A · Hot', B: 'B · Qualified', C: 'C · Watch', NQ: 'NQ' };
@@ -16,7 +17,7 @@ export default function TierChip({ qual, short = false }) {
         style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px', borderRadius: 999, border: `1px solid ${tone}`, color: tone, fontSize: 12, fontWeight: 600, boxSizing: 'border-box' }}>
         {short ? qual.tier : TIER_WORD[qual.tier]}
       </span>
-      {qual.always_on && <span data-always-on title="Visited every week since tracking began with no buyer identified - possible bot or network traffic" style={{ fontSize: 11, color: 'var(--sa-muted)' }}>always-on</span>}
+      {qual.always_on && <span data-always-on title="A page view in every week since tracking began and no decision maker identified yet - the next task is to find the buyer" style={{ fontSize: 11, color: 'var(--sa-muted)', whiteSpace: 'normal' }}>{ALWAYS_ON_TAG}</span>}
     </span>
   );
 }

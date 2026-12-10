@@ -49,7 +49,7 @@ beforeEach(() => { goalsApi.todoEvents.mockResolvedValue([]); goalsApi.undoTodoE
 
 test('the table: 11 word headers (Owner after Source) with widths summing to 1,098 px (<= 1,100); Hot / Warm / Cold groups in heat order with Cold collapsed; the one pill (word + number, Δ7 when it moved 10+); the buyer tag on the name; Identified = a date; Source = glyph + word; no footnote and no "Huddle" anywhere', async () => {
   const t = await table();
-  expect(within(t).getAllByRole('columnheader').map(h => h.textContent.replace(/ [↕▲▼]$/, ''))).toEqual(['Person', 'Company', 'Size (company)', 'Source', 'Owner', 'Emails (human opens)', 'Last email', 'Heat', 'Visits (company, 7 d)', 'Identified', 'Touch (last, any channel)']);
+  expect(within(t).getAllByRole('columnheader').map(h => h.textContent.replace(/ [↕▲▼]$/, ''))).toEqual(['Person', 'Company', 'Size (company)', 'Source', 'Owner', 'Emails (human opens)', 'Last email', 'Heat', 'Page views (company, 7 d)', 'Identified', 'Touch (last, any channel)']);
   const widths = [...t.querySelectorAll('colgroup col')].map(c => parseInt(c.style.width, 10));
   expect(widths).toEqual([190, 140, 74, 84, 64, 112, 96, 104, 104, 70, 60]);
   expect(widths.reduce((a, b) => a + b, 0)).toBe(1098);

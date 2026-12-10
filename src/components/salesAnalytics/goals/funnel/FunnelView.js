@@ -1,3 +1,5 @@
+import VisitorMetricsNote from '../VisitorMetricsNote';
+import { ACTIVE_WEEKS_HEAD, activeWeeks } from '../../../../utils/visitorMetrics';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SA } from '../../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
@@ -24,7 +26,7 @@ import { num, share, md, monthWord, plural, TYPE_WORD, stageWord, audienceOf, au
 // employer audience and the partner reach are separate lines, and every sum says how many companies it left out as
 // unknown. Constituency (transcript ruling A1) is derived on the server from stored fields; its chips narrow the tiles,
 // the steps and the accounts together. AUDIT visitor-counts-reconcile R5 / A2: no distinct-visitor number or chip exists
-// here - visit weeks and identified people stand in, and the page says "Distinct visitors under review". Once a
+// here - active weeks and identified people stand in, and the page says "Distinct visitors under review". Once a
 // likelihood is typed the headline adds the expected audience, labelled as the model (A3).
 // The polish (design D31-D46, audit A1-A22): the flow picture leads on desktop, the bar rows follow as the table view
 // (a count beside its base, the share in grey after it, never "of the step before"), every count opens the companies
@@ -44,7 +46,7 @@ const COLS = [
   { id: 'audience', label: 'Audience', num: true, sortValue: c => audienceOf(c) },
   { id: 'first_touch', label: 'First touch', sortValue: c => c.first_touch },
   { id: 'people_emailed', label: 'Emailed', num: true, sortValue: c => c.people_emailed },
-  { id: 'visit_weeks', label: 'Visit weeks', num: true, sortValue: c => c.visit_weeks },
+  { id: 'visit_weeks', label: ACTIVE_WEEKS_HEAD, num: true, sortValue: c => c.visit_weeks },
   { id: 'people_identified', label: 'Identified', num: true, sortValue: c => c.people_identified },
   { id: 'replied', label: 'Replied', sortValue: c => Number(c.replied) },
   { id: 'meeting', label: 'Meeting', sortValue: c => Number(c.meeting) },
@@ -270,7 +272,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
             </div>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: SA.muted }}>
               <StatusPill status="warn">{data.wording.visitors_review}</StatusPill>
-              <span data-funnel-visitors-review>{data.wording.visitors_review_note}</span>
+              <span data-funnel-visitors-review>{data.wording.visitors_review_note}</span> <VisitorMetricsNote businessId={businessId} compact />
             </span>
             <span style={{ fontSize: 12, color: SA.muted }}>
               {R.partial_history ? `${R.partial_history.note} ` : ''}
@@ -367,7 +369,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
                 {rows.map(c => (
                   <li key={c.key} data-account={c.name} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
                     <span style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'baseline' }}><Company c={c} /><Audience c={c} /></span>
-                    <span style={{ color: SA.soft }}>first touch {md(c.first_touch)} · {plural(c.people_emailed, 'person', 'people')} emailed · {plural(c.visit_weeks, 'visit week')} · {num(c.people_identified)} identified</span>
+                    <span style={{ color: SA.soft }}>first touch {md(c.first_touch)} · {plural(c.people_emailed, 'person', 'people')} emailed · {activeWeeks(c.visit_weeks)} · {num(c.people_identified)} identified</span>
                     <span style={{ color: SA.muted }}>{[c.replied && 'replied', c.meeting && 'meeting', c.stage && `stage ${stageWord(c.stage)}`, c.tier && `tier ${c.tier}`].filter(Boolean).join(' · ') || 'no reply or meeting yet'}</span>
                   </li>
                 ))}

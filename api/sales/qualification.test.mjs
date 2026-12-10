@@ -180,7 +180,7 @@ test('CSV: the parts, titles only - no name, address or phone number', () => {
   const csv = qualCsv([{ name: 'Harbor Lane Foods', tier: r.tier, points: r.points, parts: r.parts, reason: r.gate.reason, always_on: r.always_on },
     { name: 'Gulf Coast Co', tier: 'NQ', points: 0, parts: q({ hq_country: 'Mexico' }).parts, reason: 'non_us', always_on: false }]);
   const lines = csv.trim().split('\n');
-  assert.match(lines[0], /^Company,Tier,Points,Size,Repeat,People,Decider,Gate reason,Always-on/);
+  assert.match(lines[0], /^Company,Tier,Points,Size,Repeat,Identified \(points\),Decider,Gate reason,Always-on/);
   assert.match(lines[1], /^Harbor Lane Foods,B · Qualified,4,1,1,1,1,,,2400,,1,2,VP People$/);
   assert.match(lines[2], /HQ outside the US/);
   assert.equal(/@/.test(csv), false);

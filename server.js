@@ -856,6 +856,7 @@ app.get('/api/sales/:businessId/goals/visits/status', salesModuleRoute('./api/sa
 // signals-v1 Stage 5 - the Website visitors report, Brad's .xlsx, and the skip list.
 app.get('/api/sales/:businessId/goals/visits/report', salesModuleRoute('./api/sales/visitReport.js', 'visitReportRoute', 'goals/visits/report'));
 app.get('/api/sales/:businessId/goals/visitors/trend', salesModuleRoute('./api/sales/visitTrend.js', 'visitorsTrendRoute', 'goals/visitors/trend'));
+app.get('/api/sales/:businessId/goals/visitor-metrics', salesModuleRoute('./api/sales/visitorMetrics.js', 'visitorMetricsRoute', 'goals/visitor-metrics'));
 app.get('/api/sales/:businessId/goals/funnel', salesModuleRoute('./api/sales/funnelRoutes.js', 'funnelRoute', 'goals/funnel'));
 // audience-funnel-v1 Stage 1 - the account funnel (per company, roll-up with the audience, tiers); tier writes are the owner's, checked inside.
 // company-plan-v1 Stage 1 - the plan: lines, their events, the split into weekly goals, the typed vertical.

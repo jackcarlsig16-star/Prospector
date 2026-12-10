@@ -205,8 +205,8 @@ test('breakdownLines: biggest component first, signed, names + titles only (neve
     research: { created_at: ago(1), result: { why_homelover: 'a', housing_perk: 'rent stipend' } },
   });
   const lines = breakdownLines(r);
-  assert.equal(lines[0], '+17 visits (6 in 7 d, 3 people)');
-  assert.ok(lines.includes('+15 fit (US 500+)') && lines.includes('+12 Brad referral (named)') && lines.includes('+12 people (VP People, Benefits Dir.)') && lines.includes('-6 research (competing housing perk)'), lines.join(' | '));
+  assert.equal(lines[0], '+17 page views (6 in 7 d, 3 since tracking began)');
+  assert.ok(lines.includes('+15 fit (US 500+)') && lines.includes('+12 Brad referral (named)') && lines.includes('+12 identified people (VP People, Benefits Dir.)') && lines.includes('-6 research (competing housing perk)'), lines.join(' | '));
   assert.ok(!lines.join(' ').includes('@'));
   assert.ok(lines.every(l => /^[+-]\d+ /.test(l)));
 });

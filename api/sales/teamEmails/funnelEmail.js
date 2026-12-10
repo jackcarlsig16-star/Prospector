@@ -1,6 +1,7 @@
 import { DARK, SANS, MONO, ORIGIN, esc, dlink, dataTable, darkShell } from './format.js';
 import { SETTINGS_URL } from './visitorEmail.js';
 import { audienceSum, audienceWords, groupAudienceWords } from '../../../src/constants/funnelWords.js';
+import { ACTIVE_WEEKS_HEAD, activeWeeks, identifiedPeople } from '../../../src/utils/visitorMetrics.js';
 
 // audience-funnel-v1 T5 - "Account funnel · <cohort>", built from the body GET goals/account-funnel returns (the one
 // read; nothing is computed here but differences and shares of counts the body already holds). One flow, tables only
@@ -85,11 +86,11 @@ export function buildFunnelEmail(body, { version = 'internal' } = {}) {
     ['Approached', 'We emailed, called, met or messaged someone there. The first of those is the first touch; an open, a click or a visit is never one.'],
     ['Employer audience', 'The employees of approached employers whose size we know. Companies with no known size are left out and counted beside the total, never estimated.'],
     ['Partner reach', 'The people a partner’s clients employ. A different kind of number, shown on its own and never added to the audience.'],
-    ['Visited after', `The company was on the site on or after our first touch (visits are tracked from ${md(body.visits_since)}). It says the company visited, not that the person we emailed did.`],
-    ['Came back', 'Site visits in two or more separate weeks after the first touch.'],
+    ['Visited after', `The company was on the site on or after our first touch (page views are tracked from ${md(body.visits_since)}). It says the company visited, not that the person we emailed did.`],
+    ['Came back', 'Page views in two or more separate weeks after the first touch.'],
     ['Client', 'A signed client. A verbal yes is shown beside the count and never added to it.'],
     ['Likelihood tiers', 'Typed by HomeLover’s owners as assumptions. An observed rate is clients divided by companies that reached the tier, shown with its base.'],
-    ['Known limits', [R.partial_history ? `History before ${md(body.since)} is partial for ${plural(R.partial_history.companies, 'company', 'companies')}.` : null, `${body.wording.visitors_review}: no count of distinct visitors is shown.`, R.inbound_before.companies ? `${plural(R.inbound_before.companies, 'company was', 'companies were')} on the site before we reached out; those earlier visits are not counted.` : null].filter(Boolean).join(' ')],
+    ['Known limits', [R.partial_history ? `History before ${md(body.since)} is partial for ${plural(R.partial_history.companies, 'company', 'companies')}.` : null, `${body.wording.visitors_review}: no count of distinct visitors is shown.`, R.inbound_before.companies ? `${plural(R.inbound_before.companies, 'company was', 'companies were')} on the site before we reached out; those earlier page views are not counted.` : null].filter(Boolean).join(' ')],
   ];
 
   const maxSum = Math.max(1, R.audience.sum);
@@ -124,7 +125,7 @@ ${h('Likelihood tiers · typed and observed, never mixed')}
 ${tierRows.length ? dataTable(['Tier', 'Companies now', 'Typed by the owners', 'Observed · clients of reached'], [30, 18, 24, 28], cells(tierRows)) : ''}
 ${p(tierNote)}${expected ? p(expected, DARK.soft) : ''}
 ${h(`${top.length === TOP_RETURNED ? 'Ten largest' : 'Largest'} audiences that came back${top.length && top.length < TOP_RETURNED ? ` (${top.length})` : ''}`)}
-${top.length ? dataTable(investor ? ['Company', 'Employees'] : ['Company', 'Employees', 'Weeks', 'Identified', 'Where it stands'], investor ? [70, 30] : [28, 16, 10, 14, 32], cells(topRows)) : p('No approached employer with a known headcount has come back yet.')}
+${top.length ? dataTable(investor ? ['Company', 'Employees'] : ['Company', 'Employees', ACTIVE_WEEKS_HEAD, 'Identified', 'Where it stands'], investor ? [70, 30] : [28, 16, 10, 14, 32], cells(topRows)) : p('No approached employer with a known headcount has come back yet.')}
 ${gapLine ? `${h('Gaps')}${p(gapLine)}` : ''}
 <div style="border-top:1px solid ${DARK.rule};margin-top:26px;padding-top:16px">
 <div style="font:600 12px ${SANS};color:${DARK.text}">How to read this</div>
@@ -144,7 +145,7 @@ ${investor ? `<div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px"
     'BY MONTH OF FIRST TOUCH', line(['Month', 'Appr.', 'Audience', 'Visited', 'Back', 'Ident.', 'Replied', 'Mtg', 'Client'], [10, 6, 30, 8, 5, 7, 8, 4]), ...monthRows.map(r => line(r, [10, 6, 30, 8, 5, 7, 8, 4])), '',
     ...(consRows.length ? ['BY VERTICAL', line(['Vertical', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [38, 6, 50, 8, 5, 4]), ...consRows.map(r => line(r, [38, 6, 50, 8, 5, 4])), ''] : []),
     'LIKELIHOOD TIERS · TYPED AND OBSERVED, NEVER MIXED', ...tierRows.map(r => `${r[0]}: ${r[1]} companies now · ${r[2]} · observed ${r[3]}`), tierNote, ...(expected ? [expected] : []), '',
-    'LARGEST AUDIENCES THAT CAME BACK', ...(top.length ? topRows.map(r => (investor ? `${r[0]} · ${r[1]} employees` : `${r[0]} · ${r[1]} employees · ${r[2]} visit weeks · ${r[3]} identified · ${r[4]}`)) : ['None yet.']), '',
+    'LARGEST AUDIENCES THAT CAME BACK', ...(top.length ? topRows.map(r => (investor ? `${r[0]} · ${r[1]} employees` : `${r[0]} · ${r[1]} employees · ${activeWeeks(r[2])} · ${identifiedPeople(r[3])} · ${r[4]}`)) : ['None yet.']), '',
     ...(gapLine ? [gapLine, ''] : []),
     'HOW TO READ THIS', ...read.map(([k, v]) => `- ${k}: ${v}`), '',
     investor ? 'Company names only. No people, stages or scores. Prospector · HomeLover' : `Open the Funnel: ${FUNNEL_URL}\n\n—\nSent by Prospector to the HomeLover team · manage recipients in Sales › Settings › Team emails`,

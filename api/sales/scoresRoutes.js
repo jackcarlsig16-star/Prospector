@@ -84,7 +84,7 @@ export function publicRow(s, prev, now = Date.now()) {
     no_double_touch: !!meta.no_double_touch, upside_owned: upside, touch_locked: upside && !!meta.no_double_touch,
     closed: !!s.closed, live: !!s.flagged_out, duplicate_of: s.duplicate_of || null, override: s.override || null,
     stage: meta.stage || null, kind: meta.kind || null, employees: meta.employees ?? null, employees_source: meta.employees_source || null,
-    visits_7d: meta.visits_7d ?? null, unique_visitors_7d: meta.unique_visitors_7d ?? null, last_visit: meta.last_visit || null, people: meta.people ?? 0,
+    visits_7d: meta.visits_7d ?? null, last_visit: meta.last_visit || null, people: meta.people ?? 0,
     // FIX touch-truth T2: ours only (touches.js through the recompute) - their opens and visits ride in last_signal_*.
     touches: meta.touches ?? null, last_touch_at: meta.last_touch_at || null, last_touch_who: meta.last_touch_who || null, last_touch_channel: meta.last_touch_channel || null, days_since_touch: daysSince(meta.last_touch_at, now),
     last_signal_at: meta.last_signal_at || null, last_signal_kind: meta.last_signal_kind || null,

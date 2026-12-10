@@ -373,7 +373,7 @@ test('Settings › Funnel model: empty shows the suggested shapes with no number
   const { unmount } = render(<FunnelModelSettings businessId="b1" isOwner />);
   await screen.findByRole('heading', { name: 'Funnel model' });
   expect(text('[data-funnel-model-empty]')).toContain('Visited once — visited after touch');
-  expect(text('[data-funnel-model-empty]')).toContain('Visited in 2+ weeks — visit weeks ≥ 2');
+  expect(text('[data-funnel-model-empty]')).toContain('Visited in 2+ weeks — active weeks ≥ 2');
   expect(text('[data-funnel-model]')).not.toMatch(/visitor/i);
   expect(text('[data-funnel-model]')).not.toMatch(/\d+\s*%/);
   fireEvent.click(screen.getByRole('button', { name: 'Add the suggested shapes' }));

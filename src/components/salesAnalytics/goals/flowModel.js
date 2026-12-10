@@ -3,6 +3,7 @@ import { MEMBER_COLORS, UNASSIGNED_COLOR } from '../../../constants/memberColors
 import { STAGE_LABELS } from '../pipelineStages';
 import { PIPELINE_STATUSES } from '../../../constants/partnerPipeline';
 import { md } from './companyPanelFacts';
+import { pageViews } from '../../../utils/visitorMetrics';
 
 // homelover-flow-v1 F1 / F5 / F9 - what the account card and the Map show for a record's state (pure, unit-tested):
 // the owner chip's color + word, the Intent word, the live partner's Next step text and ONE primary (the first item of
@@ -53,7 +54,7 @@ export function nextStepText({ row, detail }) {
   if (lt?.at) parts.push(`${rec.touches?.count ? `${rec.touches.count} touch${rec.touches.count === 1 ? '' : 'es'} · last` : 'Last touch'} ${md(lt.at)}${lt.by ? ` · ${String(lt.by).split(' ')[0]}` : ''}${lt.kind && lt.kind !== 'todo' ? ` · ${lt.kind}` : ''}`);
   else if (row?.last_touch_at) parts.push(`Last touch ${md(row.last_touch_at)}`);
   const web = detail?.visits?.[0];
-  if (web) parts.push(`${web.visits_7d ?? 0} visit${web.visits_7d === 1 ? '' : 's'} / 7 d${(web.top_paths || []).length ? ` · ${web.top_paths.slice(0, 2).map(x => x.path || x).join(', ')}` : ''}`);
+  if (web) parts.push(`${pageViews(web.visits_7d ?? 0)} / 7 d${(web.top_paths || []).length ? ` · ${web.top_paths.slice(0, 2).map(x => x.path || x).join(', ')}` : ''}`);
   const due = todo?.due_date || rec.next_step_due || row?.next_step_due;
   if (due) parts.push(`due ${md(due)}`);
   return { text: text || (row?.type === 'target' ? 'Research, then draft the first email' : 'No next step yet'), sub: parts.join(' · '), empty: !text };

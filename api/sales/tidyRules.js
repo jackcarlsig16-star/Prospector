@@ -3,6 +3,7 @@ import { isStalePartner, daysSinceTouch, PIPELINE_STATUSES, STALE_DAYS } from '.
 import { TEAM_LABEL } from '../../src/constants/ownership.js';
 import { KIND_LABEL, KINDS } from '../../src/constants/tidy.js';
 import { signalText } from './interestSignals.js';
+import { pageViews7d } from '../../src/utils/visitorMetrics.js';
 
 // call-notes-targets-v1 REV4 Stage 3 - Tidy rule set v1: pure functions over
 // rows the route already loaded; the clock comes in as ctx.now. Nothing here
@@ -114,7 +115,7 @@ export function visitedNoTouch({ partners, todos, visits = [], now }) {
     .filter(p => latest.has(p.id) && !openLinked(todos, 'partner', p.id) && (daysSinceTouch(p, now) ?? Infinity) >= VISIT_NO_TOUCH_DAYS)
     .map(p => {
       const v = latest.get(p.id), d = daysSinceTouch(p, now);
-      return { kind: 'visited_no_touch', ref_type: 'partner', ref_id: p.id, text: `Reach out to ${p.name}`, reason: `Visited the site ${v.last_visit || v.pulled_on} (${v.visits_7d ?? 0} visits in 7 days) · ${d == null ? 'never touched' : `last touch ${ago(d)}`}` };
+      return { kind: 'visited_no_touch', ref_type: 'partner', ref_id: p.id, text: `Reach out to ${p.name}`, reason: `Visited the site ${v.last_visit || v.pulled_on} (${pageViews7d(v.visits_7d ?? 0)}) · ${d == null ? 'never touched' : `last touch ${ago(d)}`}` };
     });
 }
 

@@ -11,6 +11,7 @@ import { applyPartnerSignal } from './partnerSignals.js';
 import { moveTargetPeople, relinkParked } from './visitorPeopleMove.js';
 import { OWNER_TEAMS } from '../../src/constants/ownership.js';
 import { restampVisits, logRestamp } from './restampVisits.js';
+import { pageViews7d } from '../../src/utils/visitorMetrics.js';
 
 // call-notes-targets-v1 - companies named in notes that aren't a partner or
 // an employer yet. Written by Intake's Accept (Stage 1); Stage 2 promotes a
@@ -390,7 +391,7 @@ async function personBlock(supabase, businessId, key, names) {
     `# ${t(p.name, 120)} — person`,
     [p.title ? t(p.title, 160) : null, p.company?.name ? t(p.company.name, 160) : 'no company on file', p.source].filter(Boolean).join(' · '),
     [p.heat != null ? `Heat: ${p.heat_band} (${p.heat})` : 'Heat: none yet', `Emails: ${p.emails.sent} sent, ${p.emails.opened} opened, ${p.emails.clicked} clicked, ${p.emails.replied} replied`, p.last_email ? `last ${p.last_email.what} ${when(p.last_email.at)}` : null].filter(Boolean).join(' · '),
-    ...(p.visits ? [`Website: ${p.visits.visits_7d} visits in 7 days${p.visits.last_visit ? `, last ${onDay(String(p.visits.last_visit).slice(0, 10))}` : ''}${p.visits.top_page ? `, top page ${t(p.visits.top_page, 120)}` : ''}`] : []),
+    ...(p.visits ? [`Website: ${pageViews7d(p.visits.visits_7d)}${p.visits.last_visit ? `, last ${onDay(String(p.visits.last_visit).slice(0, 10))}` : ''}${p.visits.top_page ? `, top page ${t(p.visits.top_page, 120)}` : ''}`] : []),
     ...(d.status === 200 && d.body.notes ? [`Note: ${t(d.body.notes, 400)}`] : []),
     '', `## Timeline (${timeline.length})`, ...(timeline.length ? timeline : ['- no email activity']),
   ] };

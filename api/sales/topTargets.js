@@ -7,6 +7,7 @@ import { COMPONENTS } from './intentScore.js';
 import { openFlagRows } from './huddleFlags.js';
 import { boardStage } from '../../src/constants/pipelineBoard.js';
 import { TIERS } from './qualification.js';
+import { pageViewsThisWeek } from '../../src/utils/visitorMetrics.js';
 
 // top-targets-v1 T4 / T5 (rulings Q1, Q2, Q7) - GET goals/top-targets?owner=&limit=&band=&pinned= : one ranking for
 // "who do we go after". Rows = the open scored companies (not closed, not won / pilot, not a duplicate). ORDER = the
@@ -34,10 +35,10 @@ export function sourceWord(row, partnerName = null) {
   if (s.kind === 'inbound') return 'inbound';
   return null;
 }
-// Fixed order (Q7): size band · visits this week · source word · stage + next date · pin reason.
+// Fixed order (Q7): size band · page views this week · source word · stage + next date · pin reason.
 export function whyLine(row, { partnerName = null, nextDate = null, pin = null } = {}) {
   const v = row.components?.visits?.inputs || {};
-  const visits = !v.decayed && v.visits_7d > 0 ? `${v.visits_7d} visit${v.visits_7d === 1 ? '' : 's'} this week` : null;
+  const visits = !v.decayed && v.visits_7d > 0 ? pageViewsThisWeek(v.visits_7d) : null;
   const stage = STAGE_SAID.has(row.stage) ? String(row.stage).replace(/_/g, ' ') : null;
   const next = nextDate ? `next ${md(nextDate)}` : null;
   const stageLine = stage && next ? `${stage}, ${next}` : stage || next;
@@ -46,11 +47,11 @@ export function whyLine(row, { partnerName = null, nextDate = null, pin = null }
 }
 
 // S2: the page's rendering of the same inputs - it stops at the stage (the pin reason sits under the score, the next
-// date in Next). Always opens with the size ("size unknown") and says "no visits this week".
+// date in Next). Always opens with the size ("size unknown") and says "no page views this week".
 export function whyShort(row, { partnerName = null, stageLabel = null } = {}) {
   const v = row.components?.visits?.inputs || {};
   const n = !v.decayed && v.visits_7d > 0 ? v.visits_7d : 0;
-  return [SIZE_SHORT[sizeId(row.employees)], n ? `${n} visit${n === 1 ? '' : 's'} this week` : 'no visits this week', sourceWord(row, partnerName), stageLabel].filter(Boolean).join(' · ');
+  return [SIZE_SHORT[sizeId(row.employees)], pageViewsThisWeek(n), sourceWord(row, partnerName), stageLabel].filter(Boolean).join(' · ');
 }
 
 // The open to-do a row shows in Next: the earliest due first, an undated one after every dated one.

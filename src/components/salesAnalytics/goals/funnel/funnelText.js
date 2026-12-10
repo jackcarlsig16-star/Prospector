@@ -1,3 +1,4 @@
+import { ACTIVE_WEEKS_HEAD } from '../../../../utils/visitorMetrics';
 import { audienceSum, audienceWords, groupAudienceWords } from '../../../../constants/funnelWords';
 
 // audience-funnel-v1 T4 - the Funnel tab's words, chips, CSV columns and the Copy-for-Claude text. Everything here
@@ -35,7 +36,7 @@ export function cohortLabel(cohort) {
   return m ? `first touched ${md(m[1])} – ${md(m[2])}` : 'all accounts';
 }
 
-const RULE_WORD = { visited_after_touch: 'visited after touch', returned: 'returned', replied: 'replied', meeting: 'meeting', client: 'client', visit_weeks: 'visit weeks', visit_days: 'visit days', people_identified: 'people identified', distinct_visitors: 'distinct visitors', stage: 'stage' };
+const RULE_WORD = { visited_after_touch: 'visited after touch', returned: 'returned', replied: 'replied', meeting: 'meeting', client: 'client', visit_weeks: 'active weeks', visit_days: 'visit days', people_identified: 'people identified', distinct_visitors: 'distinct visitors', stage: 'stage' };
 export const ruleText = rule => ((rule?.all || []).length
   ? rule.all.map(t => (t.op === 'is' ? `${t.value ? '' : 'not '}${RULE_WORD[t.field] || t.field}` : `${RULE_WORD[t.field] || t.field} ≥ ${typeof t.value === 'string' ? stageWord(t.value) : t.value}`)).join(' and ')
   : 'every approached company');
@@ -48,7 +49,7 @@ export const ACCOUNT_CSV = [
   { label: 'First touch', value: c => c.first_touch }, { label: 'First touch kind', value: c => c.first_touch_kind }, { label: 'Touches', value: c => c.touches },
   { label: 'People emailed', value: c => c.people_emailed },
   { label: 'Employees', value: c => c.employees ?? '' }, { label: 'Headcount source', value: c => c.employees_source || '' }, { label: 'Partner reach', value: c => c.partner_reach ?? '' },
-  { label: 'Visited after touch', value: c => yes(c.visited_after_touch) }, { label: 'Visit days', value: c => c.visit_days }, { label: 'Visit weeks', value: c => c.visit_weeks },
+  { label: 'Visited after touch', value: c => yes(c.visited_after_touch) }, { label: 'Visit days', value: c => c.visit_days }, { label: ACTIVE_WEEKS_HEAD, value: c => c.visit_weeks },
   { label: 'Returned', value: c => yes(c.returned) }, { label: 'People identified', value: c => c.people_identified },
   { label: 'Replied', value: c => yes(c.replied) }, { label: 'Meeting', value: c => yes(c.meeting) }, { label: 'Stage', value: c => c.stage || '' }, { label: 'Client (signed)', value: c => yes(c.client) }, { label: 'Verbal yes', value: c => yes(c.verbal_yes) },
   { label: 'Tier', value: c => c.tier || '' }, { label: 'Tier likelihood % (typed)', value: c => c.tier_likelihood_pct ?? '' }, { label: 'Expected audience (model, typed tiers)', value: c => expectedOf(c) ?? '' },
@@ -68,9 +69,9 @@ export const rollupRows = (R, words) => [
 export const GAP_CSV = {
   audience_unknown: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'First touch', value: c => c.first_touch }, { label: 'People emailed', value: c => c.people_emailed }],
   touch_unknown: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'First touch', value: c => c.first_touch }],
-  visited_untouched: [{ label: 'Company', value: c => c.name }, { label: 'Record', value: c => (c.id ? TYPE_WORD[c.type] : 'No record') }, { label: 'Last visit', value: c => c.last_visit || '' }, { label: 'Visit weeks', value: c => c.visit_weeks }, { label: 'Marked noise', value: c => yes(c.noise) }],
+  visited_untouched: [{ label: 'Company', value: c => c.name }, { label: 'Record', value: c => (c.id ? TYPE_WORD[c.type] : 'No record') }, { label: 'Last visit', value: c => c.last_visit || '' }, { label: ACTIVE_WEEKS_HEAD, value: c => c.visit_weeks }, { label: 'Marked noise', value: c => yes(c.noise) }],
   people_no_company: [{ label: 'Company name', value: c => c.name }, { label: 'People emailed', value: c => c.people_emailed }, { label: 'First touch', value: c => c.first_touch }],
-  inconsistent: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'Visit weeks', value: c => c.visit_weeks }, { label: 'Last visit', value: c => c.last_visit || '' }],
+  inconsistent: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: ACTIVE_WEEKS_HEAD, value: c => c.visit_weeks }, { label: 'Last visit', value: c => c.last_visit || '' }],
 };
 
 // The page as text for a Claude chat: numbers, company names and the method - never a person, an address or a phone.
@@ -96,7 +97,7 @@ export function copyText(d) {
     ...(d.tiers.rows.length ? d.tiers.rows.map(r => `- ${r.tier} (${ruleText(r.rule)}): ${num(r.companies)} companies · typed ${typedText(r)} · observed ${observedText(r)}`) : ['- No tiers typed yet; no likelihood is shown.']),
     ...(d.tiers.model ? [`- Expected audience won ${num(d.tiers.model.audience)} · expected clients ${d.tiers.model.clients.toFixed(1)} — ${d.tiers.model.label}`] : []),
     '', '## Accounts that came back (largest audience first)',
-    ...(returned.length ? returned.map(c => `- ${c.name} · ${TYPE_WORD[c.type]} · ${c.constituency} · audience ${num(audienceOf(c))} · first touch ${c.first_touch} · visit weeks ${c.visit_weeks} · people identified ${c.people_identified}${c.tier ? ` · tier ${c.tier}` : ''}`) : ['- none yet']),
+    ...(returned.length ? returned.map(c => `- ${c.name} · ${TYPE_WORD[c.type]} · ${c.constituency} · audience ${num(audienceOf(c))} · first touch ${c.first_touch} · active weeks ${c.visit_weeks} · people identified ${c.people_identified}${c.tier ? ` · tier ${c.tier}` : ''}`) : ['- none yet']),
     '', '## Gaps in the inputs',
     ...Object.entries(d.gaps.counts).map(([k, n]) => `- ${d.gap_words[k]}: ${num(n)}`),
     ...(R.partial_history ? ['', R.partial_history.note] : []),

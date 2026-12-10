@@ -80,7 +80,7 @@ test('the list: five group headers with counts, a row once with its rank, compan
   expect(within(r).getByRole('link', { name: 'Northrop Grumman' }).getAttribute('href')).toMatch(/open=employer-/);
   const p = rowOf('Email the People team');
   expect(p).toHaveTextContent('Dana Mayer'); expect(p.querySelector('[data-heat-band="hot"]')).toHaveTextContent('Hot 48'); expect(p).toHaveTextContent('Fri Nov 20');
-  expect(rowOf('Follow up after the pricing visit')).toHaveTextContent('4 visits');
+  expect(rowOf('Follow up after the pricing visit')).toHaveTextContent('4 page views');
   expect(rowOf('Find the benefits lead')).toHaveTextContent('Unassigned');
   expect(rowOf('Reply to Crys Pringle')).toHaveTextContent('replied Nov 17');
   expect(screen.getByText('Showing', { exact: false })).toHaveTextContent('Showing 10 of 22 open · ranked for you, not sortable');

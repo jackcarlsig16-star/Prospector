@@ -28,6 +28,7 @@ import { recordCalls } from './callLinks.js';
 import { splitSnoozed } from './snoozed.js';
 import { starOf } from './pinState.js';
 import { isSnoozed as todoSnoozed } from '../../src/constants/todoSnooze.js';
+import { pageViews7d } from '../../src/utils/visitorMetrics.js';
 
 // sales-ia-v2 P4 - one side panel for every Pipeline row type. GET
 // goals/company?type=&id= returns the body sections (to-dos, waiting on them,
@@ -670,7 +671,7 @@ export async function addToPipeline(supabase, { businessId, userId, body, now = 
     const today = laDateString(now);
     const visit = type === 'visitor' ? (await visitsFor(supabase, businessId, type, id, id))[0] : null;
     const evidence = type === 'visitor'
-      ? `Visited the website: ${visit?.visits_7d ?? '?'} visits in 7 days, last ${visit?.last_visit || visit?.pulled_on || today}${visit?.top_paths?.length ? ` · ${(Array.isArray(visit.top_paths) ? visit.top_paths : []).slice(0, 3).map(p => (typeof p === 'string' ? p : p?.path || '')).filter(Boolean).join(', ')}` : ''}`
+      ? `Visited the website: ${visit?.visits_7d != null ? pageViews7d(visit.visits_7d) : 'page views unknown'}, last ${visit?.last_visit || visit?.pulled_on || today}${visit?.top_paths?.length ? ` · ${(Array.isArray(visit.top_paths) ? visit.top_paths : []).slice(0, 3).map(p => (typeof p === 'string' ? p : p?.path || '')).filter(Boolean).join(', ')}` : ''}`
       : `Sequenced in Apollo since ${String(src.first_sequenced_at || '').slice(0, 10)}`;
     const channel = type === 'visitor' ? 'website_visit' : 'apollo_outbound';
     const out = await insertCompanyRecord(supabase, {

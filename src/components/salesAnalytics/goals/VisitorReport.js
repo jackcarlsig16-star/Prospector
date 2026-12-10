@@ -11,6 +11,8 @@ import { filedText } from '../../../utils/filedText';
 import VisitorTrendChart, { summaryLine } from './VisitorTrendChart';
 import EmailFunnel from './EmailFunnel';
 import { cardStyle, labelStyle, h2Style, h3Style, subStyle, numStyle, inputStyle, Chip, Btn, ErrorNote } from './goalsUi';
+import VisitorMetricsNote from './VisitorMetricsNote';
+import { IDENTIFIED_HEAD, PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD, pageViews } from '../../../utils/visitorMetrics';
 
 // signals-v1 Stage 5 (D12) - the daily visitor report from Prospector's own
 // pulls (last 7 LA days), "Export for Brad" (.xlsx, P1-P3, Upside first) and
@@ -25,7 +27,7 @@ const matchText = m => (m ? `${m.label}${m.upside ? ` · ${m.owner_team === 'bot
 const cell = { padding: '10px 12px', borderTop: `1px solid ${SA.track}`, verticalAlign: 'top', fontSize: 13, color: SA.text };
 // visitor-to-record-v1 V5: one row per company; the people a visit identified sit on the row (expand for names + titles,
 // HR / benefits titles flagged), Created / Upside chips, "filed by Prospector" for a person-only company.
-const COLUMNS = ['Priority', 'Company', 'People identified', 'Match', 'Visits (7 d)', 'Unique visitors (Apollo)', 'First / last visit', 'Top pages', 'In sequence', 'Next action'];
+const COLUMNS = ['Priority', 'Company', IDENTIFIED_HEAD, 'Match', PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD, 'First / last visit', 'Top pages', 'In sequence', 'Next action'];
 const FILTERS = { prio: 'all', people: false, created: false, unmatched: false };
 export const applyFilters = (rows, f) => rows.filter(r => (f.prio === 'all' || r.priority === f.prio) && (!f.people || r.people?.length) && (!f.created || r.created) && (!f.unmatched || (!r.match && !r.created)));
 
@@ -111,7 +113,7 @@ function SkipList({ businessId, canEdit, onChanged }) {
 // CSV = the route's file; PDF = the same rows rendered into the page's print area (SalesAnalyticsTab PRINT_STYLES) and
 // window.print - no new dependency. Company data only: no people's names, no addresses; headcount "unknown" never blank.
 const EXPORT_WINDOWS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['all', 'Since the first pull']];
-const EXPORT_COLUMNS = ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Visits (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', 'People identified', 'Band', 'In Prospector'];
+const EXPORT_COLUMNS = ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Page views (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', IDENTIFIED_HEAD, 'Band', 'In Prospector'];
 const exportCells = r => [r.company, r.industry, r.headcount, r.first_seen || '—', r.last_seen || '—', r.days_visited, r.visits_7d, r.pages.join(', ') || '—', r.people, r.band, r.in_prospector];
 function ExportVisitors({ businessId, onNotice, trendLine }) {
   const [win, setWin] = useState('30');
@@ -243,9 +245,10 @@ export default function VisitorReport({ businessId, canEdit, isAdmin = false, on
           <Stat label="Companies (7 d)" value={c.companies} />
           {['P1', 'P2', 'P3', 'P4'].map(p => <Stat key={p} label={`${p} · ${BAND_WORD[p]}`} value={c[p]} color={PRIORITY_COLOR[p]} />)}
           <Stat label="On Brad's list" value={c.on_brads_list} />
-          <Stat label="People identified" value={c.people_identified ?? 0} />
+          <Stat label={IDENTIFIED_HEAD} value={c.people_identified ?? 0} />
           <Stat label="Created" value={c.created ?? 0} />
         </div>
+        <VisitorMetricsNote businessId={businessId} />
         <div role="group" aria-label="Filters" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} className="no-print">
           <select aria-label="Priority filter" value={filters.prio} onChange={e => setFilters(f => ({ ...f, prio: e.target.value }))} style={{ ...inputStyle, height: 32, width: 'auto', fontSize: 13 }}>
             <option value="all">All priorities</option>{['P1', 'P2', 'P3'].map(p => <option key={p} value={p}>{p} · {BAND_WORD[p]}</option>)}
@@ -295,7 +298,7 @@ export default function VisitorReport({ businessId, canEdit, isAdmin = false, on
                 </div>
                 <span style={{ color: SA.muted }}>{r.type} · {r.size} · {matchText(r.match)}</span>
                 <PeopleCell r={r} narrow />
-                <span style={{ color: SA.soft, ...numStyle }}>{r.visits_7d} visits (7 d) · {r.unique_visitors_apollo} unique visitors (Apollo) · {md(r.first_visit)} – {md(r.last_visit)}</span>
+                <span style={{ color: SA.soft, ...numStyle }}>{pageViews(r.visits_7d)} (7 d) · {pageViews(r.page_views_total)} (Apollo) · {md(r.first_visit)} – {md(r.last_visit)}</span>
                 {r.top_pages.length > 0 && <span style={{ color: SA.muted, overflowWrap: 'anywhere' }}>{r.top_pages.join(', ')}</span>}
                 {r.sources.length > 0 && <span style={{ color: SA.muted }}>In sequence: {r.sources.join('; ')}</span>}
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -319,7 +322,7 @@ export default function VisitorReport({ businessId, canEdit, isAdmin = false, on
                     <td style={cell}><PeopleCell r={r} /></td>
                     <td style={cell}>{matchText(r.match)}</td>
                     <td style={{ ...cell, ...numStyle }}>{r.visits_7d}</td>
-                    <td style={{ ...cell, ...numStyle }}>{r.unique_visitors_apollo}</td>
+                    <td style={{ ...cell, ...numStyle }}>{r.page_views_total}</td>
                     <td style={{ ...cell, whiteSpace: 'nowrap' }}>{md(r.first_visit)} – {md(r.last_visit)}</td>
                     <td style={{ ...cell, color: SA.soft, maxWidth: 220, overflowWrap: 'anywhere' }}>{r.top_pages.join(', ') || '—'}</td>
                     <td style={{ ...cell, color: SA.soft, maxWidth: 200 }}>{r.sources.join('; ') || '—'}</td>

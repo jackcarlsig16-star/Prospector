@@ -70,7 +70,7 @@ test('CSV: structured fields only, the Owner column = the person\'s owner by fir
   const rows = [row('Ana', { ...ROWS[0], company: { ...ROWS[0].company, employees: 12000, employees_source: 'manual' } }), ROWS[1], ROWS[2]];
   const csv = toCsv(rows, csvColumns(MEMBERS));
   const lines = csv.split('\r\n');
-  expect(lines[0]).toBe('Person,Title,Company,Owner,Company stage,Company size,Size source,Source,Sent,Opened (human),Clicked,Replied,Last email,Heat,Heat band,Company visits 7 d,Last visit,Identified,Buyer title,Address on file,Last touch');
+  expect(lines[0]).toBe('Person,Title,Company,Owner,Company stage,Company size,Size source,Source,Sent,Opened (human),Clicked,Replied,Last email,Heat,Heat band,Company page views 7 d,Last visit,Identified,Buyer title,Address on file,Last touch');
   expect(lines[1]).toBe('Ana,VP People,Acme Health,Jack,contacted,12000,typed,Apollo,3,2,1,1,Nov 3 sent,150,hot,6,2026-11-05,,yes,yes,Nov 3');
   expect(lines[2]).toBe('Bo,VP People,Quarry Labs,Unassigned,researching,unknown,,Website,0,0,0,0,,,,1,2026-10-22,2026-11-02,,yes,');
   expect(toCsv([row('Nil', { company: null })], csvColumns(MEMBERS)).split('\r\n')[1].startsWith('Nil,VP People,,Jack,,unknown,,')).toBe(true);

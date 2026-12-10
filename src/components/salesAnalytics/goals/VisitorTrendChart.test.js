@@ -68,7 +68,7 @@ test('R6 Chart: stacked = one column per bucket, NEW over RETURNING, heights sum
   expect(container.querySelector('svg').getAttribute('aria-label')).toMatch(/^Explorer: /);
 });
 
-test('the card: bars = the route\'s windows, the summary line from the route, legend counts = the summary, hover = the window\'s days · companies (new · returning) · 7-day visits, a click hands the window up', async () => {
+test('the card: bars = the route\'s windows, the summary line from the route, legend counts = the summary, hover = the window\'s days · companies (new · returning) · 7-day page views, a click hands the window up', async () => {
   const pick = jest.fn();
   const { container } = render(<VisitorTrendChart businessId="b1" onPickWindow={pick} />);
   const card = await screen.findByRole('region', { name: 'Visitors, last 30 days' });
@@ -79,7 +79,7 @@ test('the card: bars = the route\'s windows, the summary line from the route, le
   const legend = card.querySelector('[data-trend-legend]');
   expect(legend.textContent).toMatch(/New 86/);
   expect(legend.textContent).toMatch(/Returning 89/);
-  expect(legend.textContent).toMatch(/7-day visits, Apollo's rolling count 379/);
+  expect(legend.textContent).toMatch(/7-day page views, Apollo's rolling count 379/);
   const svg = container.querySelector('svg');
   svg.getBoundingClientRect = () => ({ left: 0, width: 1340 });
   const g = geometry(4, heightPx('standard'));
@@ -87,7 +87,7 @@ test('the card: bars = the route\'s windows, the summary line from the route, le
   const hover = await screen.findByRole('status');
   expect(hover.textContent).toMatch(/Fri–Sun Nov 6–8/);
   expect(hover.textContent).toMatch(/64 \(28 new · 36 returning\)/);
-  expect(hover.textContent).toMatch(/7-day visits147/);
+  expect(hover.textContent).toMatch(/7-day page views147/);
   fireEvent.click(svg, { clientX: g.center(3) });
   expect(pick).toHaveBeenCalledWith(WINDOWS[3]);
   expect(container.querySelector('[data-trend-plot]').getAttribute('style')).toBeNull();

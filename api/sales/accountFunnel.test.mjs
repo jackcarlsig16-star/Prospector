@@ -301,7 +301,7 @@ test('T7: Scout reads the account funnel for its four asks and names one company
     assert.match(all.items[all.items.length - 1].text, /No likelihood is shown until an owner types the tiers/);
     const one = await intent.run(sb, { businessId: B, now: NOW, ask: { q: "Acme's funnel", company: ['acme'] } });
     assert.equal(one.items.length, 1);
-    assert.match(one.items[0].text, /Acme · approached 2026-11-02 \(email\) · 1 touch · employees 1,000 · visited after touch on 2 days in 2 weeks · returned · on the site before we reached out/);
+    assert.match(one.items[0].text, /Acme · approached 2026-11-02 \(email\) · 1 touch · employees 1,000 · visited after touch on 2 days in 2 active weeks · returned · on the site before we reached out/);
     assert.equal(calls, 2);
     assert.equal(/@/.test(JSON.stringify([all, one])), false);
   } finally { salesReads.loadAccountFunnel = real; }
@@ -389,12 +389,12 @@ test('T5: one flow in both versions; the investor version is counts only with Co
   assert.equal(inv.html.includes(ORIGIN), false, 'no link into Prospector');
   assert.equal(/\d\s*%/.test(inv.text), false, 'the investor version prints counts only');
   assert.ok(inv.text.includes('2 of 6 · ') && int.text.includes('2 of 6 (33.3%) · '), 'a share only beside its base, and only internally');
-  assert.equal(/contacted|first touch \w{3} \d|visit weeks/.test(inv.text), false, 'no stage, no touch date, no weeks on site');
+  assert.equal(/contacted|first touch \w{3} \d|active weeks/.test(inv.text), false, 'no stage, no touch date, no weeks on site');
   assert.ok(inv.text.includes('Acme · 1,000 employees\n'));
   assert.equal(/Funnel gaps/.test(inv.text), false);
   assert.ok(int.html.includes(`${ORIGIN}/?tab=dashboard&amp;view=funnel`));
   assert.ok(/Funnel gaps: audience unknown 1 · /.test(int.text));
-  assert.ok(int.text.includes('Acme · 1,000 employees · 2 visit weeks · 0 identified · contacted · first touch Nov 2'));
+  assert.ok(int.text.includes('Acme · 1,000 employees · 2 active weeks · identified people: 0 · contacted · first touch Nov 2'));
   assert.equal(cohortWords('2026-11'), 'first touched in Nov 2026');
   assert.equal(cohortWords('2026-11-01_2026-11-15'), 'first touched Nov 1 – Nov 15');
   // the audience line names how many it is known for when that is under half (design ruling 3)

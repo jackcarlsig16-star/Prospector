@@ -101,11 +101,11 @@ test('one pull: 5 calls, measured delta 1 recorded, merged rows, P1-P4 rules, ph
   assert.deepEqual(sb.db.web_visits.filter(v => v.size_band).map(v => `${v.company_name} ${v.size_band}`).sort(), ['Nimbus Freight 500_10k', 'Ridgeline Health 500_10k'], 'the band search that returned it');
   const expect = {
     'Harbor Lane': ['P1', 'Matched partner visited'], 'Brightmill Foods': ['P1', 'Matched employer visited'],
-    'Quarry Labs': ['P1', 'Upside-owned target visited'], 'Nimbus Freight': ['P1', 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)'],
-    'Cedar Row': ['P1', 'Employer/contact page plus a repeat visit'], 'Ridgeline Health': ['P2', 'US 500+ with 2+ visits in 7 days or 2+ unique visitors (Apollo)'],
+    'Quarry Labs': ['P1', 'Upside-owned target visited'], 'Nimbus Freight': ['P1', 'US 500+ with 5+ page views in 7 days or 3+ since tracking began (Apollo)'],
+    'Cedar Row': ['P1', 'Employer/contact page plus a second page view'], 'Ridgeline Health': ['P2', 'US 500+ with 2+ page views in 7 days or 2+ since tracking began (Apollo)'],
     'Sizeless Co': ['P3', 'Size unknown - watch'], Lovable: ['P4', 'On the skip list'], HomeLover: ['P4', 'HomeLover’s own site'],
     Cloudflare: ['P4', 'ISP, hosting or bot traffic'], 'Juniper Bank': ['P4', 'Only /auth, /help, /privacy or /terms - may already be a user'],
-    'Tiny Shop': ['P4', 'Under 500 employees with 1–2 visits'],
+    'Tiny Shop': ['P4', 'Under 500 employees with 1–2 page views'],
   };
   for (const [name, [priority, rule]] of Object.entries(expect)) {
     const v = byName(sb, name);
@@ -129,7 +129,7 @@ test('one pull: 5 calls, measured delta 1 recorded, merged rows, P1-P4 rules, ph
   assert.ok(sig.every(s => s.source === 'web_visit' && s.signal_week === '2026-10-19' && s.status === 'new' && s.who === null));
   const harbor = sig.find(s => s.company_name === 'Harbor Lane');
   assert.deepEqual([harbor.kind, harbor.kind_guessed, harbor.upside_joint], ['partner', false, true]);
-  assert.equal(harbor.signal, '1 visit in 7 days / 1 unique visitor (Apollo); top pages /');
+  assert.equal(harbor.signal, '1 page view in 7 days / 1 since tracking began (Apollo); top pages /');
   assert.equal(harbor.why_now, 'P1 hot: Matched partner visited');
   assert.equal(r.body.counts.signals, 6);
 });
@@ -228,7 +228,7 @@ test('paths: Apollo\'s "host/path" ids are stored as paths and drive the contact
   raw.intent_signal_account.domain_aggregates[0].top_5_paths = [{ _id: 'homelover.ai/contact', total_visits: 2 }, { _id: 'homelover.ai', total_visits: 1 }, { _id: 'https://homelover.com/contact?x=1', total_visits: 1 }];
   const v = toVisit(mergeResults({ organizations: [raw] })[0], false);
   assert.deepEqual(v.top_paths, [{ path: '/contact', visits: 2 }, { path: '/', visits: 1 }, { path: '/contact?x=1', visits: 1 }]);
-  assert.equal(prioritize(v, { match: null }).priority_rule, 'Employer/contact page plus a repeat visit');
+  assert.equal(prioritize(v, { match: null }).priority_rule, 'Employer/contact page plus a second page view');
   const user = toVisit(mergeResults({ organizations: [org('x8', 'User Co', { paths: [['/auth/login', 1], ['/privacy', 1]] })] })[0], false);
   assert.deepEqual([prioritize(user, { match: null }).priority, prioritize(user, { match: null }).maybe_user], ['P4', true]);
 });
@@ -246,7 +246,7 @@ test('Tidy "visited, no touch": a P1/P2-visited partner untouched 14 days gets "
   const todos = [{ id: 't1', status: 'open', link_type: 'partner', link_id: 'p3' }];
   const out = visitedNoTouch({ partners, todos, visits, now: NOW });
   assert.deepEqual(out.map(s => [s.kind, s.ref_id, s.text]), [['visited_no_touch', 'p1', 'Reach out to Harbor Lane']]);
-  assert.equal(out[0].reason, 'Visited the site 2026-10-19 (3 visits in 7 days) · last touch 20 days ago');
+  assert.equal(out[0].reason, 'Visited the site 2026-10-19 (3 page views in 7 days) · last touch 20 days ago');
 });
 
 test('Board: the latest visit lands on the matched partner and employer rows', () => {

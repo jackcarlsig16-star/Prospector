@@ -13,7 +13,7 @@ const TREND = { days: 30, today: '2026-11-06', since: '2026-10-21', windows: [{ 
 
 const row = (name, priority, extra = {}) => ({
   company_key: name.toLowerCase(), company_name: name, domain: `${name.toLowerCase().replace(/\W/g, '')}.example`, priority, priority_rule: 'Rule', maybe_user: false, skipped: false,
-  type: 'New', size: 'size unknown', match: null, visits_7d: 2, unique_visitors_apollo: 1, first_visit: '2026-10-19', last_visit: '2026-10-20', pulled_on: '2026-10-20',
+  type: 'New', size: 'size unknown', match: null, visits_7d: 2, page_views_total: 1, first_visit: '2026-10-19', last_visit: '2026-10-20', pulled_on: '2026-10-20',
   top_pages: ['/'], sources: [], next_action: 'Watch', people: [], created: false, filed_by_prospector: false, ...extra,
 });
 const REPORT = {
@@ -47,8 +47,8 @@ test('headline, Hot, Apollo-labeled uniques, P4 hidden until asked; the 30-day c
   svg.getBoundingClientRect = () => ({ left: 0, width: 1340 });
   fireEvent.click(svg, { clientX: 670 });
   expect(pick).toHaveBeenCalledWith(TREND.windows[0]);
-  expect(within(table).getByRole('columnheader', { name: 'Unique visitors (Apollo)' })).toBeInTheDocument();
-  expect(within(table).getByRole('columnheader', { name: 'Visits (7 d)' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'Page views (Apollo)' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'Page views (7 d)' })).toBeInTheDocument();
   expect(screen.getByText("On Brad's list")).toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: 'Hot' })).getByText('Harbor Lane')).toBeInTheDocument();
   expect(within(table).queryByText('Portal User Inc')).not.toBeInTheDocument();
@@ -104,7 +104,7 @@ test('V5 merged view: people identified expands to names + titles with HR / bene
   goalsApi.uploadVisitedPeople.mockResolvedValue({ companies: [{ name: 'Zz ADP', action: 'created', type: 'target', id: 'x', people_added: 2, already_in: 0 }, { name: 'Harbor Lane', action: 'matched', type: 'partner', id: 'p1', people_added: 1, already_in: 1 }], counts: { companies: 2, matched: 1, created: 1, no_record: 0, reasons: {}, people_added: 3, people_linked: 3, already_in: 1 }, skipped: 1, header_row: 1, people: 4 });
   render(<VisitorReport businessId="b1" canEdit />);
   const table = await screen.findByRole('table');
-  expect(within(table).getByRole('columnheader', { name: 'People identified' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'Identified people' })).toBeInTheDocument();
   const nimbus = within(table).getByText('Nimbus Freight').closest('tr');
   expect(within(nimbus).getByText('Created')).toBeInTheDocument();
   fireEvent.click(within(nimbus).getByText('2 people · 1 HR / benefits'));
@@ -114,7 +114,7 @@ test('V5 merged view: people identified expands to names + titles with HR / bene
   const calpine = within(table).getByText('Zz Calpine').closest('tr');
   expect(within(calpine).getByText('filed by Prospector')).toBeInTheDocument();
   expect(within(calpine).getByText('—', { selector: '.ui-tag' })).toBeInTheDocument();
-  expect(within(screen.getByRole('region', { name: 'Website visitors summary' })).getByText('People identified').nextSibling).toHaveTextContent('3');
+  expect(within(screen.getByRole('region', { name: 'Website visitors summary' })).getByText('Identified people').nextSibling).toHaveTextContent('3');
   fireEvent.click(screen.getByRole('button', { name: 'Has people' }));
   expect(within(table).queryByText('Sizeless Co')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Created' }));
@@ -175,7 +175,7 @@ test('Export visitors: a Member has no button; an admin picks the window, CSV fe
   expect(print).toHaveTextContent('headcount known for 1 of 2 companies');
   expect(print.querySelector('[data-print-trend]')).toHaveTextContent('Last 30 days: 25 companies identified · 9 new · 16 returning · busiest: Thu Nov 5 (25)');
   expect(print.textContent.indexOf('Last 30 days:')).toBeLessThan(print.textContent.indexOf('headcount known'));
-  for (const h of ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Visits (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', 'People identified', 'Band', 'In Prospector']) expect(within(print).getByRole('columnheader', { name: h })).toBeInTheDocument();
+  for (const h of ['Company', 'Industry code (NAICS/SIC)', 'Headcount', 'First seen', 'Last seen', 'Days visited', 'Page views (Apollo, rolling 7 d at last seen)', 'Pages (top 3, last pull)', 'Identified people', 'Band', 'In Prospector']) expect(within(print).getByRole('columnheader', { name: h })).toBeInTheDocument();
   expect(within(print).getByText('unknown')).toBeInTheDocument();
   expect(within(print).getByText('1,250 (typed)')).toBeInTheDocument();
   expect(within(print).getByText('/pricing, /employers')).toBeInTheDocument();

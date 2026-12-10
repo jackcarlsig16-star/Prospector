@@ -25,7 +25,7 @@ test('no score: a dashed polygon, "no score yet", every axis "— of cap", Recom
   expect(card.querySelector('[data-fit-radar]').getAttribute('data-fit-radar')).toBe('none');
   expect(card.querySelector('[data-fit-polygon]').getAttribute('stroke-dasharray')).toBe('4 3');
   expect(screen.getByRole('img', { name: 'Fit radar: no score yet' })).toBeInTheDocument();
-  expect([...card.querySelectorAll('[data-axis]')].map(el => el.textContent)).toEqual(['Visits — of 25', 'People — of 15', 'Fit — of 15', 'Research — of 10', 'Engagement — of 10']);
+  expect([...card.querySelectorAll('[data-axis]')].map(el => el.textContent)).toEqual(['Page views — of 25', 'Identified people — of 15', 'Fit — of 15', 'Research — of 10', 'Engagement — of 10']);
   fireEvent.click(screen.getByRole('button', { name: 'Recompute score' }));
   expect(onRecompute).toHaveBeenCalled();
   unmount();
@@ -43,7 +43,7 @@ test('scored: a solid polygon with a point per axis, the numbers = the ring poin
   expect([...card.querySelectorAll('[data-axis]')].map(el => `${el.dataset.axis}:${el.dataset.points}`)).toEqual(['visits:9', 'people:6', 'fit:15', 'research:-2', 'engagement:3']);
   expect(card.querySelector('[data-axis="research"] b').textContent).toBe('-2');
   expect(card.querySelector('[data-axis="research"] b')).toHaveStyle({ color: 'var(--sa-bad)' });
-  expect(screen.getByRole('img', { name: 'Fit radar: Visits 9 of 25, People 6 of 15, Fit 15 of 15, Research -2 of 10, Engagement 3 of 10' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Fit radar: Page views 9 of 25, Identified people 6 of 15, Fit 15 of 15, Research -2 of 10, Engagement 3 of 10' })).toBeInTheDocument();
   document.body.innerHTML = '';
   render(<FitRadar score={SCORE} canEdit={false} />);
   expect(screen.getByRole('region', { name: 'Fit' }).querySelector('[data-axis="research"]').textContent).toBe('Research ✓ 10');

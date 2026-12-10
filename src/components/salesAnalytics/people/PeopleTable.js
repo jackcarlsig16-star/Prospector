@@ -1,3 +1,4 @@
+import { PAGE_VIEWS_HEAD, pageViews } from '../../../utils/visitorMetrics';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA, SA_THEME_ROOT_ID } from '../theme';
@@ -174,10 +175,10 @@ export default function PeopleTable({ businessId, canEdit, me = null, initialTar
   const lastEmailCell = r => (r.last_email ? <span style={ell}>{md(r.last_email.at)} <span style={{ color: SA.muted }}>· {r.last_email.what}{r.last_email.reply_class ? ` · ${r.last_email.reply_class.replace(/_/g, ' ')}` : ''}</span></span> : <Dim />);
   const heatTitle = r => (r.heat == null ? 'no heat yet' : `${r.heat} · ${BAND_WORD[r.heat_band] || r.heat_band} - the number's bracket${delta7(r) != null ? ` · ${delta7(r) > 0 ? '+' : ''}${delta7(r)} vs 7 days ago` : ''}`);
   const heatCell = r => <HeatPill heat={r.heat} band={r.heat_band} delta={delta7(r)} />;
-  const visitsText = r => (r.visits ? `${r.visits.visits_7d} visits 7 d · last ${mdy(r.visits.last_visit)}${r.visits.top_page ? ` · ${r.visits.top_page}` : ''}` : '');
+  const visitsText = r => (r.visits ? `${pageViews(r.visits.visits_7d)} 7 d · last ${mdy(r.visits.last_visit)}${r.visits.top_page ? ` · ${r.visits.top_page}` : ''}` : '');
   const visitsCell = r => (r.visits
     ? <span style={two}>
-        <span style={ell}><b style={numStyle}>{r.visits.visits_7d}</b> <span style={{ color: SA.muted }}>visits 7 d</span></span>
+        <span style={ell}><b style={numStyle}>{r.visits.visits_7d}</b> <span style={{ color: SA.muted }}>page views 7 d</span></span>
         <span style={{ color: SA.muted, ...ell }}>last {mdy(r.visits.last_visit)}{r.visits.top_page ? ` · ${r.visits.top_page}` : ''}</span>
       </span>
     : <Dim />);
@@ -190,7 +191,7 @@ export default function PeopleTable({ businessId, canEdit, me = null, initialTar
     { id: 'emails', label: srHead('Emails', '(human opens)'), width: 112, sortValue: r => r.emails.opened + r.emails.clicked * 2 + r.emails.replied * 4, render: emailsCell, title: emailsText },
     { id: 'last_email', label: 'Last email', width: 96, sortValue: r => r.last_email?.at || null, render: lastEmailCell, title: lastEmailText },
     { id: 'heat', label: 'Heat', width: 104, sortValue: r => r.heat ?? -1, render: heatCell, title: heatTitle, headerExtra: <HeatPopover rule={data?.heat_rule} historySince={data?.history_since} /> },
-    { id: 'visits', label: srHead('Visits', '(company, 7 d)'), width: 104, sortValue: r => r.visits?.visits_7d ?? -1, render: visitsCell, title: visitsText },
+    { id: 'visits', label: srHead(PAGE_VIEWS_HEAD, '(company, 7 d)'), width: 104, sortValue: r => r.visits?.visits_7d ?? -1, render: visitsCell, title: visitsText },
     { id: 'identified', label: 'Identified', width: 70, sortValue: r => r.identified_at || null, render: r => (r.identified_at ? <span data-identified={r.identified_at} style={numStyle}>{mdy(r.identified_at)}</span> : <Dim />), title: r => (r.identified_at ? `Apollo named this person on the site · ${mdy(r.identified_at)}` : 'Not a visitor-identified person') },
     { id: 'last_touch', label: srHead('Touch', '(last, any channel)'), width: 60, sortValue: r => r.last_touch_at || null, render: r => (r.last_touch_at ? <span style={numStyle}>{md(r.last_touch_at)}</span> : <Dim />) },
   ];

@@ -122,7 +122,7 @@ test('click selects (ring + the card pinned beside the dot with the quick menu i
   // homelover-flow-v1 F5: an owned target - Draft first email leads; Deprioritize…, then Brief / Write email at the end.
   expect(within(menu).getAllByRole('button').map(b => b.textContent.replace(/\s+/g, ' ').trim())).toEqual(['Draft first email', 'Mark contacted', 'Research', 'To-do', 'Open account', '↓ Deprioritize…', 'Brief', 'Write email (uses a Claude call)']);
   expect(menu.getAttribute('data-flow-state')).toBe('target:researching');
-  expect(menu.querySelector('[data-menu-summary]').textContent).toMatch(/visits? · \d+ people.*Fit Good 64 · reached 3 of 11$/);
+  expect(menu.querySelector('[data-menu-summary]').textContent).toMatch(/page views? · identified people: \d+.*Fit Good 64 · reached 3 of 11$/);
   expect(goalsApi.pipelineBoard).toHaveBeenCalledWith('b1', true);
   expect(screen.queryByRole('tooltip')).toBeNull();
   await waitFor(() => expect(goalsApi.pipelineBoard).toHaveBeenCalled());
@@ -578,7 +578,7 @@ test('detail table under the chart: # · Company · Source · Seen · Owner · F
   expect(card).toHaveTextContent('Top 40 · detail');
   expect(card).toHaveTextContent('Click a dot or a row — they select together');
   const table = within(card).getByRole('table');
-  expect(within(table).getAllByRole('columnheader').map(h => h.textContent.replace(/[▲▼↕\s]+$/, '').trim())).toEqual(['#', 'Company', 'Source', 'Seen', 'Owner', 'Fit', 'Reached', 'Intent', 'Visits', 'People', 'Headcount', 'Size pts', 'Research', 'Engagement', 'Touched', 'Band']);
+  expect(within(table).getAllByRole('columnheader').map(h => h.textContent.replace(/[▲▼↕\s]+$/, '').trim())).toEqual(['#', 'Company', 'Source', 'Seen', 'Owner', 'Fit', 'Reached', 'Intent', 'Page views', 'Identified people', 'Headcount', 'Size pts', 'Research', 'Engagement', 'Touched', 'Band']);
   const names = () => [...table.querySelectorAll('[data-row-name]')].map(b => b.textContent);
   expect(names()).toHaveLength(10 + 1); // the first 10 ranked + the Live row
   expect(names().slice(0, 3)).toEqual(['Quarry Labs', 'Hilton Example', 'Harbor Lane']);

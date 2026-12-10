@@ -87,26 +87,25 @@ test('composeSystem carries the hard rules and the sign-off; parseDraft reads th
   assert.throws(() => parseDraft('no json here'), e => e.status === 502);
 });
 
-// FIX claude-pack-dossier P3 - units: a visits count is page loads, never people; a research line's number is context.
-test('P3: "97 visits" passes, "97 employees" / "97 Flowserve employees" / "97 people" fail; the distinct-visitors number may count people; a research-only number is refused', () => {
+// FIX claude-pack-dossier P3 - units: a page-view count is never people; a research line's number is context.
+test('P3: "97 page views" passes, "97 employees" / "97 Flowserve employees" / "97 people" fail; no Brief number counts their people; a research-only number is refused', () => {
   const refs = [
     { ref: 'B1', kind: 'company', text: 'Flowserve · target · stage researching · 16,000 employees' },
-    { ref: 'B2', kind: 'visit', text: 'visits (page loads) in 7 d: 97 · pages /employers, /pricing · last Nov 20' },
-    { ref: 'B3', kind: 'visit', text: 'distinct visitors in 7 d: 12' },
+    { ref: 'B2', kind: 'visit', text: 'page views in 7 d: 97 · pages /employers, /pricing · last Nov 20' },
     { ref: 'B4', kind: 'research', text: `Summary: Flowserve relocates staff across 50 countries ${RESEARCH_MARK}` },
   ];
   const run = body => lintDraft({ subject: 's', body: `${body}\n\nAna`, refs, signOff: 'Ana' }).issues.map(i => i.rule);
-  assert.deepEqual(run('Your team made 97 visits to our site this week.'), []);
+  assert.deepEqual(run('Your team loaded 97 page views on our site this week.'), []);
   assert.deepEqual(run('97 Flowserve employees checked out HomeLover this week.'), ['visits_as_people']);
   assert.deepEqual(run('We saw 97 people from your team.'), ['visits_as_people']);
   assert.deepEqual(run('97 of your staff looked.'), ['visits_as_people']);
   assert.deepEqual(run('We counted 97 visits by your staff.'), [], 'the number is paired with visits');
-  assert.deepEqual(run('12 people from Flowserve visited, 97 visits in all.'), []);
+  assert.deepEqual(run('12 people from Flowserve visited, 97 page views in all.'), ['number_unverified'], 'no Brief line counts their people');
   assert.deepEqual(run('With 16,000 employees, housing matters.'), []);
   assert.deepEqual(run('We help you relocate across 50 countries.'), ['research_number']);
   const same = [{ ref: 'B1', text: 'visits (page loads) in 7 d: 12' }, { ref: 'B2', text: 'distinct visitors in 7 d: 12' }];
   assert.deepEqual(lintDraft({ subject: 's', body: '12 people visited.\n\nAna', refs: same, signOff: 'Ana' }).issues, [], 'the same number on both lines is a people count too');
-  assert.match(composeSystem({ prompt: 'p', rules: DEFAULT_COMPOSE_RULES, signOff: 'Ana' }), /counts visits, never people[\s\S]*use no number from it/);
+  assert.match(composeSystem({ prompt: 'p', rules: DEFAULT_COMPOSE_RULES, signOff: 'Ana' }), /counts pages loaded on our site, never people[\s\S]*use no number from it/);
 });
 
 // company-context-v1 follow-up (Dec 1 live findings) - fixture replies, no model call.

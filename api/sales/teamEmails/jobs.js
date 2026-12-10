@@ -4,6 +4,7 @@ import { sendTeamEmail, loadSettings, loadMembers, senderOf, WEEKLY_PENDING_ERRO
 import { loadVisitorData, loadRankedBook, loadCumulative, buildVisitorEmail, dayWindowFor } from './visitorEmail.js';
 import { dueAlerts, sendClientAlert } from './clientAlert.js';
 import { visitorsTrend } from '../visitTrend.js';
+import { loadVisitorMetrics } from '../visitorMetrics.js';
 import { loadFunnel } from '../funnelRoutes.js';
 import { FUNNEL_WINDOWS } from './visitorEmail.js';
 import { loadWeekly } from '../weeklyRoutes.js';
@@ -88,10 +89,11 @@ export async function visitorEmailJob(supabase, businessId, { now = Date.now(), 
   // visitor-trend-v1 T3: the 7-window strip reads the trend route's series (the same bars the Web visitors page draws).
   // email-funnel-v1 F4: the three tables read the funnel route for the send window + 7 d / 30 d / this and last week -
   // only when the owner's switch is on (FIX email-simplify-v1 E2: off by default, and then the funnel is not read).
-  const [companies, overall, cumulative, trend, funnel] = await Promise.all([loadVisitorData(supabase, businessId, { window, members }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null]);
-  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId });
+  const metrics = await loadVisitorMetrics(supabase, businessId);
+  const [companies, overall, cumulative, trend, funnel] = await Promise.all([loadVisitorData(supabase, businessId, { window, members, metrics }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null]);
+  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'visitor', subject: mail.subject, html: mail.html, text: mail.text, slot: date, test }, deps);
-  return { ...sent, rows: mail.rows, new_rows: mail.new_rows, more: mail.more, overall: mail.overall, strip: mail.strip, funnel: mail.funnel, subject: mail.subject, pull: p };
+  return { ...sent, rows: mail.rows, new_rows: mail.new_rows, visited: mail.visited, not_counted: mail.not_counted, more: mail.more, overall: mail.overall, strip: mail.strip, funnel: mail.funnel, subject: mail.subject, pull: p };
 }
 
 // weekly-funnel-v1 W7 - the Friday 07:00 weekly funnel email: the registry route's body (loadWeekly - stored rows only,

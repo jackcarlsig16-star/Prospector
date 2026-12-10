@@ -141,9 +141,9 @@ test('the five grouped bars always sum to the score: an open company, a pinned o
 test('the Why line: size · visits this week · source word · stage + next date · pin reason, in that order, and only what is known', () => {
   const row = { employees: 6200, stage: 'meeting_set', components: { visits: { inputs: { visits_7d: 3, decayed: false } }, source: { inputs: { kind: 'partner_referral', via_upside: true, named: true } } } };
   const pin = { level: 1, held: false, reason: "Seif's intro" };
-  assert.equal(whyLine(row, { nextDate: '2026-11-18', pin }), "5,000+ employees · 3 visits this week · Brad referral · meeting set, next Nov 18 · pinned: Seif's intro");
+  assert.equal(whyLine(row, { nextDate: '2026-11-18', pin }), "5,000+ employees · 3 page views this week · Brad referral · meeting set, next Nov 18 · pinned: Seif's intro");
   assert.equal(whyLine({ employees: null, stage: 'researching', components: {} }), 'no signal yet');
-  assert.equal(whyLine({ employees: 150, stage: 'target', components: { visits: { inputs: { visits_7d: 1, decayed: false } } } }), 'under 200 employees · 1 visit this week');
+  assert.equal(whyLine({ employees: 150, stage: 'target', components: { visits: { inputs: { visits_7d: 1, decayed: false } } } }), 'under 200 employees · 1 page view this week');
   assert.equal(whyLine({ employees: 900, stage: 'contacted', components: { visits: { inputs: { visits_7d: 9, decayed: true } }, source: { inputs: { kind: 'partner_referral' } } } }, { partnerName: 'Zz Harbor Lane', pin: { level: 3, held: true, reason: null } }), '200–999 employees · Zz Harbor Lane referral · contacted · held at P3');
   assert.deepEqual([sizeWord(1000), sizeWord(4999), sizeWord(199), sizeWord(null)], ['1,000–4,999 employees', '1,000–4,999 employees', 'under 200 employees', null]);
   assert.deepEqual([sourceWord({ components: { source: { inputs: { kind: 'partner_referral', via_upside: true, named: false } } } }), sourceWord({ components: { source: { inputs: { kind: 'inbound' } } } }), sourceWord({ components: { source: { inputs: { kind: 'website' } } } })], ['Upside list', 'inbound', null]);
@@ -172,7 +172,7 @@ test('GET goals/top-targets: the P1 pins first (newest pin first), then score; a
   assert.deepEqual(all.body.rows.map(r => [r.rank, r.name, r.score, r.pin ? (r.pin.held ? `held P${r.pin.level}` : 'pinned') : null]), [[1, 'Zz Quarry Labs', 60, 'pinned'], [2, 'Zz Acme Health', 60, 'pinned'], [3, 'Zz Top Score', 78, null], [4, 'Zz Harbor Lane', 45, null], [5, 'Zz Held College', 39, 'held P3']]);
   assert.deepEqual([all.body.n, all.body.total, all.body.book, all.body.pinned], [5, 5, 5, 3]);
   assert.deepEqual(all.body.rows.map(r => r.why.full), ['contacted · pinned: newer pin', 'contacted, next Nov 18 · pinned: older pin', '5,000+ employees · contacted', 'contacted', 'contacted · held at P3: priority set Nov 1']);
-  assert.deepEqual(all.body.rows.map(r => r.why.short), ['size unknown · no visits this week · Contacted', 'size unknown · no visits this week · Contacted', '5,000+ · no visits this week · Contacted', 'size unknown · no visits this week · Contacted', 'size unknown · no visits this week · Contacted'], 'S2: the page line stops at the stage - no pin reason, no next date');
+  assert.deepEqual(all.body.rows.map(r => r.why.short), ['size unknown · no page views this week · Contacted', 'size unknown · no page views this week · Contacted', '5,000+ · no page views this week · Contacted', 'size unknown · no page views this week · Contacted', 'size unknown · no page views this week · Contacted'], 'S2: the page line stops at the stage - no pin reason, no next date');
   assert.deepEqual(all.body.rows.map(r => r.next), [null, null, { text: 'Call the CHRO at [email removed]', due: '2026-11-17' }, null, null], 'Next = the earliest open to-do; done and waiting rows are not it');
   assert.deepEqual([all.body.scope, all.body.counts], [5, { owners: { [CYRUS]: 2, [JACK]: 2, unassigned: 1 }, bands: { P1: 3, P2: 1, P3: 1, P4: 0 }, tiers: { A: 0, B: 0, C: 0, NQ: 0 } }]);
   assert.deepEqual(Object.keys(all.body.rows[0].parts), COMPONENTS);

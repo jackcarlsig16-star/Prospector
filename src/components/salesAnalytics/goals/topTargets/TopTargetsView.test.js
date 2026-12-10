@@ -17,7 +17,7 @@ const groups = (heat, fit, impact, recency, pin) => ({ heat, fit, impact, recenc
 const row = (name, score, band, g, extra = {}) => ({
   type: 'employer', id: name, key: `employer-${name}`, name, stage: 'contacted', stage_label: 'Contacted', owner_user_id: ME, owner: 'Jack Carlson', employees: 6000,
   score, band, groups: g, parts: { visits: 4, pages: 2, apollo_intent: 3, people: 3, engagement: 0, fit: 12, research: 6, source: 2, stage: 4, recency: 4 },
-  pin: null, pinned_until: null, pin_expired: null, next: null, why: { short: '5,000+ · no visits this week · Contacted', full: `5,000+ employees · contacted · pinned: ${name}` }, ...extra,
+  pin: null, pinned_until: null, pin_expired: null, next: null, why: { short: '5,000+ · no page views this week · Contacted', full: `5,000+ employees · contacted · pinned: ${name}` }, ...extra,
 });
 const PINNED = row('Zz Pinned Co', 60, 'P1', groups(12, 18, 6, 4, 20), { pinned_until: '2026-12-01T00:00:00+00:00', pin: { until: '2026-12-01T00:00:00+00:00', reason: 'priority set Oct 31', level: 1, days_left: 18, held: false }, next: { text: 'Find the benefits lead', due: '2026-11-17' } });
 const PLAIN = row('Zz Plain Co', 68, 'P1', groups(24, 20, 16, 8, 0));
@@ -67,7 +67,7 @@ test('1440: default Mine; rows in the route\'s order; the Why cell is why.short;
   expect([...document.querySelectorAll('[data-row]')].map(r => r.getAttribute('data-row'))).toEqual(BODY.rows.map(r => r.key));
   expect(screen.getAllByRole('columnheader').map(h => h.textContent.trim())).toEqual(['Company', 'Tier', 'Score ▼', 'Breakdown', 'Why', 'Next', 'Pin']);
   const first = within(tr('Zz Pinned Co'));
-  expect(first.getByText('5,000+ · no visits this week · Contacted')).toBeTruthy();
+  expect(first.getByText('5,000+ · no page views this week · Contacted')).toBeTruthy();
   expect(screen.queryByText(/pinned: Zz Pinned Co/)).toBeNull();
   expect(tr('Zz Pinned Co').querySelector('[data-pin-line]').textContent).toBe('Pinned · 18 d left · priority set Oct 31');
   expect(first.getByText(/Find the benefits lead/).textContent).toBe('Find the benefits lead · Nov 17');
@@ -208,7 +208,7 @@ test('Tier: a chip per row with the letter always shown and the why on hover; th
   const a = within(tr('Zz Plain Co')).getByRole('img', { name: /^Tier A · Hot/ });
   expect(a).toHaveTextContent('A · Hot');
   expect(a).toHaveAttribute('title', 'size 2 · 4 weeks 3 · 2 identified 1 · decider 0 = 6');
-  expect(within(tr('Zz Plain Co')).getByText('always-on')).toBeInTheDocument();
+  expect(within(tr('Zz Plain Co')).getByText('always-on · no decision maker identified')).toBeInTheDocument();
   expect(within(tr('Zz Expired Co')).getByRole('img', { name: /^Tier NQ: Under 500 employees/ })).toBeInTheDocument();
   expect(tr('Zz Partner Co').querySelector('[data-tier="none"]')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'A 5' })).toHaveAttribute('aria-pressed', 'false');

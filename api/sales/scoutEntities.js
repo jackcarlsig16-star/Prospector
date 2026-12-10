@@ -10,6 +10,7 @@ import { salesIntents, salesStanding, UNREVIEWED } from './scoutIntents.js';
 import { isSnoozed } from '../../src/constants/todoSnooze.js';
 import { nameIndex } from './scoutNames.js';
 import { quickSearch } from './quickSearch.js';
+import { GLOSSARY as METRIC_GLOSSARY } from '../../src/utils/visitorMetrics.js';
 import { SALES_SHELL } from '../../src/components/salesAnalytics/shellEntry.js';
 
 // scout-v2 REV2 Stage 1 - what the sales module registers with Scout (api/scout/registry.js): its searchable entities
@@ -153,6 +154,7 @@ export async function glossary(sb, { businessId }) {
     `Email → site (the funnel route, the daily email's tables): ${WORDING.company} ${WORDING.person} Opens, clicks, replies and meetings are ${WORDING.cohort}. ${WORDING.since}`,
     // weekly-funnel-v1 W8
     `Weekly funnel (Dashboard › Scorecard): ${WEEKLY.week} ${WEEKLY.pace} ${WEEKLY.goals} ${WEEKLY.manual}`,
+    `Website figures (one definition, src/utils/visitorMetrics.js): ${METRIC_GLOSSARY.map(g => `${g.term} = ${g.means}`).join(' ')} Page views are never a count of individuals; no number is called a visit.`,
     // scout-v3 D1: which record a word means.
     'Prospects, people, contacts, leads and "who" mean PEOPLE (one row per person, Pipeline › People); accounts, companies, employers, partners and targets mean COMPANIES. A lead is a person from any source.',
     // person-owner-v1 O6
@@ -160,7 +162,7 @@ export async function glossary(sb, { businessId }) {
     // fathom-notes-v1 REV 2 F13
     "A call = one row of the Calls log (Dashboard › Calls): a call note from a Fathom recording or from pasted notes. A recording = a call Fathom recorded - it carries a Fathom link, its invitees and, when Fathom sent the times, a duration. Unreviewed = no member has accepted the note's proposal yet, so nothing from it is on a record ('not read yet' = it has no proposal either). A call is about one company when a member picked it, or when exactly one record matched the invitees' domain or the first company the notes name.",
     // top-targets-v1 Q1 / Q2
-    "Top targets = the open companies in one order: pinned first (newest pin first), then intent score. A pin is a member's hand-set priority: it lifts the company to the top band for 30 days, carries a reason and can be renewed or removed (a partner's 'hot' is the same pin). The score's five bars are heat (visits, pages, Apollo intent, people, engagement), fit (fit, research), impact (source + stage), recency and pin (the pin's lift); they sum to the score.",
+    "Top targets = the open companies in one order: pinned first (newest pin first), then intent score. A pin is a member's hand-set priority: it lifts the company to the top band for 30 days, carries a reason and can be renewed or removed (a partner's 'hot' is the same pin). The score's five bars are heat (page views, pages, Apollo intent, identified people, engagement), fit (fit, research), impact (source + stage), recency and pin (the pin's lift); they sum to the score.",
   ].filter(Boolean);
   const sources = { ...repWords };
   for (const [k, v] of Object.entries(SOURCE_WORD)) if (!['other', 'scout', 'website'].includes(k)) for (const w of v.toLowerCase().split(' / ')) sources[w] = k;

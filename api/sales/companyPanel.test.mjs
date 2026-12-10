@@ -139,7 +139,7 @@ test('add to pipeline: a visitor becomes a target (channel website_visit, eviden
   assert.equal(r.status, 201); assert.equal(r.body.created.type, 'target'); assert.equal(r.body.created.name, 'Acme Widgets');
   const t = sb.db.sales_targets.find(x => x.id === r.body.created.id);
   assert.equal(t.channel, 'website_visit'); assert.equal(t.status, 'researching'); assert.equal(t.kind, 'employer'); assert.equal(t.created_by, U);
-  assert.match(t.evidence, /Visited the website: 6 visits in 7 days, last 2026-10-20 · \/pricing, \/employers/);
+  assert.match(t.evidence, /Visited the website: 6 page views in 7 days, last 2026-10-20 · \/pricing, \/employers/);
   assert.ok(sb.db.web_visits.filter(v => v.company_key === 'acme widgets').every(v => v.matched_type === 'target' && v.matched_id === t.id));
   const again = await addToPipeline(sb, { businessId: B, userId: U, body: { type: 'visitor', id: 'acme widgets', to: 'partner' } });
   assert.equal(again.status, 200); assert.deepEqual(again.body.already, { type: 'target', id: t.id, name: 'Acme Widgets' });

@@ -1,3 +1,4 @@
+import VisitorMetricsNote from '../VisitorMetricsNote';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA_THEME_CLASS } from '../../theme';
@@ -146,6 +147,7 @@ export default function TopTargetsView({ businessId, canEdit, meId, members = []
         {!phone && <span aria-hidden="true">{GROUP_ORDER.map(k => <span key={k} className="tt-legend"><i style={{ background: GROUP_COLOR[k] }} />{GROUP_LABEL[k]}</span>)}</span>}
       </div>
       <QualSummary businessId={businessId} phone={phone} />
+      <VisitorMetricsNote businessId={businessId} />
       {error && <div role="alert" style={{ color: 'var(--sa-bad)', fontSize: 13 }}>⚠ {error}</div>}
       {!phone && (
         <div className="tt-card">

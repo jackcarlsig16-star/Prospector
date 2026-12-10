@@ -1,4 +1,5 @@
 import { normName } from './normName.js';
+import { pageViewPair } from '../../src/utils/visitorMetrics.js';
 
 // intent-score-v1 S1 / S6 - one 0-100 intent score per company record from inputs the gatherer (Stage 2) assembles;
 // nothing here reads or writes a table, so HumanKind can call scoreCompany with its own inputs + weights row.
@@ -194,14 +195,14 @@ export function dedupeCompanies(rows) {
   });
 }
 
-// S4 - one line per non-zero component, biggest first: "+12 Brad referral", "+14 visits (6 in 7 d, 3 people)".
+// S4 - one line per non-zero component, biggest first: "+12 Brad referral", "+14 page views (6 in 7 d, 58 since tracking began)".
 export function breakdownLines(scored) {
   const { components: cp } = scored;
   const text = {
-    visits: i => `visits (${i.visits_7d} in 7 d, ${i.unique_visitors_7d} people${i.decayed ? ', decayed' : ''})`,
+    visits: i => `page views (${pageViewPair(i)}${i.decayed ? ', decayed' : ''})`,
     pages: i => `pages (${i.paths.join(', ') || (i.maybe_user ? 'user pages only' : 'none')})`,
     apollo_intent: i => `Apollo intent${i.intent ? ` ${i.intent}` : ''}`,
-    people: i => `people (${i.titles.join(', ') || `${i.people} identified`})`,
+    people: i => `identified people (${i.titles.join(', ') || i.people})`,
     fit: i => `fit (${i.why})`,
     research: i => (i.researched && !i.decayed ? `research${i.competing_perk ? ' (competing housing perk)' : ''}${i.watch_out ? ' (watch-out)' : ''}` : i.researched ? 'research decayed (> 60 d)' : 'not researched'),
     source: i => (i.via_upside ? (i.named ? 'Brad referral (named)' : 'Upside list') : i.kind === 'campaign' ? (i.campaign_replied ? 'campaign reply' : 'campaign sent') : i.kind.replace(/_/g, ' ')),

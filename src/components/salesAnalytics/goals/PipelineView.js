@@ -35,6 +35,7 @@ import { toggleStar, pinAct, starLabel, EXPIRED_TITLE } from './pinStar';
 import PinControl from './topTargets/PinControl';
 import { TT_CSS } from './topTargets/topTargetsStyles';
 import { PRIORITY_TYPES } from './companyPanelModel';
+import { pageViews7d } from '../../../utils/visitorMetrics';
 import {
   EMPTY_FILTERS, activeFilterCount, channelFromParam, companiesView, inChannel, ownersOf, stagesOf, readWindowParam, readVisitorParam, readAttentionParam, OPEN_COMPANIES_LIST, windowParam,
   readHidden, writeHidden, readSort, writeSort, readCollapsed, writeCollapsed, prioritySetLabel, PRIORITY_GROUPS, priorityGroup,
@@ -362,7 +363,7 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
       title: r => (r.type === 'partner' ? (r.next_step_due ? `Next meeting ${r.next_step_due}` : 'No next meeting set') : r.next_step_due) },
     { id: 'touch', label: 'Last touch', width: 84, sortValue: r => r.last_touch_at, render: r => (r.last_touch_at ? <span style={numStyle}>{md(r.last_touch_at)}</span> : <Dim />), title: r => r.last_touch_at && r.last_touch_at.slice(0, 10) },
     { id: 'visited', label: 'Visited', width: 92, sortValue: r => r.visited?.last_visit || null, render: r => (visitedLabel(r) ? <span style={numStyle}>{visitedLabel(r)}</span> : <Dim />),
-      title: r => r.visited && `Last website visit ${r.visited.last_visit}${r.visited.visits_7d != null ? ` · ${r.visited.visits_7d} visits in 7 days` : ''}${r.visited.priority ? ` · P${r.visited.priority}` : ''}` },
+      title: r => r.visited && `Last website visit ${r.visited.last_visit}${r.visited.visits_7d != null ? ` · ${pageViews7d(r.visited.visits_7d)}` : ''}${r.visited.priority ? ` · P${r.visited.priority}` : ''}` },
     { id: 'todos', label: 'To-dos', width: 72, sortValue: r => r.work?.todos || null, render: r => workCell(r.work?.todos, r.work?.todos_overdue, 'to-dos') },
     { id: 'waiting', label: 'Waiting', width: 76, sortValue: r => r.work?.waiting || null, render: r => workCell(r.work?.waiting, r.work?.waiting_overdue, 'waiting on them') },
     { id: 'lives', label: 'Covered lives', width: 104, sortValue: r => r.covered_lives, render: r => (r.covered_lives != null ? <span style={numStyle}>{r.covered_lives.toLocaleString('en-US')}</span> : <Dim />) },

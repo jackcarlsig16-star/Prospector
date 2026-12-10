@@ -1,3 +1,4 @@
+import { pageViews7d } from '../../src/utils/visitorMetrics.js';
 import { MODELS, estimateCostUsd } from '../../src/config/models.js';
 import { cleanText, hasPii, packHasPii } from './scrubText.js';
 import { nbaOf, VERB_IDS } from './todayRank.js';
@@ -44,7 +45,7 @@ export function groundsFor({ row, person = null, visit = null, score = null, pin
   const c = row.company, name = c?.name || 'The company';
   if (visit && Number(visit.visits_7d) > 0) {
     const top = Array.isArray(visit.top_paths) && visit.top_paths[0] ? String(visit.top_paths[0].path || visit.top_paths[0]) : null;
-    add('visit', `${name} was on the site: ${n(Number(visit.visits_7d), 'visit')} in 7 days, last ${md(visit.last_visit || visit.seen_to || visit.pulled_on)}${top ? `; top page ${top}` : ''}`);
+    add('visit', `${name} was on the site: ${pageViews7d(Number(visit.visits_7d))}, last ${md(visit.last_visit || visit.seen_to || visit.pulled_on)}${top ? `; top page ${top}` : ''}`);
   }
   if (person) {
     const e = person.emails || {};

@@ -7,8 +7,10 @@ import { MICROSOFT_SCOPES, missingScopes, grantedScopes, refreshBody, canSendTea
 import * as sendModule from './send.js';
 import { sendTeamEmail, loadMembers, RECONNECT_NOTE, MAX_RECIPIENTS } from './send.js';
 import { laClock, dueSlots, tick, WEEKDAYS } from './scheduler.js';
-import { dayWindowFor, windowDays, laInstant, buildVisitorEmail, loadVisitorData, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, QUALIFIED_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
+import { dayWindowFor, windowDays, laInstant, buildVisitorEmail as buildMail, loadVisitorData as loadData, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, QUALIFIED_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
 import { DEFAULT_WEIGHTS } from '../intentScore.js';
+import { loadVisitorMetrics } from '../visitorMetrics.js';
+import { footnote, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG } from '../../../src/utils/visitorMetrics.js';
 import { missedSlots, MISSED_REASON, schedulerState } from './scheduler.js';
 import { EMAIL_CATCHUP_MIN, VISITOR_EMAIL_JOB } from './jobs.js';
 import { sendNow } from './settings.js';
@@ -289,7 +291,7 @@ test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-
   assert.deepEqual(mon.days, ['2026-10-30', '2026-10-31', '2026-11-01']);
   assert.equal(windowDays(mon), 'Fri Oct 30 – Sun Nov 1');
   assert.equal(windowDays(dayWindowFor('2027-03-15')), 'Fri Mar 12 – Sun Mar 14'); // the spring-forward weekend
-  const mk = (id, n, seen_from, seen_to, pulled_on = seen_to) => ({ id: `00000000-0000-4000-8000-00000000d0${id}`, business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, visits_7d: 1, unique_visitors_7d: 2, top_paths: [], intent_score: 50, priority: 'P3', matched_type: null, matched_id: null, pulled_on, seen_from, seen_to, created_at: `${pulled_on}T14:30:00Z`, updated_at: `${pulled_on}T14:30:00Z` });
+  const mk = (id, n, seen_from, seen_to, pulled_on = seen_to) => ({ id: `00000000-0000-4000-8000-00000000d0${id}`, business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, visits_7d: 1, unique_visitors_7d: 2, weekly: [{ week_start: '2026-10-16', count: 1 }, { week_start: '2026-10-23', count: 1 }], top_paths: [], intent_score: 50, priority: 'P3', matched_type: null, matched_id: null, pulled_on, seen_from, seen_to, created_at: `${pulled_on}T14:30:00Z`, updated_at: `${pulled_on}T14:30:00Z` });
   const s = sb({ web_visits: [
     mk('01', 1, '2026-10-30', '2026-11-02'), // Monday's 06:30 pull (Fri -> Mon): in, tagged Fri–Sun
     mk('02', 2, '2026-10-29', '2026-10-30'), // Friday's own pull (Thu -> Fri): out - Friday's email carried it
@@ -303,7 +305,7 @@ test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-
   const tue = await loadVisitorData(s, B, { window: dayWindowFor('2026-11-03'), members });
   assert.deepEqual(tue.map(r => [r.company, r.days, r.is_new]), [['Co 4', null, true]], 'a weekday row carries no day tag');
   const mail = buildVisitorEmail(rows, { date: '2026-11-02', window: mon, cumulative: await loadCumulative(s, B) });
-  assert.match(mail.text, /^HOMELOVER · WEBSITE VISITORS · FRI–SUN\nFri Oct 30 – Sun Nov 1 — 2 companies visited, 1 for the first time\nCompanies Apollo matched to visits on homelover\.com, Friday through Sunday, midnight to midnight PT\. Sent Mon 7:00 AM\./, 'v2 E1 / E2: the Monday eyebrow and the dated headline');
+  assert.match(mail.text, /^HOMELOVER · WEBSITE VISITORS · FRI–SUN\nFri Oct 30 – Sun Nov 1 — 2 companies visited, 1 for the first time\nCompanies Apollo matched to page views on homelover\.com, Friday through Sunday, midnight to midnight PT\. Sent Mon 7:00 AM\./, 'v2 E1 / E2: the Monday eyebrow and the dated headline');
   assert.match(mail.html, /HomeLover · Website visitors · Fri–Sun<\/div>/);
   assert.match(mail.html, /NEW<\/span> <span style="font-size:11px;color:#6B7480">· Sat<\/span>/, 'the day tag beside the tag pill');
   assert.match(mail.text, /NEW FRI–SUN\n1 company we had never seen on the site before\.[^\n]*\n1\. Co 3 \[NEW · Sat\]/);
@@ -313,14 +315,22 @@ test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-
   assert.deepEqual(await loadCumulative(sb({ web_visits: [] }), B), { companies: 0, since: null });
 });
 
-const co = (i, extra = {}) => ({ company: `Company ${String(i).padStart(2, '0')}`, type: null, id: null, score: 100 - i, band: i < 3 ? 'P1' : 'P3', visits: 2, visitors: 2, people: 0, buyers: 0, pages: 1, paths: ['/'], titles: [], top_page: '/', stage: null, owner: 'Unassigned', is_new: i % 2 === 0, ...extra });
+// FIX daily-visitor-email-accuracy-v1: a fixture company carries its figures the way loadVisitorData builds them
+// (views = page views this week, weeks = active weeks of 8, identified = identified people); the builder gets the
+// footnote and settings loadVisitorMetrics would hand it.
+const NOTE = footnote({ start: '2026-10-16', lastAdded: '2026-11-13' });
+const METRICS = { footnote: NOTE, settings: METRIC_DEFAULTS };
+const fig = ({ views = 2, weeks = 2, identified = 0, always_on = false } = {}) => ({ this_week: views, since_start: views * 4, start: '2026-10-16', active_weeks: weeks, weeks_total: 8, identified, always_on });
+const buildVisitorEmail = (rows, opts) => buildMail(rows, { metrics: METRICS, ...opts });
+const loadVisitorData = async (s, b, o) => loadData(s, b, { ...o, metrics: await loadVisitorMetrics(s, b) });
+const co = (i, { views, weeks, identified, always_on, ...extra } = {}) => ({ company: `Company ${String(i).padStart(2, '0')}`, type: null, id: null, score: 100 - i, band: i < 3 ? 'P1' : 'P3', figures: fig({ views, weeks, identified, always_on }), not_counted: null, buyers: 0, pages: 1, paths: ['/'], titles: [], top_page: '/', stage: null, owner: 'Unassigned', is_new: i % 2 === 0, ...extra });
 
 test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four stat tiles as two rows of 50 % cells; the intent line with outlined band pills and the in-Prospector split; nothing padded', () => {
   const cumulative = { companies: 283, since: '2026-10-20' };
   const big = buildVisitorEmail(Array.from({ length: 14 }, (_, i) => co(i)), { date: '2026-11-04', cumulative });
   assert.equal(big.subject, 'Website visitors · Tue Nov 3 — 7 new, 14 worth a look');
   assert.deepEqual([big.rows, big.new_rows, big.qualified, big.visited, big.new, big.returning, big.cumulative], [TOP_N, 7, 14, 14, 7, 7, 283]);
-  assert.match(big.text, /^HOMELOVER · WEBSITE VISITORS · YESTERDAY\nTue Nov 3 — 14 companies visited, 7 for the first time\nCompanies Apollo matched to visits on homelover\.com, midnight to midnight PT\. Sent Wed 7:00 AM\. Open the Map → https:\/\/[^\n]+\n\n14 visited · 7 new · 7 returning · 14 worth a look\nIntent of yesterday's 14: Hot 3 · Warm 0 · Cool 11 · Cold 0 · already in Prospector: 0 employers · 0 targets · 0 partners · 14 not yet\n/);
+  assert.match(big.text, /^HOMELOVER · WEBSITE VISITORS · YESTERDAY\nTue Nov 3 — 14 companies visited, 7 for the first time\nCompanies Apollo matched to page views on homelover\.com, midnight to midnight PT\. Sent Wed 7:00 AM\. Open the Map → https:\/\/[^\n]+\n\n14 visited · 7 new · 7 returning · 14 worth a look\nIntent of yesterday's 14: Hot 3 · Warm 0 · Cool 11 · Cold 0 · already in Prospector: 0 employers · 0 targets · 0 partners · 14 not yet\n/);
   const h = big.html;
   assert.match(h, /HomeLover · Website visitors · yesterday<\/div>\n<div[^>]*>Tue Nov 3 — 14 companies visited, 7 for the first time<\/div>/);
   assert.equal((h.match(/<td width="50%"/g) || []).length, 4, 'four tiles as 50 % cells');
@@ -328,34 +338,35 @@ test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four sta
   assert.match(h, />14<\/div><div[^>]*>visited<\/div><div[^>]*>companies on the site yesterday</);
   assert.match(h, /color:#FF9F57">7<\/div><div[^>]*>new<\/div><div[^>]*>never seen before</);
   assert.match(h, /color:#4FD1C5">7<\/div><div[^>]*>returning<\/div><div[^>]*>seen before, came back</);
-  assert.match(h, />14<\/div><div[^>]*>worth a look<\/div><div[^>]*>Warm or hotter, a named person, or 2\+ visitors or pages</);
+  assert.match(h, />14<\/div><div[^>]*>worth a look<\/div><div[^>]*>Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages</);
   for (const [b, w] of Object.entries(BAND_WORD)) assert.match(h, new RegExp(`border:1px solid #[0-9A-F]{6};color:#[0-9A-F]{6};[^"]*">${w} \\d+</span>`), `${b} outlined pill`);
   assert.ok(h.indexOf('>Hot 3<') < h.indexOf('>Warm 0<') && h.indexOf('>Warm 0<') < h.indexOf('>Cool 11<') && h.indexOf('>Cool 11<') < h.indexOf('>Cold 0<'));
   assert.match(h, /already in Prospector: 0 employers · 0 targets · 0 partners &nbsp;·&nbsp; 14 not yet/);
   assert.ok(!/<img|pixel|<style|<script/i.test(h));
-  assert.ok(!/act today|this week|today|tonight|tomorrow|watch|noise/i.test(big.text.replace(/Website visitors/g, '')), 'no time words');
+  assert.ok(!/act today|today|tonight|tomorrow|watch|noise/i.test(big.text.replace(/Website visitors/g, '')), 'no time words ("this week" is the page-view window, rulings 1530 R12)');
   const small = buildVisitorEmail(Array.from({ length: 10 }, (_, i) => co(i)), { date: '2026-11-04' });
   assert.deepEqual([small.rows, small.new_rows], [10, 5]);
   assert.match(small.text, /WORTH A LOOK YESTERDAY\nAll 10 qualified, ranked by intent\./);
   assert.ok(!/more qualified|Showing \d+ of/.test(small.text));
   const none = buildVisitorEmail([], { date: '2026-11-04' });
   assert.equal(none.subject, 'Website visitors · Tue Nov 3 — 0 new, 0 worth a look');
-  assert.match(none.text, /Tue Nov 3 — 0 companies visited, 0 for the first time\n[^\n]+\n\n0 visited · 0 new · 0 returning · 0 worth a look\nNo identified visitors yesterday — most traffic stays anonymous\.\n\nNEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, a named person, or 2\+ visitors or pages\)\.\n/, 'the three sections always render');
+  assert.match(none.text, /Tue Nov 3 — 0 companies visited, 0 for the first time\n[^\n]+\n\n0 visited · 0 new · 0 returning · 0 worth a look\nNo identified visitors yesterday — most traffic stays anonymous\.\n\nNEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\)\.\n/, 'the three sections always render');
   assert.match(none.html, /No identified visitors yesterday — most traffic stays anonymous\./);
   assert.ok(!/table-layout:fixed/.test(none.html), 'no data table on an empty day');
   assert.match(none.text, /\n—\nSent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails$/);
 });
 
-test('v2 E9 row format: line 1 = company link + NEW / RETURNING tag + the outlined intent pill; line 2 = visits · people · last 7 days · pages (/ reads "/ (home)") · n named: titles; In Prospector "Kind · Stage · ● owner" or "Not in Prospector · Add →"; no "0 people"', () => {
-  const one = buildVisitorEmail([co(0, { visits: 1, visitors: 3, people: 1, titles: ['VP People'], paths: ['/pricing', '/'], pages: 3, type: 'employer', id: 'e1', stage: 'proposal_pilot', owner: 'Casey', owner_color: '#C97626', touches: { count: 3, at: '2026-11-03T18:00:00Z', by: 'Casey', what: 'email' } })], { date: '2026-11-04' });
+test('v2 E9 row format: line 1 = company link + NEW / RETURNING tag + the outlined intent pill; line 2 = the visitorMetrics figures line · pages (/ reads "/ (home)") · titles; In Prospector "Kind · Stage · ● owner" or "Not in Prospector · Add →"; the always-on tag beside the intent', () => {
+  const one = buildVisitorEmail([co(0, { views: 1, weeks: 3, identified: 1, always_on: true, titles: ['VP People'], paths: ['/pricing', '/'], pages: 3, type: 'employer', id: 'e1', stage: 'proposal_pilot', owner: 'Casey', owner_color: '#C97626', touches: { count: 3, at: '2026-11-03T18:00:00Z', by: 'Casey', what: 'email' } })], { date: '2026-11-04' });
   assert.equal(one.subject, 'Website visitors · Tue Nov 3 — 1 new, 1 worth a look');
   assert.match(one.text, /1 visited · 1 new · 0 returning · 1 worth a look\nIntent of yesterday's 1: Hot 1 · Warm 0 · Cool 0 · Cold 0 · already in Prospector: 1 employer · 0 targets · 0 partners · 0 not yet/);
-  assert.match(one.text, /1\. Company 00 \[NEW\] — Hot 100 · Employer · Proposal pilot · Casey · Touches 3 · last Nov 3 email · Casey\n   1 visit · 3 people · last 7 days · pages: \/pricing, \/ \(home\) \+1 · 1 named: VP People\n   https:\/\/[^\n]+open=employer-e1/);
-  assert.match(one.html, /open=employer-e1"[^>]*>Company 00<\/a><span style="[^"]*background:#FF9F57;color:#0B0D10;[^"]*">NEW<\/span><\/div><div[^>]*>1 visit · 3 people · last 7 days · pages: \/pricing, \/ \(home\) \+1 · 1 named: VP People<\/div>/);
-  assert.match(one.html, /border:1px solid #FF9F57;color:#FF9F57;[^"]*">Hot 100<\/span>/);
+  assert.match(one.text, /1\. Company 00 \[NEW\] — Hot 100 · always-on · no decision maker identified · Employer · Proposal pilot · Casey · Touches 3 · last Nov 3 email · Casey\n   Page views: 1 this week · 4 since Oct 16 · active 3 of 8 weeks · identified people: 1 · pages: \/pricing, \/ \(home\) \+1 · titles: VP People\n   https:\/\/[^\n]+open=employer-e1/);
+  assert.match(one.html, /open=employer-e1"[^>]*>Company 00<\/a><span style="[^"]*background:#FF9F57;color:#0B0D10;[^"]*">NEW<\/span><\/div><div[^>]*>Page views: 1 this week · 4 since Oct 16 · active 3 of 8 weeks · identified people: 1 · pages: \/pricing, \/ \(home\) \+1 · titles: VP People<\/div>/);
+  assert.match(one.html, /border:1px solid #FF9F57;color:#FF9F57;[^"]*">Hot 100<\/span><div[^>]*>always-on · no decision maker identified<\/div>/);
+  assert.equal(ALWAYS_ON_TAG, 'always-on · no decision maker identified');
   assert.match(one.html, /Employer · Proposal pilot · <span style="white-space:nowrap"><span style="[^"]*background:#C97626;[^"]*"><\/span>Casey<\/span>/);
   assert.match(one.html, />3 · last Nov 3 email · Casey<\/td>/);
-  const two = buildVisitorEmail([co(1, { is_new: false, type: 'target', id: 't1', stage: 'researching', owner: 'Unassigned', owner_color: null }), co(2, { visitors: 0, people: 0 })], { date: '2026-11-04' });
+  const two = buildVisitorEmail([co(1, { is_new: false, type: 'target', id: 't1', stage: 'researching', owner: 'Unassigned', owner_color: null }), co(2, { weeks: 0 })], { date: '2026-11-04' });
   assert.match(two.html, /background:#4FD1C5;color:#0B0D10;[^"]*">RETURNING<\/span>/);
   assert.match(two.html, /Target · Researching · <span style="white-space:nowrap"><span style="[^"]*background:#94A3B8;[^"]*"><\/span>Unassigned<\/span>/, 'a record without an owner: the grey dot');
   assert.match(two.html, /<span style="color:#A8B2C0">Not in Prospector<\/span> · <a href="[^"]*channel=website_visit"[^>]*>Add →<\/a>/);
@@ -368,21 +379,39 @@ test('v2 E9 row format: line 1 = company link + NEW / RETURNING tag + the outlin
   // FIX url-params-on-business: built for a workspace, a row's link names it, so it opens there.
   const inB = buildVisitorEmail([co(3, { company_key: 'acme' }), co(4, { type: 'employer', id: 'e1' })], { date: '2026-11-04', businessId: B });
   assert.ok(inB.html.includes(`visitors=acme&amp;business=${B}"`) && inB.html.includes(`open=employer-e1&amp;business=${B}"`) && inB.text.includes(`visitors=acme&business=${B}`));
-  assert.match(two.text, /2\. Company 02 \[NEW\] — Hot 98 · Not in Prospector · Add → https:[^\n]+channel=website_visit · Touches None yet\n   2 visits · last 7 days · pages: \/ \(home\)\n/);
-  assert.ok(!/0 people|0 person|0 named/.test(two.text + two.html));
+  assert.match(two.text, /2\. Company 02 \[NEW\] — Hot 98 · Not in Prospector · Add → https:[^\n]+channel=website_visit · Touches None yet\n   Page views: 2 this week · 8 since Oct 16 · active 0 of 8 weeks · identified people: 0 · pages: \/ \(home\)\n/);
+  assert.ok(!/always-on/.test(two.text + two.html), 'no tag without the stored flag');
+  for (const m of [one, two]) for (const part of [m.text, m.html.replace(/<[^>]+>/g, ' ')]) assert.ok(!/\bpeople\b/i.test(part.replace(NOTE, '').replace(/identified people|VP People/gi, '')), 'the word people only as "identified people" and in the footnote');
 });
 
-test('v2 E8 / V3: "How to read this" - four lines, the band thresholds read from the ranked book (the scores route\'s weights, never constants here), the anonymous line with the cumulative count, the footer with the recipients link; html and text', () => {
+test('v2 E8 / V3: "How to read this" - the glossary, the band thresholds read from the ranked book (the scores route\'s weights, never constants here), the anonymous line with the cumulative count, the footer with the recipients link; html and text', () => {
   const overall = { rows: [], total: 0, prev_day: null, thresholds: { P1: 70, P2: 45, P3: 20 } };
   const m = buildVisitorEmail([co(0)], { date: '2026-11-04', overall, cumulative: { companies: 283, since: '2026-10-20' } });
-  assert.match(m.text, /\nHOW TO READ THIS\nNEW \/ RETURNING — whether we had seen the company on the site before yesterday\.\nVisits · people — Apollo's rolling 7-day counts, not just yesterday\. Pages — the paths Apollo reported on this pull\.\nIntent — the Map's score, 0–100: Hot ≥ 70 · Warm 45–69 · Cool 20–44 · Cold < 20\.\nIn Prospector — the record type and stage, or "Not in Prospector" with an Add link\.\nMost visitors stay anonymous; Apollo names a company only when it can match the traffic\. 283 companies identified since Oct 20\.\n\n—\nSent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails$/);
-  assert.match(m.html, /How to read this<\/div>\n<div[^>]*><b style="color:#C9D0D9">NEW \/ RETURNING<\/b> — whether we had seen the company on the site before yesterday\.<br><b[^>]*>Visits · people<\/b> — Apollo&#39;s rolling 7-day counts, not just yesterday\. Pages — the paths Apollo reported on this pull\.<br><b[^>]*>Intent<\/b> — the Map&#39;s score, 0–100: Hot ≥ 70 · Warm 45–69 · Cool 20–44 · Cold &lt; 20\.<br><b[^>]*>In Prospector<\/b> — the record type and stage, or &quot;Not in Prospector&quot; with an Add link\.<br>Most visitors stay anonymous; Apollo names a company only when it can match the traffic\. 283 companies identified since Oct 20\.<\/div>/);
+  const read = [
+    'HOW TO READ THIS', 'NEW / RETURNING — whether we had seen the company on the site before yesterday.',
+    'Page view — one page loaded on our site.',
+    'Visiting company — a US employer Apollo matched to at least one page view. Partners, companies outside the US and our own or contractor traffic are left out.',
+    'Active week — a week (Apollo’s, starting Friday) in which a company had at least one page view.',
+    'Identified person — someone Apollo can name; the only Apollo number that counts individuals.',
+    'Always-on — a page view in every week since tracking began and no decision maker identified yet: the next task is to find the buyer.',
+    'Pages — the paths Apollo reported on this pull.',
+    'Intent — the Map\'s score, 0–100: Hot ≥ 70 · Warm 45–69 · Cool 20–44 · Cold < 20.',
+    'In Prospector — the record type and stage, or "Not in Prospector" with an Add link.',
+    'Most visitors stay anonymous; Apollo names a company only when it can match the traffic. 283 companies identified since Oct 20.',
+    '', NOTE, '', '—', 'Sent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails',
+  ].join('\n');
+  assert.ok(m.text.endsWith(read), 'the five-term glossary (Visit is defined, never printed), then the footnote once, then the footer');
+  assert.equal(NOTE, 'Page views, not people. Apollo matches visits to a company by its network and can’t count individuals unless it identifies them. Tracking started Oct 16. Identified people are the ones on our Apollo visitor list (last added Nov 13); Apollo may know more.');
+  assert.equal(m.text.split(NOTE).length, 2, 'the footnote prints once');
+  assert.match(m.html, /How to read this<\/div>\n<div[^>]*><b style="color:#C9D0D9">NEW \/ RETURNING<\/b> — whether we had seen the company on the site before yesterday\.<br><b[^>]*>Page view<\/b> — one page loaded on our site\.<br>/);
+  assert.ok(m.html.includes(`${esc(NOTE)}</div>`) && m.html.split(esc(NOTE)).length === 2, 'the footnote once in the html');
+  assert.ok(!/Visits · people|rolling 7-day counts/.test(m.text + m.html));
   assert.ok(m.html.includes(`Sent by Prospector to the HomeLover team · <a href="${esc(SETTINGS_URL)}" style="color:#AFC0FF;text-decoration:none">manage recipients</a> · Sales › Settings › Team emails`), 'the recipients link');
   assert.equal(thresholdWords(DEFAULT_WEIGHTS.thresholds), 'Hot ≥ 60 · Warm 40–59 · Cool 15–39 · Cold < 15');
   const plain = buildVisitorEmail([co(0)], { date: '2026-11-04' });
   assert.match(plain.text, /Intent — the Map's score, 0–100: Hot ≥ 60 · Warm 40–59 · Cool 15–39 · Cold < 15\./, 'no book = the scores route\'s defaults');
-  assert.match(plain.text, /match the traffic\.\n\n—\n/, 'no cumulative = no count sentence');
-  assert.equal(QUALIFIED_WORDS, 'Warm or hotter, a named person, or 2+ visitors or pages');
+  assert.match(plain.text, /match the traffic\.\n\nPage views, not people\./, 'no cumulative = no count sentence');
+  assert.equal(QUALIFIED_WORDS, 'Warm or hotter, an identified person, 2+ active weeks, or 2+ pages');
   assert.equal(FOOTER_WORDS, 'Sent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails');
 });
 
@@ -437,7 +466,7 @@ test('the visitor email body carries titles only - no person names, emails or ph
     web_visits: [visit],
     sales_people: [{ id: 'p1', business_id: B, visit_id: visit.id, name: 'Jordan Visitorperson', title: 'VP People', archived_at: null }, { id: 'p2', business_id: B, visit_id: visit.id, name: 'Sam Otherperson', title: 'Benefits Lead 312-555-0199', archived_at: null }],
     sales_opportunities: [{ id: visit.matched_id, business_id: B, organization: 'Acme Health', stage: 'contacted', owner_user_id: U.m1, client_status: null }],
-    sales_company_scores: [{ business_id: B, company_type: 'employer', company_id: visit.matched_id, score: 74, band: 'P1' }],
+    sales_company_scores: [{ business_id: B, company_type: 'employer', company_id: visit.matched_id, score: 74, band: 'P1', duplicate_of: null, components: { meta: { name: 'Acme Health' } }, qual_tier: 'B', qual_points: 4, qual_parts: { company_key: 'acme', people: { count: 2 }, repeat: { weeks: 1 } }, qual_reason: null, qual_always_on: false }],
   });
   const members = await loadMembers(s, B);
   const rows = await loadVisitorData(s, B, { window: dayWindowFor('2026-11-04'), members });
@@ -591,6 +620,7 @@ test('rulings (4): on a cron day (no page load) the 06:30 job pulls visitors AND
     if (seen.people.length) return { status: 200, body: { ran: false, reason: 'Visitor people already pulled today' } };
     seen.people.push(a.userId);
     sb_.db.sales_people.push({ id: 'pp1', business_id: B, visit_id: visit.id, name: 'Lee Personname', title: 'Head of Total Rewards', archived_at: null });
+    (sb_.db.sales_visit_qualifications ||= []).push({ business_id: B, company_key: 'globex', company_name: 'Globex Benefits', qual_tier: 'C', qual_points: 2, qual_parts: { people: { count: 1 }, repeat: { weeks: 1 } }, qual_reason: null, qual_always_on: false, archived_at: null });
     return { status: 200, body: { ran: true, calls: 3, credits: 0, counts: { people_added: 1 } } };
   };
   const g = graph();
@@ -611,7 +641,7 @@ test('rulings (4): on a cron day (no page load) the 06:30 job pulls visitors AND
   assert.deepEqual(seen.pull, ['cron', 'cron']);
   const body = Buffer.from(g.calls[0].mime.split('\r\n\r\n')[2].split('\r\n--')[0].replace(/\r\n/g, ''), 'base64').toString('utf8');
   assert.match(body, /Globex Benefits/);
-  assert.match(body, /3 visits · 2 people · last 7 days · pages: \/employers · 1 named: Head of Total Rewards/);
+  assert.match(body, /Page views: 3 this week · 0 since Oct 16 · active 0 of 3 weeks · identified people: 1 · pages: \/employers · titles: Head of Total Rewards/);
   assert.ok(!/Lee|Personname/.test(body));
   const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   assert.match(server, /people: people\.runVisitorPeoplePull/);
@@ -633,7 +663,7 @@ test('v2 E5-E7: three lists in order - New yesterday (A0) · Worth a look yester
   assert.match(h, /New yesterday<span style="[^"]*background:#FF9F57;[^"]*">NEW<\/span>/);
   assert.match(h, /Worth a look yesterday<span style="[^"]*background:#4FD1C5;[^"]*">RETURNING<\/span>/);
   assert.match(h, /2 companies we had never seen on the site before\. 1 already in Prospector — Add puts the rest on the Map as targets\./);
-  assert.match(h, /All 3 qualified, ranked by intent\. Qualified = Warm or hotter, a named person, or 2\+ visitors or pages\./);
+  assert.match(h, /All 3 qualified, ranked by intent\. Qualified = Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\./);
   assert.match(h, /All 435 ranked companies in the Map&#39;s order, not just yesterday&#39;s visitors\. ▲ ▼ = score change since the last email\./);
   assert.equal((h.match(/Ranked 03/g) || []).length, 3, 'in all three lists');
   assert.match(h, /color:#3DD68C">▲ 85→90</); assert.match(h, /color:#FF7878">▼ 94→89</); assert.match(h, /color:#6B7480">—</); assert.match(h, /color:#6B7480">new</);
@@ -761,42 +791,43 @@ test('V2 / V1 job: "Send a test to me only" and the 07:00 job both carry list B;
 // ---- follow-up addition: list A gates, rank, why, never padded; Send to team now (check / again / manual) -----------
 import { qualifies, detailOf, rankVisitors } from './visitorEmail.js';
 
-test('gates: a named person, 2+ pages, 2+ visitors, or Warm+ each qualify alone; a bare visit does not', () => {
-  const bare = { people: 0, pages: 1, visitors: 1, band: 'P3' };
-  assert.equal(qualifies(bare), false);
-  assert.equal(qualifies({ ...bare, people: 1 }), true, 'named person');
-  assert.equal(qualifies({ ...bare, pages: 2 }), true, '2 pages');
-  assert.equal(qualifies({ ...bare, visitors: 2 }), true, '2 visitors');
-  assert.equal(qualifies({ ...bare, band: 'P2' }), true, 'Warm');
-  assert.equal(qualifies({ ...bare, band: 'P1' }), true, 'Hot');
-  assert.equal(qualifies({ ...bare, band: 'P4', pages: 0, visitors: 0 }), false, 'Cold, nothing else');
+test('gates: an identified person, 2+ pages, 2+ active weeks, or Warm+ each qualify alone; one page view in one week does not (rulings 1700 choice 9: page views alone never qualify)', () => {
+  const bare = (over = {}, f = {}) => ({ figures: fig({ views: 1, weeks: 1, ...f }), pages: 1, band: 'P3', ...over });
+  assert.equal(qualifies(bare()), false);
+  assert.equal(qualifies(bare({}, { identified: 1 })), true, 'identified person');
+  assert.equal(qualifies(bare({ pages: 2 })), true, '2 pages');
+  assert.equal(qualifies(bare({}, { weeks: 2 })), true, '2 active weeks');
+  assert.equal(qualifies(bare({}, { views: 400 })), false, 'many page views in one week is not a reason');
+  assert.equal(qualifies(bare({ band: 'P2' })), true, 'Warm');
+  assert.equal(qualifies(bare({ band: 'P1' })), true, 'Hot');
+  assert.equal(qualifies(bare({ band: 'P4', pages: 0 }, { weeks: 0 })), false, 'Cold, nothing else');
 });
 
-test('v2 V1 rank: score desc, then unique visitors, then pages, then the name; line 2 reads "2 visits · 3 people · last 7 days · pages: /pricing, / (home) +2 · 2 named: VP HR, Analyst"', () => {
+test('v2 V1 rank: score desc, then page views this week, then pages, then the name; line 2 reads "Page views: 2 this week · 8 since Oct 16 · active 3 of 8 weeks · identified people: 2 · pages: /pricing, / (home) +2 · titles: VP HR, Analyst"', () => {
   const rows = [
-    co(0, { company: 'Score only', score: 99, visitors: 1, pages: 1 }),
-    co(1, { company: 'Pages', score: 10, visitors: 1, pages: 5 }),
-    co(2, { company: 'Visitors', score: 10, visitors: 3, pages: 1 }),
-    co(3, { company: 'Buyer', score: 5, buyers: 1, people: 2, visitors: 3, pages: 4, paths: ['/pricing', '/'], titles: ['VP HR', 'Analyst'] }),
-    co(4, { company: 'Also 10', score: 10, visitors: 3, pages: 1 }),
+    co(0, { company: 'Score only', score: 99, views: 1, pages: 1 }),
+    co(1, { company: 'Pages', score: 10, views: 1, pages: 5 }),
+    co(2, { company: 'Views', score: 10, views: 3, pages: 1 }),
+    co(3, { company: 'Buyer', score: 5, buyers: 1, identified: 2, weeks: 3, pages: 4, paths: ['/pricing', '/'], titles: ['VP HR', 'Analyst'] }),
+    co(4, { company: 'Also 10', score: 10, views: 3, pages: 1 }),
   ];
-  assert.deepEqual(rankVisitors(rows).map(r => r.company), ['Score only', 'Also 10', 'Visitors', 'Pages', 'Buyer']);
-  assert.equal(detailOf(rows[3]), '2 visits · 3 people · last 7 days · pages: /pricing, / (home) +2 · 2 named: VP HR, Analyst');
-  assert.equal(detailOf(co(9, { visitors: 0, people: 0, pages: 0, paths: [] })), '2 visits · last 7 days');
+  assert.deepEqual(rankVisitors(rows).map(r => r.company), ['Score only', 'Also 10', 'Views', 'Pages', 'Buyer']);
+  assert.equal(detailOf(rows[3]), 'Page views: 2 this week · 8 since Oct 16 · active 3 of 8 weeks · identified people: 2 · pages: /pricing, / (home) +2 · titles: VP HR, Analyst');
+  assert.equal(detailOf(co(9, { weeks: 0, pages: 0, paths: [] })), 'Page views: 2 this week · 8 since Oct 16 · active 0 of 8 weeks · identified people: 0', 'identified people always prints, 0 included, with the footnote below');
 });
 
 test('v2 never padded: 4 qualify of 14 visited -> 4 rows in A under "All 4 qualified", "10 not qualified · all 14 on the Map →"; A0 caps at 10 with "Showing 10 of 14"; 0 qualify says why; the subject counts', () => {
-  const rows = Array.from({ length: 14 }, (_, i) => co(i, { visitors: 1, pages: 1, band: i < 4 ? 'P2' : 'P3', people: 0 }));
+  const rows = Array.from({ length: 14 }, (_, i) => co(i, { weeks: 1, pages: 1, band: i < 4 ? 'P2' : 'P3', identified: 0 }));
   const m = buildVisitorEmail(rows, { date: '2026-11-04' });
   assert.deepEqual([m.rows, m.new_rows, m.qualified, m.visited, m.more, m.new, m.returning], [4, 7, 4, 14, 0, 7, 7]);
   assert.equal(m.subject, 'Website visitors · Tue Nov 3 — 7 new, 4 worth a look');
-  assert.match(m.text, /WORTH A LOOK YESTERDAY\nAll 4 qualified, ranked by intent\. Qualified = Warm or hotter, a named person, or 2\+ visitors or pages\.\n1\. /);
+  assert.match(m.text, /WORTH A LOOK YESTERDAY\nAll 4 qualified, ranked by intent\. Qualified = Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\.\n1\. /);
   assert.match(m.text, /\n10 not qualified · all 14 on the Map → https:/);
   assert.match(m.html, /<div[^>]*>10 not qualified · <a href="[^"]*view=priorities"[^>]*>all 14 on the Map →<\/a><\/div>/);
   assert.equal((m.text.match(/^\d+\. /gm) || []).length, 7 + 4);
   const none = buildVisitorEmail(rows.map(r => ({ ...r, band: 'P4' })), { date: '2026-11-04' });
   assert.deepEqual([none.rows, none.qualified, none.visited], [0, 0, 14]);
-  assert.match(none.text, /WORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, a named person, or 2\+ visitors or pages\)\.\n14 not qualified · all 14 on the Map →/);
+  assert.match(none.text, /WORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\)\.\n14 not qualified · all 14 on the Map →/);
   assert.match(none.html, /No company qualified yesterday/);
   assert.equal((none.text.match(/^\d+\. /gm) || []).length, 7, 'A0 still lists the new');
   const many = buildVisitorEmail(Array.from({ length: 14 }, (_, i) => co(i, { is_new: true })), { date: '2026-11-04' });
@@ -809,15 +840,18 @@ test('loader: pages = top_paths length, buyers from sales_settings.buyer_titles 
   const visit = (n, extra) => ({ id: `00000000-0000-4000-8000-00000000f00${n}`, business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, visits_7d: 2, unique_visitors_7d: 1, top_paths: [{ path: '/pricing' }, { path: '/about' }, { path: '/jobs' }], intent_score: 40, priority: 'P3', matched_type: null, matched_id: null, pulled_on: '2026-11-04', seen_from: '2026-11-03', seen_to: '2026-11-04', created_at: '2026-11-04T10:00:00Z', updated_at: '2026-11-04T10:00:00Z', ...extra });
   const s = sb({
     sales_settings: [{ business_id: B, buyer_titles: ['hr', 'benefits'] }],
-    web_visits: [visit(1), visit(2, { top_paths: [], unique_visitors_7d: 1 })],
+    web_visits: [visit(1, { first_visit: '2026-10-20', last_visit: '2026-11-03', weekly: [{ week_start: '2026-10-16', count: 3 }, { week_start: '2026-10-23', count: 0 }, { week_start: '2026-10-30', count: 2 }] }), visit(2, { top_paths: [], unique_visitors_7d: 1 })],
+    sales_visit_qualifications: [{ business_id: B, company_key: 'k1', company_name: 'Co 1', qual_tier: 'C', qual_points: 3, qual_parts: { people: { count: 2 }, repeat: { weeks: 2 } }, qual_reason: null, qual_always_on: true, archived_at: null }],
     sales_people: [{ id: 'p1', business_id: B, visit_id: '00000000-0000-4000-8000-00000000f001', name: 'Jordan Visitorperson', title: 'Analyst', archived_at: null }, { id: 'p2', business_id: B, visit_id: '00000000-0000-4000-8000-00000000f001', name: 'Sam Otherperson', title: 'VP HR', archived_at: null }],
   });
   const rows = await loadVisitorData(s, B, { window: dayWindowFor('2026-11-04'), members: await loadMembers(s, B) });
   const by = Object.fromEntries(rows.map(r => [r.company, r]));
-  assert.deepEqual([by['Co 1'].pages, by['Co 1'].people, by['Co 1'].buyers, by['Co 1'].titles], [3, 2, 1, ['VP HR', 'Analyst']]);
+  assert.deepEqual([by['Co 1'].pages, by['Co 1'].buyers, by['Co 1'].titles], [3, 1, ['VP HR', 'Analyst']]);
+  assert.deepEqual(by['Co 1'].figures, { this_week: 2, since_start: 5, start: '2026-10-16', active_weeks: 2, weeks_total: 3, identified: 2, always_on: true }, 'the figures are visitorMetrics’ (identified people + always-on = the stored qualification)');
+  assert.equal(by['Co 2'].figures.identified, 0);
   assert.deepEqual(by['Co 1'].paths, ['/pricing', '/about']);
-  assert.equal(detailOf(by['Co 1']), '2 visits · 1 person · last 7 days · pages: /pricing, /about +1 · 2 named: VP HR, Analyst');
-  assert.deepEqual([by['Co 2'].pages, by['Co 2'].people, qualifies(by['Co 2'])], [0, 0, false]);
+  assert.equal(detailOf(by['Co 1']), 'Page views: 2 this week · 5 since Oct 16 · active 2 of 3 weeks · identified people: 2 · pages: /pricing, /about +1 · titles: VP HR, Analyst');
+  assert.deepEqual([by['Co 2'].pages, by['Co 2'].figures.identified, qualifies(by['Co 2'])], [0, 0, false]);
   const mail = buildVisitorEmail(rows, { date: '2026-11-04' });
   assert.deepEqual([mail.rows, mail.qualified, mail.visited], [1, 1, 2]);
   assert.ok(!/Jordan|Visitorperson|Otherperson|Sam |@/.test(mail.html + mail.text));
@@ -851,7 +885,7 @@ test('Send to team now: check answers sent_today without sending; again = owner 
 
 // ---- FIX visitor-email-v2 ----------------------------------------------------------------------------------------------
 test('v2: the Nov 5 fixture (25 visited, 9 new, 16 qualified, Hilton on top) reads the E10 subject word for word; the data tables carry % widths only, no <style> / <script> / <img>, no "@"', () => {
-  const rows = Array.from({ length: 25 }, (_, i) => co(i, { is_new: i < 9, visitors: i < 16 ? 2 : 1, pages: 1, band: i < 2 ? 'P1' : i < 23 ? 'P3' : 'P4', score: i < 2 ? 70 - i : 30 - i, ...(i === 9 ? { company: 'Hilton', type: 'employer', id: 'e1', stage: 'contacted', owner: 'Cyrus', owner_color: '#C97626' } : {}) }));
+  const rows = Array.from({ length: 25 }, (_, i) => co(i, { is_new: i < 9, weeks: i < 16 ? 2 : 1, pages: 1, band: i < 2 ? 'P1' : i < 23 ? 'P3' : 'P4', score: i < 2 ? 70 - i : 30 - i, ...(i === 9 ? { company: 'Hilton', type: 'employer', id: 'e1', stage: 'contacted', owner: 'Cyrus', owner_color: '#C97626' } : {}) }));
   const overall = { rows: [{ ...bookRow(0), company: 'Hilton', score: 78, band: 'P1', trend: 'up', prev_score: 76 }, bookRow(1)], total: 401, prev_day: '2026-11-05', thresholds: DEFAULT_WEIGHTS.thresholds };
   const m = buildVisitorEmail(rows, { date: '2026-11-06', overall, cumulative: { companies: 283, since: '2026-10-20' } });
   assert.equal(m.subject, 'Website visitors · Thu Nov 5 — 9 new, 16 worth a look, top: Hilton');
@@ -965,8 +999,8 @@ test('T3: the 7-window strip - the LAST 7 of the trend route\'s windows as one t
   assert.ok(strip.html.includes(`href="${esc(TREND_URL)}"`) && strip.html.includes('30-day graph →'));
   assert.ok(TREND_URL.endsWith('&channel=website_visit&visitors=1'));
   assert.ok(!/<img|<svg|<style|<script/i.test(strip.html));
-  assert.match(strip.text, /^COMPANIES IDENTIFIED · LAST 7 PULL WINDOWS\nDay 22 · 20 companies \(10 new\) · 40 7-day visits\n/);
-  assert.match(strip.text, /Day 28 · 39 companies \(19 new\) · 79 7-day visits\nCompanies identified per day · new \/ returning · 30-day graph → https:/);
+  assert.match(strip.text, /^COMPANIES IDENTIFIED · LAST 7 PULL WINDOWS\nDay 22 · 20 companies \(10 new\) · 40 page views, this week\n/);
+  assert.match(strip.text, /Day 28 · 39 companies \(19 new\) · 79 page views, this week\nCompanies identified per day · new \/ returning · 30-day graph → https:/);
   assert.ok(strip.html.includes('Companies identified per day · new / returning ·') && (strip.html.match(/30-day graph →/g) || []).length === 1, 'E1: the caption, the link once');
   assert.equal(trendStrip(null), null);
   assert.equal(trendStrip({ windows: [] }), null);
@@ -985,7 +1019,7 @@ test('T3: the 7-window strip - the LAST 7 of the trend route\'s windows as one t
   const r = await visitorEmailJob(s, B, { now: NOW, pull: null, deps: g.deps, test: true });
   assert.deepEqual([r.status, r.strip], ['sent', 1]);
   const text = Buffer.from(g.calls[0].mime.split('\r\n\r\n')[2].split('\r\n--')[0].replace(/\r\n/g, ''), 'base64').toString('utf8');
-  assert.match(text, /COMPANIES IDENTIFIED · LAST 1 PULL WINDOWS\nMon Nov 2 · 1 company \(1 new\) · 3 7-day visits/);
+  assert.match(text, /COMPANIES IDENTIFIED · LAST 1 PULL WINDOWS\nMon Nov 2 · 1 company \(1 new\) · 3 page views, this week/);
   assert.ok(!/@/.test(m.html + m.text));
 });
 
@@ -1057,7 +1091,10 @@ test('email-funnel-v1 F4: the three tables from the funnel route body - steps wi
 });
 
 test('FIX email-simplify-v1 E2: funnel_tables - off in the state by default, the owner alone flips it, a non-boolean is refused, the switch sends nothing; the test route reply carries strip, funnel and the subject, no address', async () => {
-  const s = sb({ web_visits: [{ id: '00000000-0000-4000-8000-00000000e021', business_id: B, company_key: 'k1', company_name: 'Co 1', visits_7d: 3, unique_visitors_7d: 1, top_paths: [], intent_score: 20, priority: 'P3', matched_type: null, matched_id: null, pulled_on: '2026-11-03', seen_from: '2026-11-02', seen_to: '2026-11-03' }] });
+  // The test send runs on the real clock (sendTest passes no now), so the row is dated off today: a fixed November date
+  // fell out of the strip's 30-day window on Dec 3 and the strip count went to 0.
+  const day = n => new Date(Date.parse(`${laClock(Date.now()).date}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const s = sb({ web_visits: [{ id: '00000000-0000-4000-8000-00000000e021', business_id: B, company_key: 'k1', company_name: 'Co 1', visits_7d: 3, unique_visitors_7d: 1, top_paths: [], intent_score: 20, priority: 'P3', matched_type: null, matched_id: null, pulled_on: day(-1), seen_from: day(-2), seen_to: day(-1) }] });
   const g = graph();
   const own = { businessId: B, userId: U.owner, isOwner: true, grantOf: async () => SENDS };
   assert.equal((await teamEmailState(s, B, U.owner, { isOwner: true, grantOf: own.grantOf })).body.funnel_tables, false);

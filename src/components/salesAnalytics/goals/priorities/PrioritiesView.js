@@ -1,3 +1,4 @@
+import VisitorMetricsNote from '../VisitorMetricsNote';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SA } from '../../theme';
@@ -313,6 +314,7 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
           {toast.text}
           {toast.undo && <Button variant="tertiary" style={{ fontWeight: 600 }} onClick={async () => { const u = toast.undo; setToast(null); try { await u(); } catch (e) { setToast({ text: e.message }); } }}>Undo</Button>}
         </div>, overlayRoot)}
+      <VisitorMetricsNote businessId={businessId} />
     </section>
   );
 }

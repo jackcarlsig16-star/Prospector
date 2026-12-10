@@ -26,7 +26,7 @@ const seed = (extra = {}) => ({
     visit('Harbor Lane', '2026-10-20', { first_visit: '2026-10-16', last_visit: '2026-10-20', priority: 'P1', priority_rule: 'Matched partner visited', matched_type: 'partner', matched_id: P.harbor, visits_7d: 3, unique_visitors_7d: 2 }),
     visit('Brightmill Foods', '2026-10-20', { priority: 'P1', priority_rule: 'Matched employer visited', matched_type: 'employer', matched_id: O.brightmill }),
     visit('Quarry Labs', '2026-10-20', { priority: 'P1', priority_rule: 'Upside-owned target visited', matched_type: 'target', matched_id: T.quarry }),
-    visit('Nimbus Freight', '2026-10-20', { us_500: true, priority: 'P2', priority_rule: 'US 500+ with 2+ visits in 7 days or 2+ unique visitors (Apollo)', visits_7d: 2, top_paths: [{ path: '/for-employees', visits: 2 }] }),
+    visit('Nimbus Freight', '2026-10-20', { us_500: true, priority: 'P2', priority_rule: 'US 500+ with 2+ page views in 7 days or 2+ since tracking began (Apollo)', visits_7d: 2, top_paths: [{ path: '/for-employees', visits: 2 }] }),
     visit('Sizeless Co', '2026-10-20', { visits_7d: 6 }),
     visit('Portal User Inc', '2026-10-20', { priority: 'P4', priority_rule: 'Only /auth, /help, /privacy or /terms - may already be a user', noise_reason: 'Only /auth, /help, /privacy or /terms - may already be a user', maybe_user: true, top_paths: [{ path: '/auth', visits: 1 }] }),
     visit('Vendor Co', '2026-10-20', { priority: 'P3' }),
@@ -55,7 +55,7 @@ test('report: one row per company over 7 LA days, latest priority, merged visit 
   assert.equal(r.since, '2026-10-14');
   assert.deepEqual(r.rows.map(x => x.company_name).sort(), ['Brightmill Foods', 'Harbor Lane', 'Nimbus Freight', 'Portal User Inc', 'Quarry Labs', 'Sizeless Co', 'Vendor Co']);
   const harbor = byName(r, 'Harbor Lane');
-  assert.deepEqual([harbor.first_visit, harbor.last_visit, harbor.visits_7d, harbor.unique_visitors_apollo], ['2026-10-14', '2026-10-20', 3, 2]);
+  assert.deepEqual([harbor.first_visit, harbor.last_visit, harbor.visits_7d, harbor.page_views_total], ['2026-10-14', '2026-10-20', 3, 2]);
   assert.equal(harbor.type, 'Partner · Benefits brokers');
   assert.deepEqual([harbor.match.label, harbor.match.record_id, harbor.match.upside], ['Partner', 'HLU-0007', true]);
   assert.equal(harbor.next_action, 'To-do created from Signals');
@@ -92,7 +92,7 @@ test('export: P4 left out by default, Upside first, labeled Apollo uniques, no "
   const ws = wb.getWorksheet('Website visitors');
   const header = ws.getRow(1).values.slice(1);
   assert.deepEqual(header, EXPORT_COLUMNS.map(c => c.header));
-  assert.ok(header.includes('Unique visitors (Apollo)'));
+  assert.ok(header.includes('Page views (Apollo)'));
   const companies = [];
   ws.eachRow((row, n) => { if (n > 1 && /^P\d$/.test(row.getCell(1).value)) companies.push(row.getCell(2).value); });
   assert.deepEqual(companies.slice(0, 2), ['Harbor Lane', 'Quarry Labs'], 'Upside-owned and joint first');

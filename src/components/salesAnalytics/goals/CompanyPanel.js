@@ -37,6 +37,8 @@ import { OwnerMenu } from './FlowSheets';
 import { NextStepCard, CameFromCard } from './FlowCards';
 import { primaryAction, liveSince, isLivePartner } from './flowModel';
 import useCompanyEdits from './companyEdits';
+import VisitorMetricsNote from './VisitorMetricsNote';
+import { pageViews } from '../../../utils/visitorMetrics';
 
 // company-panel-v2 - the one company window for every Pipeline row (partner, employer, target, Apollo-only, visitor).
 // FIX company-window-subtract-v1 (REV2): every fact once, every action once, a block with nothing to say does not
@@ -127,9 +129,9 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
 
   const lookup = memberLookup(members);
   const facts = factsFor(row, detail?.record, sourced && source ? source.source : undefined);
-  // visitor-to-record-v1 V5: a record that visited the site says so in its facts (first visit · visits / 7 d · pages).
+  // visitor-to-record-v1 V5: a record that visited the site says so in its facts (first visit · page views / 7 d · pages).
   const web = isRecord && detail?.visits?.length ? detail.visits[0] : null;
-  if (web) facts.push(['Website', `first visit ${web.first_visit ? mdShort(web.first_visit) : '—'} · ${web.visits_7d ?? 0} visit${web.visits_7d === 1 ? '' : 's'} / 7 d${(web.top_paths || []).length ? ` · ${web.top_paths.slice(0, 2).map(x => x.path || x).join(', ')}` : ''}`, false]);
+  if (web) facts.push(['Website', `first visit ${web.first_visit ? mdShort(web.first_visit) : '—'} · ${pageViews(web.visits_7d ?? 0)} / 7 d${(web.top_paths || []).length ? ` · ${web.top_paths.slice(0, 2).map(x => x.path || x).join(', ')}` : ''}`, false]);
   const site = detail?.record?.site || null;
   const bandShown = !!detail?.interest?.show;
   const fullLabel = row.type === 'visitor' ? 'Open visitor report →' : row.type === 'apollo' ? 'Open in Companies →' : row.type === 'target' ? 'Open in Tasks →' : 'Open full card →';
@@ -181,7 +183,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {!canEdit && row.pin_expired && <span data-pin-expired title={EXPIRED_TITLE} style={{ color: SA.warn, fontSize: 13 }}>☆ {EXPIRED_TITLE}</span>}
       {ownerChip}
       {!needsRecord(row.type) && <IntentFact businessId={businessId} row={row} canEdit={canEdit} compact score={score} onRecomputed={changed} />}
-      {score?.row?.qual && <span data-window-tier><TierChip qual={score.row.qual} /></span>}
+      {score?.row?.qual && <span data-window-tier><TierChip qual={score.row.qual} /> <VisitorMetricsNote businessId={businessId} compact /></span>}
       {site?.domain && <Link href={`https://${site.domain}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}>{site.domain}<IconExternal size={12} /></Link>}
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>

@@ -2,6 +2,7 @@ import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { findDupes } from './partnerDupeCheck.js';
 import { normalizeDomain } from '../../src/constants/partnerDomains.js';
+import { pageViews7d } from '../../src/utils/visitorMetrics.js';
 
 // signals-v1 REV4 Stage 4 - pure functions over Apollo's website-visitor
 // search (shape proven in Stages 2b/2c) and rows the pull already loaded.
@@ -110,33 +111,33 @@ export function liveMatch(v, ctx) {
 export const knownSmall = (v, ctx) => ctx.companies.some(c => c.employees != null && c.employees < 500 && normName(c.name) === v.company_key);
 
 export function prioritize(v, { match, small = false, skip = new Set() }) {
-  const n = v.visits_7d || 0, people = v.unique_visitors_7d || 0;
+  const n = v.visits_7d || 0, total = v.unique_visitors_7d || 0;
   const paths = v.top_paths.map(p => p.path);
   const noise = (rule, extra = {}) => ({ priority: 'P4', priority_rule: rule, noise_reason: rule, maybe_user: false, ...extra });
   if ((v.domain && OWN.test(v.domain)) || v.company_key === 'homelover') return noise('HomeLover’s own site');
   if (skip.has(v.company_key)) return noise('On the skip list');
   if (HOSTING.test(v.company_key || '') || (v.naics_codes || []).some(c => HOSTING_NAICS.test(c))) return noise('ISP, hosting or bot traffic');
   if (paths.length && paths.every(p => USER_PATH.test(p))) return noise('Only /auth, /help, /privacy or /terms - may already be a user', { maybe_user: true });
-  if (small && !match && n <= 2) return noise('Under 500 employees with 1–2 visits');
+  if (small && !match && n <= 2) return noise('Under 500 employees with 1–2 page views');
   const p = (priority, priority_rule) => ({ priority, priority_rule, noise_reason: null, maybe_user: false });
   if (match?.type === 'partner') return p('P1', 'Matched partner visited');
   if (match?.type === 'employer') return p('P1', 'Matched employer visited');
   if (match?.type === 'target' && UPSIDE.includes(match.owner_team)) return p('P1', 'Upside-owned target visited');
-  if (v.us_500 && (n >= 5 || people >= 3)) return p('P1', 'US 500+ with 5+ visits in 7 days or 3+ unique visitors (Apollo)');
-  if (paths.some(x => CONTACT_PATH.test(x)) && n >= 2) return p('P1', 'Employer/contact page plus a repeat visit');
-  if (v.us_500 && (n >= 2 || people >= 2)) return p('P2', 'US 500+ with 2+ visits in 7 days or 2+ unique visitors (Apollo)');
-  return p('P3', v.us_500 ? 'US 500+ with one visit' : 'Size unknown - watch');
+  if (v.us_500 && (n >= 5 || total >= 3)) return p('P1', 'US 500+ with 5+ page views in 7 days or 3+ since tracking began (Apollo)');
+  if (paths.some(x => CONTACT_PATH.test(x)) && n >= 2) return p('P1', 'Employer/contact page plus a second page view');
+  if (v.us_500 && (n >= 2 || total >= 2)) return p('P2', 'US 500+ with 2+ page views in 7 days or 2+ since tracking began (Apollo)');
+  return p('P3', v.us_500 ? 'US 500+ with one page view' : 'Size unknown - watch');
 }
 
 // The sales_signals row for a P1/P2 visit: no person, so no who.
 export function toWebSignal(v, { businessId, week, userId, match, hint }) {
   const pages = v.top_paths.slice(0, 3).map(p => p.path).join(', ');
-  const n = v.visits_7d || 0, people = v.unique_visitors_7d || 0;
+  const n = v.visits_7d || 0, total = v.unique_visitors_7d || 0;
   return {
     business_id: businessId, source: 'web_visit', signal_week: week, company_name: v.company_name, company_key: v.company_key,
     kind: match?.type === 'partner' || match?.kind === 'partner' ? 'partner' : 'employer', kind_guessed: !match,
     who: null, who_key: null,
-    signal: cleanText(`${n} visit${n === 1 ? '' : 's'} in 7 days / ${people} unique visitor${people === 1 ? '' : 's'} (Apollo)${pages ? `; top pages ${pages}` : ''}`, 400),
+    signal: cleanText(`${pageViews7d(n)} / ${total} since tracking began (Apollo)${pages ? `; top pages ${pages}` : ''}`, 400),
     why_now: cleanText(`${v.priority} ${PRIORITY_LABEL[v.priority]}: ${v.priority_rule}`, 400),
     first_line: null, score: null, upside_joint: !!match && UPSIDE.includes(match.owner_team), match: hint, status: 'new', created_by: userId,
   };

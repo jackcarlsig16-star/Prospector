@@ -1,3 +1,4 @@
+import { PAGE_VIEWS_HEAD, IDENTIFIED_HEAD } from '../../../utils/visitorMetrics';
 import { SA } from '../theme';
 import { numStyle } from './goalsUi';
 import { Card } from './CompanyPanelSections';
@@ -8,7 +9,7 @@ import { RING_ORDER, DEFAULT_CAPS } from './priorities/prioritiesModel';
 // Map's rings draw, so the picture is the dot's rings. Each axis = points / cap; the list beside carries the numbers.
 // Dashed polygon + "no score yet" until the first recompute, solid once scored. "Recompute score" = the Intent fact's
 // recompute (Members). 0 Claude, 0 Apollo: the stored score only.
-const AXIS_LABEL = { visits: 'Visits', people: 'People', fit: 'Fit', research: 'Research', engagement: 'Engagement' };
+const AXIS_LABEL = { visits: PAGE_VIEWS_HEAD, people: IDENTIFIED_HEAD, fit: 'Fit', research: 'Research', engagement: 'Engagement' };
 // The box leaves room for the axis words outside the pentagon (Engagement on the left, People on the right).
 const W = 264, H = 170, CX = 132, CY = 90, R = 62;
 const RINGS = [1, 0.66, 0.33];

@@ -1,6 +1,7 @@
 import { replyAt, replyExact } from './replyTime.js';
 import { laDateString } from './laDate.js';
 import { SCANNER_CLICK_WITHIN_SECONDS } from './nextBestAction.js';
+import { pageViews } from '../../src/utils/visitorMetrics.js';
 
 // sales-hot-prospects-v1 - the ONE place heat weights live (REVISABLE).
 // Starting values from the SPEC, adjusted by Jack's Stage 1 decisions
@@ -124,7 +125,7 @@ export function scoreProspect(messages, events, visit = null, now = Date.now(), 
 
   const visitBase = visit ? HEAT.visitBase + HEAT.visitPerVisitor * Math.min(visit.people, HEAT.visitVisitorsMax) : 0;
   const visitLabel = !visit ? null
-    : visit.kind === 'company' ? `Company on the site · ${plural(visit.visits, 'visit')} · ${visit.people === 1 ? '1 person' : `${visit.people} people`} (${HEAT.visitDays} d)`
+    : visit.kind === 'company' ? `Company on the site · ${pageViews(visit.visits)} (${HEAT.visitDays} d)`
     : `Identified on the site ${Math.max(0, Math.floor(ageDays(visit.at, now)))} d ago`;
 
   const families = {
