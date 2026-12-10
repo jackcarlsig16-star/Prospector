@@ -11,7 +11,7 @@ import { GLOSSARY, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG, PAGE_VIEWS_WEEK_T
 
 // homelover-team-emails-v1 T4 (REV2) - the weekday visitor email. Pure builder over rows the loader reads; no person
 // names, emails or phones ever reach it (people = a count + job titles).
-// FIX visitor-email-top10-v1 V1 - list A gated to real intent (qualifies: a named person, 2+ pages, 2+ unique visitors,
+// FIX visitor-email-top10-v1 V1 - list A gated to real intent (qualifies: a named person, 2+ pages, 2+ active weeks,
 // or Warm or hotter), never padded; list B = the top TOP_N of the whole ranked book (loadRankedBook: the Map's order with
 // live / closed / duplicates / Deprioritized out) with ▲ ▼ against the last sales_company_score_days snapshot.
 // FIX visitor-email-period-v1 - P1 the window is the previous CALENDAR day in LA; Monday's covers Fri + Sat + Sun, each

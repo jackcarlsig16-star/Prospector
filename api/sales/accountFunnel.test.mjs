@@ -161,9 +161,10 @@ test('T2: the audience leaves unknown headcounts out and counts them; partner re
 test('T3: a rule is validated; a company stands in one tier; a distinct-visitor rule is never on (Q5)', async () => {
   assert.ok(validateRule({ all: [{ field: 'visit_weeks', op: 'gte', value: 2 }, { field: 'replied', op: 'is', value: true }] }).rule);
   for (const bad of [null, { all: 'x' }, { all: [{ field: 'likes', op: 'is', value: true }] }, { all: [{ field: 'returned', op: 'gte', value: 1 }] }, { all: [{ field: 'visit_weeks', op: 'gte', value: 1.5 }] }, { all: [{ field: 'stage', op: 'gte', value: 'client' }] }]) assert.ok(validateRule(bad).error);
-  assert.equal(SUGGESTED_TIERS.length, 7);
+  assert.equal(SUGGESTED_TIERS.length, 6);
   assert.ok(SUGGESTED_TIERS.every(t => t.likelihood_pct === null), 'the suggested shapes carry no likelihood');
-  assert.deepEqual(SUGGESTED_TIERS.filter(t => !t.enabled).map(t => t.tier), ['3+ distinct visitors']);
+  assert.deepEqual(SUGGESTED_TIERS.filter(t => !t.enabled).map(t => t.tier), [], 'no suggested tier reads a page-view total as visitors');
+  assert.equal(JSON.stringify(SUGGESTED_TIERS).includes('distinct_visitors'), false);
   const list = await load();
   const tiers = [
     { id: 'a', tier: 'Approached only', rule: { all: [] }, sort: 1, enabled: true, likelihood_pct: null },

@@ -1,6 +1,7 @@
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { nameVertical } from '../../src/constants/verticals.js';
 import { qualify, mergeRules, qualSummary } from './qualification.js';
+import { SETTINGS_KEY, mergeSettings, trackingStart } from '../../src/utils/visitorMetrics.js';
 
 // qualification-score-v1 D5 - the qualification pass inside the scores recompute. A record is scored when it has a
 // visit row; every visiting company with no record is scored from its visit rows alone into sales_visit_qualifications
@@ -17,6 +18,7 @@ function placeOf(rows) {
 export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
   const rules = mergeRules(settings?.qualification_rules);
   const stamp = new Date(now).toISOString();
+  const start = trackingStart(visits, mergeSettings(settings?.visitor_filters?.[SETTINGS_KEY]));
   const rowsByKey = new Map();
   for (const v of visits) { if (!rowsByKey.has(v.company_key)) rowsByKey.set(v.company_key, []); rowsByKey.get(v.company_key).push(v); }
   const byInput = new Map(), items = new Map(), claimed = new Set();
@@ -27,7 +29,7 @@ export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
     const q = qualify({
       name: i.name, kind: i.kind, vertical: i.vertical || nameVertical(i.name, i.kind), industry: i.industry, owner_team: i.owner_team, employees: i.employees,
       ...placeOf(rows), visits: rows, people: i.people,
-    }, rules, { now });
+    }, rules, { now, start });
     byInput.set(`${i.type}:${i.id}`, { ...q, key });
     claimed.add(key);
     if (!i.duplicate_of && !items.has(key)) items.set(key, { name: i.name, tier: q.tier, points: q.points, parts: q.parts, reason: q.gate.reason, always_on: q.always_on, employees: i.employees });
@@ -36,7 +38,7 @@ export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
   for (const [key, rows] of rowsByKey) {
     if (claimed.has(key)) continue;
     const name = [...rows].sort((a, b) => String(b.pulled_on).localeCompare(String(a.pulled_on)))[0].company_name;
-    const q = qualify({ name, kind: null, vertical: nameVertical(name), owner_team: null, employees: null, ...placeOf(rows), visits: rows, people: [] }, rules, { now });
+    const q = qualify({ name, kind: null, vertical: nameVertical(name), owner_team: null, employees: null, ...placeOf(rows), visits: rows, people: [] }, rules, { now, start });
     items.set(key, { name, tier: q.tier, points: q.points, parts: q.parts, reason: q.gate.reason, always_on: q.always_on, employees: null });
     siblings.push({ company_key: key, company_name: name, qual_tier: q.tier, qual_points: q.points, qual_parts: { ...q.parts, why: q.why, company_key: key }, qual_reason: q.gate.reason, qual_always_on: q.always_on, qual_computed_at: stamp, archived_at: null });
   }

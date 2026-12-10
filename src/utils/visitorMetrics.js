@@ -80,12 +80,17 @@ export function trackingStart(rows, settings = DEFAULTS) {
   return first || settings.tracking_start_fallback;
 }
 
+const weeksSince = (rows, start) => [...weeklyByFriday(rows)].filter(([k]) => !start || k >= start);
+// The ONE active-weeks count (the email, the pages and the qualification score's repeat points all read it): Friday
+// weeks since the tracking start in which the company had a page view.
+export const activeWeeks = (rows, start = null) => weeksSince(rows, start).filter(([, c]) => c > 0).length;
+
 // The figures for ONE company. rows = its web_visits rows (any number; the newest gives "this week"); identified =
 // the stored identified-people count (qual_parts.people.count); alwaysOn = the stored qual_always_on flag (one rule,
 // qualification.js); asOf = the day the figures are read for (default: the newest pull).
 export function companyFigures(rows, { start, identified = 0, alwaysOn = false, asOf = null } = {}) {
   const newest = newestFirst(rows)[0] || null;
-  const weeks = [...weeklyByFriday(rows)].filter(([k]) => !start || k >= start);
+  const weeks = weeksSince(rows, start);
   const to = asOf || newest?.pulled_on || null;
   return {
     this_week: Number(newest?.visits_7d) || 0,
@@ -126,14 +131,17 @@ export const ALWAYS_ON_TAG = 'always-on · no decision maker identified';
 export const pageViews = n => `${num(n)} page view${Number(n) === 1 ? '' : 's'}`;
 export const pageViews7d = n => `${pageViews(n)} in 7 days`;
 export const pageViewsThisWeek = n => (Number(n) > 0 ? `${pageViews(n)} this week` : 'no page views this week');
-// The all-time total Apollo reports per company. It is stored in web_visits.unique_visitors_7d (and copied into a
-// score's visit inputs under the same name); this is the only place that reads it, and it is page views, not people.
-export const pageViewsSinceStart = row => Number(row?.unique_visitors_7d ?? 0);
-export const pageViewPair = i => `${num(i?.visits_7d ?? 0)} in 7 d, ${num(pageViewsSinceStart(i))} since tracking began`;
+// The all-time total Apollo reports per company, stored in web_visits.unique_visitors_7d; this is the only place that
+// reads it, and it is page views, not people.
+export const PAGE_VIEWS_TOTAL_COL = 'unique_visitors_7d';
+export const pageViewsSinceStart = row => Number(row?.[PAGE_VIEWS_TOTAL_COL] ?? 0);
+export const pageViewsIn7d = n => `${num(n)} in 7 d`;
+// People heat's company line: the week's page views beside the people identified there in the same window.
+export const pageViewsAndIdentified = (views, people) => `page views ${num(views)} · identified people ${num(people)}`;
 // The Brief line a draft may cite (companyBrief) and the lint's reader of it (composeLint) - one shape.
 export const briefLine = n => `page views in 7 d: ${n}`;
 export const BRIEF_LINE = /^page views in 7 d: ([\d,]+)/;
-export const activeWeeks = n => `${num(n)} active week${Number(n) === 1 ? '' : 's'}`;
+export const activeWeeksWord = n => `${num(n)} active week${Number(n) === 1 ? '' : 's'}`;
 export const identifiedPeople = n => `identified people: ${num(n)}`;
 // "Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 0"
 export const figuresLine = (f, settings = DEFAULTS) => [

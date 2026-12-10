@@ -1,4 +1,4 @@
-import { activeWeeks } from '../../../../utils/visitorMetrics';
+import { activeWeeksWord } from '../../../../utils/visitorMetrics';
 import { useState } from 'react';
 import { SA } from '../../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
@@ -89,8 +89,8 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
     return null;
   };
   const facts = r => {
-    if (kind === 'visited_untouched') return [r.id ? TYPE_WORD[r.type] : 'No record', `last visit ${md(r.last_visit)}`, activeWeeks(r.visit_weeks)];
-    if (kind === 'inconsistent') return [TYPE_WORD[r.type], activeWeeks(r.visit_weeks), `last visit ${md(r.last_visit)}`];
+    if (kind === 'visited_untouched') return [r.id ? TYPE_WORD[r.type] : 'No record', `last visit ${md(r.last_visit)}`, activeWeeksWord(r.visit_weeks)];
+    if (kind === 'inconsistent') return [TYPE_WORD[r.type], activeWeeksWord(r.visit_weeks), `last visit ${md(r.last_visit)}`];
     if (kind === 'people_no_company') return [plural(r.people_emailed, 'person emailed', 'people emailed'), `first touch ${md(r.first_touch)}`];
     return [TYPE_WORD[r.type], `first touch ${md(r.first_touch)}`, plural(r.people_emailed, 'person emailed', 'people emailed')];
   };

@@ -21,10 +21,14 @@ test('missing inputs: only the structural penalties (unresearched -3, headcount 
   }
 });
 
-test('visits: log-scaled, capped at 25, 0 after the 14-day decay', () => {
+test('visits: page views this week only, log-scaled, capped at 25, 0 after the 14-day decay; the "uniques" term is gone', () => {
   assert.equal(pts({ visit: hotVisit }, 'visits'), 25);
-  assert.equal(pts({ visit: { visits_7d: 6, unique_visitors_7d: 3, last_visit: ago(2).slice(0, 10) } }, 'visits'), 17);
-  assert.equal(pts({ visit: { visits_7d: 1, unique_visitors_7d: 1, pulled_on: ago(2).slice(0, 10) } }, 'visits'), 7);
+  assert.equal(pts({ visit: { visits_7d: 6, last_visit: ago(2).slice(0, 10) } }, 'visits'), 11);
+  assert.equal(pts({ visit: { visits_7d: 1, pulled_on: ago(2).slice(0, 10) } }, 'visits'), 4);
+  const week = { visits_7d: 9, last_visit: ago(1).slice(0, 10) };
+  assert.equal(pts({ visit: { ...week, unique_visitors_7d: 138 } }, 'visits'), pts({ visit: week }, 'visits'), 'Apollo\'s all-time total adds nothing');
+  assert.deepEqual(score({ visit: { ...week, unique_visitors_7d: 138 } }).components.visits.inputs, { page_views_7d: 9, age_days: 1, decayed: false });
+  assert.equal(scoreCompany({ visit: week }, { ...DEFAULT_WEIGHTS, visits: { ...DEFAULT_WEIGHTS.visits, uniques_pts: 80 } }, { now: NOW }).components.visits.points, pts({ visit: week }, 'visits'), 'a stored uniques weight scores nothing');
   const old = score({ visit: { ...hotVisit, last_visit: ago(15).slice(0, 10) } });
   assert.equal(old.components.visits.points, 0);
   assert.equal(old.components.visits.inputs.decayed, true);
@@ -200,13 +204,13 @@ test('dedupeCompanies: an employer and a target with the same normalized name ->
 
 test('breakdownLines: biggest component first, signed, names + titles only (never an address)', () => {
   const r = score({
-    type: 'employer', employees: 5000, last_touch_at: ago(1), visit: { ...hotVisit, visits_7d: 6, unique_visitors_7d: 3 },
+    type: 'employer', employees: 5000, last_touch_at: ago(1), visit: { ...hotVisit, visits_7d: 6 },
     source: { kind: 'partner_referral', via_upside: true, named: true }, people: [{ title: 'VP People', is_buyer: true }, { title: 'Benefits Dir.', is_buyer: true }],
     research: { created_at: ago(1), result: { why_homelover: 'a', housing_perk: 'rent stipend' } },
   });
   const lines = breakdownLines(r);
-  assert.equal(lines[0], '+17 page views (6 in 7 d, 3 since tracking began)');
-  assert.ok(lines.includes('+15 fit (US 500+)') && lines.includes('+12 Brad referral (named)') && lines.includes('+12 identified people (VP People, Benefits Dir.)') && lines.includes('-6 research (competing housing perk)'), lines.join(' | '));
+  assert.equal(lines[0], '+15 fit (US 500+)');
+  assert.ok(lines.includes('+11 Page views (6 in 7 d)') && lines.includes('+12 Brad referral (named)') && lines.includes('+12 identified people (VP People, Benefits Dir.)') && lines.includes('-6 research (competing housing perk)'), lines.join(' | '));
   assert.ok(!lines.join(' ').includes('@'));
   assert.ok(lines.every(l => /^[+-]\d+ /.test(l)));
 });

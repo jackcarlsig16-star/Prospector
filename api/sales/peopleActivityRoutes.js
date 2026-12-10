@@ -6,7 +6,8 @@ import { SOURCE_WORD } from '../../src/constants/peopleSource.js';
 import { cleanText } from './scrubText.js';
 import { isMigrationPending, timelineFor, summarizePerson } from './personActivity.js';
 import { readAllViews, writeAllViews, SAVED_VIEWS_MAX } from './scoresRoutes.js';
-import { HEAT, HEAT_BANDS, visitSignal } from './heatScore.js';
+import { HEAT, HEAT_BANDS, visitSignal, identifiedInWindow } from './heatScore.js';
+import { normName } from './normName.js';
 import { visitIndex } from './visitJoin.js';
 import { recordDecision } from './visitorRecords.js';
 import { SKIP_NOTE } from './visitorPeopleMove.js';
@@ -204,10 +205,14 @@ async function liveHeat(supabase, businessId, { messages, events, company, ident
   else if (company?.goal_id) { const g = must(await supabase.from('sales_goals').select('id, name').eq('business_id', businessId).eq('id', company.goal_id).maybeSingle()); ref = g ? { type: 'partner', id: g.id, name: g.name } : null; }
   else if (company?.target_id) { const t = must(await supabase.from('sales_targets').select('id, name').eq('business_id', businessId).eq('id', company.target_id).maybeSingle()); ref = t ? { type: 'target', id: t.id, name: t.name } : null; }
   else if (company?.name) ref = { type: 'account', id: null, name: company.name };
-  const visits = ref ? await selectAllPages(() => supabase.from('web_visits').select('id, company_key, matched_type, matched_id, visits_7d, unique_visitors_7d, last_visit, seen_to, pulled_on').eq('business_id', businessId).order('id')) : [];
+  const visits = ref ? await selectAllPages(() => supabase.from('web_visits').select('id, company_key, matched_type, matched_id, visits_7d, last_visit, seen_to, pulled_on').eq('business_id', businessId).order('id')) : [];
   const visit = visitIndex(visits)(ref);
-  if (!messages.length && !events.length && !visitSignal({ visit, identifiedAt, now })) return null;
-  const s = summarizePerson(messages, events, now, visit, identifiedAt);
+  // The people identified at this company in the heat window - the same count the stored row was written with.
+  const recent = visit ? await selectAllPages(() => supabase.from('sales_people').select('id, company_type, opportunity_id, target_id, company_name, created_at').eq('business_id', businessId).eq('source_kind', 'web_visit').is('archived_at', null).gte('created_at', new Date(now - HEAT.visitDays * 864e5).toISOString()).order('id')) : [];
+  const here = p => (ref.type === 'employer' ? p.company_type === 'employer' && p.opportunity_id === ref.id : ref.type === 'target' ? p.target_id === ref.id : !ref.id && !p.opportunity_id && !p.target_id && normName(p.company_name) === normName(ref.name));
+  const identified = identifiedInWindow(recent.filter(here).map(p => p.created_at), now);
+  if (!messages.length && !events.length && !visitSignal({ visit, identified, identifiedAt, now })) return null;
+  const s = summarizePerson(messages, events, now, visit, identifiedAt, identified);
   return { score: s.heat, band: s.heat_band, why: s.why };
 }
 export async function personDetailRoute(req, res) {

@@ -1,5 +1,5 @@
 import { normName } from './normName.js';
-import { pageViewPair } from '../../src/utils/visitorMetrics.js';
+import { PAGE_VIEWS_HEAD, pageViewsIn7d } from '../../src/utils/visitorMetrics.js';
 
 // intent-score-v1 S1 / S6 - one 0-100 intent score per company record from inputs the gatherer (Stage 2) assembles;
 // nothing here reads or writes a table, so HumanKind can call scoreCompany with its own inputs + weights row.
@@ -10,7 +10,7 @@ import { pageViewPair } from '../../src/utils/visitorMetrics.js';
 //   type 'partner' | 'employer' | 'target', id, name, stage (pipeline_status / stage / status), owner_team, employees,
 //   category, last_touch_at, on_skip_list, duplicate_of (set by dedupeCompanies),
 //   source: { kind, via_upside, named, campaign_replied }   named = Brad named / flagged the company (not the bulk list)
-//   visit:  the latest web_visits row { visits_7d, unique_visitors_7d, top_paths: [{ path }], maybe_user, us_500,
+//   visit:  the latest web_visits row { visits_7d, top_paths: [{ path }], maybe_user, us_500,
 //           apollo_intent, intent_score, last_visit | pulled_on } or null
 //   people: [{ title, is_buyer }]   is_buyer resolved by the gatherer against sales_settings.buyer_titles
 //   research: { created_at, result: { why_homelover, first_angle, titles, housing_perk, watch_outs } } or null
@@ -22,6 +22,8 @@ export const DEFAULT_WEIGHTS = {
   closed_ceiling: 10,
   override_days: 30,
   caps: { visits: 25, pages: 10, apollo_intent: 5, people: 15, fit: 15, research: 10, source: 12, engagement: 10, stage: 10, recency: 10 },
+  // uniques_pts / uniques_full_at stay in the seeded row but score nothing: Apollo's "unique visitors" is the same page
+  // views again, and identified people have their own component.
   visits: { visits_pts: 17, visits_full_at: 20, uniques_pts: 8, uniques_full_at: 5, decay_days: 14 },
   pages: { hot: 10, other: 5, home: 2 },
   apollo_intent: { high: 5, medium: 3, low: 1, score_divisor: 20 },
@@ -75,9 +77,9 @@ export function trendOf(score, previous) {
 }
 
 function visitsPts(v, w, age) {
-  if (!v || age > w.visits.decay_days) return { points: 0, inputs: { visits_7d: n0(v?.visits_7d), unique_visitors_7d: n0(v?.unique_visitors_7d), age_days: Number.isFinite(age) ? Math.round(age) : null, decayed: !!v } };
-  const pts = w.visits.visits_pts * lg(v.visits_7d, w.visits.visits_full_at) + w.visits.uniques_pts * lg(v.unique_visitors_7d, w.visits.uniques_full_at);
-  return { points: clamp(Math.round(pts), 0, w.caps.visits), inputs: { visits_7d: n0(v.visits_7d), unique_visitors_7d: n0(v.unique_visitors_7d), age_days: Math.round(age), decayed: false } };
+  if (!v || age > w.visits.decay_days) return { points: 0, inputs: { page_views_7d: n0(v?.visits_7d), age_days: Number.isFinite(age) ? Math.round(age) : null, decayed: !!v } };
+  const pts = w.visits.visits_pts * lg(v.visits_7d, w.visits.visits_full_at);
+  return { points: clamp(Math.round(pts), 0, w.caps.visits), inputs: { page_views_7d: n0(v.visits_7d), age_days: Math.round(age), decayed: false } };
 }
 function pagesPts(v, w) {
   const paths = (Array.isArray(v?.top_paths) ? v.top_paths : []).map(p => (typeof p === 'string' ? p : p?.path)).filter(Boolean);
@@ -195,11 +197,11 @@ export function dedupeCompanies(rows) {
   });
 }
 
-// S4 - one line per non-zero component, biggest first: "+12 Brad referral", "+14 page views (6 in 7 d, 58 since tracking began)".
+// S4 - one line per non-zero component, biggest first: "+12 Brad referral", "+14 Page views (6 in 7 d)".
 export function breakdownLines(scored) {
   const { components: cp } = scored;
   const text = {
-    visits: i => `page views (${pageViewPair(i)}${i.decayed ? ', decayed' : ''})`,
+    visits: i => `${PAGE_VIEWS_HEAD} (${pageViewsIn7d(i.page_views_7d)}${i.decayed ? ', decayed' : ''})`,
     pages: i => `pages (${i.paths.join(', ') || (i.maybe_user ? 'user pages only' : 'none')})`,
     apollo_intent: i => `Apollo intent${i.intent ? ` ${i.intent}` : ''}`,
     people: i => `identified people (${i.titles.join(', ') || i.people})`,

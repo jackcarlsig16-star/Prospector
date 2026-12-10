@@ -57,7 +57,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
     all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, category, apollo_firmographics, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
     all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
     all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
-    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, unique_visitors_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, weekly, hq_country, size_band, naics_codes'),
+    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, seen_to, weekly, hq_country, size_band, naics_codes'),
     all('sales_visit_skip', 'company_key'),
     all('research_runs', 'entity_type, entity_id, status, result, created_at', x => x.eq('status', 'done')),
     all('sales_people', 'title, source_kind, opportunity_id, target_id, archived_at, created_at', x => x.eq('source_kind', 'web_visit').is('archived_at', null)),
@@ -154,7 +154,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
       meta: {
         name: c.name, owner_user_id: r.owner_user_id || null, owner: names.get(r.owner_user_id) || null, owner_team: r.owner_team || null,
         co_owner_name: r.co_owner_name || null, no_double_touch: r.no_double_touch === true, stage: c.stage, employees: r.employees ?? null, employees_source: r.employees_source || null, kind: r.kind || null,
-        visits_7d: visit?.visits_7d ?? null, unique_visitors_7d: visit?.unique_visitors_7d ?? null, last_visit: visit?.last_visit || visit?.pulled_on || null,
+        visits_7d: visit?.visits_7d ?? null, last_visit: visit?.last_visit || visit?.pulled_on || null,
         people: (peopleBy.get(key) || []).length, touches: touches.count, last_touch_at: touch?.at || null, last_touch_who: (touch?.by && names.get(touch.by)) || null, last_touch_channel: touch ? TOUCH_KIND_WORD[touch.kind] : null,
         last_signal_at: touches.last_signal?.at || null, last_signal_kind: touches.last_signal?.kind || null,
         researched: !research ? 'none' : (now - Date.parse(research.created_at)) / DAY > weights.research.fresh_days ? 'decayed' : 'fresh', research_at: research?.created_at || null,

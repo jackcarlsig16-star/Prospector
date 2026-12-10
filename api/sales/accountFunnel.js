@@ -1,3 +1,4 @@
+import { pageViewsSinceStart } from '../../src/utils/visitorMetrics.js';
 import { companyJoin, liveVisitRows, visitKeys, FUNNEL_SINCE, VISITS_SINCE } from './funnelMath.js';
 import { touchIndex, meetingIndex, OUTREACH_KINDS } from './touches.js';
 import { HEAT } from './heatScore.js';
@@ -106,7 +107,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
   const visitsBy = new Map();
   for (const v of liveVisitRows(visits, runs)) {
     if (v.day < VISITS_SINCE) continue;
-    const row = { ...v, inconsistent: v.unique_visitors_7d != null && v.visits_7d != null && v.unique_visitors_7d > v.visits_7d };
+    const row = { ...v, inconsistent: v.visits_7d != null && pageViewsSinceStart(v) > v.visits_7d };
     for (const k of visitKeys(v).map(canon)) { if (!visitsBy.has(k)) visitsBy.set(k, []); visitsBy.get(k).push(row); }
   }
   const peopleBy = new Map();
@@ -184,7 +185,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
       employees_note: !headcount && lead.type === 'name' && seqSize.get(normName(lead.name)) ? 'from the sequenced-accounts row' : null,
       partner_reach: partner ? whole(lead.rec.reach_employees) ?? whole(lead.rec.employees) : null,
       visited_after_touch: after.length > 0, visit_days: days.size, visit_weeks: weeks.size, returned: weeks.size >= 2,
-      distinct_visitors: consistent.length ? consistent.reduce((m, r) => Math.max(m, r.unique_visitors_7d || 0), 0) : null,
+      distinct_visitors: consistent.length ? consistent.reduce((m, r) => Math.max(m, pageViewsSinceStart(r)), 0) : null,
       inconsistent: after.some(r => r.inconsistent), inbound_before: vr.some(r => r.day < first),
       last_visit: vr.map(r => r.last_visit || r.day).sort().pop() || null,
       people_identified: [...aliases].flatMap(a => peopleBy.get(a) || []).filter(d => d >= first).length,

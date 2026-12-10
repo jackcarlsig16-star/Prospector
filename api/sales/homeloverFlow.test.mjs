@@ -108,12 +108,12 @@ const scoreOf = (s, type, id) => s.db.sales_company_scores.find(r => r.company_t
 test('F3 axes: each from the stored components; no data = null ("—"), never a fake 0; the score uses only axes with data', () => {
   const caps = DEFAULT_WEIGHTS.caps;
   const full = axesFrom({ caps, usFootprint: 'mostly_us', components: {
-    visits: { points: 17, inputs: { visits_7d: 6, unique_visitors_7d: 3, decayed: false } }, pages: { points: 10, inputs: { paths: ['/pricing'] } }, apollo_intent: { points: 5, inputs: { intent: 'high' } },
+    visits: { points: 17, inputs: { page_views_7d: 6, decayed: false } }, pages: { points: 10, inputs: { paths: ['/pricing'] } }, apollo_intent: { points: 5, inputs: { intent: 'high' } },
     people: { points: 6, inputs: { people: 2, buyers: 1 } }, fit: { points: 15, inputs: { employees: 1250, why: 'US 500+' } },
     research: { points: 10, inputs: { researched: true, decayed: false, competing_perk: false, watch_out: false } }, source: { points: 12, inputs: { label: 'partner_referral' } },
   } });
   assert.deepEqual(Object.fromEntries(Object.entries(full).map(([k, v]) => [k, v.value])), { intent: 80, industry: 100, size: 100, us_footprint: 100, buyers: 40, warm_path: 100 });
-  assert.match(full.intent.why, /Page views: 6 in 7 d, 3 since tracking began/); assert.match(full.size.why, /1,250 employees/); assert.equal(full.us_footprint.why, 'Mostly US');
+  assert.match(full.intent.why, /^Page views: 6 in 7 d · /); assert.match(full.size.why, /1,250 employees/); assert.equal(full.us_footprint.why, 'Mostly US');
   assert.deepEqual(fitScoreOf(full), { score: 87, used: 6, of: 6 });
   const bare = axesFrom({ caps, usFootprint: null, components: { research: { points: -3, inputs: { researched: false } }, fit: { points: 4, inputs: { employees: null, why: 'headcount unknown' } } } });
   assert.deepEqual(Object.fromEntries(Object.entries(bare).map(([k, v]) => [k, v.value])), { intent: 0, industry: null, size: null, us_footprint: null, buyers: 0, warm_path: 0 });
@@ -164,7 +164,7 @@ test('recompute stores the axes + fit per company; the Map list carries fit, due
   assert.deepEqual([gamma.components.meta.fit.level, gamma.components.meta.fit.used, gamma.components.axes.industry.value, gamma.components.axes.size.value], ['low', 3, null, null]);
   const r = await listScores(s, B, {}, { now: NOW });
   const row = r.body.rows.find(x => x.id === ID.acme);
-  assert.deepEqual([row.fit_level, row.fit_source, row.fit_score, row.due, row.due_date, row.first_seen, row.new_today], ['strong', 'computed', 93, 'later', '2026-11-20', '2026-10-28', false]);
+  assert.deepEqual([row.fit_level, row.fit_source, row.fit_score, row.due, row.due_date, row.first_seen, row.new_today], ['strong', 'computed', 91, 'later', '2026-11-20', '2026-10-28', false]);
   assert.deepEqual(row.axes.us_footprint, { value: 100, why: 'Mostly US' });
   const river = r.body.rows.find(x => x.id === ID.river);
   assert.deepEqual([river.first_seen, river.new_today, river.due], [TODAY, true, 'today'], 'a visitor matched by name is first seen today = NEW');

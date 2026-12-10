@@ -1,4 +1,5 @@
-import { scoreProspect, isAutomated, visitSignal } from './heatScore.js';
+import { scoreProspect, isAutomated, visitSignal, identifiedInWindow } from './heatScore.js';
+import { normName } from './normName.js';
 import { SCANNER_CLICK_WITHIN_SECONDS } from './nextBestAction.js';
 import { replyAt } from './replyTime.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
@@ -23,13 +24,14 @@ const MISSING_DAYS_TABLE = e => ['42P01', 'PGRST205'].includes(e?.code) || /sale
 const last = xs => { const v = xs.filter(Boolean).sort(); return v.length ? v[v.length - 1] : null; };
 
 // visit: the company's latest web_visits row | null; identifiedAt: the person's sales_people created_at when they were
-// identified from a visit (source_kind 'web_visit'), else null.
-export function summarizePerson(messages = [], events = [], now = Date.now(), visit = null, identifiedAt = null) {
+// identified from a visit (source_kind 'web_visit'), else null; identified: the people identified at their company in
+// the heat window.
+export function summarizePerson(messages = [], events = [], now = Date.now(), visit = null, identifiedAt = null, identified = 0) {
   const deliveredById = new Map(messages.map(m => [m.apollo_message_id, m.delivered_at]));
   const oc = events.filter(e => e.event === 'open' || e.event === 'click');
   const tagged = oc.map(e => ({ ...e, automated: isAutomated(e, deliveredById.get(e.apollo_message_id), SCANNER_CLICK_WITHIN_SECONDS) }));
   const real = tagged.filter(e => !e.automated);
-  const scored = scoreProspect(messages, events, visitSignal({ visit, identifiedAt, now }), now, SCANNER_CLICK_WITHIN_SECONDS);
+  const scored = scoreProspect(messages, events, visitSignal({ visit, identified, identifiedAt, now }), now, SCANNER_CLICK_WITHIN_SECONDS);
   const replies = messages.filter(m => m.replied);
   const latestReply = [...replies].sort((a, b) => String(replyAt(b) || b.delivered_at || '').localeCompare(String(replyAt(a) || a.delivered_at || '')))[0] || null;
   return {
@@ -62,19 +64,26 @@ export function buildPersonActivity({ prospects = [], partnerContacts = [], sale
   const visitOf = visitIndex(visits);
   const computed_at = new Date(now).toISOString();
   const rows = [];
+  const companyOf = p => (p.company_type === 'employer' && p.opportunity_id ? ref('employer', opp.get(p.opportunity_id)) : p.target_id ? ref('target', tgt.get(p.target_id)) : p.company_name ? { type: 'parked', id: null, name: p.company_name } : null);
+  const companyKey = c => (!c ? null : c.id ? `${c.type}:${c.id}` : `name:${normName(c.name)}`);
+  const identifiedBy = new Map();
+  for (const p of salesPeople) {
+    const k = !p.archived_at && p.source_kind === 'web_visit' ? companyKey(companyOf(p)) : null;
+    if (k) identifiedBy.set(k, [...(identifiedBy.get(k) || []), p.created_at]);
+  }
   const push = (key, source_table, contactId, company, identifiedAt = null) => {
     const msgs = contactId ? msgsBy.get(contactId) || [] : [], evs = contactId ? eventsBy.get(contactId) || [] : [];
     const visit = visitOf(company);
-    if (!msgs.length && !evs.length && !visitSignal({ visit, identifiedAt, now })) return;
-    const { why, points, ...summary } = summarizePerson(msgs, evs, now, visit, identifiedAt);
+    const identified = identifiedInWindow(identifiedBy.get(companyKey(company)), now);
+    if (!msgs.length && !evs.length && !visitSignal({ visit, identified, identifiedAt, now })) return;
+    const { why, points, ...summary } = summarizePerson(msgs, evs, now, visit, identifiedAt, identified);
     rows.push({ person_key: key, source_table, contact_id: contactId, ...summary, computed_at, points });
   };
   for (const p of prospects) push(`prospect:${p.contact_id}`, 'sales_prospect_state', p.contact_id, p.opportunity_id ? ref('employer', opp.get(p.opportunity_id)) : p.goal_id ? ref('partner', goal.get(p.goal_id)) : p.company ? { type: 'account', id: null, name: p.company } : null);
   for (const c of partnerContacts) if (c.apollo_contact_id) push(`contact:${c.id}`, 'partner_contacts', c.apollo_contact_id, ref('partner', goal.get(c.goal_id)));
   for (const p of salesPeople) {
     if (p.archived_at) continue;
-    const company = p.company_type === 'employer' && p.opportunity_id ? ref('employer', opp.get(p.opportunity_id)) : p.target_id ? ref('target', tgt.get(p.target_id)) : p.company_name ? { type: 'parked', id: null, name: p.company_name } : null;
-    push(`person:${p.id}`, 'sales_people', null, company, p.source_kind === 'web_visit' ? p.created_at || null : null);
+    push(`person:${p.id}`, 'sales_people', null, companyOf(p), p.source_kind === 'web_visit' ? p.created_at || null : null);
   }
   return rows;
 }
@@ -89,10 +98,8 @@ export const heatDayRow = (businessId, row, now) => ({
   reply_pts: row.points.reply, click_pts: row.points.click, open_pts: row.points.open, visit_pts: row.points.visit, computed_at: row.computed_at,
 });
 
-// Rewrites the workspace's rows (upsert), drops keys that no longer have activity, then upserts today's day row per
-// person. -> { rows, removed, days } (days = 'pending' while the heat_days migration has not run) or { pending: true }
-// when the activity migration has not run yet (the sync records that and carries on).
-export async function writePersonActivity(supabase, businessId, { now = Date.now() } = {}) {
+// Every row buildPersonActivity reads, in one pass.
+export async function loadPersonActivityRows(supabase, businessId) {
   const all = (table, cols, build = x => x) => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order('id'));
   const [prospects, partnerContacts, salesPeople, opportunities, targets, partners, visits, messages, events] = await Promise.all([
     selectAllPages(() => supabase.from('sales_prospect_state').select('contact_id, company, opportunity_id, goal_id').eq('business_id', businessId).order('contact_id')),
@@ -101,11 +108,19 @@ export async function writePersonActivity(supabase, businessId, { now = Date.now
     all('sales_opportunities', 'id, organization'),
     all('sales_targets', 'id, name'),
     all('sales_goals', 'id, name', x => x.eq('goal_type', 'partnership')),
-    all('web_visits', 'id, company_key, matched_type, matched_id, visits_7d, unique_visitors_7d, last_visit, seen_to, pulled_on'),
+    all('web_visits', 'id, company_key, matched_type, matched_id, visits_7d, last_visit, seen_to, pulled_on'),
     selectAllPages(() => supabase.from('sales_email_messages').select(MESSAGE_COLS).eq('business_id', businessId).order('apollo_message_id')),
     selectAllPages(() => supabase.from('sales_email_activity').select(EVENT_COLS).eq('business_id', businessId).order('id')),
   ]);
-  const built = buildPersonActivity({ prospects, partnerContacts, salesPeople, opportunities, targets, partners, visits, messages, events, now });
+  return { prospects, partnerContacts, salesPeople, opportunities, targets, partners, visits, messages, events };
+}
+
+// Rewrites the workspace's rows (upsert), drops keys that no longer have activity, then upserts today's day row per
+// person. -> { rows, removed, days } (days = 'pending' while the heat_days migration has not run) or { pending: true }
+// when the activity migration has not run yet (the sync records that and carries on).
+export async function writePersonActivity(supabase, businessId, { now = Date.now() } = {}) {
+  const loaded = await loadPersonActivityRows(supabase, businessId);
+  const built = buildPersonActivity({ ...loaded, now });
   const rows = built.map(({ points, ...r }) => ({ business_id: businessId, ...r }));
   let existing;
   try { existing = await selectAllPages(() => supabase.from('sales_person_activity').select('person_key').eq('business_id', businessId).order('person_key')); }

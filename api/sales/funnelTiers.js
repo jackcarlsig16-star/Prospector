@@ -24,7 +24,6 @@ export const SUGGESTED_TIERS = [
   { tier: 'Approached only', rule: { all: [] } },
   { tier: 'Visited once', rule: { all: [term('visited_after_touch', 'is', true)] } },
   { tier: 'Visited in 2+ weeks', rule: { all: [term('visit_weeks', 'gte', 2)] } },
-  { tier: '3+ distinct visitors', rule: { all: [term('distinct_visitors', 'gte', 3)] } },
   { tier: 'Replied', rule: { all: [term('replied', 'is', true)] } },
   { tier: 'Meeting', rule: { all: [term('meeting', 'is', true)] } },
   { tier: 'Pilot', rule: { all: [term('stage', 'gte', 'proposal_pilot')] } },

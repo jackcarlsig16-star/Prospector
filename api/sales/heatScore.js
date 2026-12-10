@@ -1,7 +1,7 @@
 import { replyAt, replyExact } from './replyTime.js';
 import { laDateString } from './laDate.js';
 import { SCANNER_CLICK_WITHIN_SECONDS } from './nextBestAction.js';
-import { pageViews } from '../../src/utils/visitorMetrics.js';
+import { pageViewsAndIdentified } from '../../src/utils/visitorMetrics.js';
 
 // sales-hot-prospects-v1 - the ONE place heat weights live (REVISABLE).
 // Starting values from the SPEC, adjusted by Jack's Stage 1 decisions
@@ -35,10 +35,10 @@ export const HEAT = {
   // so a fast open there is a person, not a scanner: the timing rule doesn't apply (FIX people-apollo-visibility-v1 F1).
   humanUserAgents: [/^gmail$/i],
   // heat-size-v1 Stage 0 rulings R1-R3 (planner, 2026-11-09; inbox/2026-11-09-1605-heat-size-v1-stage0-rulings.txt):
-  // a company on the site in the last visitDays adds visitBase + visitPerVisitor × min(unique visitors, visitVisitorsMax)
-  // (set B: ceiling 23, under hotScore - a visit ranks people inside a band, a base >= warmScore would park every
-  // identified visitor at Warm). A person identified <= visitDays ago counts as one visit by one person on their
-  // created_at.
+  // a company on the site in the last visitDays adds visitBase + visitPerVisitor × min(people identified there in the
+  // same visitDays, visitVisitorsMax) (set B: ceiling 23, under hotScore - a visit ranks people inside a band, a base >=
+  // warmScore would park every identified visitor at Warm). Page views alone add visitBase: Apollo's totals count
+  // pages, never people. A person identified <= visitDays ago counts as one visit by one person on their created_at.
   visitBase: 8,
   visitPerVisitor: 3,
   visitVisitorsMax: 5,
@@ -49,13 +49,15 @@ export const HEAT = {
 export const HEAT_BANDS = { hotScore: 40, warmScore: 10 };
 export const bandOf = score => (score >= HEAT_BANDS.hotScore ? 'hot' : score >= HEAT_BANDS.warmScore ? 'warm' : 'cold');
 
-// The visit a person's heat reads, from their company's latest web_visits row and (R2) their own identification date.
+// The visit a person's heat reads, from their company's latest web_visits row, the people identified at that company
+// in the window (identifiedInWindow) and (R2) their own identification date.
 // -> { kind: 'company' | 'identified', visits, people, at } | null. The company row counts while its pull window reaches
 // into the last visitDays (seen_to, the same rule as the People table's "Company visits" column).
-export function visitSignal({ visit = null, identifiedAt = null, now = Date.now() } = {}) {
+export const identifiedInWindow = (dates, now = Date.now()) => (dates || []).filter(d => d && now - Date.parse(d) <= HEAT.visitDays * 864e5).length;
+export function visitSignal({ visit = null, identified = 0, identifiedAt = null, now = Date.now() } = {}) {
   const since = laDateString(new Date(now - (HEAT.visitDays - 1) * 864e5));
   if (visit && Number(visit.visits_7d) > 0 && String(visit.seen_to || visit.pulled_on || '') >= since) {
-    return { kind: 'company', visits: Number(visit.visits_7d), people: Number(visit.unique_visitors_7d ?? 0), at: visit.last_visit || visit.seen_to || visit.pulled_on };
+    return { kind: 'company', visits: Number(visit.visits_7d), people: Number(identified) || 0, at: visit.last_visit || visit.seen_to || visit.pulled_on };
   }
   if (identifiedAt && now - Date.parse(identifiedAt) <= HEAT.visitDays * 864e5) return { kind: 'identified', visits: 1, people: 1, at: identifiedAt };
   return null;
@@ -125,7 +127,7 @@ export function scoreProspect(messages, events, visit = null, now = Date.now(), 
 
   const visitBase = visit ? HEAT.visitBase + HEAT.visitPerVisitor * Math.min(visit.people, HEAT.visitVisitorsMax) : 0;
   const visitLabel = !visit ? null
-    : visit.kind === 'company' ? `Company on the site · ${pageViews(visit.visits)} (${HEAT.visitDays} d)`
+    : visit.kind === 'company' ? `Company on the site · ${pageViewsAndIdentified(visit.visits, visit.people)} (${HEAT.visitDays} d)`
     : `Identified on the site ${Math.max(0, Math.floor(ageDays(visit.at, now)))} d ago`;
 
   const families = {

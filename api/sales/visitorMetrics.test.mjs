@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   GLOSSARY, DEFAULTS, mergeSettings, fridayOf, fridayWeekOf, weeklyByFriday, trackingStart, companyFigures, notCountedReason, notCountedLine,
-  figuresLine, footnote, pageViews, pageViewsThisWeek, activeWeeks, identifiedPeople, pageViewsSinceStart, pageViewPair, briefLine, BRIEF_LINE, ALWAYS_ON_TAG,
+  figuresLine, footnote, pageViews, pageViewsThisWeek, activeWeeks, activeWeeksWord, identifiedPeople, pageViewsSinceStart, pageViewsIn7d, pageViewsAndIdentified, PAGE_VIEWS_TOTAL_COL, briefLine, BRIEF_LINE, ALWAYS_ON_TAG,
 } from '../../src/utils/visitorMetrics.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
@@ -55,6 +55,18 @@ test('companyFigures: this week, since start, active a of b, identified, always-
   assert.equal(figuresLine(f, { ...DEFAULTS, week_days: 10 }).split(' · ')[0], 'Page views: 9 in the last 10 days');
 });
 
+test('activeWeeks: the one count - Friday weeks since the start with a page view; companyFigures reads the same function', () => {
+  const rows = [
+    { pulled_on: '2026-11-24', first_visit: '2026-10-16', last_visit: '2026-11-23', weekly: [{ week_start: '2026-10-11', count: 4 }, { week_start: '2026-11-12', count: 0 }, { week_start: '2026-11-19', count: 2 }] },
+    { pulled_on: '2026-12-02', weekly: [{ week_start: '2026-11-20', count: 5 }, { week_start: '2026-11-27', count: 1 }] },
+  ];
+  assert.equal(activeWeeks(rows, '2026-10-16'), 3, 'Oct 16 (after the first-visit cut), Nov 20, Nov 27; the empty week is not active');
+  assert.equal(activeWeeks(rows, '2026-11-20'), 2);
+  assert.equal(activeWeeks(rows), 3);
+  assert.equal(activeWeeks([], '2026-10-16'), 0);
+  assert.equal(companyFigures(rows, { start: '2026-10-16' }).active_weeks, activeWeeks(rows, '2026-10-16'));
+});
+
 test('settings (R9) and exclusions (R10): code defaults when the row is absent, one key overrides one thing', () => {
   assert.deepEqual(mergeSettings(null), DEFAULTS);
   assert.deepEqual(mergeSettings({ week_days: 'x', tracking_start_fallback: 'Oct 16', footnote: ' ' }), DEFAULTS);
@@ -80,13 +92,15 @@ test('the words: the footnote carries the computed dates, and "people" only as "
   assert.equal(pageViews(1234), '1,234 page views');
   assert.equal(pageViewsThisWeek(0), 'no page views this week');
   assert.equal(pageViewsThisWeek(3), '3 page views this week');
-  assert.equal(activeWeeks(1), '1 active week');
+  assert.equal(activeWeeksWord(1), '1 active week');
   assert.equal(identifiedPeople(0), 'identified people: 0');
   assert.equal(ALWAYS_ON_TAG, 'always-on · no decision maker identified');
   assert.equal(pageViewsSinceStart({ unique_visitors_7d: 138 }), 138);
-  assert.equal(pageViewPair({ visits_7d: 9, unique_visitors_7d: 138 }), '9 in 7 d, 138 since tracking began');
+  assert.equal(pageViewsSinceStart({ [PAGE_VIEWS_TOTAL_COL]: 7 }), 7);
+  assert.equal(pageViewsIn7d(1234), '1,234 in 7 d');
+  assert.equal(pageViewsAndIdentified(15, 0), 'page views 15 · identified people 0');
   assert.equal(BRIEF_LINE.exec(`${briefLine('1,204')} · pages /about`)[1], '1,204');
-  for (const s of [pageViews(3), pageViewsThisWeek(3), activeWeeks(3), pageViewPair({}), briefLine(3)]) assert.ok(!/\bpeople\b|\bvisits?\b/i.test(s), s);
+  for (const s of [pageViews(3), pageViewsThisWeek(3), activeWeeksWord(3), pageViewsIn7d(3), briefLine(3)]) assert.ok(!/\bpeople\b|\bvisits?\b/i.test(s), s);
 });
 
 // --- R8: the guard -----------------------------------------------------------------------------------------------------
@@ -103,26 +117,13 @@ const FILES = [...sources('src'), ...sources('api')];
 const TOTALS = /unique_visitors\w*|total_visits|seven_day_count/g;
 // Free: the definitions, their loader, and the pull that stores the fields.
 const FREE = new Set(['src/utils/visitorMetrics.js', 'api/sales/visitorMetrics.js', 'api/sales/visitRules.js', 'api/sales/visitPull.js']);
-// Pinned: reads that are NOT display - the score math and the rows it selects. Each is the exact count today; a new read
-// fails here. intentScore / heatScore count the total as "people" points: the follow-on FIX intent-score-people owns that.
-const PINNED = {
-  'api/sales/intentScore.js': [6, 'the visits component scores it (follow-on FIX intent-score-people)'],
-  'api/sales/intentScoreRun.js': [3, 'selects it for the score and stores it in the score meta'],
-  'api/sales/heatScore.js': [1, 'People heat scores it (follow-on FIX intent-score-people)'],
-  'api/sales/accountFunnel.js': [3, 'the funnel flags rows where it exceeds the 7-day count; no number is shown'],
-  'api/sales/accountFunnelRoutes.js': [1, 'selects it for accountFunnel'],
-  'api/sales/personActivity.js': [1, 'selects it for People heat'],
-  'api/sales/peopleActivityRoutes.js': [1, 'selects it for People heat'],
-  'api/sales/visitReport.js': [1, 'selects it; the value is read through pageViewsSinceStart'],
-};
-
 test('R8 guard: unique_visitors* / total_visits / seven_day_count are read in visitorMetrics and the pull only', () => {
   const seen = {};
   for (const f of FILES) {
     const n = (fs.readFileSync(path.join(ROOT, f), 'utf8').match(TOTALS) || []).length;
     if (n && !FREE.has(f)) seen[f] = n;
   }
-  assert.deepEqual(seen, Object.fromEntries(Object.entries(PINNED).map(([f, [n]]) => [f, n])), 'an Apollo total is read in a new place: render it through src/utils/visitorMetrics.js instead');
+  assert.deepEqual(seen, {}, 'an Apollo total is read outside visitorMetrics and the pull: read it through src/utils/visitorMetrics.js instead');
 });
 
 // A printed line that names a page-view figure and the word "people". Code is stripped first (${…}, identifiers with

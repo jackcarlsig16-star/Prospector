@@ -67,17 +67,19 @@ test('buildPersonActivity: a visit row joins a prospect by matched record and a 
       { id: 'sp2', company_type: 'target', target_id: T, source_kind: 'web_visit', created_at: '2026-10-01T12:00:00Z', archived_at: null },
       { id: 'sp3', company_type: 'employer', opportunity_id: O, source_kind: null, created_at: '2026-10-01T12:00:00Z', archived_at: null },
       { id: 'sp4', company_type: 'employer', opportunity_id: O, source_kind: 'web_visit', created_at: at(4), archived_at: '2026-11-05T00:00:00Z' },
+      { id: 'sp5', company_type: 'employer', opportunity_id: O, source_kind: 'web_visit', created_at: at(4), archived_at: null },
+      { id: 'sp6', company_type: 'employer', opportunity_id: O, source_kind: 'web_visit', created_at: '2026-10-01T12:00:00Z', archived_at: null },
     ],
     opportunities: [{ id: O, organization: 'Acme Health' }], targets: [{ id: T, name: 'Quarry Labs' }], partners: [{ id: G, name: 'Harbor Lane' }],
     messages: MESSAGES, events: EVENTS, visits, now: NOW,
   });
   const by = Object.fromEntries(rows.map(r => [r.person_key, r]));
-  assert.deepEqual(Object.keys(by).sort(), ['contact:pc1', 'person:sp1', 'person:sp3', 'prospect:A', 'prospect:C'].sort(), 'B silent + no visit, sp2 identified 36 d ago at a quiet company, sp4 archived: no row');
+  assert.deepEqual(Object.keys(by).sort(), ['contact:pc1', 'person:sp1', 'person:sp3', 'person:sp5', 'person:sp6', 'prospect:A', 'prospect:C'].sort(), 'B silent + no visit, sp2 identified 36 d ago at a quiet company, sp4 archived: no row');
   const plainA = summarizePerson(MESSAGES.filter(m => m.contact_id === 'A'), EVENTS.filter(x => x.contact_id === 'A'), NOW);
-  assert.equal(by['prospect:A'].heat, plainA.heat + 8 + 3 * 2, 'A: Acme visited (matched record) - 3 visits · 2 people = +14');
+  assert.equal(by['prospect:A'].heat, plainA.heat + 8 + 3 * 1, 'A: Acme visited (matched record) - one person identified there in the window (sp5; sp6 is 36 d old, sp4 archived) = +11, whatever total Apollo stores');
   assert.equal(by['prospect:C'].heat, summarizePerson(MESSAGES.filter(m => m.contact_id === 'C'), EVENTS.filter(x => x.contact_id === 'C'), NOW).heat, 'C as a prospect names no company: the Huddle-era number');
-  assert.deepEqual([by['contact:pc1'].heat, by['contact:pc1'].heat_band, by['contact:pc1'].points], [8 + 3, 'warm', { reply: 0, click: 0, open: 0, visit: 11 }], 'pc1 at Harbor Lane (joined by name, 1 visit · 1 person): 11 is warm - the bracket, no sent-message exception (heat-v2 H2)');
-  assert.deepEqual([by['person:sp3'].contact_id, by['person:sp3'].source_table, by['person:sp3'].sent, by['person:sp3'].heat, by['person:sp3'].heat_band], [null, 'sales_people', 0, 14, 'warm'], 'a hand-added employee at a visited company: browse-only, Warm at most');
+  assert.deepEqual([by['contact:pc1'].heat, by['contact:pc1'].heat_band, by['contact:pc1'].points], [8, 'cold', { reply: 0, click: 0, open: 0, visit: 8 }], 'pc1 at Harbor Lane (joined by name, a page view, nobody identified): visitBase alone');
+  assert.deepEqual([by['person:sp3'].contact_id, by['person:sp3'].source_table, by['person:sp3'].sent, by['person:sp3'].heat, by['person:sp3'].heat_band], [null, 'sales_people', 0, 11, 'warm'], 'a hand-added employee at a visited company: browse-only, Warm at most');
   assert.deepEqual([by['person:sp1'].heat, by['person:sp1'].heat_band], [8 + 3, 'warm'], 'sp1 identified Nov 5 (1 d ago) at a quiet company: one visit by one person on created_at, 11 = warm');
   assert.ok(rows.every(r => !('why' in r)), 'the stored row has no why column');
   assert.ok(!/@/.test(JSON.stringify(rows)));

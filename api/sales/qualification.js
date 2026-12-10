@@ -1,6 +1,6 @@
 import { LENDING_WORDS } from '../../src/constants/verticals.js';
 import { cleanText } from './scrubText.js';
-import { activeWeeks, identifiedPeople, ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
+import { activeWeeks, activeWeeksWord, identifiedPeople, ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // qualification-score-v1 D1 - the Dec 2 framework (Jack + Seif) as one pure function: a gate, then 0-7 points, then a
 // tier A Hot · B Qualified · C Watch · NQ with a reason, plus the "always-on" flag. No model, no Apollo, no database.
@@ -72,18 +72,6 @@ export const isUS = (country, want = DEFAULT_RULES.gate.country) => {
   return c === String(want).toLowerCase() || ['us', 'usa', 'united states of america'].includes(c);
 };
 
-// Apollo's weekly buckets are 7 days from an anchor that moves with each pull's date, so the same visit week shows up
-// under several start dates across pull rows. A visited bucket counts as a new week only when it starts 7+ days after
-// the last week counted; buckets that end before tracking began are left out.
-export function visitWeeks(rows, trackingStart = DEFAULT_RULES.tracking_start) {
-  const from = Date.parse(`${trackingStart}T00:00:00Z`);
-  const starts = [...new Set((rows || []).flatMap(r => (Array.isArray(r.weekly) ? r.weekly : []).filter(w => Number(w.count) > 0).map(w => w.week_start)))]
-    .map(d => Date.parse(`${d}T00:00:00Z`)).filter(t => Number.isFinite(t) && t + 6 * DAY >= from).sort((a, b) => a - b);
-  let n = 0, last = -Infinity;
-  for (const t of starts) if (t - last >= 7 * DAY) { n++; last = t; }
-  return n;
-}
-
 // Always-on: the newest pull is recent and every one of its buckets since tracking began had a visit.
 export function isAlwaysOn(rows, rules = DEFAULT_RULES, now = Date.now()) {
   const latest = [...(rows || [])].sort((a, b) => String(b.pulled_on).localeCompare(String(a.pulled_on)))[0];
@@ -96,8 +84,9 @@ export function isAlwaysOn(rows, rules = DEFAULT_RULES, now = Date.now()) {
 // inputs: { name, kind ('employer'|'partner'|'other'|null), vertical, industry (the record's Apollo industry), naics (the newest visit's primary code), owner_team, employees (the record's), size_band
 // ('500_10k'|'10k_plus'|null, from the pull's US-filtered searches), hq_country, place_known (the pull that wrote
 // hq_country also ran the band searches, so no band there = under 500), visits: web_visits rows { weekly, pulled_on },
-// people: [{ title, created_at }] }.
-export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now() } = {}) {
+// people: [{ title, created_at }] }. start = the tracking start the active weeks count from (visitorMetrics.trackingStart
+// over every stored row; the rules' own date when a caller has none).
+export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now(), start = rules.tracking_start } = {}) {
   const g = rules.gate, p = rules.points;
   const employees = Number.isFinite(inp.employees) ? inp.employees : null;
   const band = inp.size_band === '500_10k' || inp.size_band === '10k_plus' ? inp.size_band : null;
@@ -106,7 +95,7 @@ export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now() } = {}) {
   const people = (inp.people || []).filter(x => !x.created_at || Date.parse(x.created_at) >= cutoff);
   const isDecider = deciderTest(rules);
   const deciders = people.filter(x => isDecider(x.title)).map(x => cleanText(String(x.title), 160));
-  const weeks = visitWeeks(inp.visits, rules.tracking_start);
+  const weeks = activeWeeks(inp.visits, start);
   const sizePts = employees != null ? (employees > p.size.large_over ? p.size.large : employees >= g.min_employees ? p.size.mid : 0)
     : band === '10k_plus' ? p.size.large : band === '500_10k' ? p.size.mid : 0;
   const parts = {
@@ -134,7 +123,7 @@ export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now() } = {}) {
   if (!reason && tier === 'NQ') reason = 'low_intent';
   const always_on = isAlwaysOn(inp.visits, rules, now) && !deciders.length;
   const why = reason && reason !== 'low_intent' ? REASON_WORD[reason]
-    : `size ${parts.size.points} · ${activeWeeks(weeks)} ${parts.repeat.points} · ${identifiedPeople(people.length)} ${parts.people.points} · decider ${parts.decider.points} = ${points}`;
+    : `size ${parts.size.points} · ${activeWeeksWord(weeks)} ${parts.repeat.points} · ${identifiedPeople(people.length)} ${parts.people.points} · decider ${parts.decider.points} = ${points}`;
   return { tier, points, parts, gate: { ok: !reason || reason === 'low_intent', reason }, always_on, why };
 }
 

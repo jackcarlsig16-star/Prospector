@@ -1,3 +1,4 @@
+import { PAGE_VIEWS_TOTAL_COL } from '../../src/utils/visitorMetrics.js';
 import { getSupabase } from './goalsShared.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { hasRole } from '../lib/requireAuth.js';
@@ -38,7 +39,7 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, signed_date, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via', q => q.eq('goal_type', 'partnership')),
-    all('web_visits', 'id, company_key, company_name, domain, naics_codes, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, unique_visitors_7d'),
+    all('web_visits', 'id, company_key, company_name, domain, naics_codes, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, ' + PAGE_VIEWS_TOTAL_COL),
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
     all('microsoft_events', 'id, graph_id, ical_uid, external_domains, start_at, is_cancelled'),

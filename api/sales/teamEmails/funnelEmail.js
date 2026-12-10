@@ -1,7 +1,7 @@
 import { DARK, SANS, MONO, ORIGIN, esc, dlink, dataTable, darkShell } from './format.js';
 import { SETTINGS_URL } from './visitorEmail.js';
 import { audienceSum, audienceWords, groupAudienceWords } from '../../../src/constants/funnelWords.js';
-import { ACTIVE_WEEKS_HEAD, activeWeeks, identifiedPeople } from '../../../src/utils/visitorMetrics.js';
+import { ACTIVE_WEEKS_HEAD, activeWeeksWord, identifiedPeople } from '../../../src/utils/visitorMetrics.js';
 
 // audience-funnel-v1 T5 - "Account funnel · <cohort>", built from the body GET goals/account-funnel returns (the one
 // read; nothing is computed here but differences and shares of counts the body already holds). One flow, tables only
@@ -145,7 +145,7 @@ ${investor ? `<div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px"
     'BY MONTH OF FIRST TOUCH', line(['Month', 'Appr.', 'Audience', 'Visited', 'Back', 'Ident.', 'Replied', 'Mtg', 'Client'], [10, 6, 30, 8, 5, 7, 8, 4]), ...monthRows.map(r => line(r, [10, 6, 30, 8, 5, 7, 8, 4])), '',
     ...(consRows.length ? ['BY VERTICAL', line(['Vertical', 'Appr.', 'Audience / reach', 'Visited', 'Back', 'Mtg', 'Client'], [38, 6, 50, 8, 5, 4]), ...consRows.map(r => line(r, [38, 6, 50, 8, 5, 4])), ''] : []),
     'LIKELIHOOD TIERS · TYPED AND OBSERVED, NEVER MIXED', ...tierRows.map(r => `${r[0]}: ${r[1]} companies now · ${r[2]} · observed ${r[3]}`), tierNote, ...(expected ? [expected] : []), '',
-    'LARGEST AUDIENCES THAT CAME BACK', ...(top.length ? topRows.map(r => (investor ? `${r[0]} · ${r[1]} employees` : `${r[0]} · ${r[1]} employees · ${activeWeeks(r[2])} · ${identifiedPeople(r[3])} · ${r[4]}`)) : ['None yet.']), '',
+    'LARGEST AUDIENCES THAT CAME BACK', ...(top.length ? topRows.map(r => (investor ? `${r[0]} · ${r[1]} employees` : `${r[0]} · ${r[1]} employees · ${activeWeeksWord(r[2])} · ${identifiedPeople(r[3])} · ${r[4]}`)) : ['None yet.']), '',
     ...(gapLine ? [gapLine, ''] : []),
     'HOW TO READ THIS', ...read.map(([k, v]) => `- ${k}: ${v}`), '',
     investor ? 'Company names only. No people, stages or scores. Prospector · HomeLover' : `Open the Funnel: ${FUNNEL_URL}\n\n—\nSent by Prospector to the HomeLover team · manage recipients in Sales › Settings › Team emails`,

@@ -3,7 +3,8 @@
 // the CSV, plus the recompute pass over invented companies. 0 network, 0 Claude, 0 Apollo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { qualify, deciderTest, visitWeeks, isAlwaysOn, mergeRules, qualSummary, qualCsv, DEFAULT_RULES } from './qualification.js';
+import { activeWeeks, companyFigures } from '../../src/utils/visitorMetrics.js';
+import { qualify, deciderTest, isAlwaysOn, mergeRules, qualSummary, qualCsv, DEFAULT_RULES } from './qualification.js';
 import { qualifyBook } from './qualificationRun.js';
 import { LENDING_NAME, nameVertical } from '../../src/constants/verticals.js';
 import { toVisit } from './visitRules.js';
@@ -18,7 +19,7 @@ const DAYS_AGO = n => new Date(NOW - n * 864e5).toISOString();
 const row = (starts, pulled_on = '2026-12-02', counts = {}) => ({ pulled_on, weekly: starts.map(w => ({ week_start: w, count: counts[w] ?? 3 })) });
 const WEEKS7 = ['2026-10-16', '2026-10-23', '2026-10-30', '2026-11-06', '2026-11-13', '2026-11-20', '2026-11-27'];
 const base = (over = {}) => ({ name: 'Harbor Lane Foods', kind: 'employer', vertical: null, owner_team: null, employees: 2400, size_band: null, hq_country: 'United States', place_known: true, visits: [row(['2026-11-20'])], people: [], ...over });
-const q = (over, rules) => qualify(base(over), rules, { now: NOW });
+const q = (over, rules, opts = {}) => qualify(base(over), rules, { now: NOW, ...opts });
 
 test('gate: every reason, first failing wins', () => {
   assert.equal(q({ hq_country: 'Canada' }).gate.reason, 'non_us');
@@ -104,10 +105,18 @@ test('repeat counts weeks, never page views; shifted anchors count once', () => 
   assert.equal(q({ visits: [row(['2026-11-06', '2026-11-13', '2026-11-20'])] }).parts.repeat.points, 3);
   assert.equal(q({ visits: [row(WEEKS7)] }).parts.repeat.points, 3, '3+ caps at 3');
   // The same visit week seen by a Thursday-anchored pull (Dec 1) and a Friday-anchored one (Dec 2).
-  assert.equal(visitWeeks([row(['2026-11-26'], '2026-12-01'), row(['2026-11-27'], '2026-12-02')]), 1);
-  assert.equal(visitWeeks([row(['2026-11-19'], '2026-11-25'), row(['2026-11-27'], '2026-12-02')]), 2);
-  assert.equal(visitWeeks([row(['2026-09-04', '2026-10-02'])]), 0, 'before tracking began');
-  assert.equal(visitWeeks([row(['2026-10-14'])]), 1, 'a bucket that runs into Oct 16 counts');
+  const weeks = (visits, start) => q({ visits }, DEFAULT_RULES, start ? { start } : {}).parts.repeat.weeks;
+  assert.equal(weeks([row(['2026-11-26'], '2026-12-01'), row(['2026-11-27'], '2026-12-02')]), 1);
+  assert.equal(weeks([row(['2026-11-19'], '2026-11-25'), row(['2026-11-27'], '2026-12-02')]), 2);
+  assert.equal(weeks([row(['2026-09-04', '2026-10-02'])]), 0, 'before tracking began');
+  assert.equal(weeks([row(['2026-10-14'])]), 1, 'a bucket that runs into Oct 16 counts');
+  // F3: ONE active-weeks count - the number the email prints (visitorMetrics) is the number the repeat points read.
+  const pulls = [{ ...row(['2026-10-11', '2026-11-12', '2026-11-19'], '2026-11-24'), first_visit: '2026-10-16', last_visit: '2026-11-23' }, row(['2026-11-20', '2026-11-27'], '2026-12-02')];
+  for (const start of ['2026-10-16', '2026-11-20']) {
+    assert.equal(weeks(pulls, start), activeWeeks(pulls, start));
+    assert.equal(weeks(pulls, start), companyFigures(pulls, { start }).active_weeks);
+  }
+  assert.deepEqual([weeks(pulls, '2026-10-16'), weeks(pulls, '2026-11-20')], [4, 2]);
 });
 
 test('people: +1 only at 2+ identified, inside the window', () => {

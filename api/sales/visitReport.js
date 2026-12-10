@@ -6,7 +6,7 @@ import { normName } from './normName.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { PRIORITY_LABEL } from './visitRules.js';
 import { loadOverrides, effectiveVisit } from './visitPriority.js';
-import { pageViewsSinceStart, PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD } from '../../src/utils/visitorMetrics.js';
+import { pageViewsSinceStart, PAGE_VIEWS_TOTAL_COL, PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD } from '../../src/utils/visitorMetrics.js';
 
 // signals-v1 REV4 Stage 5 (D12) - the daily "Website visitors" report, built
 // only from what the visit pull stored (web_visits) plus records Prospector
@@ -22,7 +22,7 @@ const isBuyer = (title, buyerTitles) => { const t = String(title || '').toLowerC
 export const PERSON_ONLY_RULE = 'Identified visitor only (Apollo did not resolve the company)';
 const MATCH_LABEL = { partner: 'Partner', employer: 'Employer', target: 'Target' };
 const SKIPPED = { priority: 'P4', priority_rule: 'On the skip list', noise_reason: 'On the skip list' };
-const VISIT_COLS = 'id, company_key, company_name, domain, us_500, first_visit, last_visit, visits_7d, unique_visitors_7d, top_paths, priority, priority_rule, noise_reason, maybe_user, matched_type, matched_id, pulled_on';
+const VISIT_COLS = 'id, company_key, company_name, domain, us_500, first_visit, last_visit, visits_7d, top_paths, priority, priority_rule, noise_reason, maybe_user, matched_type, matched_id, pulled_on, ' + PAGE_VIEWS_TOTAL_COL;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 

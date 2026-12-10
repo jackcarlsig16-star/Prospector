@@ -5,7 +5,7 @@ import { addDays, laMonday } from './goalsShared.js';
 import { splitSnoozed } from './snoozed.js';
 import { laDateString } from './laDate.js';
 import { rateText } from './campaignMath.js';
-import { figuresLine, activeWeeks, ALWAYS_ON_TAG } from '../../src/utils/visitorMetrics.js';
+import { figuresLine, activeWeeksWord, ALWAYS_ON_TAG } from '../../src/utils/visitorMetrics.js';
 
 // scout-v2 REV2 Stage 1 (D1 (2)) - the sales module's intents: a parsed ask -> the EXISTING server read that answers it
 // (never a second query layer) -> items for the context pack. Reads are reached through salesReads so tests swap them
@@ -294,7 +294,7 @@ export const ACCOUNT_FUNNEL_RULE = 'Account funnel: a company is approached once
 const ACCOUNT_FUNNEL_ASK = /\b(?:accounts|companies) (?:have we|we have|we\Wve) (?:approached|reached(?: out to)?)\b|\baudience\b[^.?!]{0,40}\b(?:reached|approached)\b|\b(?:accounts|companies)\b[^.?!]{0,20}\b(?:returned|came back|come back)\b|\baccount funnel\b|\b[a-z0-9][a-z0-9 .&-]*(?:\Ws|s\W) funnel\b/;
 export const isAccountFunnel = ask => ACCOUNT_FUNNEL_ASK.test(String(ask.q || '').toLowerCase()) && !/\b(?:referral|email|weekly)\b/.test(String(ask.q || '').toLowerCase());
 const share = p => (p.d ? `${(100 * p.n / p.d).toFixed(1)} % (${p.n} of ${p.d})` : '—');
-export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${activeWeeks(c.visit_weeks)}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
+export const accountFunnelLine = c => `${cleanText(c.name, 160)} · approached ${day(c.first_touch)} (${c.first_touch_kind}) · ${c.touches} touch${c.touches === 1 ? '' : 'es'} · employees ${c.employees != null ? c.employees.toLocaleString('en-US') : 'unknown'} · ${c.visited_after_touch ? `visited after touch on ${c.visit_days} day${c.visit_days === 1 ? '' : 's'} in ${activeWeeksWord(c.visit_weeks)}` : 'no visit after touch'} · ${c.returned ? 'returned' : 'not returned'}${c.inbound_before ? ' · on the site before we reached out' : ''} · people identified ${c.people_identified} · ${c.replied ? 'replied' : 'no reply'} · ${c.meeting ? `meeting (${c.meeting_sources.join(', ')})` : 'no meeting'}${c.client ? ' · client' : ''} · tier ${c.tier || 'none set'}`;
 
 // company-plan-v1 C6: "how are we doing against the plan", "Cyrus's goals", "what's behind" - the plan route's own rows
 // (every to-date read from the Funnel or the Scorecard there); no number is computed here and no model is asked for one.

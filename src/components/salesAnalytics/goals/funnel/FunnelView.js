@@ -1,5 +1,5 @@
 import VisitorMetricsNote from '../VisitorMetricsNote';
-import { ACTIVE_WEEKS_HEAD, activeWeeks } from '../../../../utils/visitorMetrics';
+import { ACTIVE_WEEKS_HEAD, activeWeeksWord } from '../../../../utils/visitorMetrics';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { SA } from '../../theme';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
@@ -369,7 +369,7 @@ export default function FunnelView({ businessId, canEdit, isAdmin, isOwner, meId
                 {rows.map(c => (
                   <li key={c.key} data-account={c.name} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
                     <span style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'baseline' }}><Company c={c} /><Audience c={c} /></span>
-                    <span style={{ color: SA.soft }}>first touch {md(c.first_touch)} · {plural(c.people_emailed, 'person', 'people')} emailed · {activeWeeks(c.visit_weeks)} · {num(c.people_identified)} identified</span>
+                    <span style={{ color: SA.soft }}>first touch {md(c.first_touch)} · {plural(c.people_emailed, 'person', 'people')} emailed · {activeWeeksWord(c.visit_weeks)} · {num(c.people_identified)} identified</span>
                     <span style={{ color: SA.muted }}>{[c.replied && 'replied', c.meeting && 'meeting', c.stage && `stage ${stageWord(c.stage)}`, c.tier && `tier ${c.tier}`].filter(Boolean).join(' · ') || 'no reply or meeting yet'}</span>
                   </li>
                 ))}
