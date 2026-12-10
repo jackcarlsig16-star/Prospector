@@ -101,7 +101,7 @@ test('gatherInputs: one pass -> inputs per live record with the NAMED rule, the 
   const hilton = inputs.find(i => i.name === 'Hilton Example');
   assert.deepEqual([hilton.source.via_upside, hilton.source.named], [true, true], 'no_double_touch makes it NAMED');
   assert.equal(hilton.visit.visits_7d, 2, "the employer's visit row (web_visits matched_type 'employer'), not a name match");
-  assert.equal(hilton.meta.last_touch_channel, 'stage moved');
+  assert.equal(hilton.meta.last_touch_channel, null); // its only "touch" was a stage move, and a stage move is not a touch
   const ixl = inputs.find(i => i.name === 'IXL Learning, Inc.');
   assert.deepEqual([ixl.source.via_upside, ixl.source.named], [true, false], 'backfilled Upside row = LIST');
   assert.deepEqual([ixl.meta.last_touch_channel, ixl.meta.last_touch_who], ['to-do', 'Jack Carlson']);

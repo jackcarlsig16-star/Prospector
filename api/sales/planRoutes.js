@@ -1,4 +1,5 @@
 import { getSupabase, isDate, laMonday, addDays } from './goalsShared.js';
+import { liveStageEvents } from './stageEvents.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { writeSettings } from './settingsEvents.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
@@ -442,7 +443,7 @@ export async function goalTodos(supabase, { businessId, id, now = Date.now() }) 
   const goal = await findGoal(supabase, businessId, id);
   if (!goal) return reply(404, { error: 'That line is gone - reload' });
   const [today, rows, stageMoves] = await Promise.all([planReads.today(supabase, businessId, { now }), planReads.records(supabase, businessId),
-    selectAllPages(() => supabase.from('sales_opportunity_events').select('id, opportunity_id, to_stage, changed_at').eq('business_id', businessId).eq('event_type', 'stage_change').order('changed_at').order('id'))]);
+    selectAllPages(() => supabase.from('sales_opportunity_events').select('id, opportunity_id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('event_type', 'stage_change').order('changed_at').order('id')).then(liveStageEvents)]);
   const shown = today.view.groups.flatMap(g => g.rows);
   const list = todosForGoal(goal, shown, { links: new Map(today.todos.map(t => [t.id, { link_type: t.link_type, link_id: t.link_id }])), records: classifyRecords({ ...rows, stageMoves }) });
   // P33: the line's own number on each weekday of its current week (a week row: that week) - the same readers over one

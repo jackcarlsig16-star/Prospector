@@ -3,6 +3,7 @@ import PipelineView from './PipelineView';
 import { goalsApi } from './goalsApi';
 import { fetchOpportunities, createOpportunity, updateOpportunity } from '../pipelineApi';
 import { OPEN_TASKS } from './goalsApi';
+import { ToastHost } from '../../../ui/overlay/Toast';
 
 // pipeline-board-v1 Stage 2 - Goals > Pipeline; pipeline-wide-table-v1 Stage 2 - the board is a DataTable.
 // jsdom has no matchMedia; PipelineView reads it for its phone list.
@@ -279,34 +280,31 @@ test('no cap (top-targets-v1 Q4): a 26th star pins like any other', async () => 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Unstar Extra' })).toHaveAttribute('aria-pressed', 'true'));
 });
 
-test('click-through: every row but a signal opens the company panel; Open full card goes to the record (partner card, Tasks, Companies week, employer panel)', async () => {
+test('click-through: every row but a signal opens the account card; the window is complete - no footer, no "Open full card", one ✕ (facade-v1 Stage 3); the opportunity side panel never opens from it', async () => {
   const props = setup();
+  const close = name => fireEvent.click(within(screen.getByRole('dialog', { name })).getByRole('button', { name: 'Close' }));
   fireEvent.click(await screen.findByRole('button', { name: 'OneDigital' }));
   const panel = screen.getByRole('dialog', { name: 'OneDigital' });
   expect(panel.querySelector('[data-company-panel="partner"]')).toBeTruthy();
   expect(props.onOpenPartner).not.toHaveBeenCalled();
   expect(goalsApi.companyDetail).toHaveBeenCalledWith('b1', 'partner', 'OneDigital');
-  fireEvent.click(screen.getByRole('button', { name: 'Open full card →' }));
-  expect(props.onOpenPartner).toHaveBeenCalledWith('OneDigital', 'OneDigital');
+  expect(within(panel).queryByRole('button', { name: /^Open .* →$|Open full card/ })).toBeNull();
+  expect(panel.textContent).not.toMatch(/Esc closes/);
+  expect(within(panel).getAllByRole('button', { name: /^Close/ })).toHaveLength(1);
+  close('OneDigital');
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'New Target' }));
   expect(screen.getByRole('dialog', { name: 'New Target' }).querySelector('[data-company-panel="target"]')).toBeTruthy();
-  const seen = [];
-  const listen = e => seen.push(e.detail);
-  window.addEventListener(OPEN_TASKS, listen);
-  fireEvent.click(screen.getByRole('button', { name: 'Open in Tasks →' }));
-  window.removeEventListener(OPEN_TASKS, listen);
-  expect(seen).toEqual([{ link: { type: 'target', id: 'New Target' }, filter: 'team' }]);
+  close('New Target');
   fireEvent.click(screen.getByRole('button', { name: 'Solidcore' }));
   expect(screen.getByRole('dialog', { name: 'Solidcore' }).querySelector('[data-company-panel="employer"]')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Open full card →' }));
-  expect(await screen.findByText('Edit opportunity')).toBeTruthy();
+  expect(screen.queryByText('Edit opportunity')).toBeNull();
   fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(channelBtn('Apollo outbound'));
   fireEvent.click(await screen.findByRole('button', { name: 'Fresh Co' }));
   expect(screen.getByRole('dialog', { name: 'Fresh Co' }).querySelector('[data-company-panel="apollo"]')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Open in Companies →' }));
-  expect(props.onOpenCompanies).toHaveBeenCalledWith('2026-10-05');
+  expect(props.onOpenCompanies).not.toHaveBeenCalled();
 });
 
 // FIX pipeline-quick-fixes-v1 A - the one primary "+ Add ▾" opens a menu; Employer = the existing panel.
@@ -412,25 +410,26 @@ test('Viewer: stars are read-only; employer and partner open the read-only panel
   const panel = within(screen.getByRole('dialog', { name: 'Gallagher' }));
   expect(await panel.findByText('Send the one-pager')).toBeTruthy();
   expect(panel.queryByRole('textbox')).toBeNull();
-  expect(panel.queryByRole('button', { name: /Top|Add note|^Next:|Research|Check Apollo/ })).toBeNull();
-  expect(panel.getByRole('button', { name: 'Open full card →' })).toBeTruthy();
+  expect(panel.queryByRole('button', { name: /Top|Add note|^Note( N)?$|^Next:|Research|Check Apollo|^More/ })).toBeNull();
+  expect(panel.getByText('You have view access, so this is read-only.')).toBeTruthy();
   expect(props.onOpenPartner).not.toHaveBeenCalled();
 });
 
 // company-panel-v3 - a fact's shown value; the ⋯ menu.
-const factText = (name, label) => screen.getByRole('dialog', { name }).querySelector(`[data-fact="${label}"] b`)?.textContent ?? null;
-const openMore = (panel, item) => { fireEvent.click(panel.getByRole('button', { name: 'More' })); fireEvent.click(panel.getByRole('menuitem', { name: item })); };
+const factText = (name, label) => screen.getByRole('dialog', { name }).querySelector(`[data-fact="${label}"] .cw-v > span`)?.textContent ?? null;
+// More ▾ is the one Popover (facade-v1 A7); its rows are found by their data-more / data-jump id.
+const openMore = (panel, id) => { fireEvent.click(panel.getByRole('button', { name: 'More ▾' })); fireEvent.click(document.querySelector(`[data-more="${id}"]`)); };
 
 test('a window opened from Top targets goes back there when it closes (ruling of Nov 18); a window opened from a Companies row stays; the same target does not reopen on the next visit', async () => {
   const target = { key: 'partner-Gallagher', section: null, from: 'top-targets', n: 71 };
   const onReturn = jest.fn();
   setup({ focusTarget: target, onReturn });
   await screen.findByRole('dialog', { name: 'Gallagher' });
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close panel' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('dialog', { name: 'Gallagher' })).toBeNull();
   expect(onReturn).toHaveBeenCalledWith('top-targets');
   fireEvent.click(screen.getByRole('button', { name: 'Gallagher' }));
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close panel' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close' }));
   expect(onReturn).toHaveBeenCalledTimes(1);
   cleanup();
   setup({ focusTarget: target, onReturn });
@@ -442,7 +441,7 @@ test('a window opened from a People row goes back to People when it closes (ruli
   const onReturn = jest.fn();
   setup({ focusTarget: { key: 'partner-Gallagher', section: 'people', from: 'people', n: 72 }, onReturn });
   await screen.findByRole('dialog', { name: 'Gallagher' });
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close panel' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gallagher' })).getByRole('button', { name: 'Close' }));
   expect(onReturn).toHaveBeenCalledTimes(1);
   expect(onReturn).toHaveBeenCalledWith('people');
 });
@@ -477,33 +476,33 @@ test('the company window\'s pin control is the star\'s (ruling of Nov 18): the m
   await waitFor(() => expect(document.querySelector('[data-pin-pop]')).toBeNull());
 });
 
-test('panel: header chips; body from GET goals/company; Add note goes through the company note route; ★ through the hot signal; Add to-do links the record with owner + due and offers Undo', async () => {
+test('panel: the type tag; body from GET goals/company; Note is a Modal that saves through the company note route and reloads the body; the Pin is the window\'s; To-do opens Quick capture with the company filled in', async () => {
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'Gallagher' }));
-  const panel = within(screen.getByRole('dialog', { name: 'Gallagher' }));
-  expect(panel.getByText('Brokers & PEOs')).toHaveAttribute('data-type-chip', 'brokers');
-  expect(factText('Gallagher', 'Stage')).toBeNull(); // company-window-v4: Stage is no fact - the strip's pill is the stage
+  const dialog = screen.getByRole('dialog', { name: 'Gallagher' });
+  const panel = within(dialog);
+  expect(dialog.querySelector('[data-type-tag]').textContent).toBe('Partner');
+  expect(factText('Gallagher', 'Stage')).toBeNull(); // Stage is no fact - the Journey is the stage
   expect(factText('Gallagher', 'Owner')).toBe('Jack');
-  expect(await panel.findByText(/Send the deck/)).toBeTruthy(); // company-window-v4 Stage 3: the To-dos drawer's preview
-  for (const name of ['Notes & touches', 'Waiting on them']) fireEvent.click(within(panel.getByRole('region', { name })).getByRole('button', { name: new RegExp(`^${name}`) })); // company-window-v4 Stage 3: open the drawers
+  expect(await panel.findByText(/Send the deck/)).toBeTruthy(); // the Open to-dos row's preview
+  for (const id of ['notes', 'waiting']) fireEvent.click(dialog.querySelector(`[data-drawer="${id}"] .cw-drrow > button`));
   expect(panel.getByText('Note: Newest note')).toBeTruthy();
-  expect(panel.getByText('Send the one-pager')).toBeTruthy();
-  fireEvent.click(panel.getByRole('button', { name: 'Note' }));
-  fireEvent.change(panel.getByLabelText('Note'), { target: { value: 'Called, left voicemail' } });
-  fireEvent.click(panel.getByRole('button', { name: 'Save note' }));
+  expect(panel.getAllByText('Send the one-pager').length).toBeGreaterThan(0);
+  fireEvent.click(dialog.querySelector('[data-action="note"]'));
+  const modal = within(screen.getByRole('dialog', { name: 'Add a note · Gallagher' }));
+  fireEvent.change(modal.getByRole('textbox', { name: 'Note' }), { target: { value: 'Called, left voicemail' } });
+  fireEvent.click(modal.getByRole('button', { name: 'Save note' }));
   await waitFor(() => expect(goalsApi.addCompanyNote).toHaveBeenCalledWith('b1', 'partner', 'Gallagher', 'Called, left voicemail'));
-  await waitFor(() => expect(panel.queryByLabelText('Note')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a note · Gallagher' })).toBeNull());
   expect(goalsApi.companyDetail).toHaveBeenCalledTimes(2);
   expect(panel.getByRole('button', { name: 'Pinned: Gallagher. Edit, renew or unpin' }).textContent).toBe('Pinned');
-  fireEvent.click(panel.getByRole('button', { name: 'To-do' }));
-  fireEvent.change(panel.getByLabelText('To-do'), { target: { value: 'Call Pat about the pilot' } });
-  fireEvent.change(panel.getByLabelText('To-do owner'), { target: { value: 'u2' } });
-  fireEvent.change(panel.getByLabelText('To-do due date'), { target: { value: '2026-10-23' } });
-  fireEvent.click(panel.getByRole('button', { name: 'Save to-do' }));
-  await waitFor(() => expect(goalsApi.createWeekGoal).toHaveBeenCalledWith('b1', { week_start: '2026-10-19', kind: 'todo', text: 'Call Pat about the pilot', owner_user_id: 'u2', due_date: '2026-10-23', link_type: 'partner', link_id: 'Gallagher' }));
-  const status = (await screen.findAllByRole('status')).find(el => el.textContent.includes('To-do added for Cyrus'));
-  fireEvent.click(within(status).getByRole('button', { name: 'Undo' }));
-  await waitFor(() => expect(goalsApi.undoTodoEvent).toHaveBeenCalledWith('b1', 'ev-wg1'));
+  const captured = [];
+  const onCapture = e => captured.push(e.detail);
+  window.addEventListener('prospector:scout-capture', onCapture);
+  fireEvent.click(dialog.querySelector('[data-action="todo"]'));
+  await waitFor(() => expect(captured).toEqual([{ businessId: 'b1', origin: 'card', link: { type: 'partner', id: 'Gallagher' } }]));
+  window.removeEventListener('prospector:scout-capture', onCapture);
+  expect(goalsApi.createWeekGoal).not.toHaveBeenCalled();
 });
 
 test('visitor row: Research first asks to add the company as a target, adds it, then researches the new target; a No writes nothing', async () => {
@@ -513,72 +512,81 @@ test('visitor row: Research first asks to add the company as a target, adds it, 
   fireEvent.click(channelBtn('Website visitors'));
   fireEvent.click(await screen.findByRole('button', { name: 'Acme Visit' }));
   const panel = within(screen.getByRole('dialog', { name: 'Acme Visit' }));
-  expect(panel.getByRole('button', { name: 'Add to pipeline ▾' })).toBeTruthy();
+  expect(panel.getByRole('button', { name: 'Add to pipeline' })).toBeTruthy();
   window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(panel.getByRole('button', { name: 'Research' }));
+  fireEvent.click(panel.getByRole('button', { name: /^Research/ }));
   await waitFor(() => expect(window.confirm).toHaveBeenCalledWith('Add Acme Visit to Pipeline as a target?'));
   expect(goalsApi.addToPipeline).not.toHaveBeenCalled();
-  fireEvent.click(panel.getByRole('button', { name: 'Research' }));
+  await waitFor(() => expect(panel.getByRole('button', { name: /^Research/ })).toBeEnabled());
+  fireEvent.click(panel.getByRole('button', { name: /^Research/ }));
   await waitFor(() => expect(goalsApi.addToPipeline).toHaveBeenCalledWith('b1', { type: 'visitor', id: 'Acme Visit', to: 'target' }));
   await waitFor(() => expect(goalsApi.runCompanyResearch).toHaveBeenCalledWith('b1', 'target', 't9'));
   expect(goalsApi.pipelineBoard.mock.calls.length).toBeGreaterThanOrEqual(2);
 });
 
-test('stage: the journey\'s next node sends the status signal with expect and moves the row (Undo = partner undo); nothing beside the track, no Next: in DECIDE; Jump back confirms and sends allow_backward; Esc / backdrop close and flash the row', async () => {
+test('stage: the Journey\'s next node asks with the confirm card, writes through the one stage route with expect and moves the row (Undo = partner undo); More › Jump to stage goes back on the same route with allow_backward; Esc closes and flashes the row; the backdrop does not close', async () => {
   // The first load is the fixture; every reload after the move returns the moved row, as the server would.
   goalsApi.pipelineBoard.mockResolvedValueOnce([...ROWS, APOLLO]).mockResolvedValue([...ROWS.map(r => (r.id === 'OneDigital' ? { ...r, stage: 'researching', stage_label: 'Researching' } : r)), APOLLO]);
-  goalsApi.partnerSignal.mockResolvedValueOnce({ event: { id: 'ev1' } });
+  goalsApi.advanceStage = jest.fn().mockResolvedValue({ before: 'not_started', after: 'researching', event: { id: 'ev1' } });
   // The strip reads the record's stage: Not started on the first load, Researching on every reload after the move.
   let loads = 0;
   goalsApi.companyDetail.mockImplementation((b, type, id) => Promise.resolve({ ...DETAIL, record: { type, id, name: id, stage: loads++ === 0 ? 'not_started' : 'researching', next_step: null } }));
+  render(<ToastHost />);
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'OneDigital' }));
-  const panel = within(screen.getByRole('dialog', { name: 'OneDigital' }));
-  expect(panel.queryByRole('button', { name: /^Next:|^Start research$|^More ▾$/ })).toBeNull();
+  const dialog = screen.getByRole('dialog', { name: 'OneDigital' });
+  const panel = within(dialog);
+  expect(panel.queryByRole('button', { name: /^Next:|^Start research$/ })).toBeNull();
   const strip = await panel.findByRole('group', { name: 'Journey' });
-  expect([...strip.querySelectorAll('button')].filter(b => !b.closest('[data-journey-track]'))).toHaveLength(0);
-  fireEvent.click(within(strip).getByRole('button', { name: /^Researching, not yet/ }));
-  await waitFor(() => expect(goalsApi.partnerSignal).toHaveBeenCalledWith('b1', 'OneDigital', { type: 'status', to: 'researching', expect: 'not_started' }));
+  expect(within(strip).getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(within(strip).getByRole('button', { name: 'Move OneDigital to Researching' }));
+  expect(goalsApi.advanceStage).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital to Researching?' })).getByRole('button', { name: 'Move to Researching' }));
+  await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'partner', 'OneDigital', 'not_started', 'researching', false));
+  expect(goalsApi.partnerSignal).not.toHaveBeenCalled();
   await waitFor(() => expect(panel.getByRole('group', { name: 'Journey' }).querySelector('[data-node="researching"][data-state="now"]')).toBeTruthy());
   const tr = screen.getByText('OneDigital', { selector: 'td button' }).closest('tr');
   expect([...tr.querySelectorAll('td')].map(td => td.textContent)).toContain('Researching');
-  const status = (await screen.findAllByRole('status')).find(el => el.textContent.includes('OneDigital: moved to Researching'));
+  const status = (await screen.findAllByRole('status')).find(el => el.textContent.includes('OneDigital: Researching.'));
   fireEvent.click(within(status).getByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(goalsApi.partnerUndo).toHaveBeenCalledWith('b1', 'OneDigital', 'ev1'));
-  openMore(panel, 'Jump to stage…');
-  const jump = within(panel.getByRole('group', { name: 'Jump to stage' }));
-  expect(jump.getByRole('button', { name: 'Researching · now' })).toBeDisabled();
-  window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(jump.getByRole('button', { name: '↩ Not started' }));
-  await waitFor(() => expect(window.confirm).toHaveBeenCalledWith('Move OneDigital back from Researching to Not started?'));
-  expect(goalsApi.partnerSignal).toHaveBeenCalledTimes(1);
-  fireEvent.click(jump.getByRole('button', { name: '↩ Not started' }));
-  await waitFor(() => expect(goalsApi.partnerSignal).toHaveBeenCalledWith('b1', 'OneDigital', { type: 'status', to: 'not_started', expect: 'researching', allow_backward: true }));
+  openMore(panel, 'jump');
+  expect(document.querySelector('[data-jump="researching"]')).toBeDisabled();
+  fireEvent.click(document.querySelector('[data-jump="not_started"]'));
+  expect(window.confirm).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital back to Not started?' })).getByRole('button', { name: 'Move to Not started' }));
+  await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenLastCalledWith('b1', 'partner', 'OneDigital', 'researching', 'not_started', true));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move OneDigital back to Not started?' })).toBeNull());
+  fireEvent.click(screen.getByTestId('side-panel-backdrop'));
+  expect(screen.getByRole('dialog', { name: 'OneDigital' })).toBeTruthy();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(tr.style.getPropertyValue('--ui-row-tint')).toContain('--sa-accent');
-  fireEvent.click(screen.getByRole('button', { name: 'OneDigital' }));
-  fireEvent.click(screen.getByTestId('side-panel-backdrop'));
-  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('employer at Target: the journey has no primary (Mark contacted is REACH\'s); a later node advances with expect + to; Jump back confirms and sends allow_backward; DECIDE › Deprioritize… opens the reason sheet; no Fit chip', async () => {
+test('employer at Target: the Journey\'s one control is the next node (Contacted) - it asks, then advances with expect + to; More › Jump to stage writes through the same route (no PATCH of the opportunity, no window.confirm); More › Deprioritize opens the reason Modal; no Mark contacted, no Fit chip', async () => {
   goalsApi.pipelineBoard.mockResolvedValueOnce([...ROWS, APOLLO]).mockResolvedValue([...ROWS.map(r => (r.id === 'Solidcore' ? { ...r, stage: 'contacted', stage_label: 'Contacted' } : r)), APOLLO]);
   goalsApi.companyDetail.mockImplementation((b, type, id) => Promise.resolve({ ...DETAIL, record: { type, id, name: id, stage: 'target', next_step: 'Call' } }));
+  goalsApi.advanceStage.mockResolvedValue({ before: 'target', after: 'contacted' });
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'Solidcore' }));
   const panel = within(screen.getByRole('dialog', { name: 'Solidcore' }));
   const strip = within(await panel.findByRole('group', { name: 'Journey' }));
-  expect(strip.queryByRole('button', { name: /^Next:|Mark contacted/ })).toBeNull();
-  expect(within(panel.getByRole('group', { name: 'Reach' })).getByRole('button', { name: 'Mark contacted' })).toBeInTheDocument();
-  fireEvent.click(strip.getByRole('button', { name: /^Contacted, not yet/ }));
-  await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'employer', 'Solidcore', 'target', 'contacted'));
-  openMore(panel, 'Jump to stage…');
-  fireEvent.click(within(panel.getByRole('group', { name: 'Jump to stage' })).getByRole('button', { name: '↩ Target' }));
-  await waitFor(() => expect(updateOpportunity).toHaveBeenCalledWith('b1', 'Solidcore', { stage: 'target', allow_backward: true }));
-  expect(panel.queryByRole('button', { name: /^Fit/ })).toBeNull();
-  fireEvent.click(within(panel.getByRole('group', { name: 'Decide' })).getByRole('button', { name: '↓ Deprioritize…' }));
-  expect(panel.getByRole('group', { name: 'Deprioritize' })).toBeInTheDocument();
+  expect(strip.getAllByRole('button')).toHaveLength(1);
+  expect(panel.queryByRole('button', { name: /^Next:|Mark contacted|^Fit/ })).toBeNull();
+  fireEvent.click(strip.getByRole('button', { name: 'Move Solidcore to Contacted' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Contacted?' })).getByRole('button', { name: 'Move to Contacted' }));
+  await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'employer', 'Solidcore', 'target', 'contacted', false));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Solidcore to Contacted?' })).toBeNull());
+  openMore(panel, 'jump');
+  fireEvent.click(document.querySelector('[data-jump="meeting"]'));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Meeting?' })).getByRole('button', { name: 'Move to Meeting' }));
+  await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenLastCalledWith('b1', 'employer', 'Solidcore', 'target', 'meeting', false));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Solidcore to Meeting?' })).toBeNull());
+  expect(updateOpportunity).not.toHaveBeenCalled();
+  expect(window.confirm).not.toHaveBeenCalled();
+  openMore(panel, 'deprioritize');
+  expect(within(screen.getByRole('dialog', { name: 'Deprioritize · Solidcore' })).getByRole('group', { name: 'Deprioritize' })).toBeInTheDocument();
 });
 
 test('Export joint sheet fetches the .xlsx for the current filters and saves it; a refusal shows', async () => {
@@ -826,21 +834,21 @@ test('interest band: the strongest signal in bold with its date; Follow up + Not
   goalsApi.bookMeeting.mockResolvedValue({ todo: { id: 'wg7' }, next_step: 'Book meeting', before: { next_step: 'Send the one-pager' } });
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'Gallagher' }));
-  const panel = within(screen.getByRole('dialog', { name: 'Gallagher' }));
+  const dialog = screen.getByRole('dialog', { name: 'Gallagher' });
+  const panel = within(dialog);
   const band = within(await panel.findByRole('region', { name: 'Interest' }));
   expect(band.getByText('Pat Lee clicked Step 1')).toBeTruthy();
   expect(band.getByText('Oct 19')).toBeTruthy();
-  expect(band.getAllByRole('button').map(b => b.textContent)).toEqual(['Follow up: draft reply', 'Not now']);
+  expect(band.getAllByRole('button').map(b => b.textContent)).toEqual(['Not now']); // Follow up 3 → 1: Draft email
   expect(panel.getAllByRole('link', { name: /^gallagher\.example/ }).map(a => a.getAttribute('href'))).toEqual(['https://gallagher.example', 'https://gallagher.example']);
   expect(panel.getByText('✓ confirmed')).toBeTruthy();
-  fireEvent.click(within(panel.getByRole('region', { name: 'People' })).getByRole('button', { name: /^People/ })); // company-window-v4 Stage 3: open the People drawer
-  expect(within(panel.getByRole('region', { name: 'People' })).getByText('clicked Step 1')).toBeTruthy();
-  expect(within(panel.getByRole('region', { name: 'Signals & visits' })).getByText('Pat Lee clicked Step 1')).toBeTruthy();
-  expect(panel.getAllByRole('button', { name: 'Book meeting' })).toHaveLength(1);
-  expect(panel.queryByRole('button', { name: 'Mark contacted' })).toBeNull();
+  fireEvent.click(dialog.querySelector('[data-drawer="people"] .cw-drrow > button')); // open the People row
+  expect(within(dialog.querySelector('[data-drawer="people"]')).getByText('clicked Step 1')).toBeTruthy();
+  expect(within(dialog.querySelector('[data-drawer="signals"] .cw-drbody')).getByText('Pat Lee clicked Step 1')).toBeTruthy(); // open by itself while interest is live
+  expect(panel.queryByRole('button', { name: /Book meeting|Mark contacted|Follow up/ })).toBeNull();
   fireEvent.click(band.getByRole('button', { name: 'Not now' }));
   await waitFor(() => expect(goalsApi.notNow).toHaveBeenCalledWith('b1', 'partner', 'Gallagher', { contact_id: 'c-pat' }));
-  fireEvent.click(within(panel.getByRole('group', { name: 'Reach' })).getByRole('button', { name: 'Book meeting' }));
+  openMore(panel, 'book'); // A26: Book check-in, a partner's, in More
   await waitFor(() => expect(goalsApi.bookMeeting).toHaveBeenCalledWith('b1', 'partner', 'Gallagher', {}));
   expect(panel.queryByRole('button', { name: /^Stage/ })).toBeNull(); // company-window-v4: the stage moves on the strip, not a fact
   expect(panel.getByRole('button', { name: /^Owner/ })).toHaveAttribute('aria-haspopup', 'listbox');
@@ -872,12 +880,12 @@ test('visitor: facts are Priority · Source · Last visit; no editable fact; the
   fireEvent.click(await screen.findByRole('button', { name: 'Acme Visit' }));
   const panel = within(screen.getByRole('dialog', { name: 'Acme Visit' }));
   const band = within(await panel.findByRole('region', { name: 'Interest' }));
-  expect(band.getByText('6 site visits this week · /pricing')).toBeTruthy();
+  expect(band.getByText('6 page views this week · /pricing')).toBeTruthy(); // the stored "site visits" reads in the glossary's words
   expect(band.queryByRole('button', { name: 'Not now' })).toBeNull();
   expect(band.queryAllByRole('button')).toEqual([]);
-  expect(panel.getAllByRole('button', { name: 'Add to pipeline ▾' })).toHaveLength(1);
+  expect(panel.getAllByRole('button', { name: 'Add to pipeline' })).toHaveLength(1);
   expect(factText('Acme Visit', 'Source')).toBe('Website');
-  expect(factText('Acme Visit', 'Last visit')).toBe('Oct 20');
+  expect(factText('Acme Visit', 'Last page view')).toBe('Oct 20');
   expect(factText('Acme Visit', 'Owner')).toBeNull();
   expect(factText('Acme Visit', 'Priority')).toBeTruthy();
   expect(panel.queryByRole('button', { name: /^Priority/ })).toBeNull();
@@ -1021,7 +1029,7 @@ test('T3: ?visitors=<company_key> opens Website visitors on that one company wit
   setup();
   const panel = within(await screen.findByRole('dialog', { name: 'Acme Visit' }));
   expect(channelBtn('Website visitors')).toHaveAttribute('aria-pressed', 'true');
-  await waitFor(() => expect(panel.getByRole('button', { name: 'Add to pipeline ▾' })).toHaveFocus());
+  await waitFor(() => expect(panel.getByRole('button', { name: 'Add to pipeline' })).toHaveFocus());
   expect(screen.getByRole('button', { name: 'Remove filter Visitor: Acme Visit' })).toBeTruthy();
   expect(screen.queryByText('Other Co')).toBeNull();
   expect(window.location.search).toContain('visitors=acme+visit');

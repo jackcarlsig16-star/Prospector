@@ -9,15 +9,15 @@ import { savePayload } from './opportunityPayload';
 import { CHANNELS, CHANNEL_LABEL, PRIORITY_WORD } from '../../constants/salesChannels';
 import { priorityColor } from './palette';
 
-const TEXT_FIELDS = [
+export const TEXT_FIELDS = [
   ['organization', 'Organization'], ['cohort', 'Cohort'], ['owner', 'Owner'],
   ['next_action', 'Next action'], ['champion', 'Champion'],
 ];
-const TEXTAREA_FIELDS = [
+export const TEXTAREA_FIELDS = [
   ['decision_makers', 'Decision makers'], ['objections', 'Objections'],
   ['competitors', 'Competitors'], ['needed_to_advance', 'Needed to advance'], ['notes', 'Notes'],
 ];
-const DATE_FIELDS = [
+export const DATE_FIELDS = [
   ['next_action_date', 'Next action date'], ['expected_close', 'Expected close'], ['expected_launch', 'Expected launch'],
 ];
 

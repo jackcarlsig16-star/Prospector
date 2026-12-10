@@ -1,214 +1,154 @@
-import { useState, useEffect, useRef } from 'react';
-import { SA } from '../theme';
-import { ErrorNote } from './goalsUi';
+import { useState, useRef } from 'react';
+import { goalsApi } from './goalsApi';
 import { memberColor } from '../../../constants/memberColors';
 import { OWNER_TEAMS, TEAM_LABEL } from '../../../constants/ownership';
-import { stageOptions } from './companyPanelModel';
-import { forwardStages, editControls, researchNumbers, readinessOf } from './companyPanelFacts';
+import { VERTICALS, VERTICAL_WORD, VIA_WORD } from '../../../constants/verticals';
+import { editControls, researchNumbers, readinessOf } from './companyPanelFacts';
 import { ORG_TYPE_ENUM, ORG_TYPE_LABELS } from '../pipelineStages';
-import { SourceForm } from './LeadSource';
 import useCompanyEdits, { nextStepWritable } from './companyEdits';
-import { IconMore } from '../../../ui/icons';
+import Popover, { usePopoverDraft } from '../../../ui/overlay/Popover';
+import { K2Button } from '../../../ui/kit2';
+import './cardCss';
 
-// company-window-v4 F1 / F2 - a fact's popover IS the list: Owner (members with their color dot + Unassigned), Team,
-// Priority and Type open a role=listbox directly under the fact; a pick closes it and saves at once with the 10 s Undo
-// (the same calls as before). Employees (number + "from research: n · Use") and Reach are small forms, Next step an
-// inline text, Source the existing form under the facts. No <select> anywhere in the window. Readiness rides on the
-// fact: a companySteps step still open (no owner, no size) draws its fact red dashed with "unassigned" / "unknown" in
-// red and the step's "Needed before …" title. Viewers get plain facts. The ⋯ menu holds Jump to stage (confirm on the
-// way back), Source, Website (Set domain) and Copy link; their forms open under the facts.
-const FACT_CONTROL = { Owner: 'owner', Team: 'team', Employees: 'employees', Reach: 'reach', Type: 'type', Source: 'source' };
-export const editableFacts = row => {
+// facade-v1 A9 (+ rulings 2115 Q3 / Q6) - the facts as ONE hairline strip. A "▾" marks the editable ones and each
+// opens THE Popover under its cell: a one-pick list (Owner · Team · Type · Vertical) saves on the pick, a one-line
+// form (Employees · Reach · Next step) on Save - its typed text outlives a press outside until it is opened again.
+// Every write is the one it was (companyEdits; Vertical = PATCH goals/plan/vertical with expect, one Activity event)
+// and says so in the Toast with Undo. Priority, Source, Touches, Page views and a partner's Category are read here:
+// Source is edited from More. Readiness rides on the fact (no owner, no size = the amber word and the "Needed
+// before …" title). Viewers get the strip without carets.
+const CONTROL = { Owner: 'owner', Team: 'team', Employees: 'employees', Reach: 'reach', Type: 'type' };
+const LISTS = ['Owner', 'Team', 'Type', 'Vertical'];
+export const editableFacts = (row, record = null) => {
   const c = editControls(row);
-  return [...Object.keys(FACT_CONTROL).filter(l => c.includes(FACT_CONTROL[l])), ...(nextStepWritable(row) ? ['Next step'] : [])];
+  return [...Object.keys(CONTROL).filter(l => c.includes(CONTROL[l])), ...(record?.vertical ? ['Vertical'] : []), ...(nextStepWritable(row) ? ['Next step'] : [])];
 };
-const caret = <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style={{ flex: 'none', color: 'var(--sa-faint, #5E6773)' }}><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-const pop = { position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 20, minWidth: 200, padding: 6, display: 'flex', flexDirection: 'column', gap: 2, background: SA.surface2, border: `1px solid ${SA.border}`, borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.35)' };
-const formPop = { ...pop, minWidth: 240, padding: 10, gap: 8 };
-const NEED = { border: `1px dashed ${SA.bad}`, boxShadow: `0 0 0 3px color-mix(in srgb, ${SA.bad} 12%, transparent)` };
 const num = v => (v == null || v === '' ? null : Number(String(v).replace(/[,\s]/g, '')));
 const fmt = n => Number(n).toLocaleString('en-US');
-const Dot = ({ color }) => <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: color, display: 'inline-block', flex: 'none' }} />;
+const SOURCE_WORD = { manual: 'typed', apollo: 'Apollo', research: 'from research' };
 
-function FactValue({ label, value, muted, sub, editable, dot, need }) {
+function Options({ options, value, busy, onPick }) {
   return (
-    <>
-      <span className="ui-group-label">{label}</span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        {dot && <Dot color={dot} />}
-        <b title={typeof value === 'string' ? value : undefined} style={{ fontWeight: 500, fontSize: 13, color: need ? SA.bad : muted ? SA.muted : SA.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: `min(${label === 'Source' || label === 'Next step' ? 360 : 220}px, calc(100vw - 96px))`, ...(editable && !need ? { textDecoration: 'underline dotted', textDecorationColor: 'var(--sa-muted)', textUnderlineOffset: 4 } : {}) }}>{need ? need.word : value}</b>
-        {editable && caret}
-        {sub && !need && <span data-fact-sub style={{ fontSize: 11, color: SA.muted, whiteSpace: 'nowrap' }}>{sub}</span>}
-      </span>
-    </>
-  );
-}
-
-// The list under a fact: one click = the pick. options [{ value, label, dot? }].
-function Options({ label, options, value, busy, onPick }) {
-  return (
-    <div role="listbox" aria-label={label} data-fact-pop style={pop}>
+    <div className="cw-pop">
       {options.map(o => (
-        <button key={o.value} type="button" role="option" aria-selected={o.value === value} className="ui-btn ui-btn--tertiary" disabled={busy}
-          style={{ justifyContent: 'flex-start', width: '100%', ...(o.value === value ? { background: SA.inset } : {}) }} onClick={() => onPick(o.value)}>
-          {o.dot && <Dot color={o.dot} />}{o.label}
+        <button key={o.value} type="button" role="option" aria-selected={o.value === value} className="cw-mi" disabled={busy} onClick={() => onPick(o.value)}>
+          <b style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>{o.dot && <i className="cw-dot" aria-hidden="true" style={{ background: o.dot }} />}{o.label}</b>
+          {o.value === value && <span>✓ now</span>}
         </button>
       ))}
     </div>
   );
 }
 
-export function MoreMenu({ row, canEdit, onPick }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
-    const root = ref.current?.closest('[data-center-window]') || ref.current?.parentElement;
-    root?.addEventListener('pointerdown', close); ref.current?.addEventListener('keydown', esc);
-    const el = ref.current;
-    return () => { root?.removeEventListener('pointerdown', close); el?.removeEventListener('keydown', esc); };
-  }, [open]);
-  const c = editControls(row);
-  const items = [
-    canEdit && stageOptions(row).length > forwardStages(row).length && ['jump', 'Jump to stage…'],
-    canEdit && c.includes('source') && ['source', 'Source…'],
-    canEdit && c.includes('domain') && ['domain', row.domain ? `Website · ${row.domain}` : 'Set domain…'],
-    ['link', 'Copy link'],
-  ].filter(Boolean);
-  return (
-    <span ref={ref} style={{ position: 'relative' }} data-more-menu>
-      <button type="button" className="ui-btn ui-btn--tertiary" aria-label="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ width: 32, padding: 0 }}><IconMore /></button>
-      {open && (
-        <div role="menu" aria-label="More" style={{ ...pop, left: 'auto', right: 0, minWidth: 200, padding: 4, gap: 0 }}>
-          {items.map(([id, label]) => <button key={id} type="button" role="menuitem" className="ui-btn ui-btn--tertiary" style={{ justifyContent: 'flex-start', width: '100%' }} onClick={() => { setOpen(false); onPick(id); }}>{label}</button>)}
-        </div>
-      )}
-    </span>
-  );
-}
-
-function NumberForm({ label, fields, record, found, busy, onSave }) {
-  const [draft, setDraft] = useState({});
-  const value = k => (k in draft ? draft[k] : record?.[k] ?? '');
-  const submit = e => {
+function NumberForm({ draftKey, fields, record, found, busy, onSave }) {
+  const [text, setText, clear] = usePopoverDraft(draftKey, '');
+  // one stored line per form: "k=v;k=v" of the fields typed so far
+  const typed = Object.fromEntries(String(text).split(';').filter(Boolean).map(p => p.split('=')));
+  const value = k => (k in typed ? typed[k] : record?.[k] ?? '');
+  const set = (k, v) => setText(Object.entries({ ...typed, [k]: v }).map(([a, b]) => `${a}=${b}`).join(';'));
+  const submit = async e => {
     e.preventDefault();
-    const body = Object.fromEntries(fields.filter(([k]) => k in draft).map(([k]) => [k, num(draft[k])]));
-    if (!Object.keys(body).length) return onSave(null);
-    return onSave(body, Object.fromEntries(Object.keys(body).map(k => [k, record?.[k] ?? null])));
+    const body = Object.fromEntries(fields.filter(([k]) => k in typed).map(([k]) => [k, num(typed[k])]));
+    if (await onSave(Object.keys(body).length ? body : null, Object.fromEntries(Object.keys(body).map(k => [k, record?.[k] ?? null])))) clear();
   };
   return (
-    <form role="dialog" aria-label={label} data-fact-pop onSubmit={submit} style={formPop}>
+    <form onSubmit={submit} className="cw-form" style={{ gap: 10, padding: 6 }}>
       {fields.map(([k, lb]) => {
         const use = found[k] != null && found[k] !== record?.[k] ? found[k] : null;
         return (
-          <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: SA.soft }}>
-            {lb}{record?.[`${k}_source`] ? <span style={{ color: SA.muted }}> · {record[`${k}_source`] === 'manual' ? 'typed' : record[`${k}_source`] === 'apollo' ? 'Apollo' : 'from research'}</span> : null}
-            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input autoFocus={k === fields[0][0]} aria-label={lb} inputMode="numeric" className="ui-input ui-input--sm" value={value(k)} onChange={e => setDraft(d => ({ ...d, [k]: e.target.value }))} style={{ width: 110 }} />
-              {use != null && <span style={{ fontSize: 12, color: SA.muted, whiteSpace: 'nowrap' }}>from research: {fmt(use)} · <button type="button" className="ui-link" onClick={() => setDraft(d => ({ ...d, [k]: String(use) }))}>Use</button></span>}
-            </span>
+          <label key={k} className="cw-fld">
+            <span className="cw-eb">{lb}{record?.[`${k}_source`] ? ` · ${SOURCE_WORD[record[`${k}_source`]] || record[`${k}_source`]}` : ''}</span>
+            <input aria-label={lb} inputMode="numeric" className="cw-in" value={value(k)} onChange={e => set(k, e.target.value)} />
+            {use != null && <span className="cw-mono">from research: {fmt(use)} · <button type="button" className="cw-lnk" onClick={() => set(k, String(use))}>Use</button></span>}
           </label>
         );
       })}
-      <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy} style={{ alignSelf: 'flex-start' }}>{busy ? 'Saving…' : 'Save'}</button>
+      <K2Button shape="round" type="submit" disabled={busy} style={{ alignSelf: 'flex-end' }}>{busy ? 'Saving…' : 'Save'}</K2Button>
     </form>
   );
 }
 
-export default function CompanyFacts({ businessId, row, record, detail, steps, facts, canEdit, members, source, panel, setPanel, onPatch, onChanged, onToast }) {
-  const [openFact, setOpenFact] = useState(null);
-  const [draft, setDraft] = useState('');
+function NextStepForm({ draftKey, before, busy, onSave }) {
+  const [text, setText, clear] = usePopoverDraft(draftKey, before || '');
+  return (
+    <form onSubmit={async e => { e.preventDefault(); if (await onSave(text, before)) clear(); }} className="cw-form" style={{ gap: 10, padding: 6 }}>
+      <label className="cw-fld"><span className="cw-eb">Next step</span>
+        <input aria-label="Next step" className="cw-in" maxLength={200} placeholder="e.g. Send the one-pager" value={text} onChange={e => setText(e.target.value)} />
+      </label>
+      <K2Button shape="round" type="submit" disabled={busy} style={{ alignSelf: 'flex-end' }}>{busy ? 'Saving…' : 'Save'}</K2Button>
+    </form>
+  );
+}
+
+export default function CompanyFacts({ businessId, row, record, detail, steps, facts, canEdit, members, phone = false, factRef = null, onPatch, onChanged, onToast }) {
+  const [open, setOpen] = useState(null);
+  const [vBusy, setVBusy] = useState(false);
+  const anchor = useRef(null);
   const edits = useCompanyEdits({ businessId, row, members, onPatch, onChanged, onToast });
-  const rowRef = useRef(null);
-  useEffect(() => {
-    if (!openFact) return undefined;
-    const close = e => { if (!e.target.closest?.('[data-fact-pop], [data-fact-button]')) setOpenFact(null); };
-    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpenFact(null); } };
-    const root = rowRef.current;
-    const dialog = root?.closest('[data-center-window]') || document.body;
-    dialog.addEventListener('pointerdown', close); root?.addEventListener('keydown', esc);
-    return () => { dialog.removeEventListener('pointerdown', close); root?.removeEventListener('keydown', esc); };
-  }, [openFact]);
-  const editable = canEdit ? editableFacts(row) : [];
+  const editable = canEdit ? editableFacts(row, record) : [];
   const busy = w => edits.busy === w;
-  const done = ok => { if (ok) setOpenFact(null); };
-  const nextBefore = record?.next_step ?? row.next_step ?? null;
+  const close = () => setOpen(null);
+  const done = ok => { if (ok) close(); return ok; };
   const need = readinessOf(steps);
   const people = members.filter(m => m.role !== 'viewer');
   const colorOf = m => m.color || memberColor(members.indexOf(m));
-  const ownerDot = row.owner_user_id ? colorOf(members.find(m => m.user_id === row.owner_user_id) || {}) : null;
+  const owner = row.owner_user_id ? members.find(m => m.user_id === row.owner_user_id) : null;
   const found = researchNumbers(detail);
-  const saveNumbers = async (body, before) => { if (!body) { setOpenFact(null); return; } done(await edits.saveNumbers(body, before)); };
+  const key = `${row.type}:${row.id}`;
+  const vertical = record?.vertical || null;
+  const saveNumbers = async (body, before) => (body ? done(await edits.saveNumbers(body, before)) : (close(), true));
+  const pickVertical = async value => {
+    if ((value || null) === (vertical.typed || null)) { close(); return; }
+    setVBusy(true);
+    try {
+      const r = await goalsApi.setVertical(businessId, { type: row.type, id: row.id, vertical: value || null, expect: vertical.typed });
+      close(); onChanged();
+      onToast({ text: `${row.name}: vertical ${value ? VERTICAL_WORD[value] : 'back to derived'}.`, ...(r.event ? { undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } } : {}) });
+    } catch (e) { onToast({ text: e.message, tone: 'bad' }); } finally { setVBusy(false); }
+  };
   const control = label => {
-    if (label === 'Owner') return <Options label="Owner" value={row.owner_user_id || ''} busy={busy('owner')} onPick={async v => done(await edits.changeOwner(v))} options={[...people.map(m => ({ value: m.user_id, label: m.name, dot: colorOf(m) })), { value: '', label: 'Unassigned' }]} />;
-    if (label === 'Team') return <Options label="Team" value={row.owner_team || ''} busy={busy('team')} onPick={async v => done(await edits.changeTeam(v))} options={[...OWNER_TEAMS.map(t => ({ value: t, label: TEAM_LABEL[t] })), { value: '', label: 'None' }]} />;
-    if (label === 'Type') return <Options label="Type" value={record?.org_type || row.org_type || ''} busy={busy('type')} onPick={async v => done(await edits.changeType(v))} options={ORG_TYPE_ENUM.map(t => ({ value: t, label: ORG_TYPE_LABELS[t] }))} />;
-    if (label === 'Employees') return <NumberForm label="Employees" fields={[['employees', 'Employees']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
-    if (label === 'Reach') return <NumberForm label="Reach" fields={[['reach_employees', 'Covers (employees)'], ['reach_clients', 'Clients']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
-    if (label === 'Next step') return (
-      <form role="dialog" aria-label="Next step" data-fact-pop onSubmit={async e => { e.preventDefault(); done(await edits.saveNextStep(draft, nextBefore)); }} style={{ ...formPop, flexDirection: 'row', minWidth: 0 }}>
-        <input autoFocus aria-label="Next step" className="ui-input ui-input--sm" maxLength={200} placeholder="e.g. Send the one-pager" value={draft} onChange={e => setDraft(e.target.value)} style={{ width: 260 }} />
-        <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy('next')}>{busy('next') ? 'Saving…' : 'Save'}</button>
-      </form>
-    );
-    return null;
+    if (label === 'Owner') return <Options value={row.owner_user_id || ''} busy={busy('owner')} onPick={async v => done(await edits.changeOwner(v))} options={[...people.map(m => ({ value: m.user_id, label: m.name, dot: colorOf(m) })), { value: '', label: 'Unassigned' }]} />;
+    if (label === 'Team') return <Options value={row.owner_team || ''} busy={busy('team')} onPick={async v => done(await edits.changeTeam(v))} options={[...OWNER_TEAMS.map(t => ({ value: t, label: TEAM_LABEL[t] })), { value: '', label: 'None' }]} />;
+    if (label === 'Type') return <Options value={record?.org_type || row.org_type || ''} busy={busy('type')} onPick={async v => done(await edits.changeType(v))} options={ORG_TYPE_ENUM.map(t => ({ value: t, label: ORG_TYPE_LABELS[t] }))} />;
+    if (label === 'Vertical') return <Options value={vertical.typed || ''} busy={vBusy} onPick={pickVertical} options={[{ value: '', label: vertical.derived ? `${VERTICAL_WORD[vertical.derived]} (derived)` : 'Unclassified (derived)' }, ...VERTICALS.map(v => ({ value: v, label: VERTICAL_WORD[v] }))]} />;
+    if (label === 'Employees') return <NumberForm draftKey={`employees:${key}`} fields={[['employees', 'Employees']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
+    if (label === 'Reach') return <NumberForm draftKey={`reach:${key}`} fields={[['reach_employees', 'Covers (employees)'], ['reach_clients', 'Clients']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
+    return <NextStepForm draftKey={`next:${key}`} before={record?.next_step ?? row.next_step ?? null} busy={busy('next')} onSave={async (text, before) => done(await edits.saveNextStep(text, before))} />;
   };
-  const click = label => {
-    if (label === 'Source') { setOpenFact(null); setPanel(panel === 'source' ? null : 'source'); return; }
-    if (label === 'Next step') setDraft(nextBefore || '');
-    setOpenFact(f => (f === label ? null : label));
-  };
+  // short facts keep their words whole; the long ones (Source, Touches, Next step) share what is left and clip
+  const cols = facts.map(([label]) => (['Source', 'Touches', 'Next step'].includes(label) ? 'minmax(0, 1.5fr)' : ['Page views', 'Reach', 'Vertical', 'Category'].includes(label) ? 'minmax(0, 1.25fr)' : 'minmax(max-content, 1fr)')).join(' ');
   return (
-    <div ref={rowRef} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div data-facts-row style={{ display: 'flex', gap: '6px 14px', flexWrap: 'wrap' }}>
-        {facts.map(([label, value, muted, sub]) => {
-          const ed = editable.includes(label);
-          const nd = muted && need[label] ? need[label] : null;
-          const title = nd ? nd.title : label === 'Next step' && row.type === 'target' ? 'Set after Add to pipeline' : undefined;
-          const dot = label === 'Owner' && !nd ? ownerDot : null;
-          return ed ? (
-            <span key={label} style={{ position: 'relative' }}>
-              <button type="button" data-fact={label} data-fact-button data-need={nd ? 'true' : undefined} aria-haspopup={['Owner', 'Team', 'Type'].includes(label) ? 'listbox' : 'dialog'} aria-expanded={openFact === label || (label === 'Source' && panel === 'source')} title={title} onClick={() => click(label)}
-                className="ui-fact-btn" style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', flexDirection: 'column', gap: 3, minWidth: 0, padding: '4px 8px', margin: '0 -8px', borderRadius: 8, border: '1px solid transparent', boxSizing: 'border-box', ...(nd ? NEED : {}), ...(openFact === label ? { boxShadow: `0 0 0 1px ${SA.border}`, background: SA.surface2 } : {}) }}>
-                <FactValue label={label} value={value} muted={muted} sub={sub} editable dot={dot} need={nd} />
-              </button>
-              {openFact === label && control(label)}
-            </span>
-          ) : (
-            <div key={label} data-fact={label} data-need={nd ? 'true' : undefined} title={title} style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, padding: '4px 8px', margin: '0 -8px', borderRadius: 8, border: '1px solid transparent', boxSizing: 'border-box', ...(nd ? NEED : {}) }}>
-              <FactValue label={label} value={value} muted={muted} sub={sub} dot={dot} need={nd} />
+    <div data-facts-row className="cw-facts" style={{ gridTemplateColumns: cols }}>
+      {facts.map(([label, value, muted, sub]) => {
+        const ed = editable.includes(label);
+        const nd = muted && need[label] ? need[label] : null;
+        const title = nd ? nd.title : label === 'Vertical' && vertical ? (vertical.typed ? `typed · the derivation says ${vertical.derived ? `${VERTICAL_WORD[vertical.derived]} · from its ${VIA_WORD[vertical.derived_via]}` : 'nothing stored says'}` : undefined) : typeof value === 'string' ? value : undefined;
+        const dot = label === 'Owner' && owner && !nd ? colorOf(owner) : null;
+        const body = (
+          <>
+            <div className="cw-eb">{label}</div>
+            <div className="cw-v" data-need={nd ? 'true' : undefined} style={muted && !nd ? { color: 'var(--k2-muted, #A8B2C0)' } : undefined}>
+              <span>{dot && <i className="cw-dot" aria-hidden="true" style={{ background: dot, marginRight: 6 }} />}{nd ? nd.word : value}</span>
+              {ed && <i aria-hidden="true">▾</i>}
             </div>
-          );
-        })}
-      </div>
-      {panel === 'jump' && (
-        <div role="group" aria-label="Jump to stage" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {stageOptions(row).map(s => (
-            <button key={s.id} type="button" className="ui-btn ui-btn--secondary" disabled={s.dir === 'now' || busy('stage')} aria-current={s.dir === 'now' ? 'true' : undefined} onClick={async () => { if (await edits.changeStage(s.id)) setPanel(null); }}
-              title={s.dir === 'back' ? 'Backwards - asks you to confirm' : undefined} style={{ color: s.dir === 'back' ? SA.warn : undefined }}>
-              {s.dir === 'back' ? '↩ ' : ''}{s.label}{s.dir === 'now' ? ' · now' : ''}
-            </button>
-          ))}
-          <button type="button" className="ui-btn ui-btn--tertiary" onClick={() => setPanel(null)}>Close</button>
-        </div>
-      )}
-      {panel === 'domain' && <DomainForm row={row} busy={busy('domain')} onSave={async d => { if (await edits.saveDomain(d)) setPanel(null); }} onCancel={() => setPanel(null)} />}
-      {panel === 'source' && <SourceForm key={source?.set_at || 'none'} businessId={businessId} row={row} source={source} onSaved={() => { setPanel(null); onChanged(); }} onToast={onToast} onCancel={() => setPanel(null)} />}
-      {edits.error && <ErrorNote message={edits.error} />}
+            <div className="cw-s" data-fact-sub>{sub || ' '}</div>
+          </>
+        );
+        return (
+          <div key={label} className="cw-f" data-fact={label} data-need={nd ? 'true' : undefined} title={title}>
+            {ed
+              ? <button type="button" data-fact-button ref={el => { if (factRef && el) factRef.current[label] = el; }} aria-label={`${label}: ${nd ? nd.word : value}. Change`} aria-haspopup={LISTS.includes(label) ? 'listbox' : 'dialog'} aria-expanded={open === label}
+                  onClick={e => { anchor.current = e.currentTarget; setOpen(o => (o === label ? null : label)); }}>{body}</button>
+              : body}
+            {open === label && (
+              <Popover anchorRef={anchor} label={label} role={LISTS.includes(label) ? 'listbox' : 'dialog'} roving={LISTS.includes(label) ? '[role=option]' : null} compact={phone} width={label === 'Next step' ? 320 : 250} onClose={close} data-fact-pop={label}>
+                {control(label)}
+              </Popover>
+            )}
+          </div>
+        );
+      })}
+      {edits.error && <div className="cw-err" role="alert" style={{ gridColumn: '1 / -1', padding: '6px 22px' }}>{edits.error}</div>}
     </div>
-  );
-}
-
-function DomainForm({ row, busy, onSave, onCancel }) {
-  const [draft, setDraft] = useState(row.domain || '');
-  return (
-    <form data-domain-form onSubmit={e => { e.preventDefault(); onSave(draft); }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-      <input aria-label="Website" placeholder="company.com" value={draft} maxLength={120} onChange={e => setDraft(e.target.value)} className="ui-input ui-input--sm" style={{ width: 220 }} />
-      <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy}>{busy ? 'Saving…' : 'Save website'}</button>
-      <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onCancel}>Cancel</button>
-      <span style={{ fontSize: 12, color: SA.muted }}>Fill-only elsewhere; a typed website is never overwritten</span>
-    </form>
   );
 }

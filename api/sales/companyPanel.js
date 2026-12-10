@@ -17,8 +17,9 @@ import { applyPartnerSignal, SignalError } from './partnerSignals.js';
 import { listRuns, runsToday, RERUN_CAP_PER_DAY } from './partnerResearch.js';
 import { loadOverrides, effectiveVisit } from './visitPriority.js';
 import { OWNER_TEAMS } from '../../src/constants/ownership.js';
-import { TOUCH_TYPE_IDS, WORKFLOW_STEPS, stepOf } from '../../src/constants/partnerPipeline.js';
-import { STAGE_ORDER } from './pipelineStages.js';
+import { TOUCH_TYPE_IDS, WORKFLOW_STEPS, PIPELINE_STATUSES, stepOf } from '../../src/constants/partnerPipeline.js';
+import { STAGE_ORDER, STAGE_ENUM, compareStages } from './pipelineStages.js';
+import { liveStageEvents } from './stageEvents.js';
 import { contactTarget } from './targetsRoutes.js';
 import { personSignals, byStrength, signalText, INTEREST_DAYS, TIMELINE_DAYS } from './interestSignals.js';
 import { normalizeLinkedinUrl, LINKEDIN_ERROR } from '../lib/linkedinUrl.js';
@@ -162,7 +163,7 @@ async function recentFor(supabase, businessId, record) {
   }
   if (record.type === 'employer') {
     const [ev, done, client] = await Promise.all([
-      supabase.from('sales_opportunity_events').select('id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', record.id).neq('event_type', 'created').order('changed_at', { ascending: false }).limit(RECENT).then(must),
+      supabase.from('sales_opportunity_events').select('id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', record.id).neq('event_type', 'created').order('changed_at', { ascending: false }).limit(RECENT).then(must).then(liveStageEvents),
       supabase.from('sales_week_goals').select('id, text, completed_at').eq('business_id', businessId).eq('kind', 'todo').eq('link_type', 'employer').eq('link_id', record.id).eq('status', 'done').order('completed_at', { ascending: false }).limit(RECENT).then(must),
       // homelover-clients-v1 ruling 1: client changes live in their own table (not stage moves) but read here.
       supabase.from('sales_client_events').select('id, kind, from_status, to_status, via, meta, at').eq('business_id', businessId).eq('opportunity_id', record.id).order('at', { ascending: false }).limit(RECENT).then(must),
@@ -317,7 +318,7 @@ async function decisionsFor(supabase, businessId, record) {
 // stage_change events, partner = its status-moving events (an undo moves it too). [] for other types.
 async function stageHistory(supabase, businessId, type, id) {
   if (type === 'employer') {
-    const rows = must(await supabase.from('sales_opportunity_events').select('event_type, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', id).in('event_type', ['created', 'stage_change']).order('changed_at', { ascending: true }).limit(200));
+    const rows = liveStageEvents(must(await supabase.from('sales_opportunity_events').select('event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', id).in('event_type', ['created', 'stage_change']).order('changed_at', { ascending: true }).limit(200)));
     return rows.filter(r => r.to_stage).map(r => ({ stage: r.to_stage, at: r.changed_at }));
   }
   if (type === 'partner') {
@@ -512,34 +513,40 @@ export function nextStage(type, stage) {
 }
 const STALE = { error: 'This changed elsewhere - refresh', code: 'stale_stage' };
 
-// POST /goals/company/:type/:id/advance { expect, to? } -> 200 { before, after, event? }.
+// POST /goals/company/:type/:id/advance { expect, to?, allow_backward? } -> 200 { before, after, event? }.
 // expect = the stage the screen showed; anything else is 409 (stale screen).
-// homelover-flow-v1 F7: to = an explicit stage AHEAD on the employer path (the reply / meeting rules and They
-// replied… jump contacted -> meeting through this one guarded write); default = the next stage.
-// Undo: partner = the partner undo of event.id; employer = PATCH the
-// opportunity back with allow_backward.
+// homelover-flow-v1 F7: to = an explicit stage (the reply / meeting rules and They replied… jump contacted -> meeting
+// through this one guarded write); default = the next stage.
+// facade-v1 P5: THE stage route - the Journey's next node and More › Jump to stage both write here. to = any stage of
+// the record's own set (an employer's side lanes lost / nurture / on_hold too; a partner's statuses); a stage BEHIND
+// the current one needs allow_backward: true (Jump's confirm, and the Undo of a move), otherwise 409 not_forward.
+// Undo: partner = the partner undo of event.id; employer = this route back (expect = after, to = before,
+// allow_backward).
 export async function advanceStage(supabase, { businessId, userId, type, id, body, now = new Date() }) {
   if (type !== 'partner' && type !== 'employer') return reply(400, { error: 'only partners and employers have stages - add it to the pipeline first' });
   if (!validId(type, id)) return reply(400, { error: 'id is required' });
   const expect = body?.expect;
   if (typeof expect !== 'string' || !expect) return reply(400, { error: 'expect (the stage on screen) is required' });
-  if (body?.to != null && (type !== 'employer' || !STAGE_ORDER.includes(body.to))) return reply(400, { error: 'to must be a stage on the employer path' });
+  const back = body?.allow_backward;
+  if (back !== undefined && typeof back !== 'boolean') return reply(400, { error: 'allow_backward must be true or false' });
+  if (body?.to != null && !(type === 'employer' ? STAGE_ENUM.includes(body.to) : PIPELINE_STATUSES.some(s => s.id === body.to))) return reply(400, { error: `to must be one of the ${type} stages` });
   try {
     const record = await loadRecord(supabase, businessId, type, id);
     if (!record) return reply(404, { error: `${type} not found` });
     if (record.stage !== expect) return reply(409, STALE);
     const to = body?.to ?? nextStage(type, record.stage);
     if (!to) return reply(409, { error: `${record.stage} has no next stage`, code: 'no_next_stage' });
-    if (body?.to != null && !(STAGE_ORDER.indexOf(record.stage) >= 0 && STAGE_ORDER.indexOf(to) > STAGE_ORDER.indexOf(record.stage))) return reply(409, { error: `${to} is not ahead of ${record.stage}`, code: 'not_forward' });
+    if (to === record.stage) return reply(409, { error: `${to} is not ahead of ${record.stage}`, code: 'not_forward' });
     if (type === 'partner') {
-      const { event } = await applyPartnerSignal(supabase, { businessId, goalId: id, signal: { type: 'status', to, expect }, byUser: userId, now });
+      const { event } = await applyPartnerSignal(supabase, { businessId, goalId: id, signal: { type: 'status', to, expect, ...(back ? { allow_backward: true } : {}) }, byUser: userId, now });
       return reply(200, { before: expect, after: to, event: { id: event.id } });
     }
+    if (compareStages(record.stage, to) === 'back' && !back) return reply(409, { error: `${to} is not ahead of ${record.stage}`, code: 'not_forward' });
     const moved = must(await supabase.from('sales_opportunities').update({ stage: to, updated_at: now.toISOString() }).eq('business_id', businessId).eq('id', id).eq('stage', expect).select('id'));
     if (!moved.length) return reply(409, STALE);
     return reply(200, { before: expect, after: to });
   } catch (e) {
-    if (e instanceof SignalError) return reply(e.status || 400, e.status === 409 ? STALE : { error: e.message });
+    if (e instanceof SignalError) return reply(e.status || 400, e.status === 409 ? (/is behind/.test(e.message) ? { error: e.message, code: 'not_forward' } : STALE) : { error: e.message });
     return reply(e.status || 500, { error: e.message });
   }
 }
@@ -757,12 +764,40 @@ export async function addContact(supabase, { businessId, userId, type, id, body,
       return reply(201, { person: row });
     }
     const line = [person.name, person.title, person.linkedin_url].filter(Boolean).join(' · ');
-    await appendGuarded(supabase, businessId, type === 'employer' ? 'sales_opportunities' : 'sales_targets', id, type === 'employer' ? 'decision_makers' : 'research_notes', type === 'employer' ? line : `People: ${line}`, now);
-    return reply(201, { person: { id: null, ...person, source: 'notes' } });
+    const stored = type === 'employer' ? line : `People: ${line}`;
+    await appendGuarded(supabase, businessId, type === 'employer' ? 'sales_opportunities' : 'sales_targets', id, type === 'employer' ? 'decision_makers' : 'research_notes', stored, now);
+    return reply(201, { person: { id: null, ...person, source: 'notes' }, line: stored });
   } catch (e) { return reply(e.status || 500, { error: e.message }); }
 }
 export async function addContactRoute(req, res) {
   send(res, await addContact(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, type: req.params.type, id: req.params.id, body: req.body }));
+}
+
+// POST /goals/company/:type/:id/unappend { kind: 'note' | 'contact', line } (employer | target) - facade-v1 A21: the
+// Undo of Save note / Save contact on a record whose notes are text. It takes back exactly the line the save
+// appended (the reply's `line`), and only while it is still the LAST line of its column; anything else is 409 and
+// nothing is written. A partner's note is an event (the partner undo) and its contact a row (DELETE …/people/:id).
+export async function unappend(supabase, { businessId, type, id, body, now = new Date() }) {
+  if (type !== 'employer' && type !== 'target') return reply(400, { error: 'type must be one of employer|target' });
+  if (!validId(type, id)) return reply(400, { error: 'id is required' });
+  if (!['note', 'contact'].includes(body?.kind)) return reply(400, { error: 'kind must be one of note|contact' });
+  const line = typeof body?.line === 'string' ? body.line : '';
+  if (!line) return reply(400, { error: 'line is required' });
+  const table = type === 'employer' ? 'sales_opportunities' : 'sales_targets';
+  const column = type === 'target' ? 'research_notes' : body.kind === 'note' ? 'notes' : 'decision_makers';
+  try {
+    const row = must(await supabase.from(table).select(`id, ${column}`).eq('business_id', businessId).eq('id', id).maybeSingle());
+    if (!row) return reply(404, { error: `${type} not found` });
+    const lines = String(row[column] ?? '').split('\n');
+    if (row[column] == null || lines[lines.length - 1] !== line) return reply(409, { error: 'changed since - undo skipped', code: 'changed' });
+    const next = lines.slice(0, -1).join('\n') || null;
+    const rows = must(await supabase.from(table).update({ [column]: next, updated_at: now.toISOString() }).eq('id', id).eq(column, row[column]).select('id'));
+    if (!rows.length) return reply(409, { error: 'changed since - undo skipped', code: 'changed' });
+    return reply(200, { removed: line });
+  } catch (e) { return reply(e.status || 500, { error: e.message }); }
+}
+export async function unappendRoute(req, res) {
+  send(res, await unappend(getSupabase(), { businessId: req.params.businessId, type: req.params.type, id: req.params.id, body: req.body }));
 }
 
 // PATCH /goals/company/target/:id { owner_team?, status?, allow_backward? } -

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account card — employer (facade-v1 Board 3)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.btn.dng{color:#FF6B6B}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9;white-space:nowrap}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px;white-space:nowrap}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 10.5px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:0 4px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0;border:1px solid rgba(120,130,144,.42)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.sv{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 13px Geist,sans-serif;white-space:nowrap}
+.dim{opacity:.30}
+.modal{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif;min-height:38px}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.pop{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px;z-index:6}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;height:32px;padding:0 10px;border-radius:6px;font-size:13.5px;color:#E9ECF0;white-space:nowrap}
+.mi span{color:#A8B2C0;font-size:12px}
+.mi.on{background:#2E3540}
+/* the window */
+.win{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.wh{display:flex;align-items:center;gap:10px;padding:16px 22px 12px;flex-wrap:wrap}
+.wh h2{margin:0;font:600 24px Geist,sans-serif;letter-spacing:-.02em}
+.act{display:flex;align-items:center;gap:8px;padding:0 22px 14px;flex-wrap:wrap}
+.facts{display:grid;border-top:1px solid rgba(120,130,144,.20);border-bottom:1px solid rgba(120,130,144,.20)}
+.f{padding:10px 14px 10px 0;border-right:1px solid rgba(120,130,144,.20);min-width:0}
+.f:first-child{padding-left:22px}.f:last-child{border-right:0}
+.f .v{font-size:14px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .s{font-size:11.5px;color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f+.f{padding-left:14px}
+.jr{display:flex;align-items:flex-start;padding:14px 22px 12px;gap:0}
+.jn{flex:1;position:relative;text-align:center;font-size:12px;color:#A8B2C0}
+.jn::before{content:"";position:absolute;left:-50%;right:50%;top:7px;height:2px;background:rgba(120,130,144,.42)}
+.jn:first-child::before{display:none}
+.jn i{position:relative;display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid rgba(120,130,144,.6);background:#12161B}
+.jn.done i{background:#3DD68C;border-color:#3DD68C}.jn.done::before{background:#3DD68C}
+.jn.cur i{border-color:#E9ECF0;background:#E9ECF0;box-shadow:0 0 0 4px rgba(233,236,240,.15)}.jn.cur::before{background:#3DD68C}
+.jn.cur b{color:#E9ECF0}
+.jn.next i{border-color:#AFC0FF;border-style:dashed}
+.jn b{display:block;font-weight:500;margin-top:4px}
+.jn small{display:block;font:11px 'Geist Mono',monospace;color:#6B7480}
+.dr{display:grid;grid-template-columns:150px 36px 1fr auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px}
+.dr .p{color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:5px 10px;font-size:13px;line-height:1.4}
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:800px;display:flex;overflow:hidden">
+<div class="nav dim"><div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+<div style="padding-top:10px"><div class="ni">Home</div><div class="ni">Today <span class="mono num">70</span></div><div class="ni on">Pipeline</div></div><div style="flex:1"></div><div class="ni">Settings</div><div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column" class="dim">
+<div class="hdr"><div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div><div style="flex:1"></div><button class="btn" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button><button class="pri">＋ To-do</button><span class="ua">JC</span></div>
+<main style="padding:26px 32px"><div class="eb" style="color:#E2418A">Pipeline</div><h1 style="margin:8px 0 18px;font:600 40px Geist,sans-serif;letter-spacing:-.03em">Companies</h1><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Hilton</span><span style="width:120px">Contacted</span><span style="width:90px">Cyrus</span><span class="num">182,000</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Flowserve Corporation</span><span style="width:120px">Target</span><span style="width:90px">Jack</span><span class="num">16,000</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Northrop Grumman</span><span style="width:120px">Contacted</span><span style="width:90px">Jack</span><span class="num">[n]</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Cloudflare</span><span style="width:120px">Target</span><span style="width:90px">Jack</span><span class="num">5,200</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">MetLife</span><span style="width:120px">Contacted</span><span style="width:90px">Jack</span><span class="num">46,000</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Mace</span><span style="width:120px">Contacted</span><span style="width:90px">Cyrus</span><span class="num">[n]</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Apple</span><span style="width:120px">Contacted</span><span style="width:90px">Jack</span><span class="num">[n]</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Ascension</span><span style="width:120px">Contacted</span><span style="width:90px">Cyrus</span><span class="num">[n]</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">Macy's</span><span style="width:120px">Named</span><span style="width:90px">Jack</span><span class="num">[n]</span></div><div style="display:flex;gap:24px;height:42px;align-items:center;border-top:1px solid rgba(120,130,144,.20);color:#C9D0D9;font-size:13.5px"><span style="width:240px;color:#E9ECF0">IXL Learning</span><span style="width:120px">Contacted</span><span style="width:90px">Cyrus</span><span class="num">[n]</span></div></main></div>
+<div class="scrim"></div>
+<div class="win" style="left:316px;top:60px;width:1040px" role="dialog" aria-label="Hilton">
+<div class="wh"><h2><span class="mk">1</span> Hilton</h2><span class="tag">Employer</span><span class="pill" style="color:#8FA8FF" title="[why: the gate reason or the four parts]">[A · Hot]</span><span style="font-size:11.5px;color:#A8B2C0;white-space:nowrap">Always on · no decision maker identified</span><span class="tag num" title="Intent score. Recompute is in More.">Intent 78</span><span style="flex:1"></span><button class="btn" style="height:26px;padding:0 9px"><svg width="13" height="13" viewBox="0 0 16 16" fill="#8FA8FF" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg> Pinned · 18 d</button><a class="lnk" href="#">hilton.com ↗</a><button class="x" aria-label="Close">✕</button></div>
+<div class="act"><button class="btn"><span class="mk">2</span> Note <span class="kbd">N</span></button><button class="btn">To-do <span class="kbd">T</span></button><button class="btn">+ Decision maker <span class="kbd">C</span></button><span style="width:1px;height:20px;background:rgba(120,130,144,.42);margin:0 4px"></span><button class="btn">Draft email<span class="paid" title="Uses a Claude call"></span> <span class="kbd">E</span></button><button class="btn">Research<span class="paid" title="Uses a Claude call"></span></button><span style="width:1px;height:20px;background:rgba(120,130,144,.42);margin:0 4px"></span><button class="btn">Make client</button><span style="position:relative"><button class="btn" aria-haspopup="menu" aria-expanded="false" style=""><span class="mk">3</span> More ▾</button></span></div>
+<div class="facts" style="grid-template-columns:1fr 1fr 1fr 1.25fr 1fr 1.5fr 1.6fr 1.7fr">
+<div class="f"><div class="eb" style="font-size:10px">Owner</div><div class="v "><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span> <span style="color:#6B7480;font-size:11px">▾</span></div><div class="s">&nbsp;</div></div><div class="f"><div class="eb" style="font-size:10px">Team</div><div class="v ">[team] <span style="color:#6B7480;font-size:11px">▾</span></div><div class="s">&nbsp;</div></div><div class="f"><div class="eb" style="font-size:10px">Priority</div><div class="v ">P1 · 78</div><div class="s">by score</div></div><div class="f"><div class="eb" style="font-size:10px">Employees</div><div class="v ">182,000 <span style="color:#6B7480;font-size:11px">▾</span></div><div class="s">Apollo · [date]</div></div><div class="f"><div class="eb" style="font-size:10px">Type</div><div class="v ">Employer <span style="color:#6B7480;font-size:11px">▾</span></div><div class="s">&nbsp;</div></div><div class="f"><div class="eb" style="font-size:10px">Source</div><div class="v ">[HomeLover outreach]</div><div class="s">[Apollo outbound]</div></div><div class="f"><div class="eb" style="font-size:10px">Touches</div><div class="v ">35 · last [date]</div><div class="s">[Email · Cyrus]</div></div><div class="f"><div class="eb" style="font-size:10px"><span class="mk">4</span> Page views</div><div class="v ">[n] this week</div><div class="s">active 5 of [b] weeks</div></div></div>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 22px 0"><span class="eb"><span class="mk">5</span> Journey</span><span class="mono">click the next step to move forward · anything else is More › Jump to stage</span></div><div class="jr"><div class="jn done"><i></i><b>Target</b><small>[Oct d]</small></div><div class="jn done"><i></i><b>Researched</b><small>[Oct d]</small></div><div class="jn cur"><i></i><b>Contacted</b><small>Oct 21</small></div><div class="jn next"><i></i><b>Replied</b><small>click to move</small></div><div class="jn "><i></i><b>Meeting</b><small>&nbsp;</small></div><div class="jn "><i></i><b>Pilot</b><small>&nbsp;</small></div><div class="jn "><i></i><b>Verbal</b><small>&nbsp;</small></div><div class="jn "><i></i><b>Client</b><small>&nbsp;</small></div></div>
+<div style="display:flex;gap:8px;align-items:center;padding:10px 22px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px;flex-wrap:wrap"><span class="mk">6</span> <span class="gap" style="font-weight:600">Not set:</span><a class="lnk" href="#">Next step <span style="color:#6B7480">Add ▸</span></a><span style="color:#6B7480">·</span><a class="lnk" href="#">Champion <span style="color:#6B7480">Add ▸</span></a><span style="color:#6B7480">·</span><a class="lnk" href="#">Terms <span style="color:#6B7480">Add ▸</span></a><span style="color:#6B7480">·</span><a class="lnk" href="#">Decision maker <span style="color:#6B7480">Add ▸</span></a></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 36px;padding:18px 22px 20px;border-top:1px solid rgba(120,130,144,.20)">
+<div><div class="sec"><h3><span class="mk">7</span> Activity</h3><span class="mono">seven rows · one “Add ▸” each</span></div><div class="fade"></div>
+<div class="dr"><b style="font-weight:600">Signals</b><span class="mono num gap">[n]</span><span class="p">[Page view · /employers · Nov 28]</span><a class="lnk" href="#">Open ▸</a></div><div class="dr"><b style="font-weight:600">People</b><span class="mono num ">0</span><span class="p">None identified yet</span><a class="lnk" href="#">Add ▸</a></div><div class="dr"><b style="font-weight:600">Open to-dos</b><span class="mono num ">[n]</span><span class="p">[Find the benefits lead · due Dec 12]</span><a class="lnk" href="#">Add ▸</a></div><div class="dr"><b style="font-weight:600">Waiting on them</b><span class="mono num ">0</span><span class="p">Nothing owed</span><a class="lnk" href="#">Add ▸</a></div><div class="dr"><b style="font-weight:600">Notes & touches</b><span class="mono num ">35</span><span class="p">[Dec 3 · Email · Cyrus] · [Nov 21 · Call]</span><a class="lnk" href="#">Add ▸</a></div><div class="dr"><b style="font-weight:600">Client</b><span class="mono num ">—</span><span class="p">Not a client yet</span><a class="lnk" href="#">Make client ▸</a></div><div class="dr"><b style="font-weight:600">Files</b><span class="mono num ">0</span><span class="p">No agreements or financials yet</span><a class="lnk" href="#">Files ▸</a></div></div>
+<div><div class="sec"><h3>Fit</h3><span class="mono">points of cap</span></div><div class="fade"></div>
+<div style="display:flex;gap:18px;align-items:center;padding:12px 0 16px"><svg width="118" height="118" viewBox="-60 -60 120 120" role="img" aria-label="Fit radar: page views, people, fit, research, engagement"><polygon points="0,-52 49,-16 31,42 -31,42 -49,-16" fill="none" stroke="rgba(120,130,144,.42)"/><polygon points="0,-26 25,-8 15,21 -15,21 -25,-8" fill="none" stroke="rgba(120,130,144,.20)"/><polygon points="0,-46 30,-10 24,33 -9,12 -38,-12" fill="rgba(143,168,255,.22)" stroke="#8FA8FF" stroke-width="1.5"/></svg>
+<div class="kv" style="grid-template-columns:96px 1fr"><span class="nc">Page views</span><span class="num">[n] of 25</span><span class="nc">People</span><span class="num">[n] of 15</span><span class="nc">Fit</span><span class="num">[n] of 15</span><span class="nc">Research</span><span class="num">[n] of 10</span><span class="nc">Engagement</span><span class="num">[n] of 10</span></div></div>
+<div class="sec"><h3><span class="mk">8</span> Intel</h3><span class="mono">researched [Nov 9] · refresh with Research</span></div><div class="fade"></div>
+<div class="kv" style="padding-top:10px"><span class="nc">Summary</span><span>[One or two sentences from the last research run.]</span><span class="nc">HQ</span><span>[McLean, Virginia]</span><span class="nc">Why fit</span><span>[One line.]</span><span class="nc">Recent</span><span>[One line.]</span></div></div></div></div>
+</div><div class="leg">
+<div><h4>Treatments (kit v2)</h4>
+<p>The window is the Modal shell (16 px, raised surface). <span class="code">K20</span> no box inside it: everything in the window is a hairline or a faded line.</p>
+<p><span class="code">K2</span> hairline: the facts strip, the Journey band, the Not-set line, the seven Activity rows.</p>
+<p><span class="code">K1</span> faded line: under Activity, Fit and Intel.</p>
+<p><span class="code">K4</span> filled card: none at rest. The Interest band, when a person replied or clicked, is the one filled card (green tint) above the actions.</p>
+<p><span class="code">K18</span> no dot grid in the window.</p>
+<h4 style="margin-top:14px">Shapes</h4>
+<p><span class="code">K6</span> round: the tier chip, owner dot, Journey nodes. No round primary in the window at rest; Save in a modal is the primary.</p>
+<p><span class="code">K7</span> soft: every action button, More, Pin, ✕.</p>
+<p><span class="code">K8</span> square: the type tag, the Intent tag, key hints.</p></div>
+<div><h4>What the numbers mark</h4>
+<p><span class="mk">1</span> Head: name · type · tier chip with its always-on flag · Intent · Pin · site · one ✕. Esc also closes. The footer and its second Close are gone.</p>
+<p><span class="mk">2</span> One actions row. Each action has this one trigger; the key hint is a shortcut for the button, and there is no bare R.</p>
+<p><span class="mk">3</span> More ▾ (drawn open on the States board).</p>
+<p><span class="mk">4</span> “Page views · active weeks”, not “visits” (Dec 9 glossary).</p>
+<p><span class="mk">5</span> The Journey strip is the one stage control.</p>
+<p><span class="mk">6</span> Blank lines fold into one “Not set” line; each word opens its modal.</p>
+<p><span class="mk">7</span> Drawer rows keep their preview and lose “+”. “Add ▸” opens the same modal as the actions row.</p>
+<p><span class="mk">8</span> Intel has no Research button. It says when it was researched and where the button is.</p>
+<p style="margin-top:8px" class="nc">[brackets] = placeholder. Real: Hilton · Employer · 182,000 · P1 78 · Contacted Oct 21 · 35 touches · pinned · active 5 weeks · owner Cyrus.</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import { cleanText, packHasPii, LINKEDIN_IN } from './scrubText.js';
+import { liveStageEvents } from './stageEvents.js';
 import { laDateString } from './laDate.js';
 import { addDays } from './goalsShared.js';
 import { briefParts } from './companyBrief.js';
@@ -107,7 +108,7 @@ async function historyFor(supabase, businessId, type, id, { detail, names }) {
         : [when(e.at), `stage ${STATUS_LABEL[e.from_status] || e.from_status || '?'} → ${STATUS_LABEL[e.to_status] || e.to_status || '?'}`]).filter(Boolean).join(' · '));
   }
   if (type === 'employer') {
-    const ev = must(await supabase.from('sales_opportunity_events').select('event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', id).order('changed_at', { ascending: false }).limit(EVENTS_MAX));
+    const ev = liveStageEvents(must(await supabase.from('sales_opportunity_events').select('event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('opportunity_id', id).order('changed_at', { ascending: false }).limit(EVENTS_MAX)));
     return [
       ...ev.map(e => ({ at: e.changed_at, text: e.event_type === 'stage_change' ? `${e.from_stage} → ${e.to_stage}` : e.event_type })),
       ...(detail.recent || []).filter(r => r.event === 'client' || r.event === 'todo_done').map(r => ({ at: r.at, text: r.text })),

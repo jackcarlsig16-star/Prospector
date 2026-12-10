@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { companyDetail, addToPipeline, addNote, addContact, updateTarget, bookMeeting, markContacted, advanceStage, nextStage, notNow, notNowPatch, createTarget } from './companyPanel.js';
+import { companyDetail, addToPipeline, addNote, addContact, updateTarget, bookMeeting, markContacted, advanceStage, unappend, nextStage, notNow, notNowPatch, createTarget } from './companyPanel.js';
 import { undoPartnerSignal } from './partnerSignals.js';
 import { undoContactTarget } from './targetsRoutes.js';
 
@@ -109,10 +109,11 @@ test('employer body: stage history + done to-dos as recent, decision makers and 
   // lead-upload-v1: the uploaded person carries the upload's source and the list's why line; the duplicate (by name) is not repeated.
   assert.deepEqual(e.people.filter(p => p.source === 'upload').map(p => [p.name, p.source_kind, p.note, p.linkedin_url]), [['Kit Vale', 'apollo', 'Recently changed roles', 'https://www.linkedin.com/in/kitvale']]);
   assert.deepEqual(e.decision_makers, ['Pat Lee · VP People']);
-  assert.deepEqual(e.record.last_touch, { at: '2026-10-19T10:00:00Z', kind: 'stage', by: null, what: null });
+  // an employer's stage move (Oct 19 in the fixture) is not a touch: the last touch is the done to-do before it
+  assert.deepEqual(e.record.last_touch, { at: '2026-10-18T10:00:00Z', kind: 'todo', by: null, what: null });
   // FIX loop-quickfixes Q4: a later archived / created event is not contact.
   sb.db.sales_opportunity_events.push({ id: randomUUID(), business_id: B, opportunity_id: ID.employer, event_type: 'archived', from_stage: 'contacted', to_stage: 'contacted', changed_at: '2026-10-20T10:00:00Z' });
-  assert.deepEqual((await companyDetail(sb, { businessId: B, type: 'employer', id: ID.employer, now: NOW })).body.record.last_touch, { at: '2026-10-19T10:00:00Z', kind: 'stage', by: null, what: null });
+  assert.deepEqual((await companyDetail(sb, { businessId: B, type: 'employer', id: ID.employer, now: NOW })).body.record.last_touch, { at: '2026-10-18T10:00:00Z', kind: 'todo', by: null, what: null });
   sb.db.sales_opportunity_events.pop();
   assert.equal(e.record.notes, 'old note'); assert.equal(e.record.covered_lives, 1200); assert.equal(e.record.owner, 'Jack Carlson');
   sb.db.sales_targets[0].research_notes = '(10/19) Looks good\nPeople: Lee Park · Head of HR\nPerson: Ana Ruiz';
@@ -444,6 +445,55 @@ test('company-progress-bar-v1 D2: advance = the next stage on the record\'s own 
   assert.deepEqual([end.status, end.body.code], [409, 'no_next_stage']);
   assert.equal((await advanceStage(sb, { businessId: B, userId: U, type: 'target', id: ID.target, body: { expect: 'proposed' }, now: NOW })).status, 400);
   assert.equal((await advanceStage(sb, { businessId: B, userId: U, type: 'employer', id: ID.employer, body: {}, now: NOW })).status, 400);
+});
+
+test('facade-v1 P5: the ONE stage route - to = any stage of the record\'s own set with expect; a stage behind needs allow_backward; side lanes and partners too; a stale expect writes nothing', async () => {
+  const sb = seed();
+  const o = sb.db.sales_opportunities.find(x => x.id === ID.employer), g = sb.db.sales_goals.find(x => x.id === ID.partner);
+  const go = (type, id, body) => advanceStage(sb, { businessId: B, userId: U, type, id, body, now: NOW });
+  // Jump forward over stages, with the stage on screen
+  const jump = await go('employer', ID.employer, { expect: 'contacted', to: 'meeting' });
+  assert.deepEqual([jump.status, jump.body.before, jump.body.after, o.stage], [200, 'contacted', 'meeting', 'meeting']);
+  // a stale screen: expect no longer matches - 409 stale_stage, nothing written
+  const stale = await go('employer', ID.employer, { expect: 'contacted', to: 'verbal' });
+  assert.deepEqual([stale.status, stale.body.code, o.stage], [409, 'stale_stage', 'meeting']);
+  // behind the current stage: refused without allow_backward, written with it (Jump's confirm, the Undo of a move)
+  const back = await go('employer', ID.employer, { expect: 'meeting', to: 'contacted' });
+  assert.deepEqual([back.status, back.body.code, o.stage], [409, 'not_forward', 'meeting']);
+  const undo = await go('employer', ID.employer, { expect: 'meeting', to: 'contacted', allow_backward: true });
+  assert.deepEqual([undo.status, o.stage], [200, 'contacted']);
+  // a side lane and back out of it (Mark lost, Jump to stage) - never "backward"
+  assert.deepEqual([(await go('employer', ID.employer, { expect: 'contacted', to: 'lost' })).status, o.stage], [200, 'lost']);
+  assert.deepEqual([(await go('employer', ID.employer, { expect: 'lost', to: 'contacted' })).status, o.stage], [200, 'contacted']);
+  // the same stage, a word that is no stage, a bad flag
+  assert.deepEqual([(await go('employer', ID.employer, { expect: 'contacted', to: 'contacted' })).body.code, (await go('employer', ID.employer, { expect: 'contacted', to: 'nope' })).status, (await go('employer', ID.employer, { expect: 'contacted', allow_backward: 'yes' })).status], ['not_forward', 400, 400]);
+  // a partner: to = one of its statuses through applyPartnerSignal with expect; behind = allow_backward
+  const p = await go('partner', ID.partner, { expect: 'replied', to: 'live' });
+  assert.deepEqual([p.status, g.pipeline_status, typeof p.body.event.id], [200, 'live', 'string']);
+  const pBack = await go('partner', ID.partner, { expect: 'live', to: 'replied' });
+  assert.deepEqual([pBack.status, pBack.body.code, g.pipeline_status], [409, 'not_forward', 'live']);
+  assert.deepEqual([(await go('partner', ID.partner, { expect: 'live', to: 'replied', allow_backward: true })).status, g.pipeline_status], [200, 'replied']);
+  assert.deepEqual([(await go('partner', ID.partner, { expect: 'live', to: 'meeting_set' })).body.code, (await go('partner', ID.partner, { expect: 'replied', to: 'contacted' })).status], ['stale_stage', 400]);
+});
+
+test('facade-v1 A21: unappend takes back exactly the line a note / contact save appended, only while it is still the last line; anything else is 409 and nothing is written', async () => {
+  const sb = seed();
+  const o = sb.db.sales_opportunities.find(x => x.id === ID.employer);
+  const before = o.notes ?? null, dmBefore = o.decision_makers ?? null;
+  const n = await addNote(sb, { businessId: B, userId: U, type: 'employer', id: ID.employer, body: { note: 'First' }, now: NOW });
+  const back = await unappend(sb, { businessId: B, type: 'employer', id: ID.employer, body: { kind: 'note', line: n.body.line }, now: NOW });
+  assert.deepEqual([back.status, o.notes ?? null], [200, before]);
+  const a = await addNote(sb, { businessId: B, userId: U, type: 'employer', id: ID.employer, body: { note: 'Second' }, now: NOW });
+  await addNote(sb, { businessId: B, userId: U, type: 'employer', id: ID.employer, body: { note: 'Third' }, now: NOW });
+  const kept = o.notes;
+  const late = await unappend(sb, { businessId: B, type: 'employer', id: ID.employer, body: { kind: 'note', line: a.body.line }, now: NOW });
+  assert.deepEqual([late.status, late.body.code, o.notes], [409, 'changed', kept]);
+  const c = await addContact(sb, { businessId: B, userId: U, type: 'employer', id: ID.employer, body: { name: 'Pat Zz', title: 'VP Total Rewards' }, now: NOW });
+  assert.equal(c.body.line, 'Pat Zz · VP Total Rewards');
+  assert.deepEqual([(await unappend(sb, { businessId: B, type: 'employer', id: ID.employer, body: { kind: 'contact', line: c.body.line }, now: NOW })).status, o.decision_makers ?? null], [200, dmBefore]);
+  const t = await addContact(sb, { businessId: B, userId: U, type: 'target', id: ID.target, body: { name: 'Sam Zz' }, now: NOW });
+  assert.equal((await unappend(sb, { businessId: B, type: 'target', id: ID.target, body: { kind: 'contact', line: t.body.line }, now: NOW })).status, 200);
+  assert.deepEqual([(await unappend(sb, { businessId: B, type: 'partner', id: ID.partner, body: { kind: 'note', line: 'x' } })).status, (await unappend(sb, { businessId: B, type: 'employer', id: ID.employer, body: { kind: 'file', line: 'x' } })).status, (await unappend(sb, { businessId: B, type: 'employer', id: ID.employer, body: { kind: 'note' } })).status], [400, 400, 400]);
 });
 
 test('todo-events-v1 choice 6: a snoozed to-do is not on the company window until its day (the one rule); waiting rows are untouched', async () => {

@@ -4,7 +4,20 @@ import { WORKFLOW_STEPS, stepOf, isTouched, comparePartners } from '../../../../
 import { labelStyle, h3Style, subStyle, numStyle, ShowingChip } from '../goalsUi';
 import { FAMILIES, familyOf, categoryNumber, categoryName } from './partnerTypes';
 import PartnerRow from './PartnerRow';
-import PartnerDetails from './PartnerDetails';
+import CompanyPanel from '../CompanyPanel';
+
+// facade-v1 A22 / A23 - the expanded row IS the account card's partner layout (one partner editor): the same head,
+// actions, facts, Journey, Network and Activity the company window shows, embedded under the row.
+const cardRow = (p, lookup) => ({ type: 'partner', id: p.id, name: p.name, stage: p.pipeline_status || 'not_started', category: p.category || null, owner_user_id: p.owner_user_id || null,
+  owner: p.owner_user_id ? lookup(p.owner_user_id).first : null, owner_team: p.owner_team || null, next_step: p.next_step || null, last_touch_at: p.last_touch_at || null, priority: p.priority ?? null });
+const noop = () => {};
+function PartnerCardRow({ partner, lookup, details }) {
+  return (
+    <div data-partner-card style={{ borderTop: `1px solid ${SA.border}` }}>
+      <CompanyPanel embedded businessId={details.businessId} row={cardRow(partner, lookup)} canEdit={!!details.canEdit} members={details.members || []} meId={null} onPatch={noop} onChanged={details.onChanged || noop} onConvert={noop} onClose={noop} />
+    </div>
+  );
+}
 
 // sales-partners-workflow-v1 - Partners as a workflow: one bar of every
 // partner by stage (click a segment to filter), the key, Top priorities,
@@ -159,7 +172,7 @@ function Group({ cat, items, lookup, compact, rowActions, onRank, movedNotes, de
           const actions = rowActions(p);
           return <PartnerRow key={p.id} partner={p} lookup={lookup} compact={compact} movedNote={movedNotes[p.id]} actions={actions && { ...actions, rank: rankFor(p, i) }}
             expanded={expandedId === p.id} onToggle={() => setExpandedId(expandedId === p.id ? null : p.id)}
-            details={<PartnerDetails partner={p} lookup={lookup} actions={actions} {...details} />} />;
+            details={<PartnerCardRow partner={p} lookup={lookup} details={details} />} />;
         })}
       </div>
       {sorted.length > TOP && (
@@ -192,7 +205,7 @@ export default function WorkflowView({ partners, shown, lookup, compact, stage, 
             <span style={{ ...subStyle, fontSize: 12 }}>P1 and 🔥 hot partners across every category, highest first</span>
           </div>
           {top.map(p => <PartnerRow key={p.id} partner={p} lookup={lookup} compact={compact} showCategory movedNote={movedNotes[p.id]} actions={rowActions(p)}
-            expanded={topOpen === p.id} onToggle={() => setTopOpen(topOpen === p.id ? null : p.id)} details={<PartnerDetails partner={p} lookup={lookup} actions={rowActions(p)} {...details} />} />)}
+            expanded={topOpen === p.id} onToggle={() => setTopOpen(topOpen === p.id ? null : p.id)} details={<PartnerCardRow partner={p} lookup={lookup} details={details} />} />)}
         </section>
       )}
       {cats.map(c => <Group key={c || 'none'} cat={c} items={visible.filter(p => (p.category || null) === c)} lookup={lookup} compact={compact}

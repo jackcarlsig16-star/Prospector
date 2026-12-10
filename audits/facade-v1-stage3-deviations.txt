@@ -1,0 +1,86 @@
+facade-v1 Stage 3 - the account card: board | build deviations (numbered)
+Boards: specs/design/facade-v1/account-card/{AccountCard,AccountCardStates,AccountCardLayouts,AccountCardPhone}.dc.html
+Build PNGs + side-by-sides: .screenshots/facade-v1/stage3/ (sidebyside-AccountCard.png · -Layouts · -States · -Phone)
+Live data: Hilton (employer) · ADP TotalSource (partner) · Qubika (target), HomeLover, localhost.
+
+HEAD
+ 1. The tier chip is followed by "ⓘ page views, not people" (the visitor-metrics footnote, daily-visitor-email FIX:
+    it sits on every surface that prints a page-view figure). Not drawn on the board.
+ 2. Pin is the built PinControl (a star + "Pinned" / "Renew" text control), not the drawn 26 px button "Pinned · 18 d".
+    The days-left figure is not shown.
+ 3. Hilton's tier reads "B · Qualified" (the board's bracket was "[A · Hot]" - Q7: read from the app).
+
+ACTIONS (A3-A8)
+ 4. Log call · Book meeting · Mark contacted · They replied… have no trigger in an employer's window any more (they
+    are not in A3 or A7). Their writers and routes are untouched; Log call and Mark contacted stay on the person
+    card, Book check-in in a partner's More. "They replied…" (goals/company/employer/:id/they-replied) has no caller.
+ 5. "Copy link" (the old ⋯ menu) is not in A7's lists and is gone.
+ 6. The footer's "Open … →" links are gone for every type, not only "Open full card →" for employers: a partner's
+    "Open full card" (Partner workflow), a target's "Open in Tasks →", a visitor's "Open visitor report →" and an
+    Apollo-only row's "Open in Companies →" have no replacement (the board draws no footer and A7 has no such item).
+ 7. Draft email's key hint E opens Write email, which drafts at once (one Claude call) - as drawn; R is gone.
+ 8. More ▾ on a partner shows "Jump to stage" only when it has stages to jump to; "Edit details" reads "19 fields ▸"
+    as drawn although the modal holds 18 (the 19th is Stage, which is the Journey).
+ 9. A row with no record (visitor / Apollo-only), not drawn: Note · To-do | Copy email prompt · Research ● |
+    Add to pipeline · More ▾ (Check Apollo | Deprioritize on a visitor). Its "add as a target first?" question is
+    still a browser confirm.
+
+FACTS (A9-A11)
+10. Nine cells on an employer (Vertical is the ninth, rulings Q3); at 1040 px Source and Touches clip with "…"
+    (their full text is the cell's title).
+11. An employer's Next step, once set, is shown only in Edit details (the strip has no Next step cell, as drawn);
+    blank, it is on the Not-set line.
+12. A partner that is not a reach category (2, 3, 7, 8) shows Employees where the board draws Reach.
+13. Vertical is also shown on a partner and a target (the ruling names it a ninth fact; the boards draw it on none).
+14. Owner uses the window's own listbox in the Popover primitive, not people's AssignPerson list (that one assigns a
+    person's owner, not a company's).
+
+JOURNEY (A12-A14)
+15. The confirm and stale cards are the Modal primitive at 460 px (title · one line · buttons), which adds the
+    primitive's ✕. The Scout ConfirmCard (rows + "Confirm ↵ / Cancel esc") was not used: its title and rows are
+    built from Scout's verb list and cannot carry "Move Hilton to Replied?".
+16. The stale card says "<first name> moved it to <stage> on <date>" only when the stage log names who; the
+    employer log (sales_opportunity_events) has no actor column, so an employer reads "Someone moved it to …".
+17. A partner's Journey has its eight real workflow steps (the board draws five placeholder steps).
+18. Jump to stage lists the real stages (Contract is one; Researched is not a stage and is not listed).
+
+NOT SET (A15)
+19. The line names Next step · Champion · Decision maker. "Terms" is not offered: terms come from call notes and
+    have no field or writer to open. Hilton shows "Champion" only (its Next step and Decision maker are set).
+
+ACTIVITY · FIT · INTEL (A16-A17)
+20. Signals opens itself while the Interest band is live (kept from before), so Hilton's shot shows its list open.
+21. The Signals row has no "Open in People →" link any more (one link per row: "Open ▸").
+22. The stored signal text is shown in glossary words: "n visits" → "n page views", "n unique visitors (Apollo)" →
+    "n page views (Apollo)", "they visited" → "they viewed pages". The stored rows are not changed.
+23. An expanded Client row still carries the Client card's own "Edit" button beside the row's "Edit ▸" link.
+24. Campaigns and Meetings: "in n campaigns" on the Signals preview and "n meetings · source: …" on Notes & touches;
+    the lists (and a meeting's source editor) are inside those rows when opened.
+
+MODALS (A18-A21)
+25. Add a note has one field. The drawn "Kind ▾" and "Date ▾" are not built: the note route takes neither.
+26. The DirtyGuard replaces the footer while it shows (the Stage 0 primitive); the board draws it above the footer.
+    A wrapped form (Source, Deprioritize, Make client) keeps its own Save, so its guard offers Discard / Keep editing.
+27. Edit details holds the real 18 fields in the panel's order (organization · cohort · owner · next step · champion ·
+    org type · channel · covered lives · probability · est. value · next step due · expected close · expected launch ·
+    decision makers · objections · competitors · needed to advance · notes), not the board's guessed twelve; plus
+    "Archive" (two clicks) so the opportunity panel's Archive keeps a trigger.
+28. Toast: the Undo shows its time left ("Undo 2:00", "Undo 6 s"); an ordinary Undo lasts 6 s (the one Toast's
+    default), not the drawn 8 s. "Hilton is a client." is the Make-client form's own wording, unchanged.
+
+PARTNER · TARGET (A22-A24)
+29. The Network section has no "Add referred client ▸" link: that action has its one trigger in More.
+30. Partner workflow's expanded row renders the card. What the old row body had and the card does not: the sheet
+    Intel (angle, do-not-say, known contacts, sequence, "Open in Apollo"), Domains, Tasks, Log touch. Their
+    components are kept with no caller (see the report).
+31. The Interest band keeps "Not now" only; "Follow up: draft reply" is gone (Follow up 3 → 1 = Draft email), and
+    with it the prompt that named the person and their signal.
+
+PERSON CARD (A27)
+32. Assign stays the in-place swap (people-assign-design A4, "no second popover") rather than a "● Jack ▾" Popover:
+    the two rulings disagree, so nothing was changed.
+33. The card's "Company visits … visits (Apollo, rolling 7 d)" line was not reworded (outside this stage's list).
+
+PHONE (A30)
+34. The Pin and the site link stay in the head (the board's phone head draws neither).
+35. More ▾ and the fact editors open as bottom sheets (the Popover primitive's phone shape).

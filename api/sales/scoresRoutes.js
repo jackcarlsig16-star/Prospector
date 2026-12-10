@@ -93,7 +93,7 @@ export function publicRow(s, prev, now = Date.now()) {
     us_footprint: fit.us_footprint || null, axes,
     first_seen: meta.first_seen || null, new_today: !!meta.first_seen && meta.first_seen === laDateString(new Date(now)), due: null, due_date: null,
     // qualification-score-v1 D6: the tier beside the intent score (null until a recompute scored the company's visits).
-    qual: s.qual_tier ? { tier: s.qual_tier, points: s.qual_points ?? 0, reason: s.qual_reason || null, always_on: !!s.qual_always_on, why: s.qual_parts?.why || null } : null,
+    qual: s.qual_tier ? { tier: s.qual_tier, points: s.qual_points ?? 0, reason: s.qual_reason || null, always_on: !!s.qual_always_on, why: s.qual_parts?.why || null, active_weeks: s.qual_parts?.repeat?.weeks ?? null } : null,
     prev_score: prev?.score ?? null, prev_band: prev?.band ?? null, trend: trendOf(s.score, prev?.score ?? null), band_changed: !!prev && prev.band !== s.band,
   };
 }

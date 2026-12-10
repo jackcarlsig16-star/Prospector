@@ -60,8 +60,10 @@ export default function QuickCapture({ businessId, features, activeUser, onSaveN
       const d = e.detail || {};
       if (d.businessId !== businessId) return;
       // the header's and the Tasks fixture's "+ To-do" send a blank form: only a form Scout filled in is Scout's (origin)
-      const scout = !!(d.text || d.due_date || d.link?.id || d.person_key);
-      setPrefill({ at: Date.now(), scout, text: d.text || '', due_date: d.due_date || '', link: d.link?.id ? { type: d.link.type, id: d.link.id } : null, person_key: d.person_key || null });
+      // facade-v1 A16 / A27: the account card and the person card open it with the company filled in (origin 'card' -
+      // the to-do is the person's own, not Scout's); kind 'waiting' = the card's Waiting on them row.
+      const scout = d.origin !== 'card' && !!(d.text || d.due_date || d.link?.id || d.person_key);
+      setPrefill({ at: Date.now(), scout, kind: d.kind === 'waiting' ? 'waiting' : 'todo', text: d.text || '', due_date: d.due_date || '', link: d.link?.id ? { type: d.link.type, id: d.link.id } : null, person_key: d.person_key || null });
       setMode('task'); setStatus(''); setError(''); setOpen(true);
     };
     window.addEventListener(SCOUT_CAPTURE, onCapture);
@@ -99,8 +101,16 @@ export default function QuickCapture({ businessId, features, activeUser, onSaveN
   const addTask = async body => {
     setError('');
     try {
+      // something THEY owe us: no owner of ours, waiting_on names who (the existing waiting writer)
+      if (prefill?.kind === 'waiting') {
+        const { waiting_on: who, owner_user_id: _own, ...rest } = body;
+        await goalsApi.createWeekGoal(businessId, { ...rest, kind: 'waiting', week_start: week, owner_user_id: null, waiting_on: who || null });
+        setStatus(`Waiting on them: ${body.text}`);
+        return true;
+      }
       // todo-events-v1 T2 / T7: a to-do saved from the form Scout opened is Scout's (origin), and keeps the person it was about
-      await goalsApi.createWeekGoal(businessId, { ...body, kind: 'todo', week_start: week, ...(prefill?.scout ? { origin: 'scout', ...(prefill.person_key ? { person_key: prefill.person_key } : {}) } : {}) });
+      const { waiting_on: _who, ...todo } = body;
+      await goalsApi.createWeekGoal(businessId, { ...todo, kind: 'todo', week_start: week, ...(prefill?.scout ? { origin: 'scout', ...(prefill.person_key ? { person_key: prefill.person_key } : {}) } : prefill?.person_key ? { person_key: prefill.person_key } : {}) });
       setStatus(body.owner_user_id === meId ? `Added: ${body.text}` : `Added for ${lookup(body.owner_user_id).first}: ${body.text}`);
       return true;
     } catch (e) { setError(e.message); return false; }

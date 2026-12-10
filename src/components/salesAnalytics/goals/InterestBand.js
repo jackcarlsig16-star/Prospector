@@ -1,29 +1,17 @@
 import { useState } from 'react';
 import { SA } from '../theme';
-import { ui } from '../../../ui/kitTheme';
 import { goalsApi } from './goalsApi';
 import { updateProspect } from '../huddleApi';
-import { playbookPrompt } from './companyPanelModel';
-import { md, showsNotNow } from './companyPanelFacts';
+import { md, showsNotNow, glossaryText } from './companyPanelFacts';
 import { needsRecord } from './companyPanelModel';
-import { IconMail, IconPause } from '../../../ui/icons';
+import { IconPause } from '../../../ui/icons';
+import { K2Button } from '../../../ui/kit2';
 
 // company-panel-v2 L3 / v3 I - the Interest band: shown only while GET goals/company says interest.show (a signal in
-// the last 14 days nobody parked). Strongest signal first in bold, dated, then the rest. Members get Follow up
-// (primary) and Not now; Book meeting / Mark contacted live in the Actions row's REACH group. Each write hands back a
-// 10 s Undo. Viewers see the text alone. Not now is hidden on visitor / Apollo-only rows (the route refuses them - no
-// record to park). FIX loop-quickfixes Q3: a visitor / Apollo-only row has no record to act on, so it shows the
-// signal only (company-workflow-v1 W2: the one Add to pipeline is the Actions row's, which the steps strip also opens).
-
-// Follow up: draft reply = the copy bundle plus the person and their signal, for Claude. Never sends.
-export async function copyFollowUp({ businessId, row, person, signal, onToast }) {
-  try {
-    const markdown = await goalsApi.copyBundle(businessId, row.type, row.id);
-    const lead = person ? `Reply to ${person.name}, who ${signal.text.replace(`${person.name} `, '')} on ${md(signal.at)}. Pick up exactly where their interest is.` : `They showed interest (${signal.text}). Open with that.`;
-    await navigator.clipboard.writeText(`${markdown}${lead}\n${playbookPrompt(row)}\n`);
-    onToast({ text: `Copied for Claude${person ? ` - names ${person.name}` : ''}. Paste it into a Claude chat. Nothing was sent.` });
-  } catch (e) { onToast({ text: e.message }); }
-}
+// the last 14 days nobody parked). Strongest signal first in bold, dated, then the rest. facade-v1 A31: the window's
+// one filled card (the green tint is the window's wrapper), above the actions. Members get Not now, with Undo where a
+// person was snoozed; the follow-up is the actions row's Draft email (Follow up 3 → 1). Viewers see the text alone.
+// Not now is hidden on visitor / Apollo-only rows (the route refuses them - no record to park).
 
 export default function InterestBand({ businessId, row, interest, canEdit, onChanged, onToast }) {
   const [busy, setBusy] = useState('');
@@ -33,7 +21,6 @@ export default function InterestBand({ businessId, row, interest, canEdit, onCha
     setBusy(what);
     try { await fn(); } catch (e) { onToast({ text: e.message }); } finally { setBusy(''); }
   };
-  const draftReply = () => act('draft', () => copyFollowUp({ businessId, row, person, signal: strongest, onToast }));
   const notNow = () => act('notnow', async () => {
     const r = await goalsApi.notNow(businessId, row.type, row.id, person ? { contact_id: person.contact_id } : {});
     onChanged();
@@ -42,17 +29,14 @@ export default function InterestBand({ businessId, row, interest, canEdit, onCha
   });
   const b = what => busy === what;
   return (
-    <div role="region" aria-label="Interest" data-interest-band style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', margin: '0 -20px', padding: '10px 20px 10px 17px', borderLeft: `3px solid ${ui.generatedTo}`, borderBottom: `1px solid ${SA.border}`, background: `linear-gradient(90deg, color-mix(in srgb, ${ui.generatedFrom} 18%, ${SA.surface}) 0%, color-mix(in srgb, ${ui.generatedTo} 18%, ${SA.surface}) 100%)` }}>
-      <span className="ui-group-label" style={{ color: ui.generatedTo, width: 72, flex: 'none' }}>Interest</span>
+    <div role="region" aria-label="Interest" data-interest-band style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <span className="k2-eb" style={{ color: '#3DD68C', flex: 'none' }}>Interest</span>
       <span style={{ fontSize: 13, color: SA.text, flex: '1 1 240px', minWidth: 0 }}>
-        <b style={{ fontWeight: 600 }}>{strongest.text}</b> <span style={{ color: SA.muted }}>{md(strongest.at)}</span>
-        {interest.items.slice(1).map(i => <span key={i.id || i.text}> · <b style={{ fontWeight: 600 }}>{i.text}</b> <span style={{ color: SA.muted }}>{md(i.at)}</span></span>)}
+        <b style={{ fontWeight: 600 }}>{glossaryText(strongest.text)}</b> <span style={{ color: SA.muted }}>{md(strongest.at)}</span>
+        {interest.items.slice(1).map(i => <span key={i.id || i.text}> · <b style={{ fontWeight: 600 }}>{glossaryText(i.text)}</b> <span style={{ color: SA.muted }}>{md(i.at)}</span></span>)}
       </span>
-      {canEdit && !needsRecord(row.type) && (
-        <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className="ui-btn ui-btn--primary" disabled={b('draft')} onClick={draftReply} title="Copies the record + the signal for Claude. Never sends."><IconMail size={13} />{b('draft') ? 'Copying…' : 'Follow up: draft reply'}</button>
-          {showsNotNow(row) && <button type="button" className="ui-btn ui-btn--tertiary" disabled={b('notnow')} onClick={notNow} title={person ? 'Snoozes this person a week' : 'Hides the band until a newer signal arrives'}><IconPause size={13} />{b('notnow') ? 'Saving…' : 'Not now'}</button>}
-        </span>
+      {canEdit && !needsRecord(row.type) && showsNotNow(row) && (
+        <K2Button disabled={b('notnow')} onClick={notNow} title={person ? 'Snoozes this person a week' : 'Hides the band until a newer signal arrives'}><IconPause size={13} />{b('notnow') ? 'Saving…' : 'Not now'}</K2Button>
       )}
     </div>
   );

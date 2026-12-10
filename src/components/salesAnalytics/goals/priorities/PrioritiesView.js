@@ -305,8 +305,8 @@ export default function PrioritiesView({ businessId, canEdit, isAdmin, meId, onO
       {brief && selected && brief.key === selected.key && <BriefCard brief={brief.brief} error={brief.error} onClose={() => setBrief(null)} copyText={() => goalsApi.copyBundle(businessId, selected.type, selected.id)} />}
       {composeFor && <WriteEmail businessId={businessId} target={{ kind: 'compose', type: composeFor.type, id: composeFor.id, name: composeFor.name }} compact={phone} onClose={() => { setComposeFor(null); goalsApi.composeStatus(businessId).then(setCompose).catch(() => {}); }} />}
       {panelRow && (
-        <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={reloadAll} onToast={setToast}
-          onConvert={reloadAll} onClose={() => setPanelKey(null)} onOpenPeople={onOpenPeople && (c => { setPanelKey(null); onOpenPeople(c); })} />
+        <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={reloadAll}
+          onConvert={reloadAll} onClose={() => setPanelKey(null)} />
       )}
       {panelKey && !panelRow && board && <span style={{ fontSize: 12, color: SA.muted }}>That company is not on the Pipeline board any more - recompute to refresh the ranking.</span>}
       {toast && createPortal(

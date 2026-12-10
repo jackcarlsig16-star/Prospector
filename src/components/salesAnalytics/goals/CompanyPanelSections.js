@@ -4,9 +4,10 @@ import { goalsApi } from './goalsApi';
 import { unlinkProspect } from '../huddleApi';
 import { eventText } from './partners/activityTimeline';
 import { numStyle } from './goalsUi';
-import { md, TIMELINE_KIND, linkedinSearchUrl, filterPeople, researchNumbers } from './companyPanelFacts';
-import { copyFollowUp } from './InterestBand';
+import { md, TIMELINE_KIND, signalText, linkedinSearchUrl, filterPeople, researchNumbers } from './companyPanelFacts';
 import Tag from '../../../ui/Tag';
+import { FadedLine } from '../../../ui/kit2';
+import './cardCss';
 import Drawer from '../../../ui/Drawer';
 import { Link } from '../../../ui/Button';
 import { SOURCE_LABEL } from '../../../constants/leadSources';
@@ -24,37 +25,27 @@ const dim = { fontSize: 13, color: SA.muted };
 const date = { ...numStyle, color: SA.muted, fontSize: 13, width: 48, flex: '0 0 48px' };
 const row = { display: 'flex', alignItems: 'flex-start', gap: 10, minHeight: 24, fontSize: 13 };
 const KIND_COLOR = { good: SA.good, warn: SA.warn, link: SA.link, accent: SA.accent };
-const money = c => (c == null ? '' : `$${Number(c).toFixed(3)}`);
 
-// need (company-window-v4 F2): the header glows red dashed with the readiness title - the Intel card while research is open.
-// bare (company-window-v4 B3): the body alone - the card sits inside a drawer whose row carries the label, count and action.
-export function Card({ label, count, hot, action, testId, need = null, bare = false, children }) {
+// facade-v1 A31 / K20: no box inside the window - a section is its title, an optional line of status at the right, and
+// a faded line (K1). bare (the Activity rows): the body alone - the row already carries the label and the count.
+export function Card({ label, count, action, testId, bare = false, children }) {
   if (bare) return <div data-section={testId} data-bare style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>{children}</div>;
   return (
-    <section aria-label={label} data-section={testId} style={{ background: SA.surface2, border: `1px solid ${SA.border}`, borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-      <div data-card-head data-need={need ? 'true' : undefined} title={need || undefined} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, ...(need ? { margin: '-6px -8px 0', padding: '6px 8px', borderRadius: 8, border: `1px dashed ${SA.bad}`, boxShadow: `0 0 0 3px color-mix(in srgb, ${SA.bad} 12%, transparent)` } : {}) }}>
-        <span className="ui-group-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          {label}
-          {count != null && <span style={{ ...numStyle, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box', borderRadius: 999, background: hot ? `color-mix(in srgb, ${SA.warn} 12%, ${SA.surface2})` : SA.inset, color: hot ? SA.warn : SA.soft, fontSize: 11, fontWeight: 500, letterSpacing: 0, textTransform: 'none' }}>{count}</span>}
-        </span>
-        {action}
-      </div>
-      {children}
+    <section aria-label={label} data-section={testId} style={{ minWidth: 0 }}>
+      <div className="cw-sec" data-card-head><h3>{label}{count != null && <span className="cw-mono" style={{ marginLeft: 8 }}>{count}</span>}</h3>{action}</div>
+      <FadedLine />
+      <div className="cw-secbody">{children}</div>
     </section>
   );
 }
 const Mini = ({ children, ...rest }) => <button type="button" className="ui-btn ui-btn--tertiary" style={{ height: 24, fontSize: 12 }} {...rest}>{children}</button>;
 const Empty = ({ children }) => <span style={dim}>{children}</span>;
 
-export function SignalsCard({ businessId, row, detail, canEdit, onToast, onForm, onChanged, onOpenPeople, bare = false }) {
+// A16: the Signals rows read only - Draft email is the one follow-up and Check Apollo (More) the one "who".
+export function SignalsCard({ detail, bare = false }) {
   const items = detail.timeline;
-  const findWho = async () => {
-    if (row.type === 'visitor' || row.type === 'apollo') return onForm('add');
-    try { const a = await goalsApi.checkCompanyApollo(businessId, row.type, row.id); onChanged(); onToast({ text: a.people?.length ? `Apollo lists ${a.people.length} people at ${row.name}` : `Apollo lists nobody at ${row.name} yet` }); } catch (e) { onToast({ text: e.message }); }
-  };
-  const peopleLink = canEdit && onOpenPeople && (row.type === 'partner' || row.type === 'employer') ? <Mini onClick={() => onOpenPeople({ type: row.type, id: row.id, name: row.name })}>Open in People →</Mini> : null;
   return (
-    <Card label="Signals & visits" count={items.length} hot={detail.interest?.show} action={peopleLink} testId="signals" bare={bare}>
+    <Card label="Signals" count={items.length} testId="signals" bare={bare}>
       {!items.length && <Empty>No signals yet.</Empty>}
       {items.map(t => {
         const [word, tone] = TIMELINE_KIND[t.kind] || ['Signal', 'accent'];
@@ -64,10 +55,8 @@ export function SignalsCard({ businessId, row, detail, canEdit, onToast, onForm,
             <span style={{ ...text, flex: 1, display: 'inline-flex', gap: 6, alignItems: 'baseline', flexWrap: 'wrap' }}>
               <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: KIND_COLOR[tone], flex: 'none', alignSelf: 'center' }} />
               <span style={{ color: KIND_COLOR[tone], fontSize: 11, fontFamily: "'Geist Mono', ui-monospace, monospace", letterSpacing: '.06em', textTransform: 'uppercase' }}>{word}</span>
-              <span>{t.text}</span>
+              <span>{signalText(t)}</span>
             </span>
-            {canEdit && t.person && t.kind !== 'opened' && <Mini onClick={() => copyFollowUp({ businessId, row, person: t.person, signal: { text: t.text, at: t.at }, onToast })}>Follow up</Mini>}
-            {canEdit && t.kind === 'visited' && <Mini onClick={findWho}>Find who</Mini>}
           </div>
         );
       })}
@@ -75,9 +64,9 @@ export function SignalsCard({ businessId, row, detail, canEdit, onToast, onForm,
   );
 }
 
-export function TodosCard({ detail, canEdit, onForm, bare = false }) {
+export function TodosCard({ detail, bare = false }) {
   return (
-    <Card label="Open to-dos" count={detail.todos.length} action={canEdit ? <Mini onClick={() => onForm('todo')}>+ Add</Mini> : null} testId="todos" bare={bare}>
+    <Card label="Open to-dos" count={detail.todos.length} testId="todos" bare={bare}>
       {!detail.todos.length && <Empty>None open.</Empty>}
       {detail.todos.map(t => <div key={t.id} style={row}><span style={date}>{t.due_date ? md(t.due_date) : '—'}</span><span style={{ ...text, flex: 1 }}>{t.text}</span><span style={dim}>{t.owner ? t.owner.split(' ')[0] : 'Unassigned'}</span></div>)}
     </Card>
@@ -100,10 +89,10 @@ const RECENT_WORD = { touch: 'Touch', note: 'Note', status: 'Stage', undo: 'Undo
 const callRows = detail => (detail.calls || []).slice(0, 3).map(c => ({ id: `call-${c.id}`, event: 'call', at: `${c.call_date}T12:00:00Z`, text: `${c.title}${c.status === 'reviewed' ? '' : ' · unreviewed'}` }));
 export const notesRows = (detail, flow = []) => [...callRows(detail), ...[...detail.recent, ...flow.map(f => ({ id: f.id, event: 'flow', at: f.at, text: `${f.text}${f.by_user ? '' : f.kind === 'undo' ? '' : ' · automatic'}${f.undone_at ? ' · undone' : ''}` }))].sort((a, b) => String(b.at).localeCompare(String(a.at)))].slice(0, 8);
 export const notesText = (e, lookup) => e.text || eventText(e, lookup);
-export function NotesCard({ detail, canEdit, lookup, onForm, flow = [], bare = false }) {
+export function NotesCard({ detail, lookup, flow = [], bare = false }) {
   const rows = notesRows(detail, flow);
   return (
-    <Card label="Notes & touches" count={rows.length} action={canEdit ? <Mini onClick={() => onForm('note')}>+ Note</Mini> : null} testId="recent" bare={bare}>
+    <Card label="Notes & touches" count={rows.length} testId="recent" bare={bare}>
       {!rows.length && <Empty>Nothing yet.</Empty>}
       {rows.map(e => (
         <div key={e.id} style={row}>
@@ -120,8 +109,10 @@ const KV = ({ label, children }) => <><span className="ui-group-label" style={{ 
 const MORE_FIELDS = [['mission', 'Mission'], ['positioning', 'Positioning'], ['housing_perk', 'Housing perk'], ['first_angle', 'First angle'], ['watch_outs', 'Watch-outs'], ['titles', 'Titles to approach']];
 
 // company-window-v4 B2: onUseEmployees(n) - while the Employees fact is empty and research found a headcount, the Size
-// line offers "Use n →" (the old SETUP Size & type step): the parent saves it with Undo and the fact's red state clears.
-export function IntelCard({ businessId, row, detail, canEdit, live = false, need = false, onChanged, onToast, onUseEmployees = null }) {
+// line offers "Use n →": the parent saves it with Undo and the fact's amber state clears.
+// facade-v1 A17: Intel has no button - its header says when it was researched and that Research (the actions row)
+// refreshes it.
+export function IntelCard({ businessId, row, detail, canEdit, onChanged, onToast, onUseEmployees = null }) {
   const [busy, setBusy] = useState('');
   const latest = detail.research?.runs?.[0] || null;
   const running = latest?.status === 'running';
@@ -129,13 +120,12 @@ export function IntelCard({ businessId, row, detail, canEdit, live = false, need
   const site = detail.record.site;
   const found = researchNumbers(detail).employees;
   const useN = canEdit && onUseEmployees && detail.record.employees == null && found != null ? found : null;
-  const act = async (what, fn) => { setBusy(what); try { await fn(); onChanged(); } catch (e) { onToast({ text: e.message }); } finally { setBusy(''); } };
-  const refresh = () => act('research', async () => { await goalsApi.runCompanyResearch(businessId, row.type, row.id); onToast({ text: `Researching ${row.name} - one Claude call, about a minute` }); });
-  const confirmSite = () => act('site', async () => { await goalsApi.addPartnerDomain(businessId, row.id, { domain: site.domain }); onToast({ text: `${site.domain} confirmed for ${row.name}` }); });
-  const status = running ? 'Researching…' : !latest ? 'Not researched yet' : latest.status === 'error' ? `Failed ${when(latest.created_at)}: ${latest.error}` : `Researched ${when(latest.created_at)} · Claude + web${latest.cost_usd != null ? ` · ${money(latest.cost_usd)}` : ''} · ${detail.research.today}/${detail.research.cap} today`;
+  const act = async (what, fn) => { setBusy(what); try { await fn(); onChanged(); } catch (e) { onToast({ text: e.message, tone: 'bad' }); } finally { setBusy(''); } };
+  const confirmSite = () => act('site', async () => { await goalsApi.addPartnerDomain(businessId, row.id, { domain: site.domain }); onToast({ text: `${site.domain} confirmed for ${row.name}.` }); });
+  const status = running ? 'researching…' : !latest ? `not researched yet${canEdit ? ' · run Research' : ''}` : latest.status === 'error' ? `failed ${when(latest.created_at)}: ${latest.error}` : `researched ${when(latest.created_at)}${canEdit ? ' · refresh with Research' : ''}`;
   const recent = result?.recent?.length ? result.recent : null;
   return (
-    <Card label="Intel" testId="research" need={need ? 'Needed before the next stage · Run research fills Size and Intel' : null} action={<span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}><span role="status" style={{ fontSize: 12, color: SA.muted }}>{status}</span>{canEdit && !running && <Mini disabled={busy === 'research'} onClick={refresh} title="One Claude call with up to 3 web searches; 5 per company per day">{latest ? 'Refresh' : 'Run research'}</Mini>}</span>}>
+    <Card label="Intel" testId="research" action={<span role="status" className="cw-mono" data-intel-status>{status}</span>}>
       <div data-research-card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {!result && !running && <Empty>Research reads the company's own site and one news source, one Claude call.</Empty>}
         {result?.summary && <p style={{ ...text, margin: 0, lineHeight: 1.5 }}>{result.summary}</p>}
@@ -144,7 +134,7 @@ export function IntelCard({ businessId, row, detail, canEdit, live = false, need
             {result?.hq_city && <KV label="HQ">{result.hq_city}</KV>}
             {(result?.size || useN != null) && <KV label="Size">{result?.size || `${useN.toLocaleString('en-US')} employees (research)`}{useN != null && <button type="button" className="ui-link" data-use-employees onClick={() => onUseEmployees(useN)} style={{ marginLeft: 8, fontSize: 12 }}>Use {useN.toLocaleString('en-US')} →</button>}</KV>}
             {result?.sells_to && <KV label="Sells to">{result.sells_to}</KV>}
-            {site && <KV label="Site"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Link href={`https://${site.domain}`} target="_blank" rel="noreferrer">{site.domain} ↗</Link>{site.confirmed ? <Tag color={SA.good}>✓ confirmed</Tag> : canEdit && row.type === 'partner' && !live ? <Mini disabled={busy === 'site'} onClick={confirmSite}>Confirm site</Mini> : null}</span></KV>}
+            {site && <KV label="Site"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Link href={`https://${site.domain}`} target="_blank" rel="noreferrer">{site.domain} ↗</Link>{site.confirmed ? <Tag color={SA.good}>✓ confirmed</Tag> : canEdit && row.type === 'partner' ? <Mini disabled={busy === 'site'} onClick={confirmSite}>Confirm site</Mini> : null}</span></KV>}
             {result?.why_homelover && <KV label="Why fit">{result.why_homelover}</KV>}
           </div>
         )}
@@ -168,7 +158,7 @@ export function IntelCard({ businessId, row, detail, canEdit, live = false, need
   );
 }
 
-export function PeopleCard({ businessId, row, detail, canEdit, members = [], onForm, onChanged, onToast, bare = false }) {
+export function PeopleCard({ businessId, row, detail, canEdit, members = [], onChanged, onToast, bare = false }) {
   const [q, setQ] = useState('');
   // person-owner-v1 O3: the row's Assign, shown at once (person key -> owner) until the window reloads.
   const [owners, setOwners] = useState({});
@@ -182,13 +172,9 @@ export function PeopleCard({ businessId, row, detail, canEdit, members = [], onF
   };
   const canUnlink = canEdit && (row.type === 'partner' || row.type === 'employer');
   return (
-    <Card label="People" count={detail.people.length} testId="people" bare={bare} action={
-      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-        {filter}
-        {canEdit && row.type !== 'visitor' && row.type !== 'apollo' && <Mini onClick={() => onForm('contact')}>+ Contact</Mini>}
-      </span>}>
+    <Card label="People" count={detail.people.length} testId="people" bare={bare} action={filter}>
       {bare && filter && <div>{filter}</div>}
-      {!detail.people.length && <Empty>{row.type === 'visitor' || row.type === 'apollo' ? 'Nobody on file - Find who checks Apollo.' : 'None on file.'}</Empty>}
+      {!detail.people.length && <Empty>{row.type === 'visitor' || row.type === 'apollo' ? 'None identified yet - More › Check Apollo looks.' : 'None on file.'}</Empty>}
       {people.map(p => (
         <div key={p.id || p.name} data-person={p.contact_id || undefined} title={p.note || undefined} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', margin: '0 -8px', borderRadius: 6, background: p.signal ? `color-mix(in srgb, ${SA.warn} 8%, transparent)` : 'transparent', fontSize: 13 }}>
           <span style={{ flex: 1, minWidth: 0, display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { liveStageEvents } from './stageEvents.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { getSupabase, addDays } from './goalsShared.js';
@@ -243,7 +244,7 @@ async function loadBoard(businessId, filters) {
     all('web_visits', 'id, company_key, company_name, matched_type, matched_id, first_visit, last_visit, visits_7d, priority, priority_rule, noise_reason, pulled_on', x => x.gte('pulled_on', weekAgo).order('id')),
     all('sales_week_goals', 'id, kind, status, due_date, link_type, link_id, carried_from_id, completed_at, source_note_id, created_at',
       x => x.in('kind', ['todo', 'waiting']).in('link_type', Object.keys(LINK_ROW)).order('id')),
-    all('sales_opportunity_events', 'opportunity_id, event_type, changed_at', x => x.eq('event_type', 'stage_change').order('id')),
+    all('sales_opportunity_events', 'opportunity_id, event_type, from_stage, to_stage, changed_at', x => x.eq('event_type', 'stage_change').order('id')).then(liveStageEvents),
     all('sales_partner_events', 'id, goal_id', x => x.not('meta->>from_note_id', 'is', null).gte('at', new Date(now - CALL_NOTE_DAYS * DAY).toISOString()).order('id')),
     loadOverrides(supabase, businessId),
     all('sales_signals', 'id, company_key, company_name, status, upside_joint, created_at', x => x.eq('source', 'scout').order('id')),

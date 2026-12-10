@@ -1,4 +1,5 @@
 import { getSupabase, addDays } from './goalsShared.js';
+import { liveStageEvents } from './stageEvents.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { laDateString } from './laDate.js';
 import { openFlagRows } from './huddleFlags.js';
@@ -169,7 +170,7 @@ export async function listActions(supabase, businessId, now = new Date(), { snoo
   // Employer last touch = the Pipeline's: the latest stage event or done linked to-do (FIX actions-row-detail-v1).
   const oppIds = [...ids.employer];
   const [oppEvents, oppDone, noteRows] = await Promise.all([
-    oppIds.length ? all('sales_opportunity_events', 'opportunity_id, event_type, changed_at', q => q.in('opportunity_id', oppIds).eq('event_type', 'stage_change')) : [],
+    oppIds.length ? all('sales_opportunity_events', 'opportunity_id, event_type, from_stage, to_stage, changed_at', q => q.in('opportunity_id', oppIds).eq('event_type', 'stage_change')).then(liveStageEvents) : [],
     oppIds.length ? all('sales_week_goals', 'link_type, link_id, status, completed_at', q => q.eq('link_type', 'employer').in('link_id', oppIds).eq('status', 'done')) : [],
     noteIds.length ? all('sales_call_notes', 'id, call_date', q => q.in('id', noteIds)) : [],
   ]);

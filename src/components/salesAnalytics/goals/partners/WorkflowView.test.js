@@ -4,6 +4,8 @@ import { comparePartners, stepOf, isTouched } from '../../../../constants/partne
 import { familyOf } from './partnerTypes';
 import { memberLookup } from '../goalsUi';
 
+jest.mock('../CompanyPanel', () => props => <button type="button" data-testid="account-card" data-embedded={String(!!props.embedded)} data-business-id={props.businessId} data-can-edit={String(!!props.canEdit)} data-row={JSON.stringify(props.row)} onClick={props.onChanged} />);
+
 // sales-partners-workflow-v1 Stage 2: grouping, top-5 order, touched counts,
 // stage bar filter.
 const lookup = memberLookup([{ user_id: 'u-jack', name: 'Jack Carlson' }]);
@@ -119,56 +121,40 @@ const events = [
 ];
 const details = extra => ({ canEdit: false, onUpdate: jest.fn(), onEvents: jest.fn().mockResolvedValue(events), bump: 0, people: { load: jest.fn().mockResolvedValue([]), add: jest.fn(), remove: jest.fn() }, domains: { load: jest.fn().mockResolvedValue({ domains: [], suggestions: [], apollo_account: null }), add: jest.fn(), update: jest.fn(), remove: jest.fn() }, onCount: jest.fn(), onCreateTask: jest.fn(), tasksFor: null, ...extra });
 
-test('a row opens the story: Status, Intel folded (sheet fields on open), Activity with the undone move behind Show all; Escape closes; one open per group', async () => {
-  const rows = [p('A', { angle: 'Rent rewards for members', do_not_say: 'No "free"', known_contacts: 'Dana (VP Partnerships)', sequence_to_use: 'Platforms v2' }), p('B', { next_step: 'Send deck' })];
-  const d = details();
-  render(<WorkflowView partners={rows} shown={rows} lookup={lookup} compact={false} stage={null} onStage={jest.fn()} details={d} />);
+// facade-v1 A22 / A23: the expanded row IS the account card's partner layout, embedded (the card itself is tested in
+// CompanyPanelFlow.test.js) - one partner editor, no second "Status and next step" body.
+test('a row opens the account card\'s partner layout, embedded, on that partner as a board row; one open per group; Escape closes', () => {
+  const rows = [p('A', { owner_team: 'homelover', priority: 2 }), p('B', { next_step: 'Send deck', pipeline_status: 'replied' })];
+  const onChanged = jest.fn();
+  render(<WorkflowView partners={rows} shown={rows} lookup={lookup} compact={false} stage={null} onStage={jest.fn()} details={{ ...details(), businessId: 'b1', members, onChanged }} />);
   const grp = document.querySelector('section[aria-label="Rental Rewards & Renter Platforms"]');
   const rowA = grp.querySelector('[data-partner-id="A"]');
+  expect(within(rowA).queryByTestId('account-card')).toBeNull();
   fireEvent.click(within(rowA).getByTitle('Show research, intel and history'));
-  expect(within(rowA).getByRole('region', { name: 'Status and next step' })).toBeTruthy();
-  expect(within(rowA).getByRole('button', { name: /^Intel/ }).textContent).toBe('IntelRent rewards for membersShow ▸');
-  expect(within(rowA).queryByText('Angle')).toBeNull();
-  expect(within(rowA).queryByText('No "free"')).toBeNull();
-  for (const name of ['People', 'Activity', 'Tasks', 'Intel', 'Domains']) expect(within(rowA).getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(within(rowA).getByRole('button', { name: /^Intel/ }));
-  expect(within(rowA).getByText('Rent rewards for members')).toBeTruthy();
-  expect(within(rowA).getByText('No "free"')).toBeTruthy();
-  expect(within(rowA).getByText('Dana (VP Partnerships)')).toBeTruthy();
-  expect(within(rowA).getByRole('link', { name: 'Open in Apollo ↗' })).toBeTruthy();
-  fireEvent.click(within(rowA).getByRole('button', { name: /^Activity/ }));
-  const act = await within(rowA).findByRole('list', { name: 'Activity timeline' });
-  expect(within(act).getAllByRole('listitem').map(li => li.textContent)).toEqual([expect.stringContaining('Note: Called Dana')]);
-  expect(within(act).getByText('automatic')).toBeTruthy();
-  fireEvent.click(within(rowA).getByRole('button', { name: 'Show all activity (2)' }));
-  const all = within(within(rowA).getByRole('list', { name: 'Activity timeline' })).getAllByRole('listitem').map(li => li.textContent);
-  expect(all).toEqual([expect.stringContaining('Undid the status change'), expect.stringContaining('Drafted → Live'), expect.stringContaining('Note: Called Dana')]);
-  expect(within(rowA).getByText(/Drafted → Live/).style.textDecoration).toBe('line-through');
-  fireEvent.click(within(rowA).getByRole('button', { name: /^People/ }));
-  const people = await within(rowA).findByRole('list', { name: 'People at this partner' });
-  expect(within(people).getAllByRole('listitem').map(li => li.textContent)).toEqual([expect.stringMatching(/Dana.*VP Partnerships.*Sheet/)]);
-  expect(within(rowA).queryByLabelText('Priority')).toBeNull();
+  const card = within(rowA).getByTestId('account-card');
+  expect([card.dataset.embedded, card.dataset.businessId, card.dataset.canEdit]).toEqual(['true', 'b1', 'false']);
+  expect(JSON.parse(card.dataset.row)).toEqual({ type: 'partner', id: 'A', name: 'A', stage: 'not_started', category: '5. Rental Rewards & Renter Platforms', owner_user_id: 'u-jack', owner: 'Jack', owner_team: 'homelover', next_step: null, last_touch_at: null, priority: 2 });
+  expect(within(rowA).queryByRole('region', { name: 'Status and next step' })).toBeNull();
+  fireEvent.click(card);
+  expect(onChanged).toHaveBeenCalledTimes(1);
   const rowB = grp.querySelector('[data-partner-id="B"]');
   fireEvent.click(within(rowB).getByTitle('Show research, intel and history'));
-  expect(within(rowA).queryByRole('region', { name: 'Status and next step' })).toBeNull();
-  expect(within(rowB).getByText('Send deck')).toBeTruthy();
+  expect(within(rowA).queryByTestId('account-card')).toBeNull();
+  expect(JSON.parse(within(rowB).getByTestId('account-card').dataset.row)).toMatchObject({ id: 'B', stage: 'replied', next_step: 'Send deck' });
   fireEvent.keyDown(rowB, { key: 'Escape' });
-  expect(within(rowB).queryByText('Send deck')).toBeNull();
+  expect(within(rowB).queryByTestId('account-card')).toBeNull();
 });
-test('Intel has no priority control (the pin is the one lift); the row\'s Next moves into Status while open', async () => {
-  const d = details({ canEdit: true, onUpdate: jest.fn().mockResolvedValue() });
+test('while the card is open the row\'s own Next and More step aside (the card\'s Journey and More ▾ are the controls); a Member\'s card can edit', () => {
+  const d = { ...details({ canEdit: true }), businessId: 'b1', members, onChanged: jest.fn() };
   const rows = [p('A', { priority: 2 })];
   render(<WorkflowView partners={rows} shown={rows} lookup={lookup} compact={false} stage={null} onStage={jest.fn()} details={d} canEdit rowActions={() => actions()} />);
   const rowA = document.querySelector('section[aria-label="Rental Rewards & Renter Platforms"] [data-partner-id="A"]');
   expect(within(rowA).getAllByRole('button', { name: /^Next: / })).toHaveLength(1);
+  expect(within(rowA).getAllByRole('button', { name: /More actions/ })).toHaveLength(1);
   fireEvent.click(within(rowA).getByTitle('Show research, intel and history'));
-  expect(within(rowA).getAllByRole('button', { name: /^Next: / })).toHaveLength(1);
-  expect(within(within(rowA).getByRole('region', { name: 'Status and next step' })).getByRole('button', { name: 'Log touch' })).toBeTruthy();
-  fireEvent.click(within(rowA).getByRole('button', { name: /^Intel/ }));
-  expect(within(rowA).queryByLabelText('Priority')).toBeNull();
-  expect(d.onUpdate).not.toHaveBeenCalled();
-  fireEvent.click(within(rowA).getByRole('button', { name: /^Activity/ }));
-  await within(rowA).findByRole('list', { name: 'Activity timeline' });
+  expect(within(rowA).queryAllByRole('button', { name: /^Next: / })).toHaveLength(0);
+  expect(within(rowA).queryAllByRole('button', { name: /More actions/ })).toHaveLength(0);
+  expect(within(rowA).getByTestId('account-card').dataset.canEdit).toBe('true');
 });
 
 // partner-details-drawers-v1: the Key starts closed; a stored choice wins.

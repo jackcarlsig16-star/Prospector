@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { SA, SA_THEME_ROOT_ID } from '../theme';
 import { goalsApi } from './goalsApi';
 import { useShellMembers } from '../shellReads';
-import { fetchOpportunities, createOpportunity, updateOpportunity, archiveOpportunity } from '../pipelineApi';
+import { createOpportunity, updateOpportunity, archiveOpportunity } from '../pipelineApi';
 import OpportunityPanel from '../OpportunityPanel';
 import CompanyPanel from './CompanyPanel';
 import OwnerPill from '../OwnerPill';
@@ -24,7 +24,6 @@ import CompaniesFilters, { FilterControls } from './CompaniesFilters';
 import { KIT_EDITABLE } from '../../../ui/tokens';
 import useMediaQuery from '../../../utils/useMediaQuery';
 import { openTasks } from '../tasks/LinkedTasks';
-import { laWeekStart } from '../periods';
 import { FRAME_TOOLS_ID } from '../salesFrame';
 import { numStyle, ErrorNote } from './goalsUi';
 import { ownerChip } from './flowModel';
@@ -238,18 +237,6 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
     returnTo.current = null;
     if (r.type === 'signal') return openTasks({ link: null, view: 'signals', filter: 'team' });
     return setPanelKey(rowKey(r));
-  };
-  // "Open full card": the record's own screen.
-  const openFull = async r => {
-    setPanelKey(null);
-    if (r.type === 'partner') return onOpenPartner(r.id, r.name);
-    if (r.type === 'target') return openTasks({ link: { type: 'target', id: r.id }, filter: 'team' });
-    if (r.type === 'visitor') return setVisitorsOpen(true);
-    if (r.type === 'apollo') return onOpenCompanies(laWeekStart(new Date(r.last_touch_at)));
-    try {
-      const opp = (await fetchOpportunities(businessId)).find(o => o.id === r.id);
-      if (opp) { setPanel(opp); setPanelError(''); } else setToast({ text: `${r.name} is no longer in the pipeline.` });
-    } catch (e) { setToast({ text: e.message }); }
   };
   // A visitor / Apollo-only row became (or already was) a record: show that record's panel.
   const converted = async created => { await load(); setPanelKey(`${created.type}-${created.id}`); };
@@ -483,8 +470,8 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
           onApplied={r => { setToast({ text: `Updated ${r.applied}${r.failed.length ? ` · ${r.failed.length} not applied` : ''}` }); load(); }} />
       )}
       {panelRow && (
-        <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={load} onToast={setToast}
-          onConvert={converted} onClose={closePanel} onOpenFull={() => openFull(panelRow)} onOpenPeople={onOpenPeople && (c => { closePanel(); onOpenPeople(c); })} initialSection={panelSection} />
+        <CompanyPanel businessId={businessId} row={panelRow} canEdit={canEdit} members={members} meId={meId} onStar={(action, reason) => starWindow(panelRow, action, reason)} onPatch={patch => patchRow(panelRow, patch)} onChanged={load}
+          onConvert={converted} onClose={closePanel} initialSection={panelSection} />
       )}
       {panel !== undefined && (
         <OpportunityPanel businessId={businessId} opportunity={panel} saving={panelSaving} error={panelError} readOnly={!canEdit} members={members} onClose={() => setPanel(undefined)}

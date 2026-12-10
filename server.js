@@ -932,6 +932,7 @@ app.post('/api/sales/:businessId/goals/company/:type/:id/note', salesModuleRoute
 // company-workflow-v1 W3/W4/W5 - employees, a partner's reach, an employer's / target's owner person (Members).
 app.patch('/api/sales/:businessId/goals/company/:type/:id/fields', salesModuleRoute('./api/sales/companyFields.js', 'editCompanyFieldsRoute', 'goals/company/:type/:id/fields PATCH'));
 app.post('/api/sales/:businessId/goals/company/:type/:id/contact', salesModuleRoute('./api/sales/companyPanel.js', 'addContactRoute', 'goals/company/:type/:id/contact POST'));
+app.post('/api/sales/:businessId/goals/company/:type/:id/unappend', salesModuleRoute('./api/sales/companyPanel.js', 'unappendRoute', 'goals/company/:type/:id/unappend POST'));
 app.patch('/api/sales/:businessId/goals/company/target/:id', salesModuleRoute('./api/sales/companyPanel.js', 'updateTargetRoute', 'goals/company/target/:id PATCH'));
 // company-panel-v2 Stage 2 - the Interest band's buttons.
 app.post('/api/sales/:businessId/goals/company/:type/:id/book-meeting', salesModuleRoute('./api/sales/companyPanel.js', 'bookMeetingRoute', 'goals/company/:type/:id/book-meeting POST'));

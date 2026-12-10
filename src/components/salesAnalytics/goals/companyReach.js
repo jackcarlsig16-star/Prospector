@@ -2,6 +2,7 @@ import { goalsApi } from './goalsApi';
 import { updateOpportunity } from '../pipelineApi';
 import { updateProspect } from '../huddleApi';
 import { STAGE_LABELS } from '../pipelineStages';
+import { needsRecord, addAsk } from './companyPanelModel';
 import { WORKFLOW_STEPS } from '../../../constants/partnerPipeline';
 
 const stageLabel = (type, stage) => (type === 'partner' ? WORKFLOW_STEPS.find(s => s.id === stage)?.label : STAGE_LABELS[stage]) || stage;
@@ -45,4 +46,15 @@ export async function markContacted({ businessId, row, person = null, touchType 
     if (r.person) await updateProspect(businessId, r.person.contact_id, { status: r.person.before.status });
     onChanged();
   } });
+}
+
+// A visitor / Apollo-only row has no record: an action that needs one first makes it a target (asks once; kind =
+// employer | partner skips the ask - the caller already asked which). -> the row to act on, or null when declined.
+export async function ensureRecord({ businessId, row, kind = null, onConvert }) {
+  if (!needsRecord(row.type)) return row;
+  if (!kind && !window.confirm(addAsk(row.name))) return null;
+  const r = await goalsApi.addToPipeline(businessId, { type: row.type, id: row.id, to: 'target', ...(kind ? { kind } : {}) });
+  const rec = r.created || r.already;
+  onConvert(rec, !!r.already);
+  return { ...row, type: rec.type, id: rec.id, name: rec.name, stage: r.created ? 'researching' : row.stage };
 }

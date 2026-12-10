@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, forwardRef } from 'react';
 import { KIT2 } from './tokens';
 
 // facade-v1 P10 - Kit v2 primitives. Each is one of the board's treatments (specs/design/kit-v2/KitV2.dc.html):
@@ -77,9 +77,9 @@ export function FilledCard({ tone = 'teal', dots = false, label, style, children
 // One per screen, never behind text or data (rulings Q4): the caller places it in an empty corner.
 export const DotGrid = ({ style }) => <div className="k2-dots" aria-hidden="true" data-k2="dots" style={style} />;
 
-export function K2Button({ shape = 'soft', type = 'button', className, children, ...rest }) {
-  return <button type={type} className={['k2-btn', shape === 'round' && 'k2-btn--round', className].filter(Boolean).join(' ')} data-k2-shape={shape === 'round' ? 'round' : 'soft'} {...rest}>{children}</button>;
-}
+export const K2Button = forwardRef(function K2Button({ shape = 'soft', type = 'button', className, children, ...rest }, ref) {
+  return <button ref={ref} type={type} className={['k2-btn', shape === 'round' && 'k2-btn--round', className].filter(Boolean).join(' ')} data-k2-shape={shape === 'round' ? 'round' : 'soft'} {...rest}>{children}</button>;
+});
 export function K2Seg({ label, items, value, onChange }) {
   return <div className="k2-seg" role="group" aria-label={label} data-k2-shape="soft">{items.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>;
 }

@@ -1,32 +1,36 @@
-import { useState, useEffect, useRef } from 'react';
-import { SA } from '../theme';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { goalsApi } from './goalsApi';
-import { updateOpportunity } from '../pipelineApi';
-import { ErrorNote } from './goalsUi';
 import { STAGE_ORDER, STAGE_LABELS } from '../pipelineStages';
-import { WORKFLOW_STEPS, stepOf } from '../../../constants/partnerPipeline';
+import { WORKFLOW_STEPS, PIPELINE_STATUSES, TOUCH_STATUSES, stepOf } from '../../../constants/partnerPipeline';
 import { boardStage } from '../../../constants/pipelineBoard';
+import { stageOptions } from './companyPanelModel';
+import Modal from '../../../ui/overlay/Modal';
+import { K2Button, K2Pill } from '../../../ui/kit2';
+import { KIT2 } from '../../../ui/tokens';
+import './cardCss';
 
-// company-window-v4 J - the journey card, the window's ONE stage control: eight equal-column nodes on one track.
-// Employers and targets walk Target → Researched → Contacted → Replied → Meeting → Pilot → Verbal → Client (Researched is
-// a research_runs fact, Client the client status; Contract has no node - a record at Contract sits on Verbal with
-// "contract" under it); partners walk their own workflow steps (D4: no Researched node, in_sequence sits on Sent).
-// Done = green ✓ with the date reached, now = accent with a glow, later = outlined with its number; green fills the
-// track up to the current node. A later node is the forward move through the existing paths (partner status signal
-// with expect, employer advance with expect + to, a target's Add to pipeline, Researched = Run research, Client =
-// Make client) with the 10 s Undo; skipping stages asks first. Nothing goes backward here (⋯ › Jump to stage does), a
-// side lane (Lost · Nurture · On hold · Paused) reads only. Viewers read. Narrow: the track scrolls inside the card.
+// facade-v1 A12-A14 - the Journey: a hairline band and the window's ONE stage control. Employers and targets walk
+// Target → Researched → Contacted → Replied → Meeting → Pilot → Verbal → Client (Researched is a research_runs fact,
+// Client the client status; Contract has no node - a record at Contract sits on Verbal with "contract" under it);
+// partners walk their own workflow steps. Done = green with its date, now = white, and only the NEXT node is a
+// control: dashed, "click to move". A click asks once with the confirm card, then writes through the one stage route
+// with expect (goals/company/:type/:id/advance) and says so in the Toast, Undo 2 minutes. A stale screen (409) shows
+// the same card with one button - nothing was written. Researched and Client are never triggers (Research and Make
+// client are the buttons); a target's next node opens Add to pipeline; a side lane (Lost · Nurture · On hold · Paused)
+// reads only - More › Jump to stage is the way out, on the same route.
 // A date-only stamp (client_since) is an LA calendar day; a timestamp is read in LA time.
 const md = d => new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? `${d}T12:00:00Z` : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? 'UTC' : 'America/Los_Angeles' });
 const SIDE = { lost: 'Lost', nurture: 'Nurture', on_hold: 'On hold', paused: 'Paused' };
 const JOURNEY_NODES = [['target', 'Target'], ['researched', 'Researched'], ['contacted', 'Contacted'], ['responded', 'Replied'], ['meeting', 'Meeting'], ['proposal_pilot', 'Pilot'], ['verbal', 'Verbal'], ['launched', 'Client']];
-const NODE_W = 68;
+export const UNDO_STAGE_MS = 120000;
 
 // -> { nodes: [{ id, label, state, at, sub? }], current, side, stage, path } or null (visitor / Apollo-only rows have no deal).
 // flow = { research: { created_at } | null, client: { client_status, client_since } | null } for employers / targets.
 export function journeyModel(type, stage, history = [], flow = null) {
   const reached = {};
-  for (const h of history) reached[h.stage === 'in_sequence' ? 'first_email_sent' : h.stage] = h.at;
+  // a stage is dated by the FIRST time the record entered it (history is oldest first): coming back to a stage later
+  // does not re-date it
+  for (const h of history) { const k = h.stage === 'in_sequence' ? 'first_email_sent' : h.stage; if (!(k in reached)) reached[k] = h.at; }
   const at = id => (reached[id] ? md(reached[id]) : null);
   if (type === 'partner') {
     const s = stage || 'not_started';
@@ -53,9 +57,74 @@ export function journeyModel(type, stage, history = [], flow = null) {
   return null;
 }
 
-export default function JourneyStrip({ businessId, row, detail, canEdit, flow = null, onPatch, onChanged, onToast, onResearch, onAddToPipeline, onClient }) {
+// The one node a click may move to, or null: the first stage ahead on the record's own path. -> { node, opens? }
+// opens 'add' = a target's Add to pipeline; a Client node, and anything from a side lane, is never offered.
+export function nextNode(m, type) {
+  if (!m || m.side || m.current < 0) return null;
+  if (type === 'target') { const node = m.nodes[m.current + 1]; return node ? { node, opens: 'add' } : null; }
+  const node = m.nodes.slice(m.current + 1).find(n => n.state === 'later' && n.id !== 'researched');
+  if (!node || (m.path === 'employer' && node.id === 'launched')) return null;
+  return { node };
+}
+
+const stageWord = (type, id) => (type === 'partner' ? PIPELINE_STATUSES.find(s => s.id === id)?.label : JOURNEY_NODES.find(([n]) => n === id)?.[1] || STAGE_LABELS[id]) || id;
+
+// The one stage write, for the Journey's next node and More › Jump to stage: ask(to) shows the confirm card, Move
+// writes with expect = the stage the card was drawn from, a 409 swaps the card for the stale one. `card` is rendered
+// once by the window.
+export function useStageMove({ businessId, row, stage, onPatch, onChanged, onToast }) {
+  const [ask, setAsk] = useState(null); // { to, back } | { stale: { stage, at } }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const type = row.type;
+  const patchRow = useCallback(to => {
+    const patch = boardStage(type, type === 'partner' ? { pipeline_status: to, category: row.category } : { stage: to });
+    if (type === 'partner' && TOUCH_STATUSES.includes(to)) patch.last_touch_at = new Date().toISOString();
+    onPatch?.(patch);
+  }, [type, row.category, onPatch]);
+  const request = useCallback(to => { setError(''); setAsk({ to, back: stageOptions({ ...row, stage }).find(s => s.id === to)?.dir === 'back' }); }, [row, stage]);
+  const close = () => { setAsk(null); setError(''); };
+  const move = async () => {
+    const { to, back } = ask;
+    setBusy(true); setError('');
+    try {
+      const r = await goalsApi.advanceStage(businessId, type, row.id, stage, to, back);
+      setAsk(null); patchRow(to); onChanged();
+      const undo = type === 'partner' ? () => goalsApi.partnerUndo(businessId, row.id, r.event.id) : () => goalsApi.advanceStage(businessId, type, row.id, to, stage, true);
+      onToast({ text: `${row.name}: ${stageWord(type, to)}.`, ms: UNDO_STAGE_MS, undo: async () => { await undo(); patchRow(stage); onChanged(); } });
+    } catch (e) {
+      if (e.status === 409 && /changed elsewhere|stale/i.test(e.message)) {
+        const d = await goalsApi.companyDetail(businessId, type, row.id).catch(() => null);
+        const now = d?.record?.stage || null;
+        const hit = now ? [...(d.stage_history || [])].reverse().find(h => h.stage === now) : null;
+        setAsk({ stale: { stage: now, at: hit?.at || null, by: hit?.by || null } });
+      } else setError(e.message);
+    } finally { setBusy(false); }
+  };
+  let card = null;
+  if (ask?.stale) {
+    const s = ask.stale;
+    card = (
+      <Modal label={`${row.name} changed while this was open`} width={460} onClose={() => { close(); onChanged(); }} data-stage-card="stale"
+        footer={<K2Button shape="round" onClick={() => { close(); onChanged(); }}>Reload the card</K2Button>}>
+        <p style={{ margin: 0, color: KIT2.body, lineHeight: 1.5 }}><span aria-hidden="true" style={{ color: KIT2.gap }}>● </span>
+          {s.stage ? `${s.by ? String(s.by).split(' ')[0] : 'Someone'} moved it to ${stageWord(type, s.stage)}${s.at ? ` on ${md(s.at)}` : ''}.` : 'It moved.'} Nothing was written.</p>
+      </Modal>
+    );
+  } else if (ask) {
+    const to = stageWord(type, ask.to), from = stageWord(type, stage);
+    card = (
+      <Modal label={`Move ${row.name} ${ask.back ? 'back ' : ''}to ${to}?`} width={460} onClose={close} data-stage-card="confirm"
+        footer={<><K2Button onClick={close} disabled={busy}>Cancel</K2Button><K2Button shape="round" onClick={move} disabled={busy} data-stage-confirm>{busy ? 'Moving…' : `Move to ${to}`}</K2Button></>}>
+        <p style={{ margin: 0, color: KIT2.body, lineHeight: 1.5 }}>{from} → {to}, dated today. You can undo it for 2 minutes.</p>
+        {error && <p className="cw-err" role="alert" style={{ margin: '10px 0 0' }}>{error}</p>}
+      </Modal>
+    );
+  }
+  return { request, card, busy };
+}
+
+export default function JourneyStrip({ row, detail, canEdit, flow = null, phone = false, onMove, onAddToPipeline }) {
   const ref = useRef(null);
   const m = journeyModel(row.type, detail?.record?.stage ?? row.stage, detail?.stage_history, flow);
   const current = m?.current ?? -1;
@@ -64,74 +133,37 @@ export default function JourneyStrip({ businessId, row, detail, canEdit, flow = 
     if (el?.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [current]);
   if (!m) return null;
-  const editable = canEdit && !m.side;
-  const label = id => m.nodes.find(n => n.id === id)?.label || STAGE_LABELS[id] || id;
-  const stale = e => (e.status === 409 && /changed elsewhere|stale/i.test(e.message) ? 'This changed elsewhere - refresh' : e.message);
-  const patchRow = to => onPatch?.(boardStage(row.type, row.type === 'partner' ? { pipeline_status: to, category: row.category } : { stage: to }));
-  const moved = (to, undo) => {
-    patchRow(to); onChanged();
-    onToast({ text: `${row.name}: moved to ${label(to)}`, undo: async () => { await undo(); patchRow(m.stage); onChanged(); } });
-  };
-  // One guarded stage write with expect = the stage this card shows (409 when the screen is stale).
-  const moveTo = async to => {
-    if (row.type === 'partner') {
-      const { event } = await goalsApi.partnerSignal(businessId, row.id, { type: 'status', to, expect: m.stage });
-      moved(to, () => goalsApi.partnerUndo(businessId, row.id, event.id));
-      return;
-    }
-    await goalsApi.advanceStage(businessId, 'employer', row.id, m.stage, to);
-    moved(to, () => updateOpportunity(businessId, row.id, { stage: m.stage, allow_backward: true }));
-  };
-  const makesClient = nd => nd.id === 'launched' && m.path === 'employer' && m.stage !== 'contract';
-  const click = async nd => {
-    if (nd.state !== 'later' || busy) return;
-    if (nd.id === 'researched') return onResearch?.();
-    if (row.type === 'target') return onAddToPipeline?.();
-    if (makesClient(nd)) return onClient?.();
-    const i = m.nodes.indexOf(nd);
-    const skipped = m.nodes.filter((x, j) => j > current && j < i && x.state === 'later' && x.id !== 'researched').map(x => x.label);
-    if (skipped.length && !window.confirm(`Jump ${row.name} from ${m.nodes[current]?.label || label(m.stage)} to ${nd.label}, skipping ${skipped.join(', ')}?`)) return;
-    setBusy(true); setError('');
-    try { await moveTo(nd.id); } catch (e) { setError(stale(e)); } finally { setBusy(false); }
-  };
-  const titleOf = nd => (nd.id === 'researched' ? 'Run research' : row.type === 'target' ? 'Add to pipeline first' : makesClient(nd) ? 'Make client' : `Jump to ${nd.label}`);
-  const n = m.nodes.length, half = 50 / n;
-  const fill = current > 0 ? (current / (n - 1)) * (100 - 2 * half) : 0;
+  const next = canEdit ? nextNode(m, row.type) : null;
+  const go = () => (next.opens === 'add' ? onAddToPipeline?.() : onMove(next.node.id));
+  const now = m.nodes[current] || null;
+  const hint = m.side ? `${m.side} · More › Jump to stage brings it back` : next ? 'click the next step to move forward · anything else is More › Jump to stage' : canEdit ? 'any other stage: More › Jump to stage' : null;
   return (
-    <section role="group" aria-label="Journey" data-journey={row.type} data-stage={m.stage} style={{ background: SA.surface2, border: `1px solid ${SA.border}`, borderRadius: 10, padding: '12px 14px 8px', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-      <div ref={ref} data-journey-scroll style={{ overflowX: 'auto', overflowY: 'hidden', minWidth: 0 }}>
-        <ol data-journey-track style={{ listStyle: 'none', margin: 0, padding: '4px 0 2px', display: 'grid', gridTemplateColumns: `repeat(${n}, minmax(${NODE_W}px, 1fr))`, position: 'relative', minWidth: n * NODE_W }}>
-          <span aria-hidden="true" style={{ position: 'absolute', left: `${half}%`, right: `${half}%`, top: 15, height: 2, background: SA.track }} />
-          <span aria-hidden="true" data-journey-fill style={{ position: 'absolute', left: `${half}%`, width: `${fill.toFixed(2)}%`, top: 15, height: 2, background: SA.good }} />
-          {m.nodes.map((nd, i) => {
-            const done = nd.state === 'done', now = nd.state === 'now';
-            const clickable = editable && nd.state === 'later';
-            const name = done ? `${nd.label}, done${nd.at ? ` ${nd.at}` : ''}` : now ? `${nd.label}, now${nd.sub ? ` (${nd.sub})` : ''}` : `${nd.label}, not yet`;
-            const body = (
-              <>
-                <span aria-hidden="true" data-journey-dot style={{ width: 22, height: 22, borderRadius: 999, boxSizing: 'border-box', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 600, lineHeight: 1,
-                  ...(done ? { background: SA.good, color: SA.ground } : now ? { background: SA.accent, color: SA.ground, boxShadow: `0 0 0 5px color-mix(in srgb, ${SA.accent} 22%, transparent)` } : { background: SA.surface2, border: `2px solid ${SA.borderStrong}`, color: SA.muted }) }}>
-                  {done ? '✓' : now ? '' : i + 1}
-                </span>
-                <b style={{ fontSize: 12, fontWeight: 500, color: done || now ? SA.text : SA.muted, whiteSpace: 'nowrap' }}>{nd.label}</b>
-                <small style={{ fontSize: 11, color: SA.muted, whiteSpace: 'nowrap' }}>{done ? nd.at || ' ' : now ? nd.sub || 'now' : ' '}</small>
-              </>
-            );
-            const box = { all: 'unset', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, width: '100%', textAlign: 'center', position: 'relative', padding: '0 2px', cursor: clickable ? 'pointer' : 'default' };
+    <section role="group" aria-label="Journey" data-journey={row.type} data-stage={m.stage}>
+      <div className="cw-jhead"><span className="k2-eb">Journey</span>{hint && !phone && <span className="cw-mono" data-journey-hint>{hint}</span>}</div>
+      {phone ? (
+        <>
+          <div className="cw-jphone">
+            {now ? <K2Pill color={KIT2.good}>✓ {now.label}{now.at ? ` · ${now.at}` : ''}</K2Pill> : <K2Pill>{m.side || 'Not started'}</K2Pill>}
+            {next && <><span aria-hidden="true" style={{ color: KIT2.muted }}>→</span><K2Button onClick={go} data-journey-next={next.node.id}>{next.opens === 'add' ? 'Add to pipeline' : `Move to ${next.node.label}`}</K2Button></>}
+          </div>
+          <div className="cw-mono" style={{ padding: '8px 16px 12px' }}>{now ? `Step ${current + 1} of ${m.nodes.length}` : m.side}{canEdit ? ' · any other stage: More › Jump to stage' : ''}</div>
+        </>
+      ) : (
+        <ol ref={ref} className="cw-jr" data-journey-track>
+          {m.nodes.map(nd => {
+            const isNext = next?.node === nd;
+            const name = nd.state === 'done' ? `${nd.label}, done${nd.at ? ` ${nd.at}` : ''}` : nd.state === 'now' ? `${nd.label}, now${nd.sub ? ` (${nd.sub})` : ''}` : `${nd.label}, not yet`;
+            const body = <><i aria-hidden="true" /><b>{nd.label}</b><small>{isNext ? (next.opens === 'add' ? 'opens Add to pipeline' : 'click to move') : nd.state === 'done' ? nd.at || ' ' : nd.state === 'now' ? nd.sub || nd.at || 'now' : ' '}</small></>;
             return (
-              <li key={nd.id} data-node={nd.id} data-state={nd.state} aria-current={now ? 'step' : undefined} style={{ display: 'flex', minWidth: 0 }}>
-                {clickable
-                  ? <button type="button" aria-label={name} title={titleOf(nd)} disabled={busy} onClick={() => click(nd)} style={box}>{body}</button>
-                  : <span role="img" aria-label={name} title={name} style={box}>{body}</span>}
+              <li key={nd.id} className="cw-jn" data-node={nd.id} data-state={nd.state} data-next={isNext ? 'true' : undefined} aria-current={nd.state === 'now' ? 'step' : undefined}>
+                {isNext
+                  ? <button type="button" aria-label={next.opens === 'add' ? `${nd.label}: add ${row.name} to the pipeline` : `Move ${row.name} to ${nd.label}`} onClick={go} data-journey-next={nd.id}>{body}</button>
+                  : <span role="img" aria-label={name}>{body}</span>}
               </li>
             );
           })}
         </ol>
-      </div>
-      {(editable || m.side) && (
-        <span data-journey-hint style={{ fontSize: 12, color: SA.muted }}>{m.side ? `${m.side} · ⋯ › Jump to stage brings it back` : 'Click a later stage to move there · Undo 10 s'}</span>
       )}
-      {error && <ErrorNote message={error} />}
     </section>
   );
 }

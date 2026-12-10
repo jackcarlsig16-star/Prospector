@@ -206,7 +206,8 @@ export default function PartnersView({ businessId, partners, lookup, members, ca
   }, [canEdit, loadAllDomains]);
   const pendingCount = domainSummary?.counts?.pending || 0;
   const onCount = useCallback((id, n) => onReplace({ id, people_count: n }), [onReplace]);
-  const details = { businessId, canEdit, onUpdate, onEvents: fetchEvents, bump: historyBump, tasksFor, people, domains, research, onCreateTask, onCount };
+  // facade-v1 A23: the expanded row is the account card's partner layout (members + onChanged are all it takes).
+  const details = { businessId, canEdit, members, onChanged: () => { onRefresh(); setHistoryBump(k => k + 1); }, onUpdate, onEvents: fetchEvents, bump: historyBump, tasksFor, people, domains, research, onCreateTask, onCount };
 
   // partner-360-v1 Stage 3 - one Sync now with the partner-people step forced;
   // the toast reports what Apollo gave and what it cost.

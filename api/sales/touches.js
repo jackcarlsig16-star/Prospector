@@ -12,8 +12,8 @@ import { compareStages } from './pipelineStages.js';
 // company with no record (its Apollo emails only, by the join's name rule).
 // OURS (count, last): every Apollo email (sales_email_delivered through funnelMath's K3 join, plus the engaged-only
 // sales_email_messages rows that predate that table), Outlook mail we sent to an employer's / target's domain (a
-// partner's Outlook mail already lands as its touch events), a partner's touch / note / status events, an employer's
-// stage moves, done to-dos, call notes tied to the record (a to-do made from the call, or the target the call created),
+// partner's Outlook mail already lands as its touch events), a partner's touch / note / status events,
+// done to-dos, call notes tied to the record (a to-do made from the call, or the target the call created),
 // people marked contacted / booked.
 // THEIRS (kinds.open / click / reply, last_signal): human opens and clicks, replies, site visits. Never summed with ours.
 // `by` is a member's user id (callers turn it into a first name); `what` is a source word, never free text - a to-do's
@@ -28,7 +28,7 @@ export const RECORD_TYPES = ['partner', 'employer', 'target'];
 const REACHED = ['contacted', 'booked'];
 // The words every reader prints for a kind (the email, the window, the scores' channel, Scout).
 export const TOUCH_KIND_WORD = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'LinkedIn', note: 'note', todo: 'to-do', stage: 'stage moved', contacted: 'marked contacted' };
-export const TOUCHES_LEGEND = 'Touches count our emails (Apollo), calls, notes, to-dos and stage moves; opens and visits are theirs.';
+export const TOUCHES_LEGEND = "Touches count our emails (Apollo), calls, notes, to-dos and a partner's status moves; an employer's stage move is not a touch; opens and visits are theirs.";
 const PARTNER_KIND = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'linkedin', event: 'note', other: 'note' };
 // A stage move or a status written in the same request as a to-do is that to-do, not a second touch.
 const SAME_ACT_MS = 10e3;
@@ -67,17 +67,16 @@ export async function loadTouchRows(sb, b, only = null) {
     return byIn(sb, b, 'sales_call_notes', 'id, call_date, created_by', 'id', ids);
   };
   if (!only) {
-    const [delivered, messages, events, todos, oppEvents, partnerEvents, outlook, visits] = await Promise.all([
+    const [delivered, messages, events, todos, partnerEvents, outlook, visits] = await Promise.all([
       all(sb, b, 'sales_email_delivered', DELIVERED, q => q, 'apollo_message_id'),
       all(sb, b, 'sales_email_messages', MESSAGES, q => q, 'apollo_message_id'),
       all(sb, b, 'sales_email_activity', ACTIVITY),
       all(sb, b, 'sales_week_goals', TODOS, q => q.eq('kind', 'todo').in('link_type', RECORD_TYPES)),
-      all(sb, b, 'sales_opportunity_events', 'id, opportunity_id, changed_at', q => q.eq('event_type', 'stage_change')),
       all(sb, b, 'sales_partner_events', 'id, goal_id, event, at, touch_type, by_user, meta', q => q.in('event', ['touch', 'note', 'status'])),
       all(sb, b, 'microsoft_messages', OUTLOOK, q => q.eq('direction', 'sent')),
       all(sb, b, 'web_visits', VISITS, q => q.not('matched_id', 'is', null)),
     ]);
-    return { ...join, delivered, messages, events, todos, oppEvents, partnerEvents, outlook, visits, notes: await notesFor(todos, targets) };
+    return { ...join, delivered, messages, events, todos, partnerEvents, outlook, visits, notes: await notesFor(todos, targets) };
   }
   const { type = null, id = null } = only;
   const rec = (type === 'employer' ? opportunities : type === 'target' ? targets : partners).find(r => String(r.id) === String(id)) || null;
@@ -95,21 +94,20 @@ export async function loadTouchRows(sb, b, only = null) {
   const delivered = [...new Map([...byAccount, ...byContact].map(d => [d.apollo_message_id, d])).values()];
   const people = [...contacts, ...delivered.map(d => d.contact_id)];
   const domain = type === 'partner' ? null : String(rec?.domain || '').trim().toLowerCase() || null;
-  const [messages, events, todos, oppEvents, partnerEvents, outlook, visits] = await Promise.all([
+  const [messages, events, todos, partnerEvents, outlook, visits] = await Promise.all([
     byIn(sb, b, 'sales_email_messages', MESSAGES, 'contact_id', people, 'apollo_message_id'),
     byIn(sb, b, 'sales_email_activity', ACTIVITY, 'contact_id', people),
     type ? all(sb, b, 'sales_week_goals', TODOS, q => q.eq('kind', 'todo').eq('link_type', type).eq('link_id', String(id))) : [],
-    type === 'employer' ? all(sb, b, 'sales_opportunity_events', 'id, opportunity_id, changed_at', q => q.eq('event_type', 'stage_change').eq('opportunity_id', id)) : [],
     type === 'partner' ? all(sb, b, 'sales_partner_events', 'id, goal_id, event, at, touch_type, by_user, meta', q => q.eq('goal_id', id).in('event', ['touch', 'note', 'status'])) : [],
     domain ? all(sb, b, 'microsoft_messages', OUTLOOK, q => q.eq('direction', 'sent').contains('external_domains', [domain])) : [],
     type ? all(sb, b, 'web_visits', VISITS, q => q.eq('matched_type', type).eq('matched_id', id)) : [],
   ]);
-  return { ...join, delivered, messages, events, todos, oppEvents, partnerEvents, outlook, visits, notes: await notesFor(todos, type === 'target' && rec ? [rec] : []) };
+  return { ...join, delivered, messages, events, todos, partnerEvents, outlook, visits, notes: await notesFor(todos, type === 'target' && rec ? [rec] : []) };
 }
 
 // Pure: the read set -> key 'type:id' -> { ours: [{ at, kind, by, what }], theirs: [{ at, kind }] }.
 export function touchIndex(rows) {
-  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], events = [], prospects = [], todos = [], oppEvents = [], partnerEvents = [], outlook = [], visits = [], notes = [], mailboxes = [] } = rows;
+  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], events = [], prospects = [], todos = [], partnerEvents = [], outlook = [], visits = [], notes = [], mailboxes = [] } = rows;
   const { companyOf, keyOf } = companyJoin(rows);
   const by = new Map();
   const slot = key => { if (!by.has(key)) by.set(key, { ours: [], theirs: [] }); return by.get(key); };
@@ -157,7 +155,7 @@ export function touchIndex(rows) {
     const day = String(g.last_touch_at).slice(0, 10);
     if (!(by.get(`partner:${g.id}`)?.ours || []).some(t => String(t.at).slice(0, 10) >= day)) ours(`partner:${g.id}`, g.last_touch_at, 'note', null, 'logged');
   }
-  for (const e of oppEvents) ours(`employer:${e.opportunity_id}`, e.changed_at, 'stage');
+  // An employer's stage move is not a touch (Jack, Dec 9): the sales_opportunity_events log is never counted here.
   const noteById = new Map(notes.map(n => [n.id, n]));
   const called = new Set();
   const call = (key, noteId) => {

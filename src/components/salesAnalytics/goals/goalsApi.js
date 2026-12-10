@@ -232,14 +232,18 @@ export const goalsApi = {
   addCompanyNote: (id, type, recordId, note) => call(id, `/company/${type}/${recordId}/note`, { method: 'POST', body: { note } }),
   // name, title, LinkedIn URL only - never an email or phone (L1).
   addCompanyContact: (id, type, recordId, body) => call(id, `/company/${type}/${recordId}/contact`, { method: 'POST', body }),
+  // facade-v1 A21: the Undo of a note / contact saved as a text line (employer | target): takes back that exact last line.
+  unappendCompanyLine: (id, type, recordId, kind, line) => call(id, `/company/${type}/${recordId}/unappend`, { method: 'POST', body: { kind, line } }),
   updateTarget: (id, targetId, body) => call(id, `/company/target/${targetId}`, { method: 'PATCH', body }).then(d => d.target),
   // company-panel-v2 Stage 2 - the Interest band's buttons; every write returns what Undo needs.
   bookMeeting: (id, type, recordId, body = {}) => call(id, `/company/${type}/${recordId}/book-meeting`, { method: 'POST', body }),
   markContacted: (id, type, recordId, body = {}) => call(id, `/company/${type}/${recordId}/contacted`, { method: 'POST', body }),
   // company-progress-bar-v1 Stage 2 - the Undo of Mark contacted on a target (body = the reply's undo).
   undoContactTarget: (id, targetId, undo) => call(id, `/prospect-targets/${targetId}/contacted-undo`, { method: 'POST', body: undo }),
-  // homelover-flow-v1 F7: to = an explicit forward stage (employers); default = the next one.
-  advanceStage: (id, type, recordId, expect, to = null) => call(id, `/company/${type}/${recordId}/advance`, { method: 'POST', body: { expect, ...(to ? { to } : {}) } }),
+  // facade-v1 P5: THE stage write (the Journey's next node and More › Jump to stage). expect = the stage on screen
+  // (409 stale_stage when it moved); to = an explicit stage, default the next one; back = a stage behind (Jump's
+  // confirm, an Undo).
+  advanceStage: (id, type, recordId, expect, to = null, back = false) => call(id, `/company/${type}/${recordId}/advance`, { method: 'POST', body: { expect, ...(to ? { to } : {}), ...(back ? { allow_backward: true } : {}) } }),
   // homelover-flow-v1 Stage 1 routes - Fit (F2 / F3), Deprioritize (F4), Reached (F6), reply rules (F7), the flow Activity + Undo.
   fitOf: (id, type, recordId) => call(id, `/fit/${type}/${recordId}`),
   reachAll: id => call(id, '/reach').then(d => d.reach),

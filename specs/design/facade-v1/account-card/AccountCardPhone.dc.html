@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account card — phone (facade-v1 Board 3)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.btn.dng{color:#FF6B6B}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9;white-space:nowrap}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px;white-space:nowrap}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 10.5px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:0 4px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0;border:1px solid rgba(120,130,144,.42)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.sv{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 13px Geist,sans-serif;white-space:nowrap}
+.dim{opacity:.30}
+.modal{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif;min-height:38px}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.pop{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px;z-index:6}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;height:32px;padding:0 10px;border-radius:6px;font-size:13.5px;color:#E9ECF0;white-space:nowrap}
+.mi span{color:#A8B2C0;font-size:12px}
+.mi.on{background:#2E3540}
+/* the window */
+.win{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.wh{display:flex;align-items:center;gap:10px;padding:16px 22px 12px;flex-wrap:wrap}
+.wh h2{margin:0;font:600 24px Geist,sans-serif;letter-spacing:-.02em}
+.act{display:flex;align-items:center;gap:8px;padding:0 22px 14px;flex-wrap:wrap}
+.facts{display:grid;border-top:1px solid rgba(120,130,144,.20);border-bottom:1px solid rgba(120,130,144,.20)}
+.f{padding:10px 14px 10px 0;border-right:1px solid rgba(120,130,144,.20);min-width:0}
+.f:first-child{padding-left:22px}.f:last-child{border-right:0}
+.f .v{font-size:14px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .s{font-size:11.5px;color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f+.f{padding-left:14px}
+.jr{display:flex;align-items:flex-start;padding:14px 22px 12px;gap:0}
+.jn{flex:1;position:relative;text-align:center;font-size:12px;color:#A8B2C0}
+.jn::before{content:"";position:absolute;left:-50%;right:50%;top:7px;height:2px;background:rgba(120,130,144,.42)}
+.jn:first-child::before{display:none}
+.jn i{position:relative;display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid rgba(120,130,144,.6);background:#12161B}
+.jn.done i{background:#3DD68C;border-color:#3DD68C}.jn.done::before{background:#3DD68C}
+.jn.cur i{border-color:#E9ECF0;background:#E9ECF0;box-shadow:0 0 0 4px rgba(233,236,240,.15)}.jn.cur::before{background:#3DD68C}
+.jn.cur b{color:#E9ECF0}
+.jn.next i{border-color:#AFC0FF;border-style:dashed}
+.jn b{display:block;font-weight:500;margin-top:4px}
+.jn small{display:block;font:11px 'Geist Mono',monospace;color:#6B7480}
+.dr{display:grid;grid-template-columns:150px 36px 1fr auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px}
+.dr .p{color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:5px 10px;font-size:13px;line-height:1.4}
+</style>
+</helmet>
+<div style="width:390px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="width:390px;background:#12161B;min-height:1080px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:10px;padding:14px 16px 6px"><h2 style="margin:0;font:600 22px Geist,sans-serif;flex:1">Hilton</h2><button class="x" style="width:44px;height:44px" aria-label="Close">✕</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 12px"><span class="tag">Employer</span><span class="pill" style="color:#8FA8FF" title="[why: the gate reason or the four parts]">[A · Hot]</span><span class="tag num">Intent 78</span><span class="mono" style="font-size:11.5px;width:100%">Always on · no decision maker identified</span></div>
+<div style="display:flex;gap:8px;padding:0 0 12px 16px;overflow:hidden"><button class="btn" style="height:44px">Note</button><button class="btn" style="height:44px">To-do</button><button class="btn" style="height:44px">Draft email<span class="paid" title="Uses a Claude call"></span></button><button class="btn" style="height:44px">Research<span class="paid" title="Uses a Claude call"></span></button><button class="btn" style="height:44px">More ▾</button></div>
+<div style="padding:0 16px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px"><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Owner</div><div style="font-size:14.5px;font-weight:500;margin-top:2px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span> ▾</div><div class="mono" style="font-size:11.5px"></div></div><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Team</div><div style="font-size:14.5px;font-weight:500;margin-top:2px">[HomeLover] ▾</div><div class="mono" style="font-size:11.5px"></div></div><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Priority</div><div style="font-size:14.5px;font-weight:500;margin-top:2px">P1 · 78</div><div class="mono" style="font-size:11.5px"></div></div><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Employees</div><div style="font-size:14.5px;font-weight:500;margin-top:2px">182,000 ▾</div><div class="mono" style="font-size:11.5px">Apollo · [date]</div></div><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Touches</div><div style="font-size:14.5px;font-weight:500;margin-top:2px">35 · last [date]</div><div class="mono" style="font-size:11.5px">[Email · Cyrus]</div></div><div style="padding:10px 0;border-top:1px solid rgba(120,130,144,.20)"><div class="eb" style="font-size:10px">Page views</div><div style="font-size:14.5px;font-weight:500;margin-top:2px">[n] this week</div><div class="mono" style="font-size:11.5px">active 5 of [b] weeks</div></div></div>
+<div class="hl" style="margin-top:4px"></div><div class="eb" style="padding:12px 0 8px">Journey</div>
+<div style="display:flex;align-items:center;gap:10px;font-size:14px"><span class="pill ok">✓ Contacted · Oct 21</span><span class="nc">→</span><button class="btn" style="height:44px;border-style:dashed;border-color:#AFC0FF">Move to Replied</button></div>
+<div class="mono" style="padding:8px 0 12px">Step 3 of 8 · any other stage: More › Jump to stage</div>
+<div class="hl"></div><div style="padding:12px 0;font-size:14px;line-height:1.9"><span class="gap" style="font-weight:600">Not set:</span> <a class="lnk" href="#">Next step</a> · <a class="lnk" href="#">Champion</a> · <a class="lnk" href="#">Terms</a> · <a class="lnk" href="#">Decision maker</a></div>
+<div class="sec" style="margin-top:6px"><h3>Activity</h3></div><div class="fade"></div>
+<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Signals <span class="mono num">[n]</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[Page view · /employers · Nov 28]</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Open ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">People <span class="mono num">0</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">None identified yet</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Add ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Open to-dos <span class="mono num">[n]</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[Find the benefits lead]</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Add ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Waiting on them <span class="mono num">0</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Nothing owed</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Add ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Notes & touches <span class="mono num">35</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[Dec 3 · Email · Cyrus]</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Add ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Client <span class="mono num">—</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Not a client yet</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Make client ▸</a></div><div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid rgba(120,130,144,.20)"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Files <span class="mono num">0</span></div><div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">None yet</div></div><a class="lnk" href="#" style="min-height:44px;display:inline-flex;align-items:center">Files ▸</a></div>
+<div class="sec" style="margin-top:18px"><h3>Fit</h3><span class="mono">points of cap</span></div><div class="fade"></div><div class="mono" style="padding:10px 0">[the five parts as rows; the radar is desktop only]</div>
+<div class="sec" style="margin-top:8px"><h3>Intel</h3><span class="mono">researched [Nov 9]</span></div><div class="fade"></div><div style="padding:10px 0 24px;font-size:13.5px;color:#C9D0D9">[Summary · HQ · Why fit · Recent]</div></div></div>
+<div class="leg" style="grid-template-columns:1fr;width:390px"><div><h4>Phone</h4><p>Full-screen sheet with one ✕. Actions scroll sideways; “+ Decision maker” and “Make client” are in More. Facts in two columns. The Journey shows the current step and one “Move to …” button. Modals are the built full-sheet Modal; the guard sits above the footer.</p><p><span class="code">K2</span> hairlines · <span class="code">K1</span> faded lines · <span class="code">K7</span> soft buttons at 44 px · <span class="code">K6</span> chip · <span class="code">K8</span> tags.</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

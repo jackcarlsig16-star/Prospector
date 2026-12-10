@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account card — modals, stage, done lines (facade-v1 Board 3)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.btn.dng{color:#FF6B6B}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9;white-space:nowrap}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px;white-space:nowrap}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 10.5px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:0 4px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0;border:1px solid rgba(120,130,144,.42)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.sv{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 13px Geist,sans-serif;white-space:nowrap}
+.dim{opacity:.30}
+.modal{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif;min-height:38px}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.pop{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px;z-index:6}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;height:32px;padding:0 10px;border-radius:6px;font-size:13.5px;color:#E9ECF0;white-space:nowrap}
+.mi span{color:#A8B2C0;font-size:12px}
+.mi.on{background:#2E3540}
+/* the window */
+.win{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.wh{display:flex;align-items:center;gap:10px;padding:16px 22px 12px;flex-wrap:wrap}
+.wh h2{margin:0;font:600 24px Geist,sans-serif;letter-spacing:-.02em}
+.act{display:flex;align-items:center;gap:8px;padding:0 22px 14px;flex-wrap:wrap}
+.facts{display:grid;border-top:1px solid rgba(120,130,144,.20);border-bottom:1px solid rgba(120,130,144,.20)}
+.f{padding:10px 14px 10px 0;border-right:1px solid rgba(120,130,144,.20);min-width:0}
+.f:first-child{padding-left:22px}.f:last-child{border-right:0}
+.f .v{font-size:14px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .s{font-size:11.5px;color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f+.f{padding-left:14px}
+.jr{display:flex;align-items:flex-start;padding:14px 22px 12px;gap:0}
+.jn{flex:1;position:relative;text-align:center;font-size:12px;color:#A8B2C0}
+.jn::before{content:"";position:absolute;left:-50%;right:50%;top:7px;height:2px;background:rgba(120,130,144,.42)}
+.jn:first-child::before{display:none}
+.jn i{position:relative;display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid rgba(120,130,144,.6);background:#12161B}
+.jn.done i{background:#3DD68C;border-color:#3DD68C}.jn.done::before{background:#3DD68C}
+.jn.cur i{border-color:#E9ECF0;background:#E9ECF0;box-shadow:0 0 0 4px rgba(233,236,240,.15)}.jn.cur::before{background:#3DD68C}
+.jn.cur b{color:#E9ECF0}
+.jn.next i{border-color:#AFC0FF;border-style:dashed}
+.jn b{display:block;font-weight:500;margin-top:4px}
+.jn small{display:block;font:11px 'Geist Mono',monospace;color:#6B7480}
+.dr{display:grid;grid-template-columns:150px 36px 1fr auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px}
+.dr .p{color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:5px 10px;font-size:13px;line-height:1.4}
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:1150px;overflow:hidden"><span class="eb" style="position:absolute;left:40px;top:30px;color:#E9ECF0">A · Add a note (dirty)</span><div class="modal" style="left:40px;top:60px;width:560px"><div class="mh"><h2>Add a note · Hilton</h2><button class="x" aria-label="Close">✕</button></div><div style="padding:0 18px 14px;display:flex;flex-direction:column;gap:12px"><div class="fld" style=""><span class="eb" style="font-size:10px">Note</span><div class="in">Talked to the benefits coordinator; the decision sits with Total Rewards.▍</div></div><div style="display:flex;gap:10px"><div class="fld" style="flex:1"><span class="eb" style="font-size:10px">Kind</span><div class="in">Note ▾</div></div><div class="fld" style="flex:1"><span class="eb" style="font-size:10px">Date</span><div class="in">Today ▾</div></div></div></div><div class="guard"><b style="color:#E9ECF0">Not saved yet.</b> Save it, or Discard.<span style="flex:1"></span><button class="btn">Discard</button><button class="pri" style="height:30px">Save</button></div><div class="hl"></div><div class="foot"><span class="mono">Esc asks first</span><span style="flex:1"></span><button class="btn">Cancel</button><button class="pri">Save note</button></div></div><span class="eb" style="position:absolute;left:640px;top:30px;color:#E9ECF0">B · Edit details</span><div class="modal" style="left:640px;top:60px;width:760px"><div class="mh"><h2>Edit details · Hilton</h2><button class="x" aria-label="Close">✕</button></div><div style="padding:0 18px 14px;display:flex;flex-direction:column;gap:12px"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px"><div class="fld" style=""><span class="eb" style="font-size:10px">Organization</span><div class="in">Hilton</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Type</span><div class="in">Employer ▾</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Domain</span><div class="in">hilton.com</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Owner</span><div class="in">Cyrus ▾</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Team</span><div class="in">[HomeLover] ▾</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Employees</span><div class="in">182,000</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Next step</span><div class="in">[not set]</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Next step due</span><div class="in">[pick a date] ▾</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Champion</span><div class="in">[not set]</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Decision makers</span><div class="in">[not set]</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Terms</span><div class="in">[not set]</div></div><div class="fld" style=""><span class="eb" style="font-size:10px">Expected signing</span><div class="in">[pick a date] ▾</div></div></div><div class="mono">12 of the 19 fields shown. The rest follow in the same grid: [the remaining seven, in the opportunity panel’s order]. Stage is not here; it is the Journey strip.</div></div><div class="hl"></div><div class="foot"><span class="mono">Replaces “Open full card →” for employers</span><span style="flex:1"></span><button class="btn">Cancel</button><button class="pri">Save details</button></div></div><span class="eb" style="position:absolute;left:40px;top:540px;color:#E9ECF0">C · Move forward on the Journey</span><div class="modal" style="left:40px;top:570px;width:460px"><div class="mh"><h2>Move Hilton to Replied?</h2></div><div style="padding:0 18px 14px;font-size:14px;color:#C9D0D9;line-height:1.5">Contacted → Replied, dated today. You can undo it for 2 minutes.</div><div class="hl"></div><div class="foot"><span style="flex:1"></span><button class="btn">Cancel</button><button class="pri">Move to Replied</button></div></div><span class="eb" style="position:absolute;left:40px;top:750px;color:#E9ECF0">D · Someone else moved it first</span><div class="modal" style="left:40px;top:780px;width:460px"><div class="mh"><h2>Hilton changed while this was open</h2></div><div style="padding:0 18px 14px;font-size:14px;color:#C9D0D9;line-height:1.5"><span class="gap">●</span> [Cyrus] moved it to Meeting [2 minutes ago]. Nothing was written.</div><div class="hl"></div><div class="foot"><span style="flex:1"></span><button class="pri">Reload the card</button></div></div><span class="eb" style="position:absolute;left:540px;top:540px;color:#E9ECF0">E · More › Jump to stage</span><div class="pop" style="left:540px;top:570px;width:250px;position:absolute"><div class="mi eb" style="justify-content:flex-start;gap:6px">‹ Jump to stage</div><div class="mi">Target<span></span></div><div class="mi">Researched<span></span></div><div class="mi on">Contacted<span>✓ now</span></div><div class="mi">Replied<span></span></div><div class="mi">Meeting<span></span></div><div class="mi">Pilot<span></span></div><div class="mi">Verbal<span></span></div><div class="mi">Client<span></span></div><div style="height:1px;background:rgba(120,130,144,.20);margin:4px 0"></div><div class="mi">Nurture<span>side lane</span></div><div class="mi">On hold<span>side lane</span></div><div class="mi">Lost<span>side lane</span></div></div><span class="eb" style="position:absolute;left:840px;top:540px;color:#E9ECF0">F · Done lines</span><div style="position:absolute;left:840px;top:570px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid rgba(120,130,144,.42);border-radius:10px;background:#12161B;font-size:13.5px;width:max-content"><span class="ok">✓</span>Hilton: Replied.<a class="lnk" href="#">Undo <span class="nc num">1:52</span></a></div><div style="display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid rgba(120,130,144,.42);border-radius:10px;background:#12161B;font-size:13.5px;width:max-content"><span class="ok">✓</span>Note saved on Hilton.<a class="lnk" href="#">Undo <span class="nc num">8 s</span></a></div><div style="display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid rgba(120,130,144,.42);border-radius:10px;background:#12161B;font-size:13.5px;width:max-content"><span class="ok">✓</span>Hilton is a client.<a class="lnk" href="#">Undo <span class="nc num">8 s</span></a></div><div style="display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid rgba(120,130,144,.42);border-radius:10px;background:#12161B;font-size:13.5px;width:max-content"><span class="ok">✓</span>Research started on Hilton. It lands in Intel.</div></div><div style="position:absolute;left:840px;top:800px;width:560px"><div class="sec"><h3>Person card · same primitives</h3><span class="mono">People › a row</span></div><div class="fade"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 0"><button class="btn">Open company</button><button class="btn"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span> ▾</button><button class="btn">Draft email<span class="paid" title="Uses a Claude call"></span></button><button class="btn">Log call</button><button class="btn">+ To-do</button><button class="btn">Mark contacted</button><button class="btn dng">Not a fit</button></div>
+<div class="mono" style="line-height:1.6">Owner = the Assign Popover. Draft email = the Write email modal. “+ To-do” = the Quick capture modal with the person filled in; the inline text + date + Save form is gone.</div>
+<div class="sec" style="margin-top:20px"><h3>To-do panel</h3><span class="mono">no change to Board 2</span></div><div class="fade"></div><div class="mono" style="line-height:1.6;padding-top:10px">A to-do opened from the card’s Open to-dos row uses the Tasks fixture’s row and Popovers (Owner · Due · Link) from Board 2, T7. Nothing new is drawn.</div></div></div><div class="leg"><div><h4>What is on this board</h4>
+<p><b>A</b> Add a note: the guarded Modal (560) with the built DirtyGuard line after an edit. Every inline form in the window becomes this.</p>
+<p><b>B</b> Edit details: the opportunity panel’s 19 fields as one guarded Modal (760), from More.</p>
+<p><b>C</b> Journey click: the one confirm card. <b>D</b> the stale-screen guard, same card. <b>E</b> Jump to stage swaps More’s rows in place.</p>
+<p><b>F</b> Done lines: the one Toast, with Undo where the write has one.</p></div>
+<div><h4>Shapes</h4><p><span class="code">K6</span> the Save button in a modal is the round primary (a modal is its own screen, T9).</p><p><span class="code">K7</span> Cancel, Discard, inputs. <span class="code">K8</span> none.</p>
+<p class="nc" style="margin-top:8px">Field values in [brackets] are placeholders. The note text is an example.</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

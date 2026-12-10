@@ -1,4 +1,5 @@
 import { selectAllPages } from '../lib/selectAllPages.js';
+import { liveStageEvents, UNDO_PAIR_MS } from './stageEvents.js';
 import { STAGE_ORDER, SIDE_LANES } from './pipelineStages.js';
 import { PARTNER_METRICS, PARTNER_FLOWS, PEOPLE_METRIC, loadPartnerData, partnerWeekMetrics, partnerReportBlock, peopleFirstTouchedInWeek } from './partnerMetrics.js';
 import { huddleWeekCounts, weekEngagement } from './huddleWeek.js';
@@ -271,8 +272,8 @@ async function pipelineAsOf(supabase, businessId, endMs) {
   const [opps, events] = await Promise.all([
     selectAllPages(() => supabase.from('sales_opportunities').select('id, stage, covered_lives, expected_launch, created_at')
       .eq('business_id', businessId).order('id')),
-    selectAllPages(() => supabase.from('sales_opportunity_events').select('opportunity_id, event_type, to_stage, changed_at')
-      .eq('business_id', businessId).lt('changed_at', new Date(endMs).toISOString()).order('changed_at').order('id')),
+    selectAllPages(() => supabase.from('sales_opportunity_events').select('opportunity_id, event_type, from_stage, to_stage, changed_at')
+      .eq('business_id', businessId).lt('changed_at', new Date(endMs).toISOString()).order('changed_at').order('id')).then(liveStageEvents),
   ]);
   const byOpp = new Map();
   for (const e of events) { if (!byOpp.has(e.opportunity_id)) byOpp.set(e.opportunity_id, []); byOpp.get(e.opportunity_id).push(e); }
@@ -292,10 +293,11 @@ async function kpiForWeek(supabase, businessId, weekStart, manual) {
   const startMs = laStartOfDayMs(weekStart);
   const endMs = laStartOfDayMs(addDays(weekStart, 7));
   const opps = await pipelineAsOf(supabase, businessId, endMs);
-  const { count: contracts, error: cErr } = await supabase.from('sales_opportunity_events').select('id', { count: 'exact', head: true })
-    .eq('business_id', businessId).eq('event_type', 'stage_change').eq('to_stage', 'contract')
-    .gte('changed_at', new Date(startMs).toISOString()).lt('changed_at', new Date(endMs).toISOString());
-  if (cErr) throw new Error(cErr.message);
+  // the week's stage moves, read a pair-window wider on each side so a move and its Undo across the edge still pair up
+  const moves = await selectAllPages(() => supabase.from('sales_opportunity_events').select('id, opportunity_id, event_type, from_stage, to_stage, changed_at')
+    .eq('business_id', businessId).eq('event_type', 'stage_change')
+    .gte('changed_at', new Date(startMs - UNDO_PAIR_MS).toISOString()).lt('changed_at', new Date(endMs + UNDO_PAIR_MS).toISOString()).order('changed_at').order('id'));
+  const contracts = liveStageEvents(moves).filter(e => e.to_stage === 'contract' && Date.parse(e.changed_at) >= startMs && Date.parse(e.changed_at) < endMs).length;
   const { count: positive, error: pErr } = await supabase.from('sales_email_messages').select('apollo_message_id', { count: 'exact', head: true })
     .eq('business_id', businessId).eq('replied', true).in('reply_class', POSITIVE_REPLY_CLASSES)
     .gte('delivered_at', new Date(startMs).toISOString()).lt('delivered_at', new Date(endMs).toISOString());

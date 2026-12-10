@@ -5,6 +5,7 @@ import { SOURCE_LABEL } from '../../../constants/leadSources';
 import { stageOptions, needsRecord } from './companyPanelModel';
 import { ORG_TYPE_LABELS } from '../pipelineStages';
 import { categoryName } from './partners/partnerTypes';
+import { VIA_WORD } from '../../../constants/verticals';
 
 // company-panel-v2 L2 / L5 / L6 - what the window shows for each row type
 // (pure, unit-tested): the labelled facts row, the Touches wording, the
@@ -15,7 +16,7 @@ import { categoryName } from './partners/partnerTypes';
 export const md = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—');
 
 const TOUCH_WORD = { email: 'Email', call: 'Call', linkedin: 'LinkedIn', meeting: 'Meeting', note: 'Note', stage: 'Stage moved', todo: 'To-do done', contacted: 'Marked contacted' };
-const SIGNAL_WORD = { open: 'opened', click: 'clicked', reply: 'replied', visit: 'visited' };
+const SIGNAL_WORD = { open: 'opened', click: 'clicked', reply: 'replied', visit: 'viewed pages' };
 
 // FIX touch-truth T2 - the Touches fact from the record's `touches` (the server's one reader): "33 · last Nov 9 · Email
 // · Cyrus" = OUR touches; "None yet" only once the read says there are none (the caller mutes that one). Their last open /
@@ -82,30 +83,38 @@ export function typeFact(row, record) {
 
 // The facts (fewer for the record-less rows), [label, value, muted?, sub?]. source = GET goals/source's
 // source (partner / employer / target only).
-export function factsFor(row, record, source) {
+// facade-v1 A9 / A22 / A24 - one strip per record type: an employer reads Owner · Team · Priority · Employees · Type ·
+// Source · Touches · Page views (+ Vertical, rulings 2115 Q3); a partner Owner · Team · Category · Reach (Employees
+// when it is not a reach category) · Source · Touches · Next step; a target the employer's without Priority.
+// extra = { score, web: { this_week, active_weeks, weeks_total } } - what the window read beside the record.
+export function pageViewsFact(web) {
+  const n = Number(web?.this_week) || 0;
+  const active = web?.active_weeks != null ? `active ${web.active_weeks}${web.weeks_total ? ` of ${web.weeks_total}` : ''} week${(web.weeks_total || web.active_weeks) === 1 ? '' : 's'}` : null;
+  return ['Page views', `${n.toLocaleString('en-US')} this week`, n === 0, active];
+}
+const verticalFact = v => (v ? [['Vertical', v.word, !v.value, v.typed ? 'typed' : v.derived ? `derived · its ${VIA_WORD[v.derived_via] || v.derived_via}` : 'derived']] : []);
+export function factsFor(row, record, source, extra = {}) {
   const touch = touchesText(record?.touches, row.last_touch_at);
   const next = record?.next_step ?? row.next_step;
-  const nextText = next ? `${next}${record?.next_step_due || row.next_step_due ? ` · due ${md(record?.next_step_due || row.next_step_due)}` : ''}` : '—';
+  const due = record?.next_step_due || row.next_step_due;
   if (row.type === 'visitor') {
-    return [['Priority', visitBandText(row), row.priority == null], ['Source', 'Website', false], ['Last visit', row.visited?.last_visit ? md(row.visited.last_visit) : '—', !row.visited?.last_visit]];
+    return [['Priority', visitBandText(row), row.priority == null], ['Source', 'Website', false], ['Last page view', row.visited?.last_visit ? md(row.visited.last_visit) : '—', !row.visited?.last_visit]];
   }
   if (row.type === 'apollo') {
     return [['Stage', 'In sequence', false], ['Source', 'Apollo', false], ['Touches', touch.text, touch.empty]];
   }
-  if (row.type === 'target') {
-    const owner = record?.owner_name || row.owner || null;
-    return [['Owner', owner || 'Unassigned', !owner], ['Team', row.owner_team ? TEAM_LABEL[row.owner_team] : '—', !row.owner_team], ...sizeFacts(row, record), typeFact(row, record), sourceFact(row, source), ['Touches', touch.text, touch.empty, touch.sub]];
+  const ownerName = row.type === 'target' ? record?.owner_name || row.owner || null : row.owner || null;
+  const head = [['Owner', ownerName || 'Unassigned', !ownerName], ['Team', row.owner_team ? TEAM_LABEL[row.owner_team] : '—', !row.owner_team]];
+  const tail = [sourceFact(row, source), ['Touches', touch.text, touch.empty, touch.sub]];
+  if (row.type === 'partner') {
+    const cat = record?.category || row.category;
+    const size = sizeFacts(row, record);
+    return [...head, ['Category', cat ? categoryName(cat) : 'Uncategorized', !cat, 'read-only'], ...(size.length > 1 ? [size[1]] : size), ...tail, ['Next step', next || '—', !next, due ? `due ${md(due)}` : null], ...verticalFact(record?.vertical)];
   }
-  return [
-    ['Owner', row.owner || 'Unassigned', !row.owner],
-    ['Team', row.owner_team ? TEAM_LABEL[row.owner_team] : '—', !row.owner_team],
-    ['Priority', priorityText(row), row.priority == null && !row.not_a_fit],
-    ...sizeFacts(row, record),
-    typeFact(row, record),
-    sourceFact(row, source),
-    ['Touches', touch.text, touch.empty, touch.sub],
-    ['Next step', nextText, !next],
-  ];
+  const type = typeFact(row, record);
+  if (row.type === 'target') return [...head, ...sizeFacts(row, record), [...type, 'read-only'], ...tail, pageViewsFact(extra.web), ...verticalFact(record?.vertical)];
+  const score = extra.score != null ? ['Priority', row.priority != null ? `P${row.priority} · ${extra.score}` : `${extra.score}`, false, 'by score'] : ['Priority', priorityText(row), row.priority == null && !row.not_a_fit];
+  return [...head, row.not_a_fit ? ['Priority', 'Not a fit', false] : score, ...sizeFacts(row, record), type, ...tail, pageViewsFact(extra.web), ...verticalFact(record?.vertical)];
 }
 
 // The numbers the latest done research run found (company-workflow-v1 W4), offered as "from research: n · Use".
@@ -159,7 +168,14 @@ export const filterPeople = (people, q) => {
 };
 
 // The colour word for a Signals & visits row (never colour alone: the text says it too).
-export const TIMELINE_KIND = { replied: ['Replied', 'good'], clicked: ['Clicked', 'warn'], opened: ['Opened', 'link'], visited: ['Visited', 'warn'], signal: ['Signal', 'accent'] };
+export const TIMELINE_KIND = { replied: ['Replied', 'good'], clicked: ['Clicked', 'warn'], opened: ['Opened', 'link'], visited: ['Page view', 'warn'], signal: ['Signal', 'accent'] };
+// The Signals rows' text in the glossary's words (Dec 9): the stored line "Visited · 3 in 7 days · /path" reads "3 page views in 7 days · /path".
+// Apollo's "unique visitors" figure is its page-view count (PAGE_VIEWS_APOLLO_HEAD), so it reads as page views too.
+export const glossaryText = s => String(s ?? '')
+  .replace(/(\d[\d,]*) (?:site )?visits?\b/gi, (m, n) => `${n} page view${n === '1' ? '' : 's'}`)
+  .replace(/(\d[\d,]*) unique visitors? \(Apollo\)/gi, '$1 page views (Apollo)')
+  .replace(/\bvisited\b/gi, 'viewed pages');
+export const signalText = t => glossaryText(t.kind === 'visited' ? String(t.text || '').replace(/^Visited(?: · )?/, '').replace(/^(\d[\d,]*) in 7 days/, (m, n) => `${n} page view${n === '1' ? '' : 's'} in 7 days`) : t.text);
 
 export const bandText = interest => {
   if (!interest?.strongest) return '';

@@ -16,21 +16,20 @@ test('radarAxes: the five RING_ORDER axes with points / cap = the Map\'s ring ru
   expect(radarAxes(null).map(a => [a.points, a.value, a.cap])).toEqual([[null, null, 25], [null, null, 15], [null, null, 15], [null, null, 10], [null, null, 10]]);
 });
 
-test('no score: a dashed polygon, "no score yet", every axis "— of cap", Recompute score for a Member only', () => {
-  const onRecompute = jest.fn();
-  const { unmount } = render(<FitRadar score={null} canEdit onRecompute={onRecompute} />);
+test('no score: a dashed polygon, "no score yet", every axis "— of cap"; no button (Recompute score is in More); a phone lists the five parts without the radar', () => {
+  const { unmount } = render(<FitRadar score={null} />);
   const card = screen.getByRole('region', { name: 'Fit' });
   expect(card.getAttribute('data-section')).toBe('fit');
-  expect(screen.getByText('intent components · no score yet')).toBeInTheDocument();
+  expect(screen.getByText('points of cap · no score yet')).toBeInTheDocument();
   expect(card.querySelector('[data-fit-radar]').getAttribute('data-fit-radar')).toBe('none');
   expect(card.querySelector('[data-fit-polygon]').getAttribute('stroke-dasharray')).toBe('4 3');
   expect(screen.getByRole('img', { name: 'Fit radar: no score yet' })).toBeInTheDocument();
   expect([...card.querySelectorAll('[data-axis]')].map(el => el.textContent)).toEqual(['Page views — of 25', 'Identified people — of 15', 'Fit — of 15', 'Research — of 10', 'Engagement — of 10']);
-  fireEvent.click(screen.getByRole('button', { name: 'Recompute score' }));
-  expect(onRecompute).toHaveBeenCalled();
-  unmount();
-  render(<FitRadar score={null} canEdit={false} />);
   expect(screen.queryByRole('button')).toBeNull();
+  unmount();
+  render(<FitRadar score={null} phone />);
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(document.querySelectorAll('[data-axis]')).toHaveLength(5);
 });
 
 test('scored: a solid polygon with a point per axis, the numbers = the ring points, research ✓, a negative in red, the header carries the score and date', () => {
@@ -39,7 +38,7 @@ test('scored: a solid polygon with a point per axis, the numbers = the ring poin
   expect(card.querySelector('[data-fit-radar]').getAttribute('data-fit-radar')).toBe('scored');
   expect(card.querySelector('[data-fit-polygon]').getAttribute('stroke-dasharray')).toBeNull();
   expect(card.querySelectorAll('circle')).toHaveLength(5);
-  expect(screen.getByText('intent components · score 54 · Nov 5')).toBeInTheDocument();
+  expect(screen.getByText('points of cap · score 54 · Nov 5')).toBeInTheDocument();
   expect([...card.querySelectorAll('[data-axis]')].map(el => `${el.dataset.axis}:${el.dataset.points}`)).toEqual(['visits:9', 'people:6', 'fit:15', 'research:-2', 'engagement:3']);
   expect(card.querySelector('[data-axis="research"] b').textContent).toBe('-2');
   expect(card.querySelector('[data-axis="research"] b')).toHaveStyle({ color: 'var(--sa-bad)' });

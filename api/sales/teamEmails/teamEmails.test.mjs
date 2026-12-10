@@ -432,7 +432,7 @@ test('FIX touch-truth T2: Touches = "<n> · last <Mon d> <what> · <who>", "None
   }
   assert.equal((m.text.match(/ · Touches None yet\n/g) || []).length, 3, 'the new employer without a touch in A0 and A, the returning unmatched company in A');
   assert.equal((m.html.match(/<span style="color:#6B7480">None yet<\/span>/g) || []).length, 3);
-  assert.ok(m.text.includes('Touches count our emails (Apollo), calls, notes, to-dos and stage moves; opens and visits are theirs.') && m.html.includes('opens and visits are theirs.'), 'the one line under the tables');
+  assert.ok(m.text.includes("Touches count our emails (Apollo), calls, notes, to-dos and a partner's status moves; an employer's stage move is not a touch; opens and visits are theirs.") && m.html.includes('opens and visits are theirs.'), 'the one line under the tables');
   const body = m.html.split('<tr>').filter(r => r.includes('<td width="40%"'));
   assert.equal(body.length, 3 + 6, '3 new rows in A0 + 6 qualified rows in A');
   for (const r of body) assert.equal((r.match(/<td width="\d+%"/g) || []).length, 4, 'four cells a row');

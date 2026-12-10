@@ -253,7 +253,7 @@ test('readers: one item per company - records first, a live sibling only when no
 
 test('score rows carry the tier; the Map filter and Top targets filter and sort by it', () => {
   const row = publicRow(scoreRowOf('t1', 'Harbor Lane', 'B', 5), null);
-  assert.deepEqual(row.qual, { tier: 'B', points: 5, reason: null, always_on: false, why: 'why Harbor Lane' });
+  assert.deepEqual(row.qual, { tier: 'B', points: 5, reason: null, always_on: false, why: 'why Harbor Lane', active_weeks: null });
   assert.equal(publicRow(scoreRowOf('t4', 'Unscored', null, null), null).qual, null);
   assert.equal(parseFilters({ tier: 'A' }).tier, 'A');
   assert.equal(parseFilters({ tier: 'Z' }).tier, '');

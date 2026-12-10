@@ -1,5 +1,6 @@
 import { ownerOrCaller, employerOwner, memberNamed, memberNames, withOwnerText } from './companyFields.js';
 import { relinkParked } from './visitorPeopleMove.js';
+import { liveStageEvents } from './stageEvents.js';
 import { createClient } from '@supabase/supabase-js';
 import { STAGE_ENUM, ORG_TYPE_ENUM, PARKED_STAGES, compareStages, bulkStageRefusal } from './pipelineStages.js';
 import { parseCsv, toCsv } from '../../src/utils/csv.js';
@@ -350,7 +351,7 @@ export async function movementRoute(req, res) {
     const open = new Set(opps.map(o => o.id));
     // Filtered to open opportunities here rather than with .in(ids), which
     // grows the URL with every opportunity.
-    events = (await selectAllPages(() => supabase.from('sales_opportunity_events')
+    events = liveStageEvents(await selectAllPages(() => supabase.from('sales_opportunity_events')
       .select('opportunity_id,event_type,from_stage,to_stage,changed_at')
       .eq('business_id', businessId)
       .lte('changed_at', `${to}T23:59:59.999Z`)

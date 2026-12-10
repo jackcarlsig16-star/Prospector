@@ -4,6 +4,9 @@ import path from 'path';
 import PeopleTable from './PeopleTable';
 import { goalsApi } from '../goals/goalsApi';
 import { updateProspect } from '../huddleApi';
+import { ToastHost } from '../../../ui/overlay/Toast';
+
+jest.mock('../goals/compose/WriteEmail', () => props => <div data-testid="write-email" data-target={JSON.stringify(props.target)} />);
 
 jest.mock('../goals/goalsApi', () => ({ goalsApi: { todoEvents: jest.fn(() => Promise.resolve([])), undoTodoEvent: jest.fn(() => Promise.resolve({})), peopleActivity: jest.fn(), peopleActivityDetail: jest.fn(), members: jest.fn(), peopleViews: jest.fn(), savePeopleView: jest.fn(), deletePeopleView: jest.fn(), copyBundle: jest.fn(), createWeekGoal: jest.fn(), deleteWeekGoal: jest.fn(), markContacted: jest.fn(), addPersonRecord: jest.fn(), assignPerson: jest.fn(), undoPersonEvent: jest.fn() }, OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record' }));
 jest.mock('../huddleApi', () => ({ updateProspect: jest.fn() }));
@@ -172,32 +175,31 @@ test('select vs open: a row click pins the detail (timeline + company visits + n
   expect(spark.dataset.heatSparkline).toBe('2');
   expect(spark).toHaveAttribute('aria-label', 'Heat over the last 30 days: Nov 5 90 hot, Nov 6 108 hot');
   expect(spark.querySelectorAll('circle')).toHaveLength(2);
-  expect(within(within(detail).getByRole('group', { name: 'Quick menu' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Open company', 'Assign ▸', 'Draft email', 'Log call', 'Add to-do', 'Mark contacted', 'Not a fit']);
+  expect(within(within(detail).getByRole('group', { name: 'Quick menu' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Mark contacted', 'Not a fit']);
   fireEvent.keyDown(t, { key: 'Escape' });
   await waitFor(() => expect(t.querySelector('[data-person-detail]')).toBeNull());
 });
 
-test('quick menu: Draft email copies the REACH bundle (never sends); Add to-do links the company; Not a fit = the prospect\'s status with Undo; Mark contacted = the company touch through markContacted', async () => {
-  goalsApi.copyBundle.mockResolvedValue('# Acme Health\n');
-  goalsApi.createWeekGoal.mockResolvedValue({ id: 'g1', owner_user_id: 'u1' });
+test('quick menu (facade-v1 A27): Draft email ● opens the Write email modal on the person (never sends, spends on the click only); + To-do opens Quick capture with the company and the person filled in (no inline form); Not a fit = the prospect\'s status with Undo in the one Toast; Mark contacted = the company touch through markContacted', async () => {
   goalsApi.markContacted.mockResolvedValue({ stage: { before: 'contacted', after: 'contacted' }, todo: { id: 'td1' } });
   updateProspect.mockResolvedValue({});
-  Object.assign(navigator, { clipboard: { writeText: jest.fn().mockResolvedValue() } });
+  render(<ToastHost />);
   const t = await table();
   fireEvent.click(t.querySelector('tr[data-row] td'));
   const detail = await waitFor(() => { const el = t.querySelector('[data-person-detail]'); if (!el) throw new Error('no detail'); return el; });
   const menu = within(within(detail).getByRole('group', { name: 'Quick menu' }));
-  fireEvent.click(menu.getByRole('button', { name: 'Draft email' }));
-  await waitFor(() => expect(goalsApi.copyBundle).toHaveBeenCalledWith('b1', 'employer', 'o1', { person: 'prospect:CrystalPringle' }));
-  await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-  expect(navigator.clipboard.writeText.mock.calls[0][0]).toMatch(/^# Acme Health\nDraft one first email to Acme Health/);
-  expect(await screen.findByRole('status')).toHaveTextContent('Draft bundle for Crystal Pringle copied - paste it into Claude. Prospector never sends.');
-  fireEvent.click(menu.getByRole('button', { name: 'Add to-do' }));
-  fireEvent.change(within(detail).getByLabelText('To-do'), { target: { value: 'Send the deck' } });
-  fireEvent.change(within(detail).getByLabelText('To-do due date'), { target: { value: '2026-11-10' } });
-  fireEvent.click(within(detail).getByRole('button', { name: 'Save to-do' }));
-  await waitFor(() => expect(goalsApi.createWeekGoal).toHaveBeenCalledWith('b1', { week_start: '2026-11-09', kind: 'todo', text: 'Send the deck', owner_user_id: 'u1', due_date: '2026-11-10', link_type: 'employer', link_id: 'o1', person_key: expect.any(String) }));
-  await waitFor(() => expect(goalsApi.peopleActivity).toHaveBeenCalledTimes(2), { timeout: 2000 }); // onChanged re-reads
+  expect(screen.queryByTestId('write-email')).toBeNull();
+  expect(menu.getByRole('button', { name: /^Draft email/ }).querySelector('[data-paid]')).not.toBeNull();
+  fireEvent.click(menu.getByRole('button', { name: /^Draft email/ }));
+  expect(JSON.parse(screen.getByTestId('write-email').dataset.target)).toEqual({ kind: 'compose', type: 'employer', id: 'o1', name: 'Acme Health', person: { person_key: 'prospect:CrystalPringle', name: 'Crystal Pringle', title: expect.anything() }, to: 'Crystal Pringle' });
+  const captured = [];
+  const onCapture = e => captured.push(e.detail);
+  window.addEventListener('prospector:scout-capture', onCapture);
+  fireEvent.click(menu.getByRole('button', { name: '+ To-do' }));
+  window.removeEventListener('prospector:scout-capture', onCapture);
+  expect(captured).toEqual([{ businessId: 'b1', origin: 'card', link: { type: 'employer', id: 'o1' }, person_key: 'prospect:CrystalPringle' }]);
+  expect(detail.querySelector('[data-todo-form]')).toBeNull();
+  expect(goalsApi.createWeekGoal).not.toHaveBeenCalled();
   fireEvent.click(menu.getByRole('button', { name: 'Not a fit' }));
   await waitFor(() => expect(updateProspect).toHaveBeenCalledWith('b1', 'CrystalPringle', { status: 'dead' }));
   const toast = await screen.findByText('Crystal Pringle marked not a fit');
@@ -219,7 +221,7 @@ test('a person with no pipeline record (in the collapsed Cold group): the quick 
   expect(detail.querySelector('[data-heat-sparkline="empty"]').textContent).toBe('— no history yet');
   const menu = within(within(detail).getByRole('group', { name: 'Quick menu' }));
   expect(menu.getByRole('button', { name: 'Open company' })).toBeEnabled();
-  expect(menu.getByRole('button', { name: 'Draft email' })).toBeEnabled(); // a target is a pipeline record: the REACH bundle works
+  expect(menu.getByRole('button', { name: /^Draft email/ })).toBeEnabled(); // a target is a pipeline record: Write email works
   expect(menu.getByRole('button', { name: 'Not a fit' })).toBeDisabled();
   expect(await within(detail).findByText(/Not in an email sequence - identified on the site, no email activity\./)).toBeInTheDocument();
 });
@@ -467,7 +469,7 @@ test('A4 the pinned card: Assign swaps the quick menu for the member list IN PLA
   const detail = await waitFor(() => { const el = t.querySelector('[data-person-detail]'); if (!el) throw new Error('no detail'); return el; });
   const quick = () => within(detail).getByRole('group', { name: 'Quick menu' });
   const labels = () => within(quick()).getAllByRole('button').map(b => b.textContent);
-  expect(labels()).toEqual(['Open company', 'Assign ▸', 'Draft email', 'Log call', 'Add to-do', 'Mark contacted', 'Not a fit']);
+  expect(labels()).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Mark contacted', 'Not a fit']);
   fireEvent.click(within(quick()).getByRole('button', { name: 'Assign Crystal Pringle' }));
   expect(quick()).toHaveAttribute('data-assign-swap');
   expect(labels()).toEqual(['‹Assign']);

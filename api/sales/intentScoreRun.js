@@ -1,4 +1,5 @@
 import { pinOverride } from './pinState.js';
+import { liveStageEvents } from './stageEvents.js';
 import { getSupabase } from './goalsShared.js';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { normName } from './normName.js';
@@ -67,7 +68,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
     selectAllPages(() => supabase.from('sales_email_activity').select('contact_id, apollo_message_id, event, occurred_at, user_agent, tracking_service').eq('business_id', businessId).order('id')),
     selectAllPages(() => supabase.from('sales_partner_events').select('goal_id, event, at, touch_type, source, by_user, to_status').eq('business_id', businessId).in('event', ['touch', 'note', 'status']).order('id')),
     // brad-attribution-v1: the created event carries to_stage (an imported employer's stage date); touches use stage_change only.
-    selectAllPages(() => supabase.from('sales_opportunity_events').select('opportunity_id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).in('event_type', ['created', 'stage_change']).order('id')),
+    selectAllPages(() => supabase.from('sales_opportunity_events').select('opportunity_id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).in('event_type', ['created', 'stage_change']).order('id')).then(liveStageEvents),
     selectAllPages(() => supabase.from('sales_week_goals').select('link_type, link_id, completed_at, owner_user_id, text').eq('business_id', businessId).eq('kind', 'todo').eq('status', 'done').order('id')),
     selectAllPages(() => supabase.from('visit_priority_override').select('company_key, priority, not_a_fit, set_at').eq('business_id', businessId).order('company_key')),
     supabase.from('business_members').select('user_id, name, profile:profiles!business_members_user_id_fkey(display_name)').eq('business_id', businessId).not('user_id', 'is', null).then(r => r.data || []),
