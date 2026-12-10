@@ -28,12 +28,12 @@ const KIND_COLOR = { good: SA.good, warn: SA.warn, link: SA.link, accent: SA.acc
 
 // facade-v1 A31 / K20: no box inside the window - a section is its title, an optional line of status at the right, and
 // a faded line (K1). bare (the Activity rows): the body alone - the row already carries the label and the count.
-export function Card({ label, count, action, testId, bare = false, children }) {
+export function Card({ label, count, action, testId, bare = false, ai = false, children }) {
   if (bare) return <div data-section={testId} data-bare style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>{children}</div>;
   return (
     <section aria-label={label} data-section={testId} style={{ minWidth: 0 }}>
       <div className="cw-sec" data-card-head><h3>{label}{count != null && <span className="cw-mono" style={{ marginLeft: 8 }}>{count}</span>}</h3>{action}</div>
-      <FadedLine />
+      <FadedLine ai={ai} />
       <div className="cw-secbody">{children}</div>
     </section>
   );
@@ -127,7 +127,7 @@ export function IntelCard({ businessId, row, detail, canEdit, onChanged, onToast
   // a partner's sheet Intel, read-only (Dec 10 rulings): what to lead with, what never to say, the sequence to use
   const sheet = [['Angle', detail.record.sheet?.angle], ['Do not say', detail.record.sheet?.do_not_say], ['Sequence', detail.record.sheet?.sequence_to_use]].filter(([, v]) => v);
   return (
-    <Card label="Intel" testId="research" action={<span role="status" className="cw-mono" data-intel-status>{status}</span>}>
+    <Card label="Intel" testId="research" ai action={<span role="status" className="cw-mono" data-intel-status>{status}</span>}>
       <div data-research-card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {!result && !running && <Empty>Research reads the company's own site and one news source, one Claude call.</Empty>}
         {result?.summary && <p style={{ ...text, margin: 0, lineHeight: 1.5 }}>{result.summary}</p>}

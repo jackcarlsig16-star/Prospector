@@ -158,10 +158,10 @@ export default function CompanyActions({ businessId, row, record = null, source 
       {divider}
       {noRecord
         ? <K2Button ref={draftRef} data-action="draft" aria-keyshortcuts="E" aria-haspopup="menu" aria-expanded={pop === 'draft-kind'} disabled={b('draft')} onClick={draftClick} title="Copies the record and a short prompt for Claude. Never sends.">{b('draft') ? 'Copying…' : 'Copy email prompt'} {kbd('E')}</K2Button>
-        : btn('draft', <>Draft email<PaidDot /> {kbd('E')}</>, { 'aria-keyshortcuts': 'E', onClick: draftClick, title: 'Opens Write email and drafts it: one Claude call. Never sends.' })}
-      {btn('research', <>{b('research') ? 'Starting…' : 'Research'}<PaidDot /></>, { onClick: research, title: 'One Claude call with up to 3 web searches; 5 per company per day' })}
+        : btn('draft', <>Draft email<PaidDot /> {kbd('E')}</>, { ai: true, 'aria-keyshortcuts': 'E', onClick: draftClick, title: 'Opens Write email and drafts it: one Claude call. Never sends.' })}
+      {btn('research', <>{b('research') ? 'Starting…' : 'Research'}<PaidDot /></>, { ai: true, onClick: research, title: 'One Claude call with up to 3 web searches; 5 per company per day' })}
       {divider}
-      {!phone && type === 'employer' && !isClient && btn('client', 'Make client', { onClick: () => onModal('client') })}
+      {!phone && type === 'employer' && !isClient && btn('client', 'Make client', { tone: 'good', onClick: () => onModal('client') })}
       {!phone && type === 'target' && btn('contacted', b('contacted') ? 'Saving…' : 'Add as employer + mark contacted', { onClick: () => reach('contacted', markContacted), title: 'Adds it to the pipeline as an employer at Contacted (Undo removes it).' })}
       {noRecord && <K2Button ref={addRef} data-action="add" onClick={() => onModal('add')}>Add to pipeline</K2Button>}
       <K2Button ref={moreRef} data-action="more" aria-haspopup="menu" aria-expanded={pop === 'more' || pop === 'jump' || pop === 'website'} onClick={() => setPop(p => (p ? null : 'more'))}>More ▾</K2Button>

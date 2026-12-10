@@ -1,5 +1,5 @@
 import React, { createContext, useContext, forwardRef } from 'react';
-import { KIT2 } from './tokens';
+import { KIT2, KIT2_RAINBOW } from './tokens';
 
 // facade-v1 P10 - Kit v2 primitives. Each is one of the board's treatments (specs/design/kit-v2/KitV2.dc.html):
 //   FadedLine    the start of a section: solid for a third, then gone            (treatment 1)
@@ -36,6 +36,12 @@ export const KIT2_CSS = `
 .k2-seg button[aria-pressed=true]{background:${KIT2.raise};color:${KIT2.text};font-weight:500}
 .k2-tag{display:inline-flex;align-items:center;gap:6px;height:${KIT2.control.tag}px;padding:0 8px;border-radius:${KIT2.radius.square}px;border:1px solid ${KIT2.line};font:500 11px ${MONO};letter-spacing:.06em;text-transform:uppercase;color:${KIT2.body};white-space:nowrap}
 .k2-pill{display:inline-flex;align-items:center;gap:6px;height:${KIT2.control.tag}px;padding:0 10px;border-radius:${KIT2.radius.round}px;border:1px solid currentColor;font:600 12px ${SANS};white-space:nowrap}
+.k2-ai{position:relative;border-color:transparent !important}
+.k2-ai::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:${KIT2_RAINBOW};-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.k2-ai:disabled::before{opacity:.45}
+.k2-btn--good{border-color:rgba(61,214,140,.7);color:${KIT2.good}}
+.k2-btn--good:hover:not(:disabled){border-color:${KIT2.good}}
+.k2-fade--ai{height:2px;background:${KIT2_RAINBOW};opacity:.85;-webkit-mask-image:linear-gradient(90deg,#000 55%,transparent);mask-image:linear-gradient(90deg,#000 55%,transparent)}
 .k2-paid{display:inline-block;flex:none;width:6px;height:6px;border-radius:999px;background:${KIT2.scout};margin-left:2px}
 .k2-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .k2-live{display:inline-block;flex:none;width:10px;height:10px;border-radius:999px;background:#39FF14;box-shadow:0 0 10px #39FF14}
@@ -57,7 +63,8 @@ export function KitPage({ version = 2, children, style }) {
   return <KitVersion.Provider value={v}><div data-kit={v} style={style}>{children}</div></KitVersion.Provider>;
 }
 
-export const FadedLine = ({ style }) => <hr className="k2-fade" aria-hidden="true" style={style} />;
+// ai: the 2 px rainbow line over AI-written content (K23).
+export const FadedLine = ({ ai = false, style }) => <hr className={ai ? 'k2-fade k2-fade--ai' : 'k2-fade'} data-ai={ai || undefined} aria-hidden="true" style={style} />;
 export function SectionHead({ title, scope, children }) {
   return <><div className="k2-sec"><h2>{title}</h2>{scope != null && <span className="k2-mono">{scope}</span>}{children}</div><FadedLine /></>;
 }
@@ -77,8 +84,10 @@ export function FilledCard({ tone = 'teal', dots = false, label, style, children
 // One per screen, never behind text or data (rulings Q4): the caller places it in an empty corner.
 export const DotGrid = ({ style }) => <div className="k2-dots" aria-hidden="true" data-k2="dots" style={style} />;
 
-export const K2Button = forwardRef(function K2Button({ shape = 'soft', type = 'button', className, children, ...rest }, ref) {
-  return <button ref={ref} type={type} className={['k2-btn', shape === 'round' && 'k2-btn--round', className].filter(Boolean).join(' ')} data-k2-shape={shape === 'round' ? 'round' : 'soft'} {...rest}>{children}</button>;
+// ai: the rainbow edge (K23, class k2-ai - a mask ring, so the fill stays whatever the surface is and a kit v1 button
+// can wear it too). tone="good": the one green-edged action in a row.
+export const K2Button = forwardRef(function K2Button({ shape = 'soft', ai = false, tone, type = 'button', className, children, ...rest }, ref) {
+  return <button ref={ref} type={type} className={['k2-btn', shape === 'round' && 'k2-btn--round', ai && 'k2-ai', tone === 'good' && 'k2-btn--good', className].filter(Boolean).join(' ')} data-ai={ai || undefined} data-k2-shape={shape === 'round' ? 'round' : 'soft'} {...rest}>{children}</button>;
 });
 export function K2Seg({ label, items, value, onChange }) {
   return <div className="k2-seg" role="group" aria-label={label} data-k2-shape="soft">{items.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>;

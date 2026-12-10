@@ -63,6 +63,7 @@ const CSS = `
 .cw-drrow > button:first-child{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:40px}
 .cw-drrow > button:first-child:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:-2px}
 .cw-drrow b{font-weight:600;white-space:nowrap}
+.cw-bar{display:block;width:3px;height:16px;flex:none;margin-right:-1px}
 .cw-drrow .cw-p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${KIT2.muted};font-size:13px}
 .cw-drbody{padding:4px 0 14px;min-width:0}
 .cw-kv{display:grid;grid-template-columns:96px 1fr;gap:6px 14px;font-size:13.5px}

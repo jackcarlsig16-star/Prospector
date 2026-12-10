@@ -72,7 +72,7 @@ export default function PersonDetail({ businessId, row, canEdit, members = [], o
           {phone
             ? <AssignButton sheet members={members} ownerUserId={row.owner_user_id || null} name={row.name} subtitle={[row.title, row.company?.name].filter(Boolean).join(' · ')} onPick={onAssign} className="ui-btn ui-btn--secondary ui-btn--sm">Assign ▸</AssignButton>
             : <button ref={assignBtn} type="button" data-assign className="ui-btn ui-btn--secondary ui-btn--sm" aria-label={`Assign ${row.name}`} aria-expanded={false} onClick={() => setAssigning(true)}>Assign ▸</button>}
-          <Button size="sm" disabled={!rec} disabledReason={noRecord} title="Opens Write email and drafts it: one Claude call. Prospector never sends." onClick={() => setWriting(true)} data-person-draft>Draft email<PaidDot /></Button>
+          <Button size="sm" disabled={!rec} disabledReason={noRecord} title="Opens Write email and drafts it: one Claude call. Prospector never sends." onClick={() => setWriting(true)} className="k2-ai" data-ai data-person-draft>Draft email<PaidDot /></Button>
           <Button size="sm" disabled={!rec || busy === 'call'} disabledReason={noRecord} title="A call touch on the company, with Undo" onClick={() => touch('call', 'call')}>Log call</Button>
           <Button size="sm" disabled={!rec} disabledReason={noRecord} onClick={addTodo} data-person-todo>+ To-do</Button>
           <Button size="sm" disabled={!rec || busy === 'contacted'} disabledReason={noRecord} title="An email touch on the company; a record behind Contacted moves there, with Undo" onClick={() => touch('email', 'contacted')}>Mark contacted</Button>

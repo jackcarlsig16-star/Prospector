@@ -317,6 +317,14 @@ export const KIT2 = {
   radius: { box: 10, card: 16, soft: 8, softInner: 5, round: 999, square: 0 },
   control: { height: 34, tag: 22, seg: 26 },
 };
+// K23: the rainbow is the AI mark - a 1 px edge on a control that spends a Claude call or opens AI-written content.
+export const KIT2_RAINBOW = 'linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C)';
+// K24: a section's identity - ONLY a square bar and its count, never a round dot (those are members) and never a
+// value in a chart. Amber, the alert red, Scout orange and the band colours are not in here on purpose.
+export const SECTION_COLORS = { signals: '#B692F6', people: '#5AA9FF', todos: '#2FD3E0', waiting: '#F08BD0', notes: '#B8D94A', client: '#3DD68C', files: '#A8B2C0' };
+export const SECTION_EMPTY = '#8A93A0';
+// The count's ink: the section's colour once the row holds something, the empty grey at 0, "—" or while loading.
+export const sectionInk = (id, count) => (typeof count === 'number' && count > 0 && SECTION_COLORS[id]) || SECTION_EMPTY;
 // The mono eyebrow and the "where you are" bar carry the workspace's own colour; a colour too dark to read on the
 // ground is lifted toward white until it reaches 4.5:1 (the hue is kept).
 const k2rgb = hex => hex.replace('#', '').match(/../g).map(h => parseInt(h, 16));

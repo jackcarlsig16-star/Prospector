@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { KIT2, kit2Ink, kit2Contrast, PRESET_SWATCH_COLORS } from './tokens';
+import { KIT2, kit2Ink, kit2Contrast, PRESET_SWATCH_COLORS, KIT2_RAINBOW, SECTION_COLORS, SECTION_EMPTY, sectionInk } from './tokens';
 import { KIT2_CSS, KitPage, useKitVersion, FadedLine, SectionHead, OutlinedBox, BoxCell, FilledCard, DotGrid, K2Button, K2Seg, K2Pill, K2Tag, Eyebrow } from './kit2';
 import Card from './Card';
 
@@ -76,4 +76,28 @@ test('the page-level switch: a page is v1 unless it opts in whole; on a v2 page 
   expect(card.style.borderRadius).toBe('10px');
   v2.unmount();
   expect(render(<KitPage version={7}><Seen /></KitPage>).getByTestId('v').textContent).toBe('1');
+});
+
+// facade-v1 Stage 3 colour (K23 the AI mark, K24 section identities)
+test('section colours: the seven row identities and the empty grey read at 4.5:1 or better on the window, and none is a status, Scout or member hue', () => {
+  expect(SECTION_COLORS).toEqual({ signals: '#B692F6', people: '#5AA9FF', todos: '#2FD3E0', waiting: '#F08BD0', notes: '#B8D94A', client: '#3DD68C', files: '#A8B2C0' });
+  const ratios = Object.entries({ ...SECTION_COLORS, empty: SECTION_EMPTY }).map(([id, hex]) => [id, hex, Math.round(kit2Contrast(hex, KIT2.track) * 10) / 10]);
+  console.log(`coloured counts on ${KIT2.track}: ${ratios.map(([id, hex, r]) => `${id} ${hex} ${r.toFixed(1)}:1`).join(' · ')}`);
+  for (const [id, , r] of ratios) expect([id, r >= 4.5]).toEqual([id, true]);
+  const taken = [KIT2.gap, KIT2.bad, '#FF7878', KIT2.scout, '#6F8CF0', '#C97626'].map(c => c.toUpperCase());
+  for (const [id, hex] of Object.entries(SECTION_COLORS)) if (id !== 'client') expect([id, taken.includes(hex) || hex === KIT2.good]).toEqual([id, false]);
+  expect(SECTION_COLORS.client).toBe(KIT2.good);
+});
+test('the count ink: the section colour once the row holds something; grey at 0, at a dash and while loading', () => {
+  expect([sectionInk('people', 3), sectionInk('people', 0), sectionInk('client', '—'), sectionInk('files', '…'), sectionInk('nope', 4)]).toEqual(['#5AA9FF', SECTION_EMPTY, SECTION_EMPTY, SECTION_EMPTY, SECTION_EMPTY]);
+});
+test('the AI mark: a 1 px rainbow ring on a button (five stops, left to right), a 2 px rainbow line that fades; a good action is green-edged', () => {
+  expect(KIT2_RAINBOW).toBe('linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C)');
+  expect(rule('.k2-ai::before')).toContain(`padding:1px;background:${KIT2_RAINBOW}`);
+  expect(rule('.k2-fade--ai')).toContain('height:2px');
+  render(<><K2Button ai>Research</K2Button><K2Button tone="good">Make client</K2Button><K2Button>Note</K2Button><FadedLine ai /></>);
+  expect(screen.getByRole('button', { name: 'Research' }).className).toBe('k2-btn k2-ai');
+  expect(screen.getByRole('button', { name: 'Make client' }).className).toBe('k2-btn k2-btn--good');
+  expect(screen.getByRole('button', { name: 'Note' }).className).toBe('k2-btn');
+  expect(document.querySelector('hr[data-ai]').className).toBe('k2-fade k2-fade--ai');
 });

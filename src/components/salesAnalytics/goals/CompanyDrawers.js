@@ -8,6 +8,7 @@ import CampaignsFact from './CampaignsFact';
 import MeetingSourceFact, { useMeetingSources, meetingsOf } from './MeetingSourceFact';
 import { pageViews7d } from '../../../utils/visitorMetrics';
 import { FadedLine } from '../../../ui/kit2';
+import { SECTION_COLORS, sectionInk } from '../../../ui/tokens';
 import './cardCss';
 
 // facade-v1 A16 - Activity: the seven rows under one faded line, in this order - Signals · People · Open to-dos ·
@@ -20,7 +21,7 @@ const RECORD = ['partner', 'employer', 'target'];
 const when = at => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const titleCase = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
-// -> [{ id, label, count, tone, preview, link: [label, what] | null }] (pure). what = the modal the link opens
+// -> [{ id, label, count, preview, link: [label, what] | null }] (pure). what = the modal the link opens
 // ('contact' | 'todo' | 'waiting' | 'note' | 'client') or 'open' (the row itself).
 export function drawerRows(row, detail, { files = null, flow = [], lookup = () => null, canEdit = false } = {}) {
   const isRecord = RECORD.includes(row.type);
@@ -34,14 +35,14 @@ export function drawerRows(row, detail, { files = null, flow = [], lookup = () =
   const week = Number(detail.visits?.[0]?.visits_7d) || 0;
   const add = what => (canEdit ? ['Add ▸', what] : null);
   return [
-    { id: 'signals', label: 'Signals', count: detail.timeline.length, tone: detail.timeline.length > 0 ? 'warn' : null, preview: [t ? `${[word, signalText(t)].filter(Boolean).join(' · ')} · ${md(t.at)}` : week ? null : 'No signals yet', week ? pageViews7d(week) : null].filter(Boolean).join(' · '), link: ['Open ▸', 'open'] },
-    (isRecord || people.length > 0) && { id: 'people', label: 'People', count: people.length, tone: null, preview: people.length ? [...people.slice(0, 2).map(p => p.name), people.length > 2 ? `+${people.length - 2}` : null].filter(Boolean).join(' · ') : 'None identified yet',
+    { id: 'signals', label: 'Signals', count: detail.timeline.length, preview: [t ? `${[word, signalText(t)].filter(Boolean).join(' · ')} · ${md(t.at)}` : week ? null : 'No signals yet', week ? pageViews7d(week) : null].filter(Boolean).join(' · '), link: ['Open ▸', 'open'] },
+    (isRecord || people.length > 0) && { id: 'people', label: 'People', count: people.length, preview: people.length ? [...people.slice(0, 2).map(p => p.name), people.length > 2 ? `+${people.length - 2}` : null].filter(Boolean).join(' · ') : 'None identified yet',
       link: row.type === 'employer' || row.type === 'partner' ? add('contact') : null },
-    { id: 'todos', label: 'Open to-dos', count: detail.todos.length, tone: null, preview: todo ? `${todo.text}${todo.due_date ? ` · due ${md(todo.due_date)}` : ''}` : 'None open', link: add('todo') },
-    { id: 'waiting', label: 'Waiting on them', count: detail.waiting.length, tone: null, preview: wait ? `${wait.waiting_on ? `${wait.waiting_on} · ` : ''}${wait.text}` : 'Nothing owed', link: isRecord ? add('waiting') : null },
-    { id: 'notes', label: 'Notes & touches', count: notes.length, tone: null, preview: notes.length ? notes.slice(0, 2).map(e => `${when(e.at)} · ${notesText(e, lookup)}`).join(' · ') : 'Nothing yet', link: add('note') },
-    row.type === 'employer' && { id: 'client', label: 'Client', count: '—', tone: null, preview: c.client_status ? `${titleCase(c.client_status)}${c.client_since ? ` · since ${md(c.client_since)}` : ''}` : 'Not a client yet', link: canEdit ? [c.client_status ? 'Edit ▸' : 'Make client ▸', 'client'] : null },
-    row.type === 'employer' && { id: 'files', label: 'Files', count: files ? files.length : '…', tone: null, preview: files?.length ? `${files[0].title} · ${md(files[0].uploaded_at)}` : 'No agreements or financials yet', link: ['Files ▸', 'open'] },
+    { id: 'todos', label: 'Open to-dos', count: detail.todos.length, preview: todo ? `${todo.text}${todo.due_date ? ` · due ${md(todo.due_date)}` : ''}` : 'None open', link: add('todo') },
+    { id: 'waiting', label: 'Waiting on them', count: detail.waiting.length, preview: wait ? `${wait.waiting_on ? `${wait.waiting_on} · ` : ''}${wait.text}` : 'Nothing owed', link: isRecord ? add('waiting') : null },
+    { id: 'notes', label: 'Notes & touches', count: notes.length, preview: notes.length ? notes.slice(0, 2).map(e => `${when(e.at)} · ${notesText(e, lookup)}`).join(' · ') : 'Nothing yet', link: add('note') },
+    row.type === 'employer' && { id: 'client', label: 'Client', count: '—', preview: c.client_status ? `${titleCase(c.client_status)}${c.client_since ? ` · since ${md(c.client_since)}` : ''}` : 'Not a client yet', link: canEdit ? [c.client_status ? 'Edit ▸' : 'Make client ▸', 'client'] : null },
+    row.type === 'employer' && { id: 'files', label: 'Files', count: files ? files.length : '…', preview: files?.length ? `${files[0].title} · ${md(files[0].uploaded_at)}` : 'No agreements or financials yet', link: ['Files ▸', 'open'] },
   ].filter(Boolean);
 }
 
@@ -89,8 +90,9 @@ export default function CompanyDrawers({ businessId, row, detail, canEdit, membe
         <div key={r.id} className="cw-dr" data-drawer={r.id} data-open={open[r.id] ? 'true' : 'false'}>
           <div className="cw-drrow">
             <button type="button" aria-expanded={!!open[r.id]} onClick={() => toggle(r.id, !open[r.id])}>
+              <i className="cw-bar" aria-hidden="true" data-bar style={{ background: SECTION_COLORS[r.id] }} />
               <b>{r.label}</b>
-              <span className="cw-mono" data-count style={r.tone === 'warn' ? { color: '#F2B544' } : undefined}>{r.count}</span>
+              <span className="cw-mono" data-count style={{ color: sectionInk(r.id, r.count) }}>{r.count}</span>
               <span className="cw-p" data-preview>{r.preview}</span>
             </button>
             {r.link && <button type="button" className="cw-lnk" data-row-link={r.link[1]} aria-label={`${r.link[0].replace(' ▸', '')}: ${r.label}`} onClick={() => (r.link[1] === 'open' ? toggle(r.id, true) : onModal(r.link[1]))}>{r.link[0]}</button>}

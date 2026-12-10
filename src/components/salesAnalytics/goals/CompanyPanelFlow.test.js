@@ -262,3 +262,27 @@ test('A23: embedded (Partner workflow\'s expanded row) the same card renders wit
   fireEvent.click(document.querySelector('[data-not-set-link="Next step"]'));
   expect(screen.getByRole('dialog', { name: 'Next step' })).toHaveAttribute('data-ui-popover');
 });
+
+// facade-v1 Stage 3 colour (Board 3 REV 3, A32-A37, K23/K24)
+const rgb = hex => `rgb(${hex.slice(1).match(/../g).map(h => parseInt(h, 16)).join(', ')})`;
+test('colour: a square bar per Activity row in its section colour, the count coloured only when the row holds something; the rainbow edge on Draft email and Research with the paid dot inside, Intel under the rainbow line, Make client green', async () => {
+  goalsApi.companyDetail.mockResolvedValue(detail({ todos: [{ id: 't1', text: 'Find the benefits lead', due_date: null, owner: 'Jack Zz' }] }));
+  await open(EMP);
+  const rowOf = id => document.querySelector(`[data-drawer="${id}"]`);
+  const seen = ['signals', 'people', 'todos', 'waiting', 'notes', 'client', 'files'].map(id => [id, rowOf(id).querySelector('[data-bar]').style.background, rowOf(id).querySelector('[data-count]').style.color]);
+  expect(seen).toEqual([
+    ['signals', rgb('#B692F6'), rgb('#B692F6')], ['people', rgb('#5AA9FF'), rgb('#8A93A0')], ['todos', rgb('#2FD3E0'), rgb('#2FD3E0')], ['waiting', rgb('#F08BD0'), rgb('#8A93A0')],
+    ['notes', rgb('#B8D94A'), rgb('#8A93A0')], ['client', rgb('#3DD68C'), rgb('#8A93A0')], ['files', rgb('#A8B2C0'), rgb('#8A93A0')],
+  ]);
+  expect([...document.querySelectorAll('[data-actions-row] [data-ai]')].map(b => [b.dataset.action, b.classList.contains('k2-ai'), !!b.querySelector('[data-paid]')])).toEqual([['draft', true, true], ['research', true, true]]);
+  expect(act('client').className).toContain('k2-btn--good');
+  expect([...document.querySelectorAll('.k2-btn--good')]).toHaveLength(1);
+  expect(document.querySelector('[data-section="research"] hr').className).toBe('k2-fade k2-fade--ai');
+  expect(document.querySelectorAll('hr.k2-fade--ai')).toHaveLength(1);
+});
+test('colour: a company with no record copies a prompt - no AI runs, so no rainbow edge', async () => {
+  render(<CompanyPanel row={{ type: 'visitor', id: 'v9', name: 'Zz Nowhere', stage: null }} {...mk()} />);
+  await waitFor(() => expect(act('draft')).not.toBeNull());
+  expect(act('draft').textContent).toContain('Copy email prompt');
+  expect(act('draft').classList.contains('k2-ai')).toBe(false);
+});
