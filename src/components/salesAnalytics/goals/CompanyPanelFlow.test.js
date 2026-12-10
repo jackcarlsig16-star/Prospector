@@ -5,7 +5,7 @@ import { fetchOpportunities, updateOpportunity } from '../pipelineApi';
 import { say } from '../../../ui/overlay/Toast';
 import { ALWAYS_ON_TAG } from '../../../utils/visitorMetrics';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { visitorMetrics: jest.fn(), meetingSources: jest.fn(), companyCampaigns: jest.fn(), todoEvents: jest.fn(), companyDetail: jest.fn(), source: jest.fn(), channelLinks: jest.fn(), fitOf: jest.fn(), flowEvents: jest.fn(), referredBy: jest.fn(), scoreOf: jest.fn(), sourcesNetwork: jest.fn(), clientFiles: jest.fn(), partners: jest.fn(), addCompanyNote: jest.fn(), addCompanyContact: jest.fn(), unappendCompanyLine: jest.fn(), editCompanyFields: jest.fn(), advanceStage: jest.fn(), promoteTarget: jest.fn() }, OPEN_PIPELINE_RECORD: 'x', NeedsMigrationError: class extends Error {} }));
+jest.mock('./goalsApi', () => ({ goalsApi: { partnerDomains: jest.fn(), partnerSignal: jest.fn(), visitorMetrics: jest.fn(), meetingSources: jest.fn(), companyCampaigns: jest.fn(), todoEvents: jest.fn(), companyDetail: jest.fn(), source: jest.fn(), channelLinks: jest.fn(), fitOf: jest.fn(), flowEvents: jest.fn(), referredBy: jest.fn(), scoreOf: jest.fn(), sourcesNetwork: jest.fn(), clientFiles: jest.fn(), partners: jest.fn(), addCompanyNote: jest.fn(), addCompanyContact: jest.fn(), unappendCompanyLine: jest.fn(), editCompanyFields: jest.fn(), advanceStage: jest.fn(), promoteTarget: jest.fn() }, OPEN_PIPELINE_RECORD: 'x', NeedsMigrationError: class extends Error {} }));
 jest.mock('../pipelineApi', () => ({ updateOpportunity: jest.fn(), fetchOpportunities: jest.fn(), archiveOpportunity: jest.fn() }));
 jest.mock('../huddleApi', () => ({ updateProspect: jest.fn(), unlinkProspect: jest.fn() }));
 jest.mock('../../../utils/useMediaQuery', () => () => false);
@@ -24,10 +24,11 @@ const TGT = { type: 'target', id: 't1', name: 'Zz Fortem', stage: 'researching',
 const HUB = { type: 'partner', id: 'p1', name: 'Zz HUB', stage: 'live', owner_user_id: 'u-jack', owner: 'Jack', owner_team: 'homelover', category: '4. Brokers & PEOs', next_step: 'Submit joint proposal' };
 const detail = (over = {}) => ({ record: { stage: 'contacted', org_type: 'employer', next_step: 'Follow up with the 2 buyers', next_step_due: null, site: { domain: 'acmehealth.example', confirmed: false }, employees: 1250, employees_source: 'apollo', client: {}, ...over.record },
   todos: [], waiting: [], visits: [{ id: 'v1', visits_7d: 6, top_paths: ['/employers', '/pricing'], first_visit: '2026-10-28', last_visit: '2026-11-03' }], signals: [], recent: [], people: [], research: { runs: [{ status: 'done', created_at: '2026-10-28T19:00:00Z', result: { summary: 'They do healthcare.', hq_city: 'Phoenix, AZ' } }], today: 1, cap: 5 }, decisions: [], terms: [],
-  stage_history: [{ stage: 'target', at: '2026-10-21T19:00:00Z' }, { stage: 'contacted', at: '2026-10-24T19:00:00Z' }], steps: null, interest: { show: false }, timeline: [{ id: 'v1', kind: 'visited', at: '2026-11-03', text: 'Visited · 6 in 7 days · /employers' }], decision_makers: [], ...over, ...(over.record ? { record: { stage: 'contacted', org_type: 'employer', next_step: 'Follow up with the 2 buyers', site: { domain: 'acmehealth.example', confirmed: false }, employees: 1250, employees_source: 'apollo', client: {}, ...over.record } } : {}) });
+  stage_history: [{ stage: 'target', at: '2026-10-21T19:00:00Z' }, { stage: 'contacted', at: '2026-10-24T19:00:00Z' }], steps: null, interest: { show: false }, timeline: [{ id: 'v1', kind: 'visited', at: '2026-11-03', text: 'Visited · 2 page views · /employers' }], decision_makers: [], ...over, ...(over.record ? { record: { stage: 'contacted', org_type: 'employer', next_step: 'Follow up with the 2 buyers', site: { domain: 'acmehealth.example', confirmed: false }, employees: 1250, employees_source: 'apollo', client: {}, ...over.record } } : {}) });
 const OPP = { id: 'o1', organization: 'Zz Acme Health', stage: 'contacted', org_type: 'employer', channel: 'manual', champion: null, next_action: 'Follow up with the 2 buyers', owner: 'Cyrus Test' };
 beforeEach(() => {
   goalsApi.visitorMetrics.mockResolvedValue({ start: '2026-10-16', footnote: 'Page views are page loads, not people.' });
+  goalsApi.partnerDomains.mockResolvedValue({ domains: [], suggestions: [], apollo_account: null });
   goalsApi.meetingSources.mockResolvedValue({ meetings: [], sources: [], source_words: {} });
   goalsApi.companyCampaigns.mockResolvedValue([{ id: 'c1' }, { id: 'c2' }]);
   goalsApi.todoEvents.mockResolvedValue([]);
@@ -81,7 +82,7 @@ test('an employer: head = name · type tag · tier chip + the always-on flag · 
   expect([...document.querySelectorAll('[data-not-set-link]')].map(b => b.dataset.notSetLink)).toEqual(['Champion', 'Decision maker']);
   // A16: seven rows, one link each
   expect(drawers()).toEqual(['signals:open', 'people:contact', 'todos:todo', 'waiting:waiting', 'notes:note', 'client:client', 'files:open']);
-  await waitFor(() => expect(document.querySelector('[data-drawer="signals"] [data-preview]').textContent).toBe('Page view · 6 page views in 7 days · /employers · Nov 3 · in 2 campaigns'));
+  await waitFor(() => expect(document.querySelector('[data-drawer="signals"] [data-preview]').textContent).toBe('Page view · 2 page views · /employers · Nov 3 · 6 page views in 7 days · in 2 campaigns'));
   expect(document.querySelector('[data-drawer="client"] [data-row-link]').textContent).toBe('Make client ▸');
   // A17: Fit and Intel carry no button
   const right = document.querySelector('[data-fit-intel]');
@@ -190,7 +191,7 @@ test('A21: + Decision maker (from the Not-set line too) saves through the contac
 });
 
 test('A22 / A23: a live partner uses the same skeleton - + Contact, Category and Reach in the strip, Next step a fact, the Journey on its steps, Network above Activity, no Client or Files row, no live-partner layout', async () => {
-  goalsApi.companyDetail.mockResolvedValue(detail({ record: { stage: 'live', category: '4. Brokers & PEOs', next_step: 'Submit joint proposal', org_type: undefined } }));
+  goalsApi.companyDetail.mockResolvedValue(detail({ record: { stage: 'live', category: '4. Brokers & PEOs', next_step: 'Submit joint proposal', org_type: undefined, sheet: { angle: 'Lead with retention', do_not_say: 'Never say discount', sequence_to_use: null } } }));
   await open(HUB);
   expect(document.querySelector('[data-company-panel]').dataset.companyPanel).toBe('partner');
   expect(document.querySelector('[data-layout="live-partner"]')).toBeNull();
@@ -208,6 +209,18 @@ test('A22 / A23: a live partner uses the same skeleton - + Contact, Category and
   expect(network.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(drawers()).toEqual(['signals:open', 'people:contact', 'todos:todo', 'waiting:waiting', 'notes:note']);
   expect(win().textContent).not.toMatch(/Live since|Pause…|Owner ▾|Log referral/);
+  // Dec 10 rulings, choice 4: the sheet's Intel as read-only lines, Domains as a fact, Log touch in More (the partner signal)
+  expect(document.querySelector('[data-sheet-intel]').textContent).toBe('AngleLead with retentionDo not sayNever say discount');
+  expect(document.querySelector('[data-sheet-intel] button, [data-sheet-intel] input')).toBeNull();
+  expect(facts()).toContain('Domains');
+  fireEvent.click(act('more'));
+  fireEvent.click(document.querySelector('[data-more="touch"]'));
+  const form = within(screen.getByRole('dialog', { name: 'Log touch · Zz HUB' }));
+  goalsApi.partnerSignal.mockResolvedValue({ goal: {}, event: { id: 'ev9' } });
+  fireEvent.click(form.getByRole('button', { name: 'Log touch' }));
+  await waitFor(() => expect(goalsApi.partnerSignal).toHaveBeenCalledWith('b1', 'p1', expect.objectContaining({ type: 'touch', touch_type: 'email', expect: 'live' })));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Log touch · Zz HUB' })).toBeNull());
+  expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: 'Zz HUB: touch logged.' }));
 });
 
 test('A24: a target - Note · To-do | Draft email · Research | Add as employer + mark contacted · More; no Pin, no Priority, no Make client; the Journey\'s next node opens Add to pipeline as a Modal (Partner · Employer)', async () => {

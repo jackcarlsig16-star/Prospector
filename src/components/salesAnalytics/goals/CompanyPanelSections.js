@@ -124,6 +124,8 @@ export function IntelCard({ businessId, row, detail, canEdit, onChanged, onToast
   const confirmSite = () => act('site', async () => { await goalsApi.addPartnerDomain(businessId, row.id, { domain: site.domain }); onToast({ text: `${site.domain} confirmed for ${row.name}.` }); });
   const status = running ? 'researching…' : !latest ? `not researched yet${canEdit ? ' · run Research' : ''}` : latest.status === 'error' ? `failed ${when(latest.created_at)}: ${latest.error}` : `researched ${when(latest.created_at)}${canEdit ? ' · refresh with Research' : ''}`;
   const recent = result?.recent?.length ? result.recent : null;
+  // a partner's sheet Intel, read-only (Dec 10 rulings): what to lead with, what never to say, the sequence to use
+  const sheet = [['Angle', detail.record.sheet?.angle], ['Do not say', detail.record.sheet?.do_not_say], ['Sequence', detail.record.sheet?.sequence_to_use]].filter(([, v]) => v);
   return (
     <Card label="Intel" testId="research" action={<span role="status" className="cw-mono" data-intel-status>{status}</span>}>
       <div data-research-card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -136,6 +138,11 @@ export function IntelCard({ businessId, row, detail, canEdit, onChanged, onToast
             {result?.sells_to && <KV label="Sells to">{result.sells_to}</KV>}
             {site && <KV label="Site"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Link href={`https://${site.domain}`} target="_blank" rel="noreferrer">{site.domain} ↗</Link>{site.confirmed ? <Tag color={SA.good}>✓ confirmed</Tag> : canEdit && row.type === 'partner' ? <Mini disabled={busy === 'site'} onClick={confirmSite}>Confirm site</Mini> : null}</span></KV>}
             {result?.why_homelover && <KV label="Why fit">{result.why_homelover}</KV>}
+          </div>
+        )}
+        {sheet.length > 0 && (
+          <div data-sheet-intel style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px' }}>
+            {sheet.map(([label, v]) => <KV key={label} label={label}>{v}</KV>)}
           </div>
         )}
         {(recent || result?.recent_news) && (

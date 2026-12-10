@@ -1,9 +1,9 @@
 import { LockGlyph, StarGlyph } from './ScoutParts';
 import { cardTitle, cardFoot, rowKindWord, dayWords, draftCost } from './scoutActions';
+import ConfirmCardUi from '../../ui/overlay/ConfirmCard';
 
 // scout-v3 Stage 2 (specs/design/scout-v3/Scout3Actions) - what an action looks like, one block under the answer it
-// acts on: the periwinkle CONFIRM card (nothing is written before Confirm; rows that would not change are listed
-// dimmed and skipped), the working sweep with the names ticking, the green done line with a 10 s Undo and Retry on a
+// acts on: the periwinkle CONFIRM card (the one in src/ui/overlay/ConfirmCard, filled from Scout's verb list), the working sweep with the names ticking, the green done line with a 10 s Undo and Retry on a
 // failed row, the can't-do state (what Scout won't do · the verbs it has · one nearest action), and the one-line
 // states: opened, copied, cancelled by a new ask, plan expired, Undo expired.
 // scout-v3.1 C4 - the task variant (handoff §3): how Scout read "add a task to call MetLife Thursday" as four
@@ -11,21 +11,15 @@ import { cardTitle, cardFoot, rowKindWord, dayWords, draftCost } from './scoutAc
 function TaskCard({ card, busy, onConfirm, onCancel, onEdit }) {
   const f = card.fields;
   return (
-    <div className="scout-confirm" role="group" aria-label={cardTitle(card)} data-scout-card={card.verb} data-scout-taskcard>
-      <b className="scout-confirm__title">{cardTitle(card)}</b>
+    <ConfirmCardUi title={cardTitle(card)} busy={busy} onConfirm={onConfirm} onCancel={onCancel} onEdit={onEdit} data-scout-card={card.verb} data-scout-taskcard confirmProps={{ 'data-scout-confirm': true }} editProps={{ 'data-scout-edit': true }}
+      note={f.due_note && <span className={card.when?.past ? 'scout-warn' : 'scout-note'} data-scout-due-note>{f.due_note.replace(/^"([a-z])/, (m, c) => `“${c.toUpperCase()}`).replace(/" read/, '” read')}.</span>}>
       <dl className="scout-kv" data-scout-fields>
         <dt>Task</dt><dd>{f.task}</dd>
         <dt>Linked to</dt><dd>{f.linked_to ? <>{f.linked_to}{f.linked_detail && <small> · {f.linked_detail}</small>}</> : <span className="scout-dim">no record</span>}</dd>
         <dt>Owner</dt><dd>{f.owner} <small>(you)</small></dd>
         <dt>Due</dt><dd>{dayWords(f.due)}</dd>
       </dl>
-      <div className="scout-confirm__foot">
-        <button type="button" className="scout-btn scout-btn--accent" onClick={onConfirm} disabled={busy} data-scout-confirm>Confirm <kbd>↵</kbd></button>
-        {onEdit && <button type="button" className="scout-btn scout-btn--plain" onClick={onEdit} disabled={busy} data-scout-edit>Edit</button>}
-        <button type="button" className="scout-btn scout-btn--plain" onClick={onCancel} disabled={busy}>Cancel <kbd>esc</kbd></button>
-        {f.due_note && <span className={card.when?.past ? 'scout-warn' : 'scout-note'} data-scout-due-note>{f.due_note.replace(/^"([a-z])/, (m, c) => `“${c.toUpperCase()}`).replace(/" read/, '” read')}.</span>}
-      </div>
-    </div>
+    </ConfirmCardUi>
   );
 }
 
@@ -59,24 +53,10 @@ export function DraftBlock({ draft, copied, busy, onCopy, onOpen, onRegenerate }
 export function ConfirmCard({ card, busy, onConfirm, onCancel, onEdit }) {
   if (card.fields) return <TaskCard card={card} busy={busy} onConfirm={onConfirm} onCancel={onCancel} onEdit={onEdit} />;
   return (
-    <div className="scout-confirm" role="group" aria-label={cardTitle(card)} data-scout-card={card.verb}>
-      <b className="scout-confirm__title">{cardTitle(card)}</b>
-      <ul>
-        {card.rows.map(r => (
-          <li key={r.key} className={r.skipped ? 'is-skipped' : undefined} data-scout-card-row={r.skipped ? 'skipped' : 'will'}>
-            <span>{r.title}{rowKindWord(r) && <small> · {rowKindWord(r)}</small>}</span>
-            <span>{r.skipped ? `${r.skipped} · skipped` : <>{r.from != null && <>{r.from} → </>}<b>{r.to}</b></>}</span>
-            {r.note && !r.skipped && <small className="scout-confirm__note">{r.note}</small>}
-          </li>
-        ))}
-      </ul>
-      {card.when?.past && <span className="scout-warn" data-scout-past>That date is in the past - confirm or edit.</span>}
-      <div className="scout-confirm__foot">
-        <button type="button" className="scout-btn scout-btn--accent" onClick={onConfirm} disabled={busy || !card.summary.will} data-scout-confirm>Confirm <kbd>↵</kbd></button>
-        <button type="button" className="scout-btn scout-btn--plain" onClick={onCancel} disabled={busy}>Cancel <kbd>esc</kbd></button>
-        <span className="scout-note" data-scout-card-foot>{cardFoot(card)}</span>
-      </div>
-    </div>
+    <ConfirmCardUi title={cardTitle(card)} busy={busy} canConfirm={!!card.summary.will} onConfirm={onConfirm} onCancel={onCancel} data-scout-card={card.verb} confirmProps={{ 'data-scout-confirm': true }}
+      rows={card.rows.map(r => ({ key: r.key, title: r.title, kind: rowKindWord(r), from: r.from, to: r.to, skipped: r.skipped, note: r.note, attrs: { 'data-scout-card-row': r.skipped ? 'skipped' : 'will' } }))}
+      warn={card.when?.past && <span className="scout-warn" data-scout-past>That date is in the past - confirm or edit.</span>}
+      note={<span className="scout-note" data-scout-card-foot>{cardFoot(card)}</span>} />
   );
 }
 

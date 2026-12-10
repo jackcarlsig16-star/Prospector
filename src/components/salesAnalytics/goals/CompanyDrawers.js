@@ -6,6 +6,7 @@ import { readDrawers, writeDrawer } from '../../../utils/companyDrawers';
 import { goalsApi } from './goalsApi';
 import CampaignsFact from './CampaignsFact';
 import MeetingSourceFact, { useMeetingSources, meetingsOf } from './MeetingSourceFact';
+import { pageViews7d } from '../../../utils/visitorMetrics';
 import { FadedLine } from '../../../ui/kit2';
 import './cardCss';
 
@@ -29,9 +30,11 @@ export function drawerRows(row, detail, { files = null, flow = [], lookup = () =
   const todo = detail.todos[0], wait = detail.waiting[0];
   const notes = notesRows(detail, flow);
   const c = detail.record?.client || {};
+  // the rolling 7-day figure is printed here once; a Signals row inside prints what its own pull added
+  const week = Number(detail.visits?.[0]?.visits_7d) || 0;
   const add = what => (canEdit ? ['Add ▸', what] : null);
   return [
-    { id: 'signals', label: 'Signals', count: detail.timeline.length, tone: detail.timeline.length > 0 ? 'warn' : null, preview: t ? `${[word, signalText(t)].filter(Boolean).join(' · ')} · ${md(t.at)}` : 'No signals yet', link: ['Open ▸', 'open'] },
+    { id: 'signals', label: 'Signals', count: detail.timeline.length, tone: detail.timeline.length > 0 ? 'warn' : null, preview: [t ? `${[word, signalText(t)].filter(Boolean).join(' · ')} · ${md(t.at)}` : week ? null : 'No signals yet', week ? pageViews7d(week) : null].filter(Boolean).join(' · '), link: ['Open ▸', 'open'] },
     (isRecord || people.length > 0) && { id: 'people', label: 'People', count: people.length, tone: null, preview: people.length ? [...people.slice(0, 2).map(p => p.name), people.length > 2 ? `+${people.length - 2}` : null].filter(Boolean).join(' · ') : 'None identified yet',
       link: row.type === 'employer' || row.type === 'partner' ? add('contact') : null },
     { id: 'todos', label: 'Open to-dos', count: detail.todos.length, tone: null, preview: todo ? `${todo.text}${todo.due_date ? ` · due ${md(todo.due_date)}` : ''}` : 'None open', link: add('todo') },

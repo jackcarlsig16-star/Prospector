@@ -128,7 +128,7 @@ test('a typed command -> the periwinkle confirm card (batch, skipped rows dimmed
   expect(calls('/api/scout/plan')[0]).toMatchObject({ scope: 'b1', text: 'assign all five to Bo' });
   expect(calls('/api/scout/ask')).toHaveLength(1);
   const card = container.querySelector('[data-scout-card]');
-  expect(card.querySelector('.scout-confirm__title').textContent).toBe('Assign 5 companies to Bo');
+  expect(card.querySelector('.ov-confirm__title').textContent).toBe('Assign 5 companies to Bo');
   expect(card.querySelectorAll('[data-scout-card-row="will"]')).toHaveLength(3);
   expect([...card.querySelectorAll('[data-scout-card-row="skipped"]')].map(li => li.textContent)).toEqual(['Mace · Employeralready Bo · skipped', 'IXL Learning · Employeralready Bo · skipped']);
   expect(card.querySelector('[data-scout-card-row="will"]').textContent).toBe('Northrop Grumman · EmployerAna → Bo');
@@ -168,7 +168,7 @@ test('a single-row card says "Nothing changes until you confirm."; Enter confirm
   replies.act = () => json(200, { plan_id: 'plan-1', rows: [], done: 1, failed: 0, skipped: 0, line: 'Snoozed 1 until 2026-11-03', can_undo: true });
   enter(input, 'snooze Dana Mayer until Nov 3');
   await waitFor(() => expect(container.querySelector('[data-scout-card="snooze"]')).toBeTruthy());
-  expect(container.querySelector('.scout-confirm__title').textContent).toBe('Snooze 1 person until Tue, Nov 3');
+  expect(container.querySelector('.ov-confirm__title').textContent).toBe('Snooze 1 person until Tue, Nov 3');
   expect(container.querySelector('[data-scout-past]').textContent).toBe('That date is in the past - confirm or edit.');
   expect(container.querySelector('[data-scout-card-foot]').textContent).toBe('Nothing changes until you confirm.');
   fireEvent.keyDown(input, { key: 'Enter' });

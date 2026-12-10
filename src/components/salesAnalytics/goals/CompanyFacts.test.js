@@ -5,7 +5,7 @@ import { goalsApi } from './goalsApi';
 import { updateOpportunity } from '../pipelineApi';
 import { VERTICALS, VERTICAL_WORD } from '../../../constants/verticals';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { partnerSignal: jest.fn(), partnerUndo: jest.fn(), editCompanyFields: jest.fn(), updateTarget: jest.fn(), updatePartner: jest.fn(), setVertical: jest.fn(), undoFlow: jest.fn() } }));
+jest.mock('./goalsApi', () => ({ goalsApi: { partnerDomains: jest.fn(), addPartnerDomain: jest.fn(), visitorMetrics: jest.fn(), partnerSignal: jest.fn(), partnerUndo: jest.fn(), editCompanyFields: jest.fn(), updateTarget: jest.fn(), updatePartner: jest.fn(), setVertical: jest.fn(), undoFlow: jest.fn() } }));
 jest.mock('../pipelineApi', () => ({ updateOpportunity: jest.fn() }));
 
 // facade-v1 A9 (+ rulings 2115 Q3 / Q6) - the facts as one hairline strip over invented companies (names only): a
@@ -29,6 +29,10 @@ const setup = (row, props = {}) => {
 const labels = () => [...document.querySelectorAll('[data-facts-row] [data-fact]')].map(f => f.dataset.fact);
 const fact = label => document.querySelector(`[data-fact="${label}"]`);
 const open = label => fireEvent.click(within(fact(label)).getByRole('button'));
+beforeEach(() => {
+  goalsApi.partnerDomains.mockResolvedValue({ domains: [{ id: 'd1', domain: 'zzharbor.example', confirmed: true, is_primary: true, source: 'manual' }, { id: 'd2', domain: 'harbor-benefits.example', confirmed: true, is_primary: false, source: 'manual' }], suggestions: [{ domain: 'zzh.example', source: 'sheet' }], apollo_account: null });
+  goalsApi.visitorMetrics.mockResolvedValue({ start: '2026-10-16', footnote: 'Page views, not people. Tracking started Oct 16.' });
+});
 afterEach(() => jest.clearAllMocks());
 
 test('A9 / A22 / A24: one strip per record - employer eight + Vertical as the ninth; partner Owner · Team · Category · Reach · Source · Touches · Next step; target without Priority; the "▾" facts follow the ruling', () => {
@@ -42,13 +46,35 @@ test('A9 / A22 / A24: one strip per record - employer eight + Vertical as the ni
   expect(document.querySelector('select')).toBeNull();
   e.unmount();
   const p = setup(PARTNER);
-  expect(labels()).toEqual(['Owner', 'Team', 'Category', 'Reach', 'Source', 'Touches', 'Next step']);
+  expect(labels()).toEqual(['Owner', 'Team', 'Category', 'Reach', 'Source', 'Touches', 'Next step', 'Domains']);
   expect(within(fact('Category')).queryByRole('button')).toBeNull();
   expect(within(fact('Source')).queryByRole('button')).toBeNull();
   p.unmount();
   setup(TARGET);
   expect(labels()).toEqual(['Owner', 'Team', 'Employees', 'Type', 'Source', 'Touches', 'Page views']);
   expect(within(fact('Type')).queryByRole('button')).toBeNull();
+});
+
+test('Dec 10 rulings: the page-views footnote is the Page views fact\'s ⓘ; a partner\'s Domains is a fact whose Popover is the domains editor', async () => {
+  const e = setup(EMPLOYER);
+  const note = await waitFor(() => { const n = fact('Page views').querySelector('[data-visitor-footnote="icon"]'); expect(n).not.toBeNull(); return n; });
+  expect([note.textContent, note.getAttribute('aria-label')]).toEqual(['ⓘ', 'Page views, not people. Tracking started Oct 16.']);
+  expect(document.querySelectorAll('[data-visitor-footnote]')).toHaveLength(1);
+  e.unmount();
+  const p = setup(PARTNER);
+  expect(document.querySelector('[data-visitor-footnote]')).toBeNull();
+  await waitFor(() => expect(fact('Domains').textContent).toMatch(/zzharbor\.example \+1.*1 suggested/));
+  expect(goalsApi.partnerDomains).toHaveBeenCalledWith('b1', 'p1');
+  goalsApi.addPartnerDomain.mockResolvedValue({ domains: [{ id: 'd3', domain: 'zzh.example', confirmed: true, is_primary: true, source: 'sheet' }], suggestions: [], apollo_account: null });
+  open('Domains');
+  const pop = screen.getByRole('dialog', { name: 'Domains' });
+  fireEvent.click(within(pop).getByRole('button', { name: 'Confirm zzh.example' }));
+  await waitFor(() => expect(goalsApi.addPartnerDomain).toHaveBeenCalledWith('b1', 'p1', { domain: 'zzh.example' }));
+  await waitFor(() => expect(p.onChanged).toHaveBeenCalled());
+  p.unmount();
+  setup(PARTNER, { canEdit: false });
+  await waitFor(() => expect(fact('Domains').textContent).toMatch(/zzharbor\.example/));
+  expect(within(fact('Domains')).queryByRole('button')).toBeNull();
 });
 
 test('Owner: one click = the listbox in the Popover (members with their dot + Unassigned, no Viewer); a pick saves at once, closes and offers Undo', async () => {

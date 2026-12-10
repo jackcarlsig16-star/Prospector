@@ -16,7 +16,7 @@ import './cardCss';
 //   decide   Make client (employers) / Add as employer + mark contacted (targets) / Add to pipeline (no record) · More ▾
 // N / T / C / E are shortcuts for those buttons (there is no bare R); they listen on the window element only, never
 // while focus is in a field or a popover / modal is open, never with a modifier. More ▾ is one Popover: the free
-// items, a hairline, the destructive ones (A7, by record); Jump to stage swaps More's rows for the stage list in
+// items, a hairline, the destructive ones (A7, by record; Log call leads an employer's, Log touch a partner's); Jump to stage swaps More's rows for the stage list in
 // place (A8) and every pick goes to the window's one stage write. Website is a one-line Popover; everything with
 // more than one field opens a guarded Modal owned by the window (onModal). To-do opens the Quick capture modal with
 // the company filled in. A row with no record (visitor / Apollo-only) copies a prompt instead of drafting: its
@@ -122,6 +122,8 @@ export default function CompanyActions({ businessId, row, record = null, source 
   const src = source ? sourceText(source).text : null;
   const jumpable = (type === 'employer' || type === 'partner') && stageOptions({ ...row, stage: current }).length > 1;
   const free = [
+    type === 'employer' && { id: 'call', label: 'Log call', sub: 'a call touch', onPick: () => reach('call', markContacted, { touchType: 'call' }) },
+    type === 'partner' && { id: 'touch', label: 'Log touch', sub: 'email · call · meeting ▸', onPick: () => onModal('touch') },
     type === 'partner' && { id: 'referral', label: 'Add referred company', sub: 'a target ▸', onPick: () => onModal('referral') },
     type === 'partner' && { id: 'referred-client', label: 'Add referred client', sub: 'a client ▸', onPick: () => onModal('client', { preset: { source_kind: 'partner_referral', source_partner_id: row.id } }) },
     type === 'partner' && { id: 'book', label: 'Book check-in', sub: 'next step + to-do', onPick: () => reach('book', bookMeeting) },

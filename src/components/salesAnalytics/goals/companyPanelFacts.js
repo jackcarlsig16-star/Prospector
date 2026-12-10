@@ -15,7 +15,7 @@ import { VIA_WORD } from '../../../constants/verticals';
 // step - Stage is not a fact (the journey is the stage); only an Apollo-only row, which has no journey, keeps "In sequence".
 export const md = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—');
 
-const TOUCH_WORD = { email: 'Email', call: 'Call', linkedin: 'LinkedIn', meeting: 'Meeting', note: 'Note', stage: 'Stage moved', todo: 'To-do done', contacted: 'Marked contacted' };
+const TOUCH_WORD = { email: 'Email', call: 'Call', linkedin: 'LinkedIn', meeting: 'Meeting', note: 'Note', todo: 'To-do done', contacted: 'Marked contacted' };
 const SIGNAL_WORD = { open: 'opened', click: 'clicked', reply: 'replied', visit: 'viewed pages' };
 
 // FIX touch-truth T2 - the Touches fact from the record's `touches` (the server's one reader): "33 · last Nov 9 · Email
@@ -169,13 +169,13 @@ export const filterPeople = (people, q) => {
 
 // The colour word for a Signals & visits row (never colour alone: the text says it too).
 export const TIMELINE_KIND = { replied: ['Replied', 'good'], clicked: ['Clicked', 'warn'], opened: ['Opened', 'link'], visited: ['Page view', 'warn'], signal: ['Signal', 'accent'] };
-// The Signals rows' text in the glossary's words (Dec 9): the stored line "Visited · 3 in 7 days · /path" reads "3 page views in 7 days · /path".
+// The Signals rows' text in the glossary's words (Dec 9): the server's line "Visited · 3 page views · /path" reads "3 page views · /path".
 // Apollo's "unique visitors" figure is its page-view count (PAGE_VIEWS_APOLLO_HEAD), so it reads as page views too.
 export const glossaryText = s => String(s ?? '')
   .replace(/(\d[\d,]*) (?:site )?visits?\b/gi, (m, n) => `${n} page view${n === '1' ? '' : 's'}`)
   .replace(/(\d[\d,]*) unique visitors? \(Apollo\)/gi, '$1 page views (Apollo)')
   .replace(/\bvisited\b/gi, 'viewed pages');
-export const signalText = t => glossaryText(t.kind === 'visited' ? String(t.text || '').replace(/^Visited(?: · )?/, '').replace(/^(\d[\d,]*) in 7 days/, (m, n) => `${n} page view${n === '1' ? '' : 's'} in 7 days`) : t.text);
+export const signalText = t => glossaryText(t.kind === 'visited' ? String(t.text || '').replace(/^Visited(?: · )?/, '') : t.text);
 
 export const bandText = interest => {
   if (!interest?.strongest) return '';

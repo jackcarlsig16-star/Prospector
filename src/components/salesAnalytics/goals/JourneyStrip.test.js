@@ -88,13 +88,14 @@ test('A13: a Journey click asks once with the confirm card; Cancel writes nothin
   fireEvent.click(screen.getByRole('button', { name: 'Move Zz Elm to Replied' }));
   const card = screen.getByRole('dialog', { name: 'Move Zz Elm to Replied?' });
   expect(card.dataset.stageCard).toBe('confirm');
-  expect(card.textContent).toMatch(/Contacted → Replied, dated today\. You can undo it for 2 minutes\./);
+  expect(card.textContent).toMatch(/Contacted → Replied.*dated today.*You can undo it for 2 minutes\./);
+  expect(within(card).getAllByRole('button').map(b => b.textContent)).toEqual(['Confirm ↵', 'Cancel esc']);
   expect(goalsApi.advanceStage).not.toHaveBeenCalled();
-  fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(card).getByRole('button', { name: /^Cancel/ }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(goalsApi.advanceStage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Move Zz Elm to Replied' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Move to Replied' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'employer', 'o1', 'contacted', 'responded', false));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(p.onPatch).toHaveBeenCalledWith(expect.objectContaining({ stage: 'responded' }));
@@ -111,14 +112,14 @@ test('A14: a stale screen (409) swaps the card for the stale one - who moved it 
   goalsApi.companyDetail.mockResolvedValue({ record: { stage: 'meeting' }, stage_history: [{ stage: 'contacted', at: '2026-10-24T19:00:00Z' }, { stage: 'meeting', at: '2026-11-03T19:00:00Z', by: 'Cyrus Test' }] });
   const p = wired(EMP);
   fireEvent.click(screen.getByRole('button', { name: 'Move Zz Elm to Replied' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Move to Replied' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
   const card = await screen.findByRole('dialog', { name: 'Zz Elm changed while this was open' });
   expect(card.dataset.stageCard).toBe('stale');
   expect(card.textContent).toMatch(/Cyrus moved it to Meeting on Nov 3\. Nothing was written\./);
-  expect(within(card).getAllByRole('button').map(b => b.textContent).filter(t => t !== '✕')).toEqual(['Reload the card']);
+  expect(within(card).getAllByRole('button').map(b => b.textContent)).toEqual(['Reload the card ↵']);
   expect(p.onPatch).not.toHaveBeenCalled();
   expect(p.onToast).not.toHaveBeenCalled();
-  fireEvent.click(within(card).getByRole('button', { name: 'Reload the card' }));
+  fireEvent.click(within(card).getByRole('button', { name: /^Reload the card/ }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(p.onChanged).toHaveBeenCalledTimes(1);
 });
@@ -128,10 +129,10 @@ test('More › Jump to stage uses the same card and route: a stage behind says "
   const p = wired(EMP, 'contacted', { jump: 'target' });
   fireEvent.click(screen.getByRole('button', { name: 'jump' }));
   const card = screen.getByRole('dialog', { name: 'Move Zz Elm back to Target?' });
-  fireEvent.click(within(card).getByRole('button', { name: 'Move to Target' }));
+  fireEvent.click(within(card).getByRole('button', { name: /^Confirm/ }));
   expect(await within(card).findByRole('alert')).toHaveTextContent('target is not ahead of contacted');
   expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'employer', 'o1', 'contacted', 'target', true);
-  fireEvent.click(within(card).getByRole('button', { name: 'Move to Target' }));
+  fireEvent.click(within(card).getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(p.onToast).toHaveBeenCalledWith(expect.objectContaining({ text: 'Zz Elm: Target.' })));
 });
 
@@ -141,7 +142,7 @@ test('a partner moves on the same route (its own steps, no Researched node) and 
   const p = wired(PARTNER);
   expect(document.querySelector('[data-node="researched"]')).toBeNull();
   fireEvent.click(within(screen.getByRole('group', { name: 'Journey' })).getByRole('button'));
-  fireEvent.click(screen.getByRole('button', { name: /^Move to / }));
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'partner', 'p1', 'replied', 'meeting_set', false));
   await waitFor(() => expect(p.onToast).toHaveBeenCalled());
   await p.onToast.mock.calls[0][0].undo();

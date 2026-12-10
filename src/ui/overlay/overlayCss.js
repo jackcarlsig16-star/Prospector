@@ -27,6 +27,22 @@ const CSS = `
 .ov-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:${OVERLAY_Z.toast};display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;background:${KIT2.raise};border:1px solid ${KIT2.line};border-radius:${KIT2.radius.box}px;color:${KIT2.text};font:14px ${SANS};box-shadow:0 14px 36px rgba(0,0,0,.5)}
 .ov-toast--bad{border-color:#FF6B6B}
 .ov-toast--phone{bottom:76px}
+.ov-modal--bare{background:transparent;border:0;box-shadow:none}
+.ov-modal--bare .ov-body{padding:0;overflow:visible}
+.ov-modal--bare .ov-confirm{background:color-mix(in srgb,var(--ui-accent,${KIT2.accent}) 6%,${KIT2.track});box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.ov-confirm{border:1px solid var(--ui-accent,${KIT2.accent});border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--ui-accent,${KIT2.accent}) 6%,transparent);min-width:0;font-family:${SANS}}
+.ov-confirm__title{font-size:13px;color:var(--ui-text,${KIT2.text})}
+.ov-confirm ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ov-confirm li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:5px 0;border-top:1px solid color-mix(in srgb,var(--ui-border,${KIT2.line}) 25%,transparent);font-size:12.5px;color:var(--ui-text,${KIT2.text});min-width:0}
+.ov-confirm li small{color:var(--ui-muted,${KIT2.muted})}
+.ov-confirm li.is-skipped{color:var(--ui-muted,${KIT2.muted})}
+.ov-confirm__note{flex-basis:100%;font-size:11px}
+.ov-confirm__foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ov-cbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:8px;border:1px solid color-mix(in srgb,var(--ui-border,${KIT2.line}) 45%,transparent);background:var(--ui-surface2,${KIT2.raise});color:var(--ui-text,${KIT2.text});font:500 13px ${SANS};cursor:pointer;white-space:nowrap}
+.ov-cbtn:disabled{opacity:.5;cursor:default}
+.ov-cbtn:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:2px}
+.ov-cbtn--accent{background:var(--ui-accent,${KIT2.accent});border-color:var(--ui-accent,${KIT2.accent});color:#12161B;font-weight:600}
+.ov-cbtn kbd{font:inherit;font-size:10px;margin-left:4px;color:inherit;border:1px solid currentColor;border-radius:4px;padding:0 4px}
 .ov-link{all:unset;cursor:pointer;color:${KIT2.link};font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .ov-link:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:2px}
 @media print{.ov-fixture,.ov-modal,.ov-pop,.ov-toast,.ov-scrim{display:none !important}}

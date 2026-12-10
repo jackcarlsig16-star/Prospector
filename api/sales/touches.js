@@ -12,25 +12,25 @@ import { compareStages } from './pipelineStages.js';
 // company with no record (its Apollo emails only, by the join's name rule).
 // OURS (count, last): every Apollo email (sales_email_delivered through funnelMath's K3 join, plus the engaged-only
 // sales_email_messages rows that predate that table), Outlook mail we sent to an employer's / target's domain (a
-// partner's Outlook mail already lands as its touch events), a partner's touch / note / status events,
+// partner's Outlook mail already lands as its touch events), a partner's touch / note events,
 // done to-dos, call notes tied to the record (a to-do made from the call, or the target the call created),
 // people marked contacted / booked.
 // THEIRS (kinds.open / click / reply, last_signal): human opens and clicks, replies, site visits. Never summed with ours.
 // `by` is a member's user id (callers turn it into a first name); `what` is a source word, never free text - a to-do's
 // text can name a person. No address leaves this file: a sending mailbox is read only to find its owner's user id.
-export const OUR_KINDS = ['email', 'call', 'meeting', 'linkedin', 'note', 'todo', 'stage', 'contacted'];
+export const OUR_KINDS = ['email', 'call', 'meeting', 'linkedin', 'note', 'todo', 'contacted'];
 export const THEIR_KINDS = ['open', 'click', 'reply'];
-// The kinds that reach the other side (audience-funnel-v1 Q2): a done to-do, a note or a stage move is not a touch to them.
+// The kinds that reach the other side (audience-funnel-v1 Q2): a done to-do or a note is not a touch to them.
 export const OUTREACH_KINDS = ['email', 'call', 'meeting', 'linkedin'];
 export const MEETING_SOURCES = ['calendar', 'logged', 'stage'];
 export const MEETING_SOURCE_WORD = { calendar: 'calendar meeting', logged: 'logged meeting', stage: 'stage at meeting or later' };
 export const RECORD_TYPES = ['partner', 'employer', 'target'];
 const REACHED = ['contacted', 'booked'];
 // The words every reader prints for a kind (the email, the window, the scores' channel, Scout).
-export const TOUCH_KIND_WORD = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'LinkedIn', note: 'note', todo: 'to-do', stage: 'stage moved', contacted: 'marked contacted' };
-export const TOUCHES_LEGEND = "Touches count our emails (Apollo), calls, notes, to-dos and a partner's status moves; an employer's stage move is not a touch; opens and visits are theirs.";
+export const TOUCH_KIND_WORD = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'LinkedIn', note: 'note', todo: 'to-do', contacted: 'marked contacted' };
+export const TOUCHES_LEGEND = "Touches count our emails (Apollo), calls, notes and to-dos; a stage or status move is not a touch; opens and visits are theirs.";
 const PARTNER_KIND = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'linkedin', event: 'note', other: 'note' };
-// A stage move or a status written in the same request as a to-do is that to-do, not a second touch.
+// A person marked contacted in the same request as a to-do is that to-do, not a second touch.
 const SAME_ACT_MS = 10e3;
 const CHUNK = 100;
 const keyOfRecord = r => (RECORD_TYPES.includes(r?.type) && r.id ? `${r.type}:${r.id}` : r?.name ? `name:${normName(r.name)}` : null);
@@ -143,19 +143,24 @@ export function touchIndex(rows) {
     }
   }
 
+  const statusDays = new Map();
   for (const e of partnerEvents) {
     const key = `partner:${e.goal_id}`;
     // A touch the Apollo hook wrote for a send the delivered rows already count.
     if (e.event === 'touch' && e.meta?.apollo_key && apolloKeys.has(key)) continue;
-    ours(key, e.at, e.event === 'touch' ? PARTNER_KIND[e.touch_type] || 'note' : e.event === 'note' ? 'note' : 'stage', e.by_user);
+    // A stage or status move is not a touch, for a partner or an employer (Dec 9 / Dec 10 rulings): a partner's
+    // status event only explains its last_touch_at stamp below, and sales_opportunity_events is never read here.
+    if (e.event === 'status') { statusDays.set(key, [...(statusDays.get(key) || []), String(e.at).slice(0, 10)]); continue; }
+    ours(key, e.at, e.event === 'touch' ? PARTNER_KIND[e.touch_type] || 'note' : 'note', e.by_user);
   }
   // A partner stamped by the sheet import (or by hand before events existed) has a last touch and no event for it.
+  // A stamp a status move wrote is that move, not a logged touch.
   for (const g of partners) {
     if (!g.last_touch_at) continue;
-    const day = String(g.last_touch_at).slice(0, 10);
-    if (!(by.get(`partner:${g.id}`)?.ours || []).some(t => String(t.at).slice(0, 10) >= day)) ours(`partner:${g.id}`, g.last_touch_at, 'note', null, 'logged');
+    const key = `partner:${g.id}`, day = String(g.last_touch_at).slice(0, 10);
+    const days = [...(by.get(key)?.ours || []).map(t => String(t.at).slice(0, 10)), ...(statusDays.get(key) || [])];
+    if (!days.some(d => d >= day)) ours(key, g.last_touch_at, 'note', null, 'logged');
   }
-  // An employer's stage move is not a touch (Jack, Dec 9): the sales_opportunity_events log is never counted here.
   const noteById = new Map(notes.map(n => [n.id, n]));
   const called = new Set();
   const call = (key, noteId) => {
@@ -182,7 +187,7 @@ export function summarize(entry) {
   const kinds = EMPTY_KINDS();
   if (!entry) return { count: 0, last: null, kinds, last_signal: null };
   const todoTimes = entry.ours.filter(t => t.kind === 'todo').map(t => Date.parse(t.at));
-  const mine = entry.ours.filter(t => !(['stage', 'contacted'].includes(t.kind) && todoTimes.some(ms => Math.abs(ms - Date.parse(t.at)) <= SAME_ACT_MS)));
+  const mine = entry.ours.filter(t => !(t.kind === 'contacted' && todoTimes.some(ms => Math.abs(ms - Date.parse(t.at)) <= SAME_ACT_MS)));
   for (const t of mine) kinds[t.kind]++;
   for (const t of entry.theirs) if (t.kind in kinds) kinds[t.kind]++;
   return { count: mine.length, last: latest(mine), kinds, last_signal: latest(entry.theirs) };

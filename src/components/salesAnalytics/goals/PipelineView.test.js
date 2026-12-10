@@ -541,7 +541,7 @@ test('stage: the Journey\'s next node asks with the confirm card, writes through
   expect(within(strip).getAllByRole('button')).toHaveLength(1);
   fireEvent.click(within(strip).getByRole('button', { name: 'Move OneDigital to Researching' }));
   expect(goalsApi.advanceStage).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital to Researching?' })).getByRole('button', { name: 'Move to Researching' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital to Researching?' })).getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'partner', 'OneDigital', 'not_started', 'researching', false));
   expect(goalsApi.partnerSignal).not.toHaveBeenCalled();
   await waitFor(() => expect(panel.getByRole('group', { name: 'Journey' }).querySelector('[data-node="researching"][data-state="now"]')).toBeTruthy());
@@ -554,7 +554,7 @@ test('stage: the Journey\'s next node asks with the confirm card, writes through
   expect(document.querySelector('[data-jump="researching"]')).toBeDisabled();
   fireEvent.click(document.querySelector('[data-jump="not_started"]'));
   expect(window.confirm).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital back to Not started?' })).getByRole('button', { name: 'Move to Not started' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move OneDigital back to Not started?' })).getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenLastCalledWith('b1', 'partner', 'OneDigital', 'researching', 'not_started', true));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move OneDigital back to Not started?' })).toBeNull());
   fireEvent.click(screen.getByTestId('side-panel-backdrop'));
@@ -575,12 +575,12 @@ test('employer at Target: the Journey\'s one control is the next node (Contacted
   expect(strip.getAllByRole('button')).toHaveLength(1);
   expect(panel.queryByRole('button', { name: /^Next:|Mark contacted|^Fit/ })).toBeNull();
   fireEvent.click(strip.getByRole('button', { name: 'Move Solidcore to Contacted' }));
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Contacted?' })).getByRole('button', { name: 'Move to Contacted' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Contacted?' })).getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenCalledWith('b1', 'employer', 'Solidcore', 'target', 'contacted', false));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Solidcore to Contacted?' })).toBeNull());
   openMore(panel, 'jump');
   fireEvent.click(document.querySelector('[data-jump="meeting"]'));
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Meeting?' })).getByRole('button', { name: 'Move to Meeting' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Move Solidcore to Meeting?' })).getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => expect(goalsApi.advanceStage).toHaveBeenLastCalledWith('b1', 'employer', 'Solidcore', 'target', 'meeting', false));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Solidcore to Meeting?' })).toBeNull());
   expect(updateOpportunity).not.toHaveBeenCalled();

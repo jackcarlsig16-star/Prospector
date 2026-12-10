@@ -22,8 +22,8 @@ const seed = () => fakeSupabase({
   sales_targets: [{ id: ID.target, business_id: B, name: 'Zeta Labs', kind: 'employer', status: 'proposed', owner_team: null, evidence: 'Opened an office', research_notes: null, channel: 'scout' }],
   sales_sequenced_accounts: [{ business_id: B, account_id: 'acc-1', name: 'Fresh Co', first_sequenced_at: '2026-10-07T15:00:00Z', sequence_id: 'seq-1', employees: 400 }],
   web_visits: [
-    { id: randomUUID(), business_id: B, company_key: 'acme widgets', company_name: 'Acme Widgets', domain: 'acme.example', pulled_on: '2026-10-20', last_visit: '2026-10-20', visits_7d: 6, top_paths: ['/pricing', '/employers'], priority: 'P1', priority_rule: 'US 500+', matched_type: null, matched_id: null },
-    { id: randomUUID(), business_id: B, company_key: 'acme widgets', company_name: 'Acme Widgets', pulled_on: '2026-10-19', last_visit: '2026-10-19', visits_7d: 4, top_paths: [], priority: 'P2', matched_type: null, matched_id: null },
+    { id: randomUUID(), business_id: B, company_key: 'acme widgets', company_name: 'Acme Widgets', domain: 'acme.example', pulled_on: '2026-10-20', last_visit: '2026-10-20', visits_7d: 6, unique_visitors_7d: 9, top_paths: ['/pricing', '/employers'], priority: 'P1', priority_rule: 'US 500+', matched_type: null, matched_id: null },
+    { id: randomUUID(), business_id: B, company_key: 'acme widgets', company_name: 'Acme Widgets', pulled_on: '2026-10-19', last_visit: '2026-10-19', visits_7d: 4, unique_visitors_7d: 4, top_paths: [], priority: 'P2', matched_type: null, matched_id: null },
     { id: randomUUID(), business_id: B, company_key: 'gallagher', company_name: 'Gallagher', pulled_on: '2026-10-20', last_visit: '2026-10-20', visits_7d: 2, top_paths: ['/partners'], priority: 'P1', matched_type: 'partner', matched_id: ID.partner },
   ],
   sales_signals: [{ id: randomUUID(), business_id: B, source: 'scout', company_key: 'acme widgets', company_name: 'Acme Widgets', kind: 'employer', signal: 'Hiring 40 in Chicago', why_now: 'Growth', status: 'new', signal_week: '2026-10-19', created_at: '2026-10-19T00:00:00Z' }],
@@ -227,7 +227,7 @@ test('interest: strongest first (reply > click > 2+ human opens > visits), bot o
   assert.deepEqual(p.interest.items.map(i => [i.kind, i.person?.name ?? null, i.text]), [['click', 'Pat Lee', 'Pat Lee clicked Step 1'], ['visit', null, '2 site visits this week · /partners']]);
   assert.equal(p.interest.newest_id, p.visits[0].id); assert.equal(p.interest.show, true); assert.equal(p.interest.dismissed, false);
   assert.deepEqual(p.timeline.map(x => [x.kind, x.at.slice(0, 10), x.text]), [
-    ['visited', '2026-10-20', 'Visited · 2 in 7 days · /partners'],
+    ['visited', '2026-10-20', 'Visited · 2 page views in the 7 days before · /partners'],
     ['clicked', '2026-10-19', 'Pat Lee clicked Step 1'],
     ['opened', '2026-10-19', 'Pat Lee opened Step 1'],
   ]);
@@ -237,6 +237,10 @@ test('interest: strongest first (reply > click > 2+ human opens > visits), bot o
   const v = (await companyDetail(sb, { businessId: B, type: 'visitor', id: 'acme widgets', now: NOW })).body;
   assert.deepEqual(v.interest.items.map(i => i.kind), ['visit']);
   assert.deepEqual(v.timeline.map(x => x.kind), ['visited', 'visited', 'signal']);
+  // D-A: a row prints what its pull added (the total's step from the pull before), never the rolling 7-day count again
+  assert.deepEqual(v.timeline.filter(x => x.kind === 'visited').map(x => [x.count, x.text]), [[5, 'Visited · 5 page views · /pricing, /employers'], [4, 'Visited · 4 page views in the 7 days before']]);
+  sb.db.web_visits.find(r => r.company_key === 'acme widgets' && r.pulled_on === '2026-10-20').unique_visitors_7d = 4;
+  assert.deepEqual((await companyDetail(sb, { businessId: B, type: 'visitor', id: 'acme widgets', now: NOW })).body.timeline.map(x => x.kind), ['visited', 'signal'], 'a pull that added nothing is no row');
   for (const body of [p, e, v]) assert.equal(JSON.stringify(body).includes('@'), false);
   // 15 days on, the click is outside the window: no band.
   const later = (await companyDetail(sb, { businessId: B, type: 'partner', id: ID.partner, now: new Date('2026-11-05T20:00:00Z') })).body;

@@ -5,6 +5,7 @@ import { WORKFLOW_STEPS, PIPELINE_STATUSES, TOUCH_STATUSES, stepOf } from '../..
 import { boardStage } from '../../../constants/pipelineBoard';
 import { stageOptions } from './companyPanelModel';
 import Modal from '../../../ui/overlay/Modal';
+import ConfirmCard from '../../../ui/overlay/ConfirmCard';
 import { K2Button, K2Pill } from '../../../ui/kit2';
 import { KIT2 } from '../../../ui/tokens';
 import './cardCss';
@@ -13,7 +14,7 @@ import './cardCss';
 // Target → Researched → Contacted → Replied → Meeting → Pilot → Verbal → Client (Researched is a research_runs fact,
 // Client the client status; Contract has no node - a record at Contract sits on Verbal with "contract" under it);
 // partners walk their own workflow steps. Done = green with its date, now = white, and only the NEXT node is a
-// control: dashed, "click to move". A click asks once with the confirm card, then writes through the one stage route
+// control: dashed, "click to move". A click asks once with THE confirm card (src/ui/overlay/ConfirmCard), then writes through the one stage route
 // with expect (goals/company/:type/:id/advance) and says so in the Toast, Undo 2 minutes. A stale screen (409) shows
 // the same card with one button - nothing was written. Researched and Client are never triggers (Research and Make
 // client are the buttons); a target's next node opens Add to pipeline; a side lane (Lost · Nurture · On hold · Paused)
@@ -105,19 +106,22 @@ export function useStageMove({ businessId, row, stage, onPatch, onChanged, onToa
   if (ask?.stale) {
     const s = ask.stale;
     card = (
-      <Modal label={`${row.name} changed while this was open`} width={460} onClose={() => { close(); onChanged(); }} data-stage-card="stale"
-        footer={<K2Button shape="round" onClick={() => { close(); onChanged(); }}>Reload the card</K2Button>}>
-        <p style={{ margin: 0, color: KIT2.body, lineHeight: 1.5 }}><span aria-hidden="true" style={{ color: KIT2.gap }}>● </span>
-          {s.stage ? `${s.by ? String(s.by).split(' ')[0] : 'Someone'} moved it to ${stageWord(type, s.stage)}${s.at ? ` on ${md(s.at)}` : ''}.` : 'It moved.'} Nothing was written.</p>
+      <Modal bare label={`${row.name} changed while this was open`} width={460} onClose={() => { close(); onChanged(); }} data-stage-card="stale">
+        <ConfirmCard title={`${row.name} changed while this was open`} confirm="Reload the card" onConfirm={() => { close(); onChanged(); }}>
+          <p style={{ margin: 0, fontSize: 13, color: KIT2.body, lineHeight: 1.5 }}><span aria-hidden="true" style={{ color: KIT2.gap }}>● </span>
+            {s.stage ? `${s.by ? String(s.by).split(' ')[0] : 'Someone'} moved it to ${stageWord(type, s.stage)}${s.at ? ` on ${md(s.at)}` : ''}.` : 'It moved.'} Nothing was written.</p>
+        </ConfirmCard>
       </Modal>
     );
   } else if (ask) {
     const to = stageWord(type, ask.to), from = stageWord(type, stage);
     card = (
-      <Modal label={`Move ${row.name} ${ask.back ? 'back ' : ''}to ${to}?`} width={460} onClose={close} data-stage-card="confirm"
-        footer={<><K2Button onClick={close} disabled={busy}>Cancel</K2Button><K2Button shape="round" onClick={move} disabled={busy} data-stage-confirm>{busy ? 'Moving…' : `Move to ${to}`}</K2Button></>}>
-        <p style={{ margin: 0, color: KIT2.body, lineHeight: 1.5 }}>{from} → {to}, dated today. You can undo it for 2 minutes.</p>
-        {error && <p className="cw-err" role="alert" style={{ margin: '10px 0 0' }}>{error}</p>}
+      <Modal bare label={`Move ${row.name} ${ask.back ? 'back ' : ''}to ${to}?`} width={460} onClose={close} data-stage-card="confirm">
+        <ConfirmCard title={`Move ${row.name} ${ask.back ? 'back ' : ''}to ${to}?`} busy={busy} confirm={busy ? 'Moving…' : 'Confirm'} onConfirm={move} onCancel={close} confirmProps={{ 'data-stage-confirm': true }}
+          rows={[{ key: 'stage', title: 'Stage', from, to, note: 'dated today' }]}
+          note={<span style={{ fontSize: 12, color: KIT2.muted }}>You can undo it for 2 minutes.</span>}>
+          {error && <p className="cw-err" role="alert" style={{ margin: 0 }}>{error}</p>}
+        </ConfirmCard>
       </Modal>
     );
   }

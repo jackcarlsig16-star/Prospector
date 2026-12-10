@@ -119,6 +119,22 @@ test('a partner: the hook-written Apollo touch is not a second email; an import 
   assert.equal(g2.last.what, 'logged');
 });
 
+test('a partner status move is not a touch, and the stamp it wrote is not a logged touch', async () => {
+  const data = seed();
+  data.sales_goals.push(row({ id: 'g3', name: 'Moved Partner', goal_type: 'partnership', last_touch_at: '2026-11-20T18:00:00Z' }));
+  data.sales_partner_events.push(row({ id: 'pe9', goal_id: 'g3', event: 'status', at: '2026-11-20T18:00:00Z', touch_type: null, by_user: U1, meta: {} }));
+  data.sales_partner_events.push(row({ id: 'pe10', goal_id: 'g1', event: 'status', at: '2026-11-21T18:00:00Z', touch_type: null, by_user: U1, meta: {} }));
+  const sb = fakeSupabase(data);
+  const g3 = await touchesFor(sb, B, { type: 'partner', id: 'g3' });
+  assert.equal(g3.count, 0);
+  assert.equal(g3.last, null);
+  assert.equal(g3.kinds.stage, undefined);
+  const g1 = await touchesFor(sb, B, { type: 'partner', id: 'g1' });
+  assert.equal(g1.count, 2, 'the email and the call, not the move');
+  assert.equal(g1.last.kind, 'call');
+  assert.equal((await touchesFor(sb, B, [{ type: 'partner', id: 'g3' }]))[0].count, 0);
+});
+
 test('a target made from a call has that call; nothing else is invented', async () => {
   const t = await touchesFor(fakeSupabase(seed()), B, { type: 'target', id: 't2' });
   assert.equal(t.count, 1);

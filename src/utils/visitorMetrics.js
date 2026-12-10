@@ -136,6 +136,19 @@ export const pageViewsThisWeek = n => (Number(n) > 0 ? `${pageViews(n)} this wee
 export const PAGE_VIEWS_TOTAL_COL = 'unique_visitors_7d';
 export const pageViewsSinceStart = row => Number(row?.[PAGE_VIEWS_TOTAL_COL] ?? 0);
 export const pageViewsIn7d = n => `${num(n)} in 7 d`;
+// One company's pull rows -> what each pull added, newest first: [{ row, views, span, since }]. views = the step in
+// the all-time total from the pull before it (span 'day' when that pull was the day before, else 'days' since it).
+// The oldest row given has no pull before it, so it carries its own 7-day figure (span 'week'). The rolling 7-day
+// count is never differenced: it also drops the day that left the window.
+export function pullPageViews(rows) {
+  const list = newestFirst(rows);
+  return list.map((row, i) => {
+    const prev = list[i + 1];
+    if (!prev) return { row, views: row.visits_7d == null ? null : Number(row.visits_7d), span: 'week', since: null };
+    return { row, views: Math.max(0, pageViewsSinceStart(row) - pageViewsSinceStart(prev)), span: at(row.pulled_on) - at(prev.pulled_on) <= DAY ? 'day' : 'days', since: prev.pulled_on };
+  });
+}
+export const pullPageViewsWord = p => (p.span === 'day' ? pageViews(p.views) : p.span === 'days' ? `${pageViews(p.views)} since ${mdWord(p.since)}` : `${pageViews(p.views)} in the 7 days before`);
 // People heat's company line: the week's page views beside the people identified there in the same window.
 export const pageViewsAndIdentified = (views, people) => `page views ${num(views)} · identified people ${num(people)}`;
 // The Brief line a draft may cite (companyBrief) and the lint's reader of it (composeLint) - one shape.

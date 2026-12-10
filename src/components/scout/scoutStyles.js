@@ -172,13 +172,6 @@ const SCOUT_CSS = `
 .scout-link:hover { text-decoration:underline; }
 .scout-link:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px; border-radius:3px; }
 .scout-owner { display:inline-flex; align-items:center; gap:6px; }
-.scout-confirm { border:1px solid var(--ui-accent); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; background:color-mix(in srgb, var(--ui-accent) 6%, transparent); min-width:0; }
-.scout-confirm__title { font-size:13px; color:var(--ui-text); }
-.scout-confirm ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
-.scout-confirm li { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px; padding:5px 0; border-top:1px solid ${edge(25)}; font-size:12.5px; color:var(--ui-text); min-width:0; }
-.scout-confirm li small { color:var(--ui-muted); }
-.scout-confirm li.is-skipped { color:var(--ui-muted); }
-.scout-confirm__note { flex-basis:100%; font-size:11px; }
 .scout-confirm__foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .scout-warn { font-size:12px; color:#F2B544; }
 .scout-act { display:flex; flex-direction:column; gap:6px; font-size:12.5px; min-width:0; }
@@ -207,6 +200,7 @@ const SCOUT_CSS = `
 .scout-actline { font-size:12px; color:var(--ui-muted); }
 .scout-sheet .scout-undo { min-height:36px; }
 .scout-sheet .scout-confirm__foot .scout-btn { min-height:36px; }
+.scout-sheet .ov-cbtn { min-height:36px; }
 /* app-shell-v2 W1 / W2 - the Scout window (a right drawer, a full sheet on a phone) and the Scout page: the thread laid
    out in place. No neon edge here: in the shell, neon is the focused field's only. */
 .scout-win { position:fixed; top:${HEADER_H}px; right:0; bottom:0; z-index:4002; width:640px; max-width:100vw; box-sizing:border-box; display:flex; flex-direction:column; background:var(--ui-ground); color:var(--ui-text); border-left:1px solid ${edge(70)}; box-shadow:-12px 0 32px rgba(0,0,0,.35); font-family:'Geist', ui-sans-serif, system-ui, sans-serif; }

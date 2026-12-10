@@ -29,7 +29,7 @@ import { recordCalls } from './callLinks.js';
 import { splitSnoozed } from './snoozed.js';
 import { starOf } from './pinState.js';
 import { isSnoozed as todoSnoozed } from '../../src/constants/todoSnooze.js';
-import { pageViews7d } from '../../src/utils/visitorMetrics.js';
+import { pageViews7d, pullPageViews, pullPageViewsWord, PAGE_VIEWS_TOTAL_COL } from '../../src/utils/visitorMetrics.js';
 
 // sales-ia-v2 P4 - one side panel for every Pipeline row type. GET
 // goals/company?type=&id= returns the body sections (to-dos, waiting on them,
@@ -103,9 +103,9 @@ export function verticalFact(type, r, extra = {}) {
 
 async function loadRecord(supabase, businessId, type, id) {
   if (type === 'partner') {
-    const g = must(await supabase.from('sales_goals').select(`id, name, pipeline_status, category, tier, pinned_until, pin_reason, owner_user_id, owner_team, co_owner_name, no_double_touch, next_step, next_meeting_at, last_touch_at, channel, priority, priority_set_by, priority_set_at, notes, record_id, ${VERTICAL_COLS}, ${SIZE_COLS}, ${REACH_COLS}`)
+    const g = must(await supabase.from('sales_goals').select(`id, name, pipeline_status, category, tier, pinned_until, pin_reason, owner_user_id, owner_team, co_owner_name, no_double_touch, next_step, next_meeting_at, last_touch_at, channel, priority, priority_set_by, priority_set_at, notes, record_id, angle, do_not_say, sequence_to_use, ${VERTICAL_COLS}, ${SIZE_COLS}, ${REACH_COLS}`)
       .eq('business_id', businessId).eq('id', id).eq('goal_type', 'partnership').maybeSingle());
-    return g && { type, id: g.id, name: g.name, stage: g.pipeline_status || 'not_started', category: g.category, tier: g.tier, ...starOf(g), owner_user_id: g.owner_user_id, owner_team: g.owner_team, co_owner_name: g.co_owner_name, no_double_touch: !!g.no_double_touch, next_step: g.next_step, next_step_due: g.next_meeting_at, last_touch_at: g.last_touch_at, channel: g.channel, priority: g.priority, priority_set_by: g.priority_set_by, priority_set_at: g.priority_set_at, record_id: g.record_id, notes: g.notes, vertical: verticalFact(type, g, { category: g.category }), ...pick(g, SIZE_COLS), ...pick(g, REACH_COLS) };
+    return g && { type, id: g.id, name: g.name, stage: g.pipeline_status || 'not_started', category: g.category, sheet: { angle: cleanText(g.angle, 600) || null, do_not_say: cleanText(g.do_not_say, 600) || null, sequence_to_use: cleanText(g.sequence_to_use, 200) || null }, tier: g.tier, ...starOf(g), owner_user_id: g.owner_user_id, owner_team: g.owner_team, co_owner_name: g.co_owner_name, no_double_touch: !!g.no_double_touch, next_step: g.next_step, next_step_due: g.next_meeting_at, last_touch_at: g.last_touch_at, channel: g.channel, priority: g.priority, priority_set_by: g.priority_set_by, priority_set_at: g.priority_set_at, record_id: g.record_id, notes: g.notes, vertical: verticalFact(type, g, { category: g.category }), ...pick(g, SIZE_COLS), ...pick(g, REACH_COLS) };
   }
   if (type === 'employer') {
     const o = must(await supabase.from('sales_opportunities').select(`id, organization, stage, org_type, owner_user_id, owner_team, co_owner_name, tier, pinned_until, pin_reason, next_action, next_action_date, channel, priority, priority_set_by, priority_set_at, notes, decision_makers, champion, covered_lives, record_id, apollo_account_id, expected_close, expected_launch, cohort, ${VERTICAL_COLS}, ${CLIENT_COLS.join(', ')}, ${SIZE_COLS}`)
@@ -127,14 +127,16 @@ async function loadRecord(supabase, businessId, type, id) {
   return v[0] && { type, id: v[0].company_key, name: v[0].company_name, stage: 'visited', channel: 'website_visit', domain: v[0].domain };
 }
 
-const VISIT_COLS = 'id, company_key, pulled_on, first_visit, last_visit, visits_7d, top_paths, priority, priority_rule, noise_reason, matched_type, matched_id';
-const visitOut = (v, o) => { const e = effectiveVisit(v, o); return { id: v.id, pulled_on: v.pulled_on, first_visit: v.first_visit, last_visit: v.last_visit, visits_7d: v.visits_7d, top_paths: (Array.isArray(v.top_paths) ? v.top_paths : []).slice(0, 5).map(p => cleanText(typeof p === 'string' ? p : p?.path || '', 120)).filter(Boolean), priority: e.priority, priority_rule: e.priority_rule }; };
+const VISIT_COLS = `id, company_key, pulled_on, first_visit, last_visit, visits_7d, ${PAGE_VIEWS_TOTAL_COL}, top_paths, priority, priority_rule, noise_reason, matched_type, matched_id`;
+// The window shows 14 pulls; one more is read so the oldest shown has a pull before it to step from.
+const VISITS_SHOWN = 14;
+const visitOut = (v, o, added = null) => { const e = effectiveVisit(v, o); return { id: v.id, pulled_on: v.pulled_on, first_visit: v.first_visit, last_visit: v.last_visit, visits_7d: v.visits_7d, added: added && { views: added.views, span: added.span, since: added.since }, top_paths: (Array.isArray(v.top_paths) ? v.top_paths : []).slice(0, 5).map(p => cleanText(typeof p === 'string' ? p : p?.path || '', 120)).filter(Boolean), priority: e.priority, priority_rule: e.priority_rule }; };
 
 async function visitsFor(supabase, businessId, type, id, key) {
-  const byKey = must(await supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).eq('company_key', key).order('pulled_on', { ascending: false }).limit(14));
-  const matched = VISIT_TYPE[type] ? must(await supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).eq('matched_type', VISIT_TYPE[type]).eq('matched_id', id).order('pulled_on', { ascending: false }).limit(14)) : [];
+  const byKey = must(await supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).eq('company_key', key).order('pulled_on', { ascending: false }).limit(VISITS_SHOWN + 1));
+  const matched = VISIT_TYPE[type] ? must(await supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).eq('matched_type', VISIT_TYPE[type]).eq('matched_id', id).order('pulled_on', { ascending: false }).limit(VISITS_SHOWN + 1)) : [];
   const seen = new Set();
-  return [...byKey, ...matched].filter(v => !seen.has(v.id) && seen.add(v.id)).sort((a, b) => b.pulled_on.localeCompare(a.pulled_on)).slice(0, 14);
+  return [...byKey, ...matched].filter(v => !seen.has(v.id) && seen.add(v.id)).sort((a, b) => b.pulled_on.localeCompare(a.pulled_on)).slice(0, VISITS_SHOWN + 1);
 }
 
 async function linkedWork(supabase, businessId, type, id, kind, names, today) {
@@ -279,7 +281,11 @@ async function interestFor(supabase, businessId, record, { people, signals, time
     for (const o of s.opens) { const g = byMsg.get(o.message_id) || { ...o, count: 0 }; g.count++; if (o.at > g.at) { g.at = o.at; g.id = o.id; } byMsg.set(o.message_id, g); }
     for (const o of byMsg.values()) timeline.push({ id: o.id, kind: 'opened', at: o.at, step: o.step, person, count: o.count, text: `${person.name} opened${o.step != null ? ` Step ${o.step}` : ''}${o.count > 1 ? ` ×${o.count}` : ''}` });
   }
-  for (const v of visits) timeline.push({ id: v.id, kind: 'visited', at: v.last_visit || v.pulled_on, step: null, person: null, count: v.visits_7d ?? null, text: `Visited${v.visits_7d != null ? ` · ${v.visits_7d} in 7 days` : ''}${v.top_paths?.length ? ` · ${v.top_paths.slice(0, 3).join(', ')}` : ''}`, top_paths: v.top_paths });
+  // A visit row says what THAT pull added (the 7-day figure is the Signals header's, once); a pull that added nothing is no row.
+  for (const v of visits) {
+    if (v.added && v.added.span !== 'week' && !v.added.views) continue;
+    timeline.push({ id: v.id, kind: 'visited', at: v.last_visit || v.pulled_on, step: null, person: null, count: v.added?.views ?? null, text: `Visited${v.added?.views != null ? ` · ${pullPageViewsWord(v.added)}` : ''}${v.top_paths?.length ? ` · ${v.top_paths.slice(0, 3).join(', ')}` : ''}`, top_paths: v.top_paths });
+  }
   for (const g of scoutSignals) timeline.push({ id: g.id, kind: 'signal', at: g.created_at, step: null, person: null, count: null, text: g.signal, status: g.status, source: g.source });
   timeline.sort((a, b) => dayEnd(b.at).localeCompare(dayEnd(a.at)));
   return { interest: { items, strongest: items[0] || null, newest_id: newest?.id || null, since, dismissed, show: items.length > 0 && !dismissed }, timeline: timeline.slice(0, 40) };
@@ -355,7 +361,7 @@ export async function companyDetail(supabase, { businessId, type, id, now = new 
     // scout-v3 R6: a snoozed person is out of the window's People until the day; people_snoozed counts them.
     const awake = splitSnoozed(prospects, laDateString(now));
     const people = await peopleFor(supabase, businessId, record, awake.shown, personSig);
-    const visitRows = visits.map(v => visitOut(v, overrides.get(v.company_key)));
+    const visitRows = pullPageViews(visits).slice(0, VISITS_SHOWN).map(p => visitOut(p.row, overrides.get(p.row.company_key), p));
     const scoutSignals = signals.map(s => ({ ...s, signal: cleanText(s.signal, 400), why_now: cleanText(s.why_now, 400) }));
     const { interest, timeline } = await interestFor(supabase, businessId, record, { people, signals: personSig, timelineSignals: timelineSig, visits: visitRows, scoutSignals, now });
     const site = await siteFor(supabase, businessId, record, research);

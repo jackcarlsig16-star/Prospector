@@ -22,7 +22,7 @@ test('facade-v1 A9 / A22: a partner reads Owner · Team · Category · Employees
   expect(scored.find(f => f[0] === 'Page views').slice(1)).toEqual(['6 this week', false, 'active 5 of 8 weeks']);
   expect(scored[scored.length - 1]).toEqual(['Vertical', 'Hospitality', false, 'typed']);
   expect(pageViewsFact({ this_week: 1, active_weeks: 1, weeks_total: 1 })).toEqual(['Page views', '1 this week', false, 'active 1 of 1 week']);
-  expect(signalText({ kind: 'visited', text: 'Visited · 3 in 7 days · /employers' })).toBe('3 page views in 7 days · /employers');
+  expect(signalText({ kind: 'visited', text: 'Visited · 3 page views · /employers' })).toBe('3 page views · /employers');
   expect(signalText({ kind: 'replied', text: 'Ana replied' })).toBe('Ana replied');
   expect(typeFact({ type: 'employer', org_type: 'membership' }, null)).toEqual(['Type', 'Membership org', false]);
   expect(typeFact({ type: 'partner', category: '3. Brokers' }, null)).toEqual(['Type', 'Brokers', false]);

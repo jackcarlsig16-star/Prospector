@@ -17,11 +17,11 @@ import { SourceForm, SourceHistoryCard } from './LeadSource';
 import NetworkCard from './NetworkCard';
 import { MakeClientForm } from './ClientParts';
 import { DeprioritizeForm } from './FlowSheets';
+import LogTouchForm from './partners/LogTouchForm';
 import JourneyStrip, { useStageMove } from './JourneyStrip';
 import FitRadar from './FitRadar';
 import TierChip from './topTargets/TierChip';
 import useCompanyEdits from './companyEdits';
-import VisitorMetricsNote from './VisitorMetricsNote';
 import { fridayOf } from '../../../utils/visitorMetrics';
 import { NoteModal, ContactModal, ReferralModal, AddToPipelineModal, FormModal, EditDetailsModal } from './CompanyModals';
 import WriteEmail from './compose/WriteEmail';
@@ -54,7 +54,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  const [modal, setModal] = useState(null); // { name: 'note' | 'contact' | 'source' | 'deprioritize' | 'referral' | 'edit' | 'client' | 'add' | 'write', …opts }
+  const [modal, setModal] = useState(null); // { name: 'note' | 'contact' | 'source' | 'deprioritize' | 'referral' | 'edit' | 'client' | 'add' | 'write' | 'touch', …opts }
   const [source, setSource] = useState(null); // lead-source-v1: GET goals/source -> { source, history, journey (brad-attribution-v1) }
   const [links, setLinks] = useState([]); // intake-insights-v1: channel links naming this company
   const [metrics, setMetrics] = useState(null); // GET goals/visitor-metrics: { start } = the day page-view tracking began
@@ -129,6 +129,15 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
     setModal({ name, ...opts });
   };
   const closeModal = () => setModal(null);
+  // A partner's Log touch is the partner signal (the one stage writer); -> true when it landed.
+  const logTouch = async signal => {
+    try {
+      const r = await goalsApi.partnerSignal(businessId, row.id, signal);
+      changed();
+      say({ text: `${row.name}: touch logged.`, undo: async () => { await goalsApi.partnerUndo(businessId, row.id, r.event.id); changed(); } });
+      return true;
+    } catch (e) { say({ text: e.message, tone: 'bad' }); return false; }
+  };
   // A15: this record's blank fields, each with the editor that fills it.
   const blanks = !canEdit || !detail ? [] : row.type === 'employer' ? [
     !record.next_step && ['Next step', () => openModal('edit', { focus: 'next_action' })],
@@ -145,7 +154,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {phone && <span aria-hidden="true" style={{ flexBasis: '100%', height: 0 }} />}
       <K2Tag data-type-tag>{TYPE_WORD[row.type] || row.type}</K2Tag>
       {record?.promoted_to && <button type="button" className="cw-lnk" data-promoted-to onClick={() => onConvert?.(record.promoted_to, true)}>promoted → {record.promoted_to.name}</button>}
-      {qual && <span data-window-tier style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><TierChip qual={qual} /><VisitorMetricsNote businessId={businessId} compact /></span>}
+      {qual && <span data-window-tier style={{ display: 'inline-flex' }}><TierChip qual={qual} /></span>}
       {!needsRecord(row.type) && score !== undefined && <K2Tag data-intent-tag title="Intent score. Recompute is in More.">Intent {score?.row ? score.row.score : '—'}</K2Tag>}
       <span style={{ flex: 1 }} />
       {canEdit && onStar && (row.type === 'partner' || row.type === 'employer') && (
@@ -226,6 +235,12 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {m === 'deprioritize' && (
         <FormModal label={`Deprioritize · ${row.name}`} compact={phone} onClose={closeModal} data-card-modal="deprioritize">
           <DeprioritizeForm businessId={businessId} row={row} expect={needsRecord(row.type) ? null : stage} onDone={closeModal} onCancel={closeModal} onToast={say} onChanged={changed} />
+        </FormModal>
+      )}
+      {m === 'touch' && (
+        <FormModal label={`Log touch · ${row.name}`} compact={phone} onClose={closeModal} data-card-modal="touch">
+          <LogTouchForm partner={{ id: row.id, name: row.name, pipeline_status: stage, owner_team: record?.owner_team, co_owner_name: record?.co_owner_name, no_double_touch: record?.no_double_touch }}
+            names={(detail?.people || []).map(p => p.name)} onSubmit={logTouch} onClose={closeModal} />
         </FormModal>
       )}
       {m === 'client' && (

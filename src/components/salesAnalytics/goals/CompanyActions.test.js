@@ -62,7 +62,7 @@ test('A7: More ▾ by record - the free items, a hairline, the destructive ones;
   const e = setup(EMPLOYER, { source: { source_kind: 'partner_referral', partner_name: 'Zz Hub' } });
   openMore();
   expect(screen.getByRole('menu', { name: 'More' })).toBeInTheDocument();
-  expect(more()).toEqual(['source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'deprioritize', 'lost']);
+  expect(more()).toEqual(['call', 'source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'deprioritize', 'lost']);
   expect(document.querySelector('[data-more-menu] hr')).not.toBeNull();
   expect(document.querySelector('[data-more="lost"]').dataset.danger).toBe('true');
   fireEvent.click(document.querySelector('[data-more="edit"]'));
@@ -74,7 +74,8 @@ test('A7: More ▾ by record - the free items, a hairline, the destructive ones;
   e.unmount();
   const p = setup(PARTNER);
   openMore();
-  expect(more()).toEqual(['referral', 'referred-client', 'book', 'source', 'jump', 'recompute', 'apollo', 'deprioritize']);
+  expect(more()).toEqual(['touch', 'referral', 'referred-client', 'book', 'source', 'jump', 'recompute', 'apollo', 'deprioritize']);
+  expect(document.querySelector('[data-more="call"]')).toBeNull();
   expect(document.querySelector('[data-more="referral"]').textContent).toMatch(/^Add referred company/);
   expect(document.querySelector('[data-more="book"]').textContent).toBe('Book check-innext step + to-do');
   fireEvent.click(document.querySelector('[data-more="referred-client"]'));
@@ -86,7 +87,7 @@ test('A7: More ▾ by record - the free items, a hairline, the destructive ones;
   t.unmount();
   setup(EMPLOYER, { fit: { level: 'deprioritized' } });
   openMore();
-  expect(more()).toEqual(['source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'bring_back', 'lost']);
+  expect(more()).toEqual(['call', 'source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'bring_back', 'lost']);
 });
 
 test('A8 + the one stage control: Jump to stage swaps More\'s rows in place (a back row, the path, a hairline, the side lanes; now is marked and inert); a pick and Mark lost both go to onStage', () => {
@@ -162,7 +163,17 @@ test('A30: on a phone the third set moves into More; axe: the row and its open m
   const { container } = setup(EMPLOYER, { phone: true });
   expect(row()).toEqual(['note', 'todo', 'draft', 'research', 'more']);
   openMore();
-  expect(more()).toEqual(['contact', 'client', 'source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'deprioritize', 'lost']);
+  expect(more()).toEqual(['call', 'contact', 'client', 'source', 'website', 'jump', 'edit', 'recompute', 'apollo', 'deprioritize', 'lost']);
   const r = await axe.run(container.ownerDocument.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } }, resultTypes: ['violations'] });
   expect(r.violations.map(v => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+});
+
+test('Dec 10 rulings, choice 2: an employer\'s More leads with Log call - a call touch through the mark-contacted write, with Undo', async () => {
+  goalsApi.markContacted.mockResolvedValue({ stage: { before: 'contacted', after: 'contacted' }, todo: { event_id: 'te1' } });
+  const e = setup(EMPLOYER);
+  openMore();
+  expect(document.querySelector('[data-more="call"]').textContent).toBe('Log calla call touch');
+  fireEvent.click(document.querySelector('[data-more="call"]'));
+  await waitFor(() => expect(goalsApi.markContacted).toHaveBeenCalledWith('b1', 'employer', EMPLOYER.id, { touch_type: 'call' }));
+  await waitFor(() => expect(e.onToast).toHaveBeenCalledWith(expect.objectContaining({ text: `${EMPLOYER.name} call logged`, undo: expect.any(Function) })));
 });
