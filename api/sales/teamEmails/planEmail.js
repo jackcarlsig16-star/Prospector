@@ -1,6 +1,7 @@
 import { DARK, SANS, MONO, ORIGIN, esc, dlink, dataTable, darkShell } from './format.js';
 import { SETTINGS_URL } from './visitorEmail.js';
 import { investorPlan, leadOf, STATUS_GLYPH } from '../planMath.js';
+import { scorecardLines } from './scorecardBlock.js';
 
 // company-plan-v1 C5 (P36-P39) - "<year> plan · <month> snapshot", built from one year of what planSnapshot keeps (the
 // plan route's own rows; nothing is computed here). Tables and inline styles only. Two versions:
@@ -29,9 +30,10 @@ const toDate = r => (r.measure.unit === 'yes_no' ? (r.status === 'done' ? 'Done'
 const goalOf = r => (r.measure.unit === 'yes_no' ? `by ${fmt(r.period_end, { month: 'short', day: 'numeric' })}` : r.target == null ? null : r.measure.unit === 'rate' ? `${(100 * r.target).toFixed(1)}%` : num(r.target));
 const paceOf = r => (r.on_pace_for == null || r.target == null || ['not_started', 'done'].includes(r.status) ? '—' : `~${num(r.on_pace_for)}`);
 
-export function buildPlanEmail(plan, { version = 'internal' } = {}) {
+export function buildPlanEmail(plan, { version = 'internal', scorecard = null } = {}) {
   if (!PLAN_VERSIONS.includes(version)) throw new Error(`version must be ${PLAN_VERSIONS.join('|')}`);
   const investor = version === 'investor';
+  const targets = scorecardLines(scorecard, { investor });
   const P = investor ? investorPlan(plan) : plan;
   // The Goals table lists the company-wide lines only: a vertical's line is said once, under "By vertical". The lead
   // goal is leadOf's - the first company-wide line; a plan made only of vertical lines leads with its first line.
@@ -71,6 +73,8 @@ export function buildPlanEmail(plan, { version = 'internal' } = {}) {
     body: `${box(P.vision ? `<span style="font:600 15px ${SANS};color:${DARK.text};line-height:1.45">${esc(P.vision)}</span>` : tag('No vision line yet'), DARK.accent)}
 ${h('Goals')}
 ${goals.length ? dataTable(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status'], investor ? [36, 14, 16, 14, 20] : [28, 13, 13, 14, 13, 19], goalHtml) : box(tag(NO_WIDE_GOAL))}
+${targets ? `${h(targets.title)}
+${dataTable(['Gauge', 'Actual / target'], [56, 44], targets.rows)}` : ''}
 ${lead ? `${h('The lead goal by quarter')}
 ${quarters.length ? dataTable([lead.name, ...quarters.map(q => q.name)], [32, ...quarters.map(() => Math.floor(68 / quarters.length))], [['Goal', ...quarterGoal.map(t => gapOr(t, t === 'No target yet'))], ['To date', ...quarterToDate.map(esc)]].map(r => [strong(r[0], DARK.soft), ...r.slice(1)])) : box(tag('No quarter split yet'))}` : ''}
 ${h('By vertical')}
@@ -88,6 +92,7 @@ ${box(`<span style="font-weight:600;color:${DARK.text}">How to read this.</span>
     title, sub, '',
     P.vision || 'No vision line yet', '',
     'GOALS', row(investor ? ['Goal', 'To date', 'On pace for', 'Goal', 'Status'] : ['Goal', 'Owner', 'To date', 'On pace for', 'Goal', 'Status']), ...(goals.length ? goalRows.map(row) : [NO_WIDE_GOAL]), '',
+    ...(targets ? [targets.text, ''] : []),
     ...(lead ? ['THE LEAD GOAL BY QUARTER', lead.name, ...(quarters.length ? quarters.map((q, i) => `${q.name}: goal ${quarterGoal[i]} · to date ${quarterToDate[i]}`) : ['No quarter split yet']), ''] : []),
     'BY VERTICAL', row(investor ? ['Vertical', 'Approached', 'Meetings', 'Clients', 'Status'] : ['Vertical', 'Owner', 'Approached', 'Meetings', 'Clients', 'Status']), ...verticalRows.map(row), '',
     `THE ACCOUNT FUNNEL · COMPANIES FIRST APPROACHED IN ${P.year}`, tiles.map(([l, n]) => `${l} ${num(n)}`).join(' · '), '',
@@ -95,5 +100,5 @@ ${box(`<span style="font-weight:600;color:${DARK.text}">How to read this.</span>
     `How to read this. ${PLAN_METHOD}`, '',
     investor ? PLAN_FOOT.investor : `Open the Plan: ${PLAN_URL}\n${PLAN_FOOT.internal}`,
   ].join('\n');
-  return { subject, html, text, version, goals: goals.length, quarters: quarters.length, obstacles: obstacles.length };
+  return { subject, html, text, version, goals: goals.length, quarters: quarters.length, obstacles: obstacles.length, scorecard: targets?.gauges ?? 0 };
 }

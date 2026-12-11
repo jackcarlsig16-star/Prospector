@@ -1103,6 +1103,8 @@ app.get('/api/sales/:businessId/goals/weekly-targets/export.csv', salesModuleRou
 app.post('/api/sales/:businessId/goals/weekly-targets/import', salesModuleRoute('./api/sales/weeklyTargets.js', 'importTargetsRoute', 'goals/weekly-targets/import POST'));
 app.post('/api/sales/:businessId/goals/weekly-targets/write-now', salesModuleRoute('./api/sales/weeklyTargets.js', 'writeNowRoute', 'goals/weekly-targets/write-now POST'));
 app.post('/api/sales/:businessId/goals/weekly-targets/events/:id/undo', salesModuleRoute('./api/sales/weeklyTargets.js', 'undoImportRoute', 'goals/weekly-targets/events/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/weekly-targets/typed', salesModuleRoute('./api/sales/weeklyTargets.js', 'typeActualsRoute', 'goals/weekly-targets/typed POST'));
+app.post('/api/sales/:businessId/goals/weekly-targets/fortune-500/import', salesModuleRoute('./api/sales/weeklyTargets.js', 'importFortune500Route', 'goals/weekly-targets/fortune-500/import POST'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));
 app.get('/api/sales/:businessId/goals/kpi', salesModuleRoute('./api/sales/goalsReportRoutes.js', 'kpiRoute', 'goals/kpi'));

@@ -6,6 +6,7 @@ import { splitSnoozed } from './snoozed.js';
 import { laDateString } from './laDate.js';
 import { rateText } from './campaignMath.js';
 import { figuresLine, activeWeeksWord, ALWAYS_ON_TAG } from '../../src/utils/visitorMetrics.js';
+import { gaugeLine, gaugeBase, gaugeFigure, gaugeNumber, colourWord, qualifiedLine } from '../../src/utils/weeklyTargets.js';
 
 // scout-v2 REV2 Stage 1 (D1 (2)) - the sales module's intents: a parsed ask -> the EXISTING server read that answers it
 // (never a second query layer) -> items for the context pack. Reads are reached through salesReads so tests swap them
@@ -34,6 +35,7 @@ export const salesReads = {
   loadPlan: lazy('./planRoutes.js', 'loadPlan'),
   listCampaigns: lazy('./campaignRoutes.js', 'listCampaigns'),
   listContext: lazy('./companyContext.js', 'listContext'),
+  loadGauges: lazy('./weeklyTargets.js', 'loadGauges'),
 };
 const COMPANY_ENTITIES = new Set([null, 'partners', 'employers', 'targets', 'accounts']);
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -189,7 +191,12 @@ export const WEEKLY_RULE = 'Weekly funnel: every number is this week to date aga
 export const MEMBER_EMAIL_RULE = "By member: a member's email numbers are the emails sent from the mailboxes mapped to that member, this week to date against the same point last week; goals are team numbers and are not shown per member.";
 const WHO_SENT = /\bwho\b[^.?!]{0,40}\b(sent|emailed|delivered)\b|\b(sent|emailed)\b[^.?!]{0,24}\bmost\b/;
 export const isMemberEmail = ask => !ask.flags.email_site && !ask.company.length && (WHO_SENT.test(String(ask.q || '').toLowerCase()) || ((!!ask.member || !!ask.mine) && (!!ask.flags.weekly || !!ask.flags.emails || ask.entity === 'emails')));
-export const isWeekly = ask => !!ask.flags.weekly && !ask.flags.email_site && !ask.company.length && !isMemberEmail(ask);
+// scorecard-2027-v1 S3e: "are we on pace", "how are we doing this week", "what's red" -> the six gauges (the gauges
+// read; the numbers are its own). An ask about the plan, a member or a company is not this one.
+export const TARGETS_RULE = '2027 targets: six gauges, each this week to date against this week’s row of the weekly targets table. A gauge is green at or above the green share of its target, amber from the amber share and red under it; the shares are the workspace’s settings rows. Last week is the closed week as it was written. A gauge with no target row says so and has no colour.';
+const TARGETS_ASK = /\bon pace\b(?! for)|\bhow are we doing\b|\bwhats red\b|\bwhat is red\b|\bwhich gauges?\b|\bsix gauges\b|\b2027 targets?\b|\bweekly targets?\b/;
+export const isTargetsAsk = ask => TARGETS_ASK.test(plainQ(ask)) && !planAsk(ask) && !ask.company.length && !ask.member && !ask.mine;
+export const isWeekly = ask => !!ask.flags.weekly && !ask.flags.email_site && !ask.company.length && !isMemberEmail(ask) && !isTargetsAsk(ask);
 const wkNum = (x, v) => (v == null ? '—' : x.unit === 'rate' ? `${(100 * v).toFixed(1)} %` : String(Math.round(v * 10) / 10));
 // E-5 (email-by-member rulings): every week in the line carries its dates, newest first, and a week with nothing in it
 // says so in words - an undated oldest-first list was read backwards, an 11-week-old rate called "this week".
@@ -388,6 +395,20 @@ export const salesIntents = [
       const how = { entity: 'campaign', id: 'campaigns:how', title: 'How a campaign is read', text: `${CAMPAIGN_RULE} ${r.body.partial_note}` };
       return { read: `goals/campaigns · ${all.length} campaigns · ${rows.length} shown${named.length ? ' (named)' : running ? ' (live)' : ''}${sort ? ` · by ${sort[1]}` : ''}`, total: rows.length,
         items: [head, ...rows.slice(0, 40).map(c => ({ entity: 'campaign', id: `campaign:${c.id}`, title: cleanText(c.name, 160), date: c.last_sent_on, text: `campaign · ${campaignLine(c)}` })), how] };
+    } },
+  { id: 'targets', example: 'are we on pace', title: '2027 targets', rule: TARGETS_RULE, match: isTargetsAsk,
+    async run(sb, { businessId, ask, now }) {
+      const r = await salesReads.loadGauges(sb, businessId, { now });
+      if (r.status !== 200) return { read: `goals/weekly-targets/gauges (${r.status})`, items: [] };
+      const b = r.body, red = /\bred\b/.test(plainQ(ask)), last = new Map(b.last.gauges.map(g => [g.key, g]));
+      const shown = red ? b.gauges.filter(g => g.colour === 'red') : b.gauges;
+      const count = c => b.gauges.filter(g => g.colour === c).length;
+      const head = { entity: 'targets', id: 'targets:week', title: '2027 targets', text: [`2027 targets · week of ${b.week_start}, to date ${b.today}`, b.target ? `targets row ${b.target.label}${b.target.phase ? ` (${b.target.phase})` : ''}` : 'no target set for this week',
+        `${count('green')} green · ${count('amber')} amber · ${count('red')} red · ${count('grey')} not started · ${count('none')} with no colour`, red && !shown.length ? 'no gauge is red this week' : null,
+        `green from ${b.settings.green_pct} % of target, amber from ${b.settings.amber_pct} %`].filter(Boolean).join(' · ') };
+      const items = shown.map(g => { const l = last.get(g.key); return { entity: 'targets', id: `targets:${g.key}`, title: `${g.key} · ${g.label}`, text: [gaugeLine(g), gaugeBase(g), qualifiedLine(g), l ? `last week (${b.last.week_start}): ${gaugeFigure(l)}${colourWord(l) ? ` (${colourWord(l)})` : ''}` : null, g.source].filter(Boolean).join(' · ') }; });
+      const also = { entity: 'targets', id: 'targets:also', title: 'Also this week', text: `also this week, no target of their own · ${b.measures.filter(m => ['replies', 'accounts_touched', 'linkedin_tasks', 'lives_signed'].includes(m.measure)).map(m => `${m.label} ${m.value == null ? m.text || 'no number' : gaugeNumber(m.value)}`).join(' · ')}` };
+      return { read: `goals/weekly-targets/gauges · week of ${b.week_start} · ${shown.length} of ${b.gauges.length} gauges${red ? ' (red)' : ''}`, items: [head, ...items, ...(red ? [] : [also])] };
     } },
   { id: 'plan', example: 'how are we doing against the plan', title: 'Plan', rule: PLAN_RULE, match: ask => !!planAsk(ask) && !ask.company.length,
     async run(sb, { businessId, auth, ask, now, today }) {

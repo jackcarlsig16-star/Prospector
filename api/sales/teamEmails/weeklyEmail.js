@@ -1,6 +1,7 @@
 import { LAYERS } from '../../../src/constants/explorerLayers.js';
 import { ORIGIN, esc, DARK, SANS, MONO, dlink, darkShell, dataTable } from './format.js';
 import { SETTINGS_URL, FOOTER_WORDS } from './visitorEmail.js';
+import { scorecardSection } from './scorecardBlock.js';
 
 // weekly-funnel-v1 W7 - the Friday weekly funnel email, pure over GET goals/weekly's body (the registry route: every
 // number here is that route's digit - nothing is computed but the sign of its delta and a bar's height). The rows in
@@ -63,7 +64,8 @@ const stripText = m => { const max = maxOf(m); return m.series.map(s => (s.value
 export const CAMPAIGNS_URL = `${ORIGIN}/?tab=pipeline&view=campaigns`;
 const CAMPAIGN_HEADS = ['Campaign', 'Vertical', 'Delivered this week', 'Replies'], CAMPAIGN_WIDTHS = [44, 24, 18, 14];
 
-export function buildWeeklyEmail(weekly, { campaigns = null } = {}) {
+export function buildWeeklyEmail(weekly, { campaigns = null, scorecard = null } = {}) {
+  const targets = scorecardSection(scorecard);
   const range = rangeOf(weekly.week_start, weekly.today);
   const of = key => weekly.metrics.find(m => m.key === key);
   const open = of('human_open_rate')?.this_week, visited = of('companies_visited')?.this_week.to_date, meetings = of('meetings_set')?.this_week.to_date;
@@ -112,6 +114,7 @@ ${[engineSum, deliverySum].filter(Boolean).map(line => `<div style="font:12px ${
 <div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${GROUP_HUE[g]}">${esc(g)}${g === 'LinkedIn' ? `<span style="color:${DARK.faint};letter-spacing:.04em;text-transform:none;font-weight:400"> · typed by a member</span>` : ''}</div>
 ${dataTable(HEADS, WIDTHS, list.map(row))}${g === 'Outbound' ? memberHtml : ''}</td></tr>`;
   const body = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+${targets ? `<tr><td style="padding:24px 0 0">${targets.html}</td></tr>` : ''}
 ${groups.map(groupHtml).join('\n')}
 ${campaignHtml}
 <tr><td style="padding:26px 0 0"><div style="border-top:1px solid ${DARK.rule};padding-top:20px">
@@ -142,6 +145,7 @@ ${campaignHtml}
     ...memberRows.map(r => [r.name, ...MEMBER_COLS.map(([key]) => { const c = memberCell(r, key); return `${c.now} (${c.was})`; })].map((c, i) => (i < MCOLS.length ? String(c).padEnd(MCOLS[i]) : c)).join(' ').trimEnd())] : [];
   const text = [
     eyebrow.toUpperCase(), title, `${dayWords} ${rule}`, `Open the Scorecard → ${SCORECARD_URL}`,
+    ...(targets ? ['', targets.text] : []),
     ...groups.flatMap(([g, list]) => ['', `${g.toUpperCase()}${g === 'LinkedIn' ? ' · typed by a member' : ''}`, line(['Metric', 'Last week', 'This week', 'Change', 'Goal', `${weekly.weeks.length} weeks`]), ...list.map(textRow), ...(g === 'Outbound' ? memberText : [])]),
     ...(campaigns ? ['', `${campaignHead.toUpperCase()} · ${campaignSum}`, ...(campaignRows.length ? campaignRows.map(c => `${c.name} · ${c.vertical_word || 'unclassified'}${c.engine_word ? ` · ${c.engine_word}` : ''} · ${fmt(c.delivered)} delivered · ${plural(c.replies, 'reply', 'replies')}`) : ['No campaign has sent inside the live window.']), ...[engineSum, deliverySum].filter(Boolean)] : []),
     '', `Each strip is the last ${weekly.weeks.length} weeks, oldest first; · is a week with no number. ▲ moved the good way · ▼ the bad way, against the same point last week.`,
@@ -150,7 +154,7 @@ ${campaignHtml}
 
   const manual = weekly.metrics.filter(m => m.kind === 'manual');
   return {
-    subject, html, text, rows: weekly.metrics.length, groups: groups.length, member_rows: memberRows.length, campaign_rows: campaigns ? campaignRows.length : null,
+    subject, html, text, scorecard: targets?.gauges ?? 0, rows: weekly.metrics.length, groups: groups.length, member_rows: memberRows.length, campaign_rows: campaigns ? campaignRows.length : null,
     strips: weekly.metrics.filter(m => m.series.some(s => s.value != null)).length,
     goals: weekly.metrics.filter(m => m.this_week.goal != null).length,
     entered: manual.filter(m => m.entered?.last_week || m.entered?.this_week).length, not_entered: manual.filter(m => !m.entered?.last_week && !m.entered?.this_week).length,

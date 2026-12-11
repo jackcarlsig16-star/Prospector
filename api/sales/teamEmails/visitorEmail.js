@@ -7,6 +7,7 @@ import { seenBeforeKeys, isNewCompany } from '../visitRules.js';
 import { DEFAULT_WEIGHTS } from '../intentScore.js';
 import { esc, recordUrl, visitorUrl, MAP_URL, VISITORS_URL, ORIGIN, DARK, BAND_HUE, SANS, MONO, dlink, tagPill, outlinePill, memberDot, tileGrid, dataTable, darkShell } from './format.js';
 import { STEPS, STEP_WORD } from '../funnelMath.js';
+import { scorecardRow } from './scorecardBlock.js';
 import { GLOSSARY, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG, PAGE_VIEWS_WEEK_TILE, figuresLine, notCountedLine } from '../../../src/utils/visitorMetrics.js';
 
 // homelover-team-emails-v1 T4 (REV2) - the weekday visitor email. Pure builder over rows the loader reads; no person
@@ -250,8 +251,8 @@ export function funnelTables(funnel, { when = 'yesterday' } = {}) {
 }
 
 // metrics = { footnote, settings } from loadVisitorMetrics (the footnote text is built there, once).
-export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds, metrics }) {
-  const strip = trendStrip(trend);
+export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds, metrics, scorecard = null }) {
+  const strip = trendStrip(trend), targets = scorecardRow(scorecard);
   const notCounted = notCountedLine(companies.map(c => c.not_counted));
   const sorted = rankVisitors(companies.filter(c => !c.not_counted));
   const n = sorted.length, multi = w.days.length > 1, days = windowDays(w);
@@ -305,6 +306,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const textBook = c => [`${c.rank}. ${c.company} — ${intentText(c)} · ${trendText(c)} · ${inProspector(c)} · Touches ${touch(c)}`, `   ${url(c)}`].join('\n');
   const text = [
     eyebrow.toUpperCase(), head, `${subWords} Open the Map → ${MAP_URL}`, '',
+    ...(targets ? [targets.text, ''] : []),
     ...(strip ? [strip.text, ''] : []),
     ...(funnelT ? [funnelT.text, ''] : []),
     `${n} visited · ${fresh.length} new · ${returning} returning · ${q} worth a look`, intentWords, '',
@@ -336,6 +338,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   ];
   const HEADS = ['Company · why', 'Intent', 'In Prospector · owner', 'Touches'], WIDTHS = [40, 18, 22, 20];
   const body = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+${targets ? `<tr><td style="padding:18px 0 4px">${targets.html}</td></tr>` : ''}
 ${strip ? `<tr><td style="padding:0">${strip.html}</td></tr>` : ''}
 ${funnelT ? `<tr><td style="padding:4px 0 0">${funnelT.html}</td></tr>` : ''}
 <tr><td style="padding:18px 0 0">${tileGrid(tiles)}</td></tr>
@@ -351,5 +354,5 @@ ${pullNote ? `<tr><td style="padding:16px 0 0;font:12.5px ${SANS};color:${DARK.m
 <div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px">Sent by Prospector to the HomeLover team · ${dlink(SETTINGS_URL, 'manage recipients')} · Sales › Settings › Team emails</div></div></td></tr>
 </table>`;
   const html = darkShell({ eyebrow, title: head, sub: `${esc(subWords)} ${dlink(MAP_URL, 'Open the Map →')}`, body });
-  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, not_counted: companies.length - n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0 };
+  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, not_counted: companies.length - n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0, scorecard: targets?.gauges ?? 0 };
 }

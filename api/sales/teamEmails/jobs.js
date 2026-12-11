@@ -14,7 +14,7 @@ import { writeFunnelSnapshot, loadAccountFunnel } from '../accountFunnelRoutes.j
 import { buildFunnelEmail } from './funnelEmail.js';
 import { planForEmail } from '../planRoutes.js';
 import { buildPlanEmail } from './planEmail.js';
-import { writeWeekActuals, WEEKLY_ACTUALS_JOB } from '../weeklyTargets.js';
+import { writeWeekActuals, gaugesForEmail, WEEKLY_ACTUALS_JOB } from '../weeklyTargets.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -92,10 +92,11 @@ export async function visitorEmailJob(supabase, businessId, { now = Date.now(), 
   // email-funnel-v1 F4: the three tables read the funnel route for the send window + 7 d / 30 d / this and last week -
   // only when the owner's switch is on (FIX email-simplify-v1 E2: off by default, and then the funnel is not read).
   const metrics = await loadVisitorMetrics(supabase, businessId);
-  const [companies, overall, cumulative, trend, funnel] = await Promise.all([loadVisitorData(supabase, businessId, { window, members, metrics }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null]);
-  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
+  // scorecard-2027-v1 S3b: the one row under the header reads the gauges body (null when it cannot be read).
+  const [companies, overall, cumulative, trend, funnel, scorecard] = await Promise.all([loadVisitorData(supabase, businessId, { window, members, metrics }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null, gaugesForEmail(supabase, businessId, { now })]);
+  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId, scorecard, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'visitor', subject: mail.subject, html: mail.html, text: mail.text, slot: date, test }, deps);
-  return { ...sent, rows: mail.rows, new_rows: mail.new_rows, visited: mail.visited, not_counted: mail.not_counted, more: mail.more, overall: mail.overall, strip: mail.strip, funnel: mail.funnel, subject: mail.subject, pull: p };
+  return { ...sent, rows: mail.rows, new_rows: mail.new_rows, visited: mail.visited, not_counted: mail.not_counted, more: mail.more, overall: mail.overall, strip: mail.strip, funnel: mail.funnel, scorecard: mail.scorecard, subject: mail.subject, pull: p };
 }
 
 // weekly-funnel-v1 W7 - the Friday 07:00 weekly funnel email: the registry route's body (loadWeekly - stored rows only,
@@ -107,9 +108,9 @@ export async function weeklyEmailJob(supabase, businessId, { now = Date.now(), d
   if (settings.weekly_pending) return { status: 'skipped', reason: WEEKLY_PENDING_ERROR };
   if (!settings.weekly_on && !test) return { status: 'skipped', reason: 'weekly funnel email is off' };
   const weekly = (await loadWeekly(supabase, businessId, { now, member: 'all' })).body;
-  const mail = buildWeeklyEmail(weekly, { campaigns: await campaignsThisWeek(supabase, businessId, { now }) });
+  const mail = buildWeeklyEmail(weekly, { campaigns: await campaignsThisWeek(supabase, businessId, { now }), scorecard: await gaugesForEmail(supabase, businessId, { now }) });
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'weekly', subject: mail.subject, html: mail.html, text: mail.text, slot: laClock(now).date, test }, deps);
-  return { ...sent, rows: mail.rows, member_rows: mail.member_rows, campaign_rows: mail.campaign_rows, strips: mail.strips, goals: mail.goals, entered: mail.entered, subject: mail.subject };
+  return { ...sent, rows: mail.rows, member_rows: mail.member_rows, campaign_rows: mail.campaign_rows, strips: mail.strips, goals: mail.goals, entered: mail.entered, scorecard: mail.scorecard, subject: mail.subject };
 }
 // The days the weekly email runs for a workspace: Friday while its switch is on, never otherwise (so an OFF switch
 // claims no slot and is never "missed").
@@ -155,10 +156,10 @@ export async function planEmailJob(supabase, businessId, { now = Date.now(), dep
   if (!settings.plan_on && !test) return { status: 'skipped', reason: 'plan email is off' };
   const plan = await planForEmail(supabase, businessId, { now });
   if (!plan) return { status: 'skipped', reason: 'the plan has no line yet' };
-  const mail = buildPlanEmail(plan, { version });
+  const mail = buildPlanEmail(plan, { version, scorecard: await gaugesForEmail(supabase, businessId, { now }) });
   if (/@/.test(mail.text) || /@/.test(mail.subject)) return { status: 'skipped', reason: 'refused: the email holds an address' };
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'plan', subject: mail.subject, html: mail.html, text: mail.text, slot: laClock(now).date, test }, deps);
-  return { ...sent, version, year: plan.year, goals: mail.goals, subject: mail.subject };
+  return { ...sent, version, year: plan.year, goals: mail.goals, scorecard: mail.scorecard, subject: mail.subject };
 }
 export async function planEmailDaysFor(supabase, businessId, now = Date.now()) {
   const settings = await loadSettings(supabase, businessId);

@@ -1,0 +1,87 @@
+mode: read-only · before: targets 63 · actuals 31 · events 2 · flags 0 + 0
+inbox/fortune_500_2027.csv: absent - waiting on the list
+[15s] PASS 1440: the strip made ONE gauges read - 1 reads
+[15s] PASS 1440: six cells, each actual and colour the body's - G1 0 none · G2 235,574 none · G3 143 none · G4 No list yet none · G5 0 none · G6 0 none
+[15s] PASS 1440: every cell prints last week
+[15s] PASS 1440: one row of cells or two of three - 6 columns
+[15s] PASS strip 1440: axe 0 (colour-contrast included)
+[15s] PASS strip 1440: N2 0 px - 0 px
+    week of Dec 7 · to date · targets: Actual
+    G1: 0 no target set · last week 0 · no target set
+    G2: 235,574 no target set · last week 403,900 · no target set
+    G3: 143 no target set · last week 110 · no target set
+    G4: No list yet  · last week No list yet
+    G5: 0 no target set · last week 0 · no target set
+    G6: 0 no target set · last week 0 · no target set
+    Also this week: Replies 2 · Accounts emailed 83 · LinkedIn tasks Not typed · Covered lives signed 0
+[27s] PASS 390: the strip made ONE gauges read - 1 reads
+[27s] PASS 390: six cells, each actual and colour the body's - G1 0 none · G2 235,574 none · G3 143 none · G4 No list yet none · G5 0 none · G6 0 none
+[27s] PASS 390: every cell prints last week
+[27s] PASS 390: two cells a row - 2 columns
+[27s] PASS strip 390: axe 0 (colour-contrast included)
+[27s] PASS strip 390: N2 0 px - 0 px
+[27s] PASS the body is this week to date + the closed week
+[28s] PASS targets = the two rows of sales_weekly_targets - this week row Actual · last week row Actual
+[28s] PASS last week = the stored rows (the closed week as written) - first meetings 0 · high-intent 403,900 · delivered 110
+[28s] PASS G3 this week = the delivered rows in the DB - 143 vs 143 rows
+[28s] PASS LinkedIn this week: "Not typed" exactly when no row is on file - no row
+[28s] PASS G4: "No list yet" while no list is imported, never 0 - 0 flags · No list yet
+[28s] PASS the imported LinkedIn 150 for the week of Nov 30 still stands - 150 (imported)
+[28s] PASS the daily row carries the six gauges
+[28s] PASS the Friday section: six gauges + four lines
+[28s] PASS the snapshot: six lines, figures only in the investor version
+[28s] PASS no address in any of the three
+    DAILY ROW
+      2027 TARGETS · WEEK OF DEC 7 TO DATE
+      First meetings 0 · no target set · High-intent lives 235,574 · no target set · Emails delivered 143 · no target set · Fortune 500 reached No list yet · Strategic partners 0 · no target set · Covered lives 0 · no target set
+    FRIDAY SECTION
+      2027 TARGETS · WEEK OF DEC 7 TO DATE
+      First meetings a week: 0 · no target set · calendar held 2, 2 unmatched · Apollo deals not read · last week 0 · no target set
+      High-intent lives a week: 235,574 · no target set · 11 companies · 1 unknown headcount · last week 403,900 · no target set
+      Emails delivered this week: 143 · no target set · of 300 cap · 1 bounced · 1 spam · last week 110 · no target set
+      Fortune 500 reached this week: No list yet · last week No list yet
+      Strategic partners signed: 0 · no target set · strategic partners at Live · last week 0 · no target set
+      Covered lives under contract: 0 · no target set · direct 0 · strategic 0 · last week 0 · no target set
+      Qualified lives visiting: 239,593 · 19 companies
+      Replies: 2
+      LinkedIn tasks: Not typed
+      Accounts emailed: 83
+      New employers reached: no count in Prospector
+    SNAPSHOT (investor)
+      2027 TARGETS · WEEK OF DEC 7 TO DATE
+      First meetings a week: 0 · no target set
+      High-intent lives a week: 235,574 · no target set
+      Emails delivered this week: 143 · no target set
+      Fortune 500 reached this week: No list yet
+      Strategic partners signed: 0 · no target set
+      Covered lives under contract: 0 · no target set
+[28s] PASS Scout: the three asks match the targets intent
+[33s] PASS Scout reads the gauges: a head, six gauges, the also line - goals/weekly-targets/gauges · week of 2026-12-07 · 6 of 6 gauges
+    2027 targets · week of 2026-12-07, to date 2026-12-10 · targets row Actual · 0 green · 0 amber · 0 red · 0 not started · 6 with no colour · green from 90 % of target, amber from 50 %
+    fortune500 row: No list yet · the gauge reads “No list yet”
+    typed row: week of Dec 7 · LinkedIn tasks Not typed · Fortune 500 reached Not typed
+[98s] PASS the Fortune 500 row says "No list yet" while there is none
+[99s] PASS the state names the two typed measures and this week + last
+[100s] PASS the Fortune 500 import shows its diff and writes nothing (fixture file, no apply) - 2 companies · 0 in Prospector · 2 not found
+[100s] PASS a file with no Company column is refused by name
+[100s] PASS a typed save with no value is refused (nothing written) - Type at least one value
+[100s] PASS 1440: the Modal holds the two typed measures only, Save off until something is typed
+[101s] PASS typed Modal 1440: axe 0 (colour-contrast included)
+[101s] PASS typed Modal 1440: N2 0 px - 0 px
+[101s] PASS Plan rows 1440: axe 0 (colour-contrast included)
+[101s] PASS Plan rows 1440: N2 0 px - 0 px
+[110s] PASS 390: the Modal holds the two typed measures only, Save off until something is typed
+[111s] PASS typed Modal 390: axe 0 (colour-contrast included)
+[111s] PASS typed Modal 390: N2 0 px - 0 px
+[111s] PASS Plan rows 390: axe 0 (colour-contrast included)
+[111s] PASS Plan rows 390: N2 0 px - 0 px
+[113s] PASS side by side: sidebyside-K10-1440.png
+[114s] PASS side by side: sidebyside-K10-390.png
+[114s] PASS no undeclared write was tried
+[115s] PASS nothing was written: the five counts are as they were - after: targets 63 · actuals 31 · events 2 · flags 0 + 0
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+44/44 checks · ran 116 s (declared 120 s) · data requests 76 (declared about 100) · writes 0 · Claude 0 · Apollo 0 · sends 0
+typed-actuals live write: SKIPPED (no values for the week of Dec 7 were supplied in the session)
+Fortune 500 live import: waiting on the list (inbox/fortune_500_2027.csv)
+restored: yes (nothing changed)

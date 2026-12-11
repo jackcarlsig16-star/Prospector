@@ -6,6 +6,7 @@ import { fetchInsights } from '../salesApi';
 import { RULE_IDS, actionFor } from '../InsightsPanel';
 import { HOME_TILES, PulseGrid, md, agoOf } from './PulseTiles';
 import PlanPulse from './plan/PlanPulse';
+import TargetsStrip from './TargetsStrip';
 import { EMAIL_SITE_TILE, emailSiteMetric } from './funnelModel';
 import { cardStyle, labelStyle, numStyle, ErrorNote, Chip, fmt } from './goalsUi';
 import ExplorerView from './ExplorerView';
@@ -101,6 +102,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
         <span data-home-meta style={{ color: SA.muted, ...numStyle }}>{meta || (error ? '' : 'Loading…')}</span>
       </div>
       {error && <ErrorNote message={error} />}
+      <TargetsStrip businessId={businessId} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
       {pulse && (
         <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />

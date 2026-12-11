@@ -184,3 +184,68 @@ export function emailCapacity(weekStart, settings = SCORECARD_DEFAULTS) {
   const perDay = settings.email_cap_after_date && weekStart >= settings.email_cap_after_date ? settings.email_cap_after : settings.email_cap;
   return perDay * settings.people_sending * 5;
 }
+
+// Stage 2 - the words every surface prints for a gauge (the strip, the two emails, the snapshot, Scout): the figure
+// "actual / target · n %", the base beside it, and the one line. Nothing here computes a target or a colour.
+const shown = v => (v == null ? '—' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US'));
+export const gaugeNumber = shown;
+export const FROM_WORD = { typed: 'typed', imported: 'from the imported file' };
+export const GAUGE_SHORT = { G1: 'First meetings', G2: 'High-intent lives', G3: 'Emails delivered', G4: 'Fortune 500 reached', G5: 'Strategic partners', G6: 'Covered lives' };
+export function gaugeFigure(g) {
+  if (g.actual == null && g.text && g.text !== NO_TARGET) return g.text;
+  if (g.target == null) return `${shown(g.actual)} · ${NO_TARGET}`;
+  return `${shown(g.actual)} / ${shown(g.target)}${g.pct == null ? '' : ` · ${g.pct} %`}`;
+}
+export function gaugeBase(g) {
+  const d = g.detail || {}, from = FROM_WORD[g.from] || null;
+  const own = {
+    G1: () => (from ? null : `calendar held ${shown(d.calendar_held ?? 0)}, ${shown(d.calendar_unmatched ?? 0)} unmatched`),
+    G2: () => (from ? null : `${shown(d.companies ?? 0)} ${d.companies === 1 ? 'company' : 'companies'} · ${shown(d.headcount_unknown ?? 0)} unknown headcount`),
+    G3: () => [`of ${shown(g.cap)} cap`, g.above_cap ? 'target above cap' : null, from ? null : `${shown(d.hard_bounced ?? 0)} bounced · ${shown(d.spam_blocked ?? 0)} spam`].filter(Boolean).join(' · '),
+    G4: () => (g.to_date == null ? null : `${shown(g.to_date)} of ${shown(g.to_date_target)} to date`),
+    G5: () => 'strategic partners at Live',
+    G6: () => `direct ${shown(d.direct ?? 0)} · strategic ${shown(d.strategic ?? 0)}`,
+  }[g.key];
+  return [own ? own() : null, from, g.key === 'G1' ? d.apollo_deals || null : null].filter(Boolean).join(' · ');
+}
+export const colourWord = g => (g.colour && g.colour !== 'none' ? COLOUR_WORD[g.colour] : null);
+export const gaugeLine = g => `${g.label}: ${gaugeFigure(g)}${colourWord(g) ? ` (${colourWord(g)})` : ''}`;
+export const qualifiedLine = g => (g.under && g.under.value != null ? `${g.under.label}: ${shown(g.under.value)} · ${shown(g.under.companies)} ${g.under.companies === 1 ? 'company' : 'companies'}` : null);
+
+// The Fortune 500 list file: a Company column and a Domain column (Owner and Track may ride along; only the flag is
+// stored). A domain is read bare: no scheme, no www, no path.
+export const F500_NAME_COLUMNS = ['company', 'company name', 'name'], F500_DOMAIN_COLUMNS = ['domain', 'website'];
+export const bareDomain = v => { const s = String(v || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, ''); return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s) ? s : null; };
+export const exactName = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+export function readFortune500Csv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return { error: 'The file is empty' };
+  const header = rows[0].map(baseName), nameAt = header.findIndex(h => F500_NAME_COLUMNS.includes(h)), domainAt = header.findIndex(h => F500_DOMAIN_COLUMNS.includes(h));
+  if (nameAt < 0) return { error: 'The file lacks the column "Company"', column: 'Company' };
+  if (domainAt < 0) return { error: 'The file lacks the column "Domain"', column: 'Domain' };
+  const seen = new Set(), list = []; let repeated = 0;
+  for (const r of rows.slice(1)) {
+    const name = String(r[nameAt] ?? '').trim();
+    if (!name) continue;
+    if (seen.has(exactName(name))) { repeated += 1; continue; }
+    seen.add(exactName(name));
+    list.push({ name, domain: bareDomain(r[domainAt]) });
+  }
+  if (!list.length) return { error: 'The file has no company rows' };
+  return { rows: list, repeated };
+}
+// Which records the list flags: a row's domain first (every employer and target on that domain), and only when no
+// record carries the domain, the exact name. A row matching nothing is listed by name, never guessed.
+export function matchFortune500(list, { employers = [], targets = [] }) {
+  const index = (rows, nameOf) => { const byDomain = new Map(), byName = new Map(); for (const r of rows) { const d = bareDomain(r.domain), n = exactName(nameOf(r)); if (d) byDomain.set(d, [...(byDomain.get(d) || []), r.id]); if (n) byName.set(n, [...(byName.get(n) || []), r.id]); } return { byDomain, byName }; };
+  const E = index(employers, r => r.organization), T = index(targets, r => r.name);
+  const out = { employers: new Set(), targets: new Set(), unmatched: [], by_domain: 0, by_name: 0 };
+  for (const row of list) {
+    const onDomain = row.domain ? [E.byDomain.get(row.domain) || [], T.byDomain.get(row.domain) || []] : [[], []];
+    const hit = onDomain[0].length + onDomain[1].length ? onDomain : [E.byName.get(exactName(row.name)) || [], T.byName.get(exactName(row.name)) || []];
+    if (!hit[0].length && !hit[1].length) { out.unmatched.push(row.name); continue; }
+    if (hit === onDomain) out.by_domain += 1; else out.by_name += 1;
+    hit[0].forEach(id => out.employers.add(id)); hit[1].forEach(id => out.targets.add(id));
+  }
+  return out;
+}
