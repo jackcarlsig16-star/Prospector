@@ -6,7 +6,7 @@ import { connectMicrosoft, enableTeamSending } from '../../connections/microsoft
 
 // homelover-team-emails-v1 T2 (REV2) - Sales › Settings › Team emails. The owner edits everything; everyone else
 // reads (counts only - the server never hands a non-owner an address). Every list change can be undone for 10 s.
-const KIND_LABEL = { visitor: 'Visitor email', client: 'New-client alert', weekly: 'Weekly funnel email', funnel: 'Account funnel email', plan: 'Plan email' };
+const KIND_LABEL = { visitor: 'Visitor email', client: 'New-client alert', weekly: 'Weekly funnel email', funnel: 'Account funnel email', plan: 'Plan email', monday: 'Monday report' };
 // audience-funnel-v1 T5: the monthly account funnel email - its own switch (OFF until the owner turns it on), the
 // visitor email's list; a test goes to the owner in the version picked (internal, or the investor one to forward).
 // Its row is absent until its migration has run.
@@ -88,7 +88,7 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
         <div style={{ flex: '1 1 260px', display: 'grid', gap: 2 }}>
           <b style={{ fontSize: 14, color: SA.text, fontWeight: 600 }}>{KIND_LABEL[kind]}</b>
           <span style={small}>
-            {kind === 'visitor' ? `${data.weekend_on ? 'Every day' : 'Weekdays'} at 7:00 AM PT · ` : kind === 'weekly' ? 'Fridays at 7:00 AM PT · the Scorecard’s rows with a 12-week strip each · the visitor email’s list · ' : kind === 'funnel' ? 'The 1st of each month at 7:15 AM PT · the Dashboard’s account funnel, internal version · the visitor email’s list · ' : kind === 'plan' ? 'The 1st of each month at 7:20 AM PT · the Plan as the monthly snapshot keeps it, internal version · the visitor email’s list · ' : 'Once per new client · '}
+            {kind === 'visitor' ? `${data.weekend_on ? 'Every day' : 'Weekdays'} at 7:00 AM PT · ` : kind === 'weekly' ? 'Fridays at 7:00 AM PT · the Scorecard’s rows with a 12-week strip each · the visitor email’s list · ' : kind === 'funnel' ? 'The 1st of each month at 7:15 AM PT · the Dashboard’s account funnel, internal version · the visitor email’s list · ' : kind === 'plan' ? 'The 1st of each month at 7:20 AM PT · the Plan as the monthly snapshot keeps it, internal version · the visitor email’s list · ' : kind === 'monday' ? 'Mondays at 7:10 AM PT · the closed week against its targets, meetings by engine, the bottleneck, the decision · the visitor email’s list · ' : 'Once per new client · '}
             {on ? n(c.count, 'recipient', 'recipients') : 'Off'}
             {c.dropped ? ` · ${c.dropped} outside ${domains} skipped` : ''}{c.capped ? ` · ${c.capped} over the ${data.max} cap` : ''}
           </span>
@@ -275,7 +275,7 @@ export default function TeamEmailsSettings({ businessId, isOwner, meId }) {
             : `Scheduler: not running in this server process (Render runs it; its startup log line reads "HomeLover scheduler on: ${data.scheduler.line}")`}
         </span>
       )}
-      <div>{['visitor', 'client', ...('weekly_on' in data ? ['weekly'] : []), ...('funnel_on' in data ? ['funnel'] : []), ...('plan_on' in data ? ['plan'] : [])].map(emailRow)}{weekendRow}{capRow}{funnelRow}</div>
+      <div>{['visitor', 'client', ...('weekly_on' in data ? ['weekly'] : []), ...('funnel_on' in data ? ['funnel'] : []), ...('plan_on' in data ? ['plan'] : []), ...('monday_on' in data ? ['monday'] : [])].map(emailRow)}{weekendRow}{capRow}{funnelRow}</div>
       {weekendDialog}
       {sendNowDialog}
       {!isOwner && <span style={small}>{n(data.total, 'address is', 'addresses are')} on the list.</span>}

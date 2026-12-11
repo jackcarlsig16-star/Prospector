@@ -13,6 +13,7 @@ import NoteReview from './today/NoteReview';
 import { OPEN_COMPANIES_LIST } from './companiesModel';
 import { FeedPill, InfoNote, NA_CSS } from './attention/attentionUi';
 import { runFeed, syncAllStale, planWords, doneWords, feedLast, timeWords, isBroken } from './attention/feedRuns';
+import { SCOUT_CAPTURE } from '../../scout/scoutActions';
 
 // facade-v1 Stage 1 (P4, Board 1 N1-N13) - the "Needs attention" fixture: the header button and the 440 px drawer.
 // The button's number is the server's n (your own items + 1 per stale or failed feed you can act on); the drawer
@@ -119,9 +120,11 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
   const okFeeds = sources.filter(s => s.status === 'ok');
   const lastOk = okFeeds.map(s => s.last_at).filter(Boolean).sort().pop() || null;
   const needs = data && !viewer ? NEEDS.filter(([k]) => (data.counts[k] || 0) > 0) : [];
+  const red = data && !viewer ? data.scorecard_red || [] : [];
+  const nameFix = item => { setOpen(false); window.dispatchEvent(new CustomEvent(SCOUT_CAPTURE, { detail: { businessId, origin: 'card', text: item.task } })); };
   const fixes = data?.fixes?.items || [];
   const stale = sources.filter(s => s.status === 'stale').length, failed = sources.filter(s => s.status === 'failed').length;
-  const clear = !!data && !needs.length && !shown.length && data.fixes && !fixes.length;
+  const clear = !!data && !needs.length && !red.length && !shown.length && data.fixes && !fixes.length;
   const plan = data?.sync_all;
   const hc = sources.find(s => s.id === 'headcount');
   const okLine = `${compact ? `${okFeeds.length} more feed${okFeeds.length === 1 ? '' : 's'}` : okFeeds.map(s => s.label).join(' · ')} — OK · last sync ${timeWords(lastOk)}`;
@@ -145,7 +148,7 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
         <span className="na-mono" data-attention-summary style={{ marginTop: -6 }}>
           {viewer ? 'View only · the buttons are your team’s' : `Yours ${data.mine} · team clean-up ${fixes.length} kind${fixes.length === 1 ? '' : 's'} · feeds ${stale} stale, ${failed} failed`}
         </span>
-        {needs.length > 0 && (
+        {needs.length + red.length > 0 && (
           <section className="na-sec" aria-label="Needs you" data-attention-needs>
             <SectionHead title="Needs you" scope="only what isn't zero" />
             {needs.map(([key, scope, words, target]) => (
@@ -153,6 +156,13 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
                 <K2Tag>{scope}</K2Tag>
                 <span className="na-rt"><b>{data.counts[key]}</b> {words(data.counts[key])}</span>
                 <button type="button" className="na-link" onClick={() => go(target)}>Open ▸</button>
+              </div>
+            ))}
+            {red.map(item => (
+              <div key={item.key} className="na-row" data-scorecard-red={item.key}>
+                <K2Tag>Team</K2Tag>
+                <span className="na-rt"><b>{item.key}</b> {item.line.slice(item.key.length + 1)}<br /><span className="na-mono">{item.label}</span></span>
+                {canEdit && <button type="button" className="na-link" onClick={() => nameFix(item)}>Name a fix ▸</button>}
               </div>
             ))}
           </section>

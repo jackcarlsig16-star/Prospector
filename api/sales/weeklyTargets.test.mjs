@@ -280,16 +280,16 @@ test('the writer: a closed week only, asks before replacing by hand, never over 
 
     const done = await writeWeekActuals(sb, { businessId: B, weekStart: WEEK, userId: U, origin: 'manual', confirm: true, now: NOW });
     assert.equal(done.status, 200);
-    assert.deepEqual(done.body.written.map(r => [r.measure, r.value]), [['first_meetings', 2], ['lives_signed', 1200], ['high_intent_lives', 1000], ['replies', 2], ['accounts_touched', 2]]);
+    assert.deepEqual(done.body.written.map(r => [r.measure, r.value]), [['first_meetings', 2], ['lives_signed', 1200], ['high_intent_lives', 1000], ['replies', 2], ['accounts_touched', 2], ['new_employers_reached', 0]]);
     assert.deepEqual(done.body.kept_typed, ['emails_delivered']);
     assert.deepEqual(done.body.not_written, { linkedin_tasks: 'typed only', fortune500_reached: 'no Fortune 500 list imported' });
     const rows = async () => Object.fromEntries((await sb.from('sales_weekly_actuals').select('*')).data.map(r => [r.measure, [Number(r.value), r.source]]));
-    assert.deepEqual(await rows(), { emails_delivered: [999, 'typed'], replies: [2, 'read'], linkedin_tasks: [150, 'imported'], first_meetings: [2, 'read'], lives_signed: [1200, 'read'], high_intent_lives: [1000, 'read'], accounts_touched: [2, 'read'] });
+    assert.deepEqual(await rows(), { emails_delivered: [999, 'typed'], replies: [2, 'read'], linkedin_tasks: [150, 'imported'], first_meetings: [2, 'read'], lives_signed: [1200, 'read'], high_intent_lives: [1000, 'read'], accounts_touched: [2, 'read'], new_employers_reached: [0, 'read'] });
 
     const again = await writeWeekActuals(sb, { businessId: B, origin: 'system', now: Date.parse('2026-12-07T14:30:00Z') });
     assert.equal(again.status, 200, 'the scheduled run never asks');
     assert.equal(again.body.week_start, WEEK);
-    assert.equal(Object.keys(await rows()).length, 7);
+    assert.equal(Object.keys(await rows()).length, 8);
     const events = (await sb.from('sales_weekly_events').select('*')).data;
     assert.deepEqual(events.map(e => [e.kind, e.week_start, e.origin]), [['write_actuals', WEEK, 'manual'], ['write_actuals', WEEK, 'system']]);
     assert.deepEqual(events[0].before.rows.find(r => r.measure === 'replies'), { measure: 'replies', value: 1, source: 'imported' });

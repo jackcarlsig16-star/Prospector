@@ -2,8 +2,8 @@ import { getSupabase } from '../goalsShared.js';
 import { hasRole } from '../../lib/requireAuth.js';
 import { writeSettings } from '../settingsEvents.js';
 import { getGrant, canSendTeamEmail } from '../../lib/microsoftGrants.js';
-import { KINDS, RECONNECT_NOTE, MAX_RECIPIENTS, EMAIL_RE, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR, loadSettings, loadMembers, senderOf, sendTeamEmail, liveRecipients, recipientCounts, allowedDomains, domainOf } from './send.js';
-import { visitorEmailJob, weeklyEmailJob, funnelEmailJob, planEmailJob, hlJobs, schedulerLine, VISITOR_EMAIL_JOB, WEEKLY_EMAIL_JOB } from './jobs.js';
+import { KINDS, RECONNECT_NOTE, MAX_RECIPIENTS, EMAIL_RE, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR, MONDAY_PENDING_ERROR, loadSettings, loadMembers, senderOf, sendTeamEmail, liveRecipients, recipientCounts, allowedDomains, domainOf } from './send.js';
+import { visitorEmailJob, weeklyEmailJob, funnelEmailJob, planEmailJob, mondayEmailJob, hlJobs, schedulerLine, VISITOR_EMAIL_JOB, WEEKLY_EMAIL_JOB } from './jobs.js';
 import { schedulerState, laClock } from './scheduler.js';
 import { pullRunsThisMonth } from './jobs.js';
 import { composeAlert, lookalikesOf, ALERT_COLS } from './clientAlert.js';
@@ -54,6 +54,8 @@ export async function teamEmailState(supabase, businessId, userId, { isOwner = f
     ...(settings.funnel_pending ? {} : { funnel_on: !!settings.funnel_on }),
     // company-plan-v1 C5: the monthly plan email's switch (default OFF); absent while its migration has not run.
     ...(settings.plan_pending ? {} : { plan_on: !!settings.plan_on }),
+    // scorecard-2027-v1 S5: the Monday report's switch (default OFF); absent while its migration has not run.
+    ...(settings.monday_pending ? {} : { monday_on: !!settings.monday_on }),
     weekend_on: !!settings.weekend_on, pull_runs_month: await pullRunsThisMonth(supabase, businessId, now),
     // FIX touch-truth T4: the owner's daily cap on visitor companies the pull adds as targets (sales_settings.auto_create_daily_cap).
     auto_add_cap: (await supabase.from('sales_settings').select('auto_create_daily_cap').eq('business_id', businessId).maybeSingle()).data?.auto_create_daily_cap ?? AUTO_ADD_CAP_DEFAULT,
@@ -75,15 +77,16 @@ export async function teamEmailState(supabase, businessId, userId, { isOwner = f
 export async function updateTeamEmails(supabase, { businessId, userId, body = {}, isOwner, grantOf = getGrant }) {
   if (!isOwner) return ownerOnly;
   const keys = Object.keys(body);
-  const bad = keys.filter(k => !['sender_user_id', 'visitor_on', 'client_on', 'weekend_on', 'funnel_tables', 'weekly_on', 'funnel_on', 'plan_on', 'auto_add_cap'].includes(k));
-  if (bad.length || !keys.length) return reply(400, { error: 'send sender_user_id, visitor_on, client_on, weekend_on, funnel_tables, weekly_on, funnel_on, plan_on and / or auto_add_cap' });
+  const bad = keys.filter(k => !['sender_user_id', 'visitor_on', 'client_on', 'weekend_on', 'funnel_tables', 'weekly_on', 'funnel_on', 'plan_on', 'monday_on', 'auto_add_cap'].includes(k));
+  if (bad.length || !keys.length) return reply(400, { error: 'send sender_user_id, visitor_on, client_on, weekend_on, funnel_tables, weekly_on, funnel_on, plan_on, monday_on and / or auto_add_cap' });
   const { auto_add_cap: cap, ...emailBody } = body;
   if ('auto_add_cap' in body && !(Number.isInteger(cap) && cap >= 0 && cap <= AUTO_ADD_CAP_MAX)) return reply(400, { error: `auto_add_cap must be a whole number from 0 to ${AUTO_ADD_CAP_MAX}` });
   if ('funnel_tables' in body && (await loadSettings(supabase, businessId))?.funnel_tables_pending) return reply(503, { error: 'Run supabase/migrations/20261111_email_simplify_v1.sql first (funnel_tables is missing)', migration_pending: true });
   if ('weekly_on' in body && (await loadSettings(supabase, businessId))?.weekly_pending) return reply(503, { error: WEEKLY_PENDING_ERROR, migration_pending: true });
   if ('funnel_on' in body && (await loadSettings(supabase, businessId))?.funnel_pending) return reply(503, { error: FUNNEL_PENDING_ERROR, migration_pending: true });
   if ('plan_on' in body && (await loadSettings(supabase, businessId))?.plan_pending) return reply(503, { error: PLAN_PENDING_ERROR, migration_pending: true });
-  for (const k of ['visitor_on', 'client_on', 'weekend_on', 'funnel_tables', 'weekly_on', 'funnel_on', 'plan_on']) if (k in body && typeof body[k] !== 'boolean') return reply(400, { error: `${k} must be true or false` });
+  if ('monday_on' in body && (await loadSettings(supabase, businessId))?.monday_pending) return reply(503, { error: MONDAY_PENDING_ERROR, migration_pending: true });
+  for (const k of ['visitor_on', 'client_on', 'weekend_on', 'funnel_tables', 'weekly_on', 'funnel_on', 'plan_on', 'monday_on']) if (k in body && typeof body[k] !== 'boolean') return reply(400, { error: `${k} must be true or false` });
   if ('sender_user_id' in body) {
     const id = body.sender_user_id;
     if (!UUID.test(id || '')) return reply(400, { error: 'sender_user_id must be a member' });
@@ -226,6 +229,11 @@ export async function sendTest(supabase, { businessId, body = {}, isOwner, deps 
     const r = await planEmailJob(supabase, businessId, { deps, test: true, version });
     if (r.reason === PLAN_PENDING_ERROR) return reply(503, { error: PLAN_PENDING_ERROR, migration_pending: true });
     return reply(200, { status: r.status, recipients: r.recipients ?? 0, version, year: r.year ?? null, goals: r.goals ?? 0, subject: r.subject ?? null, ...(r.reason ? { reason: r.reason } : {}) });
+  }
+  if (body.kind === 'monday') {
+    const r = await mondayEmailJob(supabase, businessId, { deps, test: true, week: body.week ?? null });
+    if (r.reason === MONDAY_PENDING_ERROR) return reply(503, { error: MONDAY_PENDING_ERROR, migration_pending: true });
+    return reply(200, { status: r.status, recipients: r.recipients ?? 0, week_start: r.week_start ?? null, gauges: r.gauges ?? 0, red: r.red ?? 0, subject: r.subject ?? null, ...(r.reason ? { reason: r.reason } : {}) });
   }
   if (body.kind === 'client') {
     if (!UUID.test(body.opportunity_id || '')) return reply(400, { error: 'opportunity_id must be a client' });

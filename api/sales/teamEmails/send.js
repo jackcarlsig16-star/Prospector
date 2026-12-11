@@ -8,13 +8,13 @@ import { laInstant } from './visitorEmail.js';
 // Outlook"): two internal emails, to the owner-edited recipient list only, at the sending mailbox's own domain only.
 // No caller can name an address - sendTeamEmail refuses any option that isn't in ALLOWED; addresses are read here,
 // filtered by domain, capped, and only their COUNT ever leaves this module (logs, rows, replies).
-export const KINDS = ['visitor', 'client', 'weekly', 'funnel', 'plan'];
+export const KINDS = ['visitor', 'client', 'weekly', 'funnel', 'plan', 'monday'];
 export const RECONNECT_NOTE = 'Sending needs the owner\'s Mail.Send grant';
 export const MAX_RECIPIENTS = 25;
 // weekly-funnel-v1 W7: the weekly funnel email goes to the visitor email's list (the same recipients, the same domain rule).
 // audience-funnel-v1 T5: so does the monthly account funnel email.
-// company-plan-v1 C5: and so does the monthly plan email.
-const FLAG = { visitor: 'visitor_email', client: 'client_alert', weekly: 'visitor_email', funnel: 'visitor_email', plan: 'visitor_email' };
+// company-plan-v1 C5: and so does the monthly plan email. scorecard-2027-v1 S5: and the Monday report.
+const FLAG = { visitor: 'visitor_email', client: 'client_alert', weekly: 'visitor_email', funnel: 'visitor_email', plan: 'visitor_email', monday: 'visitor_email' };
 const ALLOWED = new Set(['kind', 'subject', 'html', 'text', 'slot', 'refId', 'test']);
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const lower = e => String(e || '').trim().toLowerCase();
@@ -35,22 +35,28 @@ const SETTINGS_COLS = 'business_id, sender_user_id, visitor_on, client_on, clien
 // company-plan-v1 C5: plan_on arrives with supabase/migrations/20261206_company_plan_v1_stage3.sql (the same file lets
 // the send log take kind 'plan'); until it has run the settings say plan_pending, the switch reads OFF and a plan
 // email send is refused before anything leaves.
-const missingColumn = e => ['42703', 'PGRST204'].includes(e?.code) || /funnel_tables|weekly_on|funnel_on|plan_on/.test(String(e?.message || ''));
+// scorecard-2027-v1 S5: monday_on arrives with supabase/migrations/20261216_scorecard_2027_v1_stage3.sql (the same file
+// lets the send log take kind 'monday'); until it has run the settings say monday_pending, the switch reads OFF and a
+// Monday report send is refused before anything leaves.
+const missingColumn = e => ['42703', 'PGRST204'].includes(e?.code) || /funnel_tables|weekly_on|funnel_on|plan_on|monday_on/.test(String(e?.message || ''));
+export const MONDAY_PENDING_ERROR = 'Run supabase/migrations/20261216_scorecard_2027_v1_stage3.sql first (the Monday report is not set up)';
 export const PLAN_PENDING_ERROR = 'Run supabase/migrations/20261206_company_plan_v1_stage3.sql first (the plan email is not set up)';
 export const FUNNEL_PENDING_ERROR = 'Run supabase/migrations/20261203_audience_funnel_v1_stage2.sql first (the account funnel email is not set up)';
 export const WEEKLY_PENDING_ERROR = 'Run supabase/migrations/20261121_weekly_funnel_v1_stage3.sql first (the weekly funnel email is not set up)';
 export async function loadSettings(supabase, businessId) {
   const read = cols => supabase.from('sales_team_email_settings').select(cols).eq('business_id', businessId).maybeSingle();
+  const newest = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on, funnel_on, plan_on, monday_on`);
+  if (!newest.error || !missingColumn(newest.error)) return must(newest);
   const all = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on, funnel_on, plan_on`);
-  if (!all.error || !missingColumn(all.error)) return must(all);
+  if (!all.error || !missingColumn(all.error)) { const row = must(all); return row && { ...row, monday_pending: true }; }
   const full = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on, funnel_on`);
-  if (!full.error || !missingColumn(full.error)) { const row = must(full); return row && { ...row, plan_pending: true }; }
+  if (!full.error || !missingColumn(full.error)) { const row = must(full); return row && { ...row, plan_pending: true, monday_pending: true }; }
   const r = await read(`${SETTINGS_COLS}, funnel_tables, weekly_on`);
-  if (!r.error || !missingColumn(r.error)) { const row = must(r); return row && { ...row, funnel_pending: true, plan_pending: true }; }
+  if (!r.error || !missingColumn(r.error)) { const row = must(r); return row && { ...row, funnel_pending: true, plan_pending: true, monday_pending: true }; }
   const noWeekly = await read(`${SETTINGS_COLS}, funnel_tables`);
-  if (!noWeekly.error || !missingColumn(noWeekly.error)) { const row = must(noWeekly); return row && { ...row, weekly_pending: true, funnel_pending: true, plan_pending: true }; }
+  if (!noWeekly.error || !missingColumn(noWeekly.error)) { const row = must(noWeekly); return row && { ...row, weekly_pending: true, funnel_pending: true, plan_pending: true, monday_pending: true }; }
   const old = must(await read(SETTINGS_COLS));
-  return old && { ...old, funnel_tables_pending: true, weekly_pending: true, funnel_pending: true, plan_pending: true };
+  return old && { ...old, funnel_tables_pending: true, weekly_pending: true, funnel_pending: true, plan_pending: true, monday_pending: true };
 }
 
 // Every member with a user id: { userId, role, email (profile first, else the invite), firstName }.
@@ -139,6 +145,7 @@ export async function sendTeamEmail(supabase, businessId, opts, deps = DEPS) {
   if (kind === 'weekly' && settings?.weekly_pending) throw new Error(WEEKLY_PENDING_ERROR);
   if (kind === 'funnel' && settings?.funnel_pending) throw new Error(FUNNEL_PENDING_ERROR);
   if (kind === 'plan' && settings?.plan_pending) throw new Error(PLAN_PENDING_ERROR);
+  if (kind === 'monday' && settings?.monday_pending) throw new Error(MONDAY_PENDING_ERROR);
   const sender = senderOf(settings, members);
   let grantAt = null;
   const log = async (status, n, error = null) => {

@@ -194,3 +194,33 @@ test('a page-load failure adds its words to the line, never changes its status (
   const out = withPageLoad([src('visitors', 'Site visitors', 'stale'), src('tidy', 'Tidy', 'ok')], { visits: 'Apollo 500', tidy: 'boom' });
   expect(out.map(s => [s.status, s.error])).toEqual([['stale', 'on page load: Apollo 500'], ['ok', null]]);
 });
+
+test('scorecard-2027 S5: a gauge red two weeks is one named team row; "Name a fix" opens Quick capture with the gauge named', async () => {
+  const RED = [{ key: 'G3', label: 'Emails delivered this week', weeks: 2, line: 'G3 red two weeks: name a fix', task: 'Fix for G3 Emails delivered (red two weeks running): ' }];
+  answer({ scorecard_red: RED });
+  const heard = [];
+  const listen = e => heard.push(e.detail);
+  window.addEventListener('prospector:scout-capture', listen);
+  const { d } = await openDrawer();
+  const row = d.querySelector('[data-scorecard-red="G3"]');
+  expect(row).toHaveTextContent('TeamG3 red two weeks: name a fixEmails delivered this week');
+  expect(document.querySelector('[data-attention-button] button')).toHaveTextContent('Needs attention53');
+  fireEvent.click(within(row).getByRole('button', { name: 'Name a fix ▸' }));
+  window.removeEventListener('prospector:scout-capture', listen);
+  expect(heard).toEqual([{ businessId: 'b1', origin: 'card', text: 'Fix for G3 Emails delivered (red two weeks running): ' }]);
+});
+
+test('scorecard-2027 S5: the red row alone keeps the drawer from reading all clear', async () => {
+  const RED = [{ key: 'G1', label: 'First meetings a week', weeks: 2, line: 'G1 red two weeks: name a fix', task: 'Fix for G1' }];
+  const quiet = { scorecard_red: RED, n: 0, mine: 0, counts: Object.fromEntries(Object.keys(COUNTS).map(k => [k, 0])), sources: SOURCES.map(s => ({ ...s, status: 'ok' })), fixes: { n: 0, items: [] } };
+  answer(quiet);
+  const { d } = await openDrawer();
+  expect(d.querySelector('[data-scorecard-red="G1"]')).not.toBeNull();
+  expect(d).not.toHaveTextContent('Nothing needs you');
+});
+
+test('scorecard-2027 S5: a Viewer is shown no red row', async () => {
+  answer({ role: 'viewer', scorecard_red: [{ key: 'G1', label: 'First meetings a week', weeks: 2, line: 'G1 red two weeks: name a fix', task: 'Fix for G1' }] });
+  const { d } = await openDrawer({ canEdit: false });
+  expect(d.querySelector('[data-scorecard-red]')).toBeNull();
+});

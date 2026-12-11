@@ -9,6 +9,7 @@ jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn()
 jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./TargetsStrip', () => ({ __esModule: true, default: ({ businessId }) => <section aria-label="2027 targets" data-targets-strip={businessId} /> }));
+jest.mock('./MondayPanel', () => ({ __esModule: true, default: ({ businessId }) => <section aria-label="This week vs target" data-monday-panel={businessId} /> }));
 jest.mock('./ExplorerView', () => ({ __esModule: true, default: ({ canEdit, context }) => <section aria-label="Explorer" data-explorer={context} data-can-edit={String(!!canEdit)} /> }));
 // The small cards have their own suite (HomeCards.test.js); here a stand-in reports what Home hands them.
 jest.mock('./HomeCards', () => ({ __esModule: true, default: ({ owner }) => <section aria-label="Small cards" data-home-cards-owner={owner || 'team'} /> }));

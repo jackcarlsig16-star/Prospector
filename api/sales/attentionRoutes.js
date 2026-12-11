@@ -13,6 +13,7 @@ import { campaignActionRows } from './outreachRoutes.js';
 import { openTodosFor } from './openTodos.js';
 import { laClock } from './teamEmails/scheduler.js';
 import { EMAIL_CATCHUP_MIN, VISITOR_EMAIL_JOB } from './teamEmails/jobs.js';
+import { redGaugeItems } from './mondayReport.js';
 
 // actions-home-attention-v1 D3/D4 - GET goals/attention: one read for the
 // "Needs attention" drawer and Settings › Connections. Each feed is { id, label, status, last_at,
@@ -30,6 +31,8 @@ import { EMAIL_CATCHUP_MIN, VISITOR_EMAIL_JOB } from './teamEmails/jobs.js';
 // kept per workspace for HELD_CACHE_MS; ?fresh=1 (sent by the Sync buttons, never by opening the drawer) reads anew.
 // facade-v1 N1 / N10: one name per feed on both surfaces; n = the caller's own items + 1 per stale or failed feed they
 // can act on (Fix the list is shown, never counted).
+// scorecard-2027-v1 S5: scorecard_red = one named item per gauge red in each of the last scorecard_red_weeks closed
+// weeks ("G3 red two weeks: name a fix"); a team item, shown under Needs you, not in n. A Viewer gets none.
 
 export const SOURCES = [['apollo', 'Apollo sync'], ['outlook', 'Outlook sync'], ['visitors', 'Site visitors'], ['visitor_people', 'Visitor people'], ['headcount', 'Headcounts'], ['tidy', 'Tidy'], ['research', 'Research'], ['visitor_email', 'Visitor email'], ['call_notes', 'Call notes']];
 const EMAIL_AT_MIN = 7 * 60;
@@ -201,7 +204,8 @@ export async function attention(supabase, { businessId, userId, role = 'member',
   const at = new Date(now);
   const today = laDateString(at);
   const since = new Date(now - 7 * DAY_MS).toISOString();
-  const [syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount, contextProposals, notes, recipients] = await Promise.all([
+  const [scorecardRed, syncRuns, grant, msRuns, allVisitRuns, tidyRuns, researchRuns, overdue, waiting, held, campaign, settings, noRecordPeople, monthSpent, missingHeadcount, emailSettings, emailSlots, funnelGapCount, contextProposals, notes, recipients] = await Promise.all([
+    role === 'viewer' ? [] : redGaugeItems(supabase, businessId, { now }).catch(() => []),
     supabase.from('sales_sync_runs').select('status, started_at, finished_at, error_text, counts').eq('business_id', businessId).neq('trigger', 'test').order('started_at', { ascending: false }).limit(20).then(must),
     supabase.from('microsoft_grants').select('user_id, error').eq('user_id', userId).maybeSingle().then(must),
     supabase.from('microsoft_sync_runs').select('folder, started_at, finished_at, error').eq('user_id', userId).eq('dry_run', false).order('started_at', { ascending: false }).limit(6).then(must),
@@ -248,7 +252,7 @@ export async function attention(supabase, { businessId, userId, role = 'member',
     context_proposals: contextProposals,
   };
   const { n, mine, feeds } = attentionCount({ sources, counts, role });
-  return { today, role, sources, counts, held_at: new Date(held.at).toISOString(), n, mine, feeds_counted: feeds, sync_all: role === 'viewer' ? null : syncPlan(sources) };
+  return { today, role, sources, counts, scorecard_red: scorecardRed, held_at: new Date(held.at).toISOString(), n, mine, feeds_counted: feeds, sync_all: role === 'viewer' ? null : syncPlan(sources) };
 }
 
 export const roleOf = (req, businessId) => (hasRole(req, businessId, 'admin') ? 'admin' : hasRole(req, businessId, 'member') ? 'member' : 'viewer');

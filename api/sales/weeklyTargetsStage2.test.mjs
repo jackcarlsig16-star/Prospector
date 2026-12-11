@@ -98,7 +98,7 @@ test('the daily row, the Friday section and the snapshot lines read the gauges b
   const lines = section.text.split('\n');
   assert.equal(lines[0], '2027 TARGETS · WEEK OF DEC 7 TO DATE');
   assert.equal(lines[3], 'Emails delivered this week: 3 / 4 · 75 % (gap) · of 300 cap · 0 bounced · 0 spam · last week 2 / 4 · 50 % (gap)');
-  assert.deepEqual(lines.slice(-4), ['Replies: 0', 'LinkedIn tasks: Not typed', 'Accounts emailed: 3', 'New employers reached: no count in Prospector (target 100)']);
+  assert.deepEqual(lines.slice(-4), ['Replies: 0', 'LinkedIn tasks: Not typed', 'Accounts emailed: 3', 'New employers reached: 0 (target 100)']);
   assert.deepEqual([section.gauges, section.lines], [6, 4]);
   const internal = scorecardLines(body), investor = scorecardLines(body, { investor: true });
   assert.equal(internal.text.split('\n')[3], 'Emails delivered this week: 3 / 4 · 75 % (gap)');

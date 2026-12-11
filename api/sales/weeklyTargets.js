@@ -14,7 +14,7 @@ import { HEAT } from './heatScore.js';
 import { loadMembers } from './teamEmails/send.js';
 import { SETTINGS_KEY, mergeSettings, notCountedReason, pullPageViews } from '../../src/utils/visitorMetrics.js';
 import {
-  TARGET_KEYS, MEASURES, MEASURE_WORD, MEASURE_DEFINITION, NOT_TYPED, NO_LIST, NO_TARGET, SCORECARD_SETTING_KEYS,
+  TARGET_KEYS, MEASURES, ALL_MEASURES, MEASURE_WORD, MEASURE_DEFINITION, NOT_TYPED, NO_LIST, NO_TARGET, SCORECARD_SETTING_KEYS,
   readTargetsCsv, diffTargets, diffCounts, diffLine, exportTargetsCsv, scorecardSettings, gaugeColour, gaugePct, emailCapacity,
   mondayOf, weekEnd, closedWeekStart, isClosedWeek, inWeek, addDays, readFortune500Csv, matchFortune500,
 } from '../../src/utils/weeklyTargets.js';
@@ -46,7 +46,7 @@ const reply = (status, body) => ({ status, body });
 const la = iso => (iso ? laDateString(new Date(iso)) : null);
 const day = v => String(v || '').slice(0, 10);
 const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
-const missing = e => /sales_weekly_(targets|actuals|events)|fortune_500|strategic|scorecard_/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '');
+const missing = e => /sales_weekly_(targets|actuals|events)|fortune_500|strategic|scorecard_|decision_/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '');
 
 export async function loadWeekInputs(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
@@ -92,13 +92,11 @@ function fortune500Reached(inputs, test) {
   return reached.size;
 }
 
-// One week's measures from the read set, pure: { key: { value, detail } }. fortune500_reached is absent while no list
-// is imported; linkedin_tasks is never here (typed only).
-export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
-  const { rows, companies = [], stageLog = [], qualItems = [], daily = [], visitorSettings, fortune500 = { employers: new Set(), targets: new Set() } } = inputs;
+// The companies whose FIRST dated meeting (calendar, logged, or the day the stage reached Meeting) falls in the week, each
+// with that meeting's ref. A member's "not a meeting" check takes a company out (counted, not listed).
+export function firstMeetings(inputs, weekStart) {
+  const { companies = [], stageLog = [] } = inputs;
   const here = d => inWeek(d, weekStart);
-  const out = {};
-
   const stageDay = new Map();
   for (const e of liveStageEvents(stageLog)) {
     if (e.event_type !== 'stage_change' || !['same', 'forward'].includes(compareStages('meeting', e.to_stage))) continue;
@@ -106,12 +104,23 @@ export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
   }
   const firsts = [], calendarMatched = new Set(); let takenOut = 0;
   for (const c of companies) {
-    const days = (c.meeting_refs || []).map(ref => { const d = ref.day || (ref.kind === 'stage' ? stageDay.get(ref.id) || null : null); if (ref.kind === 'calendar' && here(d)) calendarMatched.add(ref.id); return d; }).filter(Boolean).sort();
-    if (!days.length || !here(days[0])) continue;
-    if (c.meeting === false) takenOut += 1; else firsts.push(c.name);
+    const dated = (c.meeting_refs || []).map(ref => { const d = ref.day || (ref.kind === 'stage' ? stageDay.get(ref.id) || null : null); if (ref.kind === 'calendar' && here(d)) calendarMatched.add(ref.id); return { ref, day: d }; }).filter(x => x.day).sort((a, b) => a.day.localeCompare(b.day));
+    if (!dated.length || !here(dated[0].day)) continue;
+    if (c.meeting === false) takenOut += 1; else firsts.push({ company: c, ref: dated[0].ref, day: dated[0].day });
   }
+  return { firsts, takenOut, calendarMatched };
+}
+
+// One week's measures from the read set, pure: { key: { value, detail } }. fortune500_reached is absent while no list
+// is imported; linkedin_tasks is never here (typed only).
+export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
+  const { rows, companies = [], qualItems = [], daily = [], visitorSettings, fortune500 = { employers: new Set(), targets: new Set() } } = inputs;
+  const here = d => inWeek(d, weekStart);
+  const out = {};
+
+  const met = firstMeetings(inputs, weekStart);
   const held = new Set((rows.calEvents || []).filter(e => !e.is_cancelled && (e.external_domains || []).length && here(la(e.start_at)) && Date.parse(e.start_at) <= now).map(e => e.ical_uid || e.graph_id || e.id));
-  out.first_meetings = { value: firsts.length, detail: { companies: firsts.sort(), taken_out_by_a_check: takenOut, calendar_held: held.size, calendar_unmatched: Math.max(0, held.size - calendarMatched.size) } };
+  out.first_meetings = { value: met.firsts.length, detail: { companies: met.firsts.map(f => f.company.name).sort(), taken_out_by_a_check: met.takenOut, calendar_held: held.size, calendar_unmatched: Math.max(0, held.size - met.calendarMatched.size) } };
 
   const signed = (rows.opportunities || []).filter(o => isSigned(o.client_status) && here(day(o.signed_date)));
   out.lives_signed = { value: sum(signed, o => o.employees), detail: { clients: signed.length, headcount_unknown: signed.filter(o => !Number(o.employees)).length } };
@@ -120,6 +129,9 @@ export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
   const counts = daily.filter(r => here(day(r.day)));
   out.emails_delivered = { value: delivered.length, detail: { hard_bounced: sum(counts, r => r.hard_bounced), spam_blocked: sum(counts, r => r.spam_blocked) } };
   out.accounts_touched = { value: new Set(delivered.map(d => d.account_id).filter(Boolean)).size, detail: { contacts: new Set(delivered.map(d => d.contact_id).filter(Boolean)).size, emails_with_no_account: delivered.filter(d => !d.account_id).length } };
+
+  const fresh = companies.filter(c => here(c.first_touch) && c.type !== 'partner');
+  out.new_employers_reached = { value: fresh.length, detail: { staff_500_plus: fresh.filter(c => (c.employees || 0) >= 500).length, headcount_unknown: fresh.filter(c => !c.employees).length, partners_left_out: companies.filter(c => here(c.first_touch) && c.type === 'partner').length } };
 
   const replies = (rows.messages || []).filter(m => m.replied && here(la(replyAt(m))));
   const counted = replies.filter(m => !AUTO_REPLY_CLASSES.includes(m.reply_class) && !HEAT.excludedReplyClasses.includes(m.reply_class));
@@ -194,7 +206,23 @@ const targetRows = (supabase, businessId) => selectAllPages(() => supabase.from(
 const actualRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).order('week_start').order('measure'));
 const weekActuals = async (supabase, businessId, weekStart) => must(await supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).eq('week_start', weekStart));
 
-// GET goals/weekly-targets/gauges?week=YYYY-MM-DD (Viewer): the six gauges + the eight measures for that week (default:
+// One week as every surface reads it: its target row's words, the six gauges and the nine measures. targets / actuals
+// = stored rows (any weeks; this picks its own).
+export function weekBody({ inputs, targets = [], actuals = [], week: w, today, now = Date.now() }) {
+  const target = targets.find(t => day(t.week_start) === w) || null, stored = actuals.filter(a => day(a.week_start) === w), closed = isClosedWeek(w, today);
+  const measures = weekMeasures(inputs, w, { now }), kept = storedPick(stored, closed);
+  return {
+    week_start: w, closed, target: target ? { label: target.label, quarter: target.quarter, phase: target.phase, new_employers_reached: target.new_employers_reached == null ? null : Number(target.new_employers_reached) } : null,
+    gauges: buildGauges({ weekStart: w, target, measures, toDate: toDateReads(inputs, w), stored, settings: inputs.settings, closed }),
+    measures: ALL_MEASURES.map(m => {
+      const row = kept(m), value = row ? Number(row.value) : measures[m]?.value ?? null;
+      return { measure: m, label: MEASURE_WORD[m], definition: MEASURE_DEFINITION[m], value, from: row?.source || 'live', detail: (row ? (row.source === 'read' ? row.detail : null) : measures[m]?.detail) ?? null,
+        ...(value == null && m === 'linkedin_tasks' ? { text: NOT_TYPED } : {}), ...(value == null && m === 'fortune500_reached' ? { text: NO_LIST } : {}) };
+    }),
+  };
+}
+
+// GET goals/weekly-targets/gauges?week=YYYY-MM-DD (Viewer): the six gauges + the nine measures for that week (default:
 // this week, to date) and, under `last`, the same for the week before it - one read set, one body.
 export async function loadGauges(supabase, businessId, { week = null, now = Date.now() } = {}) {
   const today = laDateString(new Date(now)), weekStart = week || mondayOf(today);
@@ -205,19 +233,7 @@ export async function loadGauges(supabase, businessId, { week = null, now = Date
     supabase.from('sales_weekly_targets').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
     supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
   ]);
-  const one = w => {
-    const target = targets.find(t => day(t.week_start) === w) || null, stored = actuals.filter(a => day(a.week_start) === w), closed = isClosedWeek(w, today);
-    const measures = weekMeasures(inputs, w, { now }), kept = storedPick(stored, closed);
-    return {
-      week_start: w, closed, target: target ? { label: target.label, quarter: target.quarter, phase: target.phase, new_employers_reached: target.new_employers_reached == null ? null : Number(target.new_employers_reached) } : null,
-      gauges: buildGauges({ weekStart: w, target, measures, toDate: toDateReads(inputs, w), stored, settings: inputs.settings, closed }),
-      measures: MEASURES.map(m => {
-        const row = kept(m), value = row ? Number(row.value) : measures[m]?.value ?? null;
-        return { measure: m, label: MEASURE_WORD[m], definition: MEASURE_DEFINITION[m], value, from: row?.source || 'live', detail: (row ? (row.source === 'read' ? row.detail : null) : measures[m]?.detail) ?? null,
-          ...(value == null && m === 'linkedin_tasks' ? { text: NOT_TYPED } : {}), ...(value == null && m === 'fortune500_reached' ? { text: NO_LIST } : {}) };
-      }),
-    };
-  };
+  const one = w => weekBody({ inputs, targets, actuals, week: w, today, now });
   return reply(200, { ...one(weeks[0]), today, last: one(weeks[1]), settings: inputs.settings });
 }
 // The gauges for an email or the snapshot: the same body, or null when the read fails - a scorecard that cannot be
@@ -274,10 +290,12 @@ export async function undoImport(supabase, { businessId, userId, eventId, now = 
   return reply(200, { undone: latest.id, event });
 }
 
-// The Monday writer (and "Write now"): the eight actuals of a CLOSED week from Prospector's own reads. A 'read' or
+// The Monday writer (and "Write now"): the actuals of a CLOSED week from Prospector's own reads. A 'read' or
 // 'imported' row is replaced, a 'typed' row never; no linkedin_tasks row, and no fortune500_reached row while no list
 // is imported. By hand, a week that already has rows asks first (409 code confirm). Idempotent; one event per run.
-export async function writeWeekActuals(supabase, { businessId, weekStart = null, userId = null, origin = 'system', confirm = false, now = Date.now() }) {
+// only = the measures to write, the rest of the week left exactly as stored (a measure added after a week was written).
+export async function writeWeekActuals(supabase, { businessId, weekStart = null, userId = null, origin = 'system', confirm = false, only = null, now = Date.now() }) {
+  if (only != null && !(Array.isArray(only) && only.length && only.every(m => ALL_MEASURES.includes(m) && !WRITER_NEVER.includes(m)))) return reply(400, { error: `only must list measures the writer reads: ${ALL_MEASURES.filter(m => !WRITER_NEVER.includes(m)).join(', ')}` });
   const today = laDateString(new Date(now)), week = weekStart || closedWeekStart(today);
   if (mondayOf(week) !== week) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
   if (!isClosedWeek(week, today)) return reply(400, { error: `The week of ${week} is still open; actuals are written once it has ended` });
@@ -286,15 +304,15 @@ export async function writeWeekActuals(supabase, { businessId, weekStart = null,
   if (origin === 'manual' && existing.length && !confirm) return reply(409, { code: 'confirm', error: `Replace the week of ${week}? Typed values are kept.`, week_start: week, rows: existing.length, typed: typed.length });
   const measures = weekMeasures(await weeklyReads.inputs(supabase, businessId), week, { now });
   const at = new Date(now).toISOString();
-  const write = MEASURES.filter(m => measures[m] && !WRITER_NEVER.includes(m) && !typed.includes(m));
+  const write = (only || ALL_MEASURES).filter(m => measures[m] && !WRITER_NEVER.includes(m) && !typed.includes(m));
   const rows = write.map(m => ({ business_id: businessId, week_start: week, measure: m, value: measures[m].value, source: 'read', read_at: at, typed_by: null, typed_at: null, detail: measures[m].detail, updated_at: at }));
   const pick = r => ({ measure: r.measure, value: r.value == null ? null : Number(r.value), source: r.source });
-  const before = existing.map(pick);
+  const before = existing.filter(r => !only || only.includes(r.measure)).map(pick);
   const replaced = Object.fromEntries(existing.filter(r => r.source === 'imported' && write.includes(r.measure)).map(r => [r.measure, { source: 'imported', value: r.value == null ? null : Number(r.value) }]));
   if (rows.length) must(await supabase.from('sales_weekly_actuals').upsert(rows, { onConflict: 'business_id,week_start,measure' }).select('id'));
   const event = await logEvent(supabase, {
     business_id: businessId, kind: 'write_actuals', week_start: week, before: { rows: before }, after: { rows: rows.map(pick) },
-    detail: { written: write, kept_typed: typed, not_written: { linkedin_tasks: 'typed only', ...(measures.fortune500_reached ? {} : { fortune500_reached: 'no Fortune 500 list imported' }) }, ...(Object.keys(replaced).length ? { replaced } : {}) },
+    detail: { written: write, kept_typed: typed, not_written: { linkedin_tasks: 'typed only', ...(measures.fortune500_reached ? {} : { fortune500_reached: 'no Fortune 500 list imported' }) }, ...(Object.keys(replaced).length ? { replaced } : {}), ...(only ? { only } : {}) },
     by_user: userId, origin, at,
   });
   return reply(200, { week_start: week, written: rows.map(r => ({ measure: r.measure, label: MEASURE_WORD[r.measure], value: r.value, detail: r.detail })), kept_typed: typed, not_written: event.detail.not_written, event });
@@ -329,6 +347,28 @@ export async function typeActuals(supabase, { businessId, userId, body = {}, now
     detail: { measures: write, ...(Object.keys(replaced).length ? { replaced } : {}) }, by_user: userId, origin: 'manual', at,
   });
   return reply(200, { week_start: week, applied: true, typed: rows.map(r => ({ measure: r.measure, label: MEASURE_WORD[r.measure], value: r.value })), event });
+}
+
+// POST goals/weekly-targets/decision { week, text } (Owner): the Monday report's one decision line for that week's
+// target row. An empty text clears it. ONE event a save, carrying what stood before.
+export const DECISION_MAX = 500;
+const decisionOf = r => ({ decision_text: r?.decision_text ?? null, decision_by: r?.decision_by ?? null, decision_at: r?.decision_at ?? null });
+const sameInstant = (a, b) => (a == null || b == null ? a == null && b == null : Date.parse(a) === Date.parse(b));
+const weekRow = async (supabase, businessId, week) => must(await supabase.from('sales_weekly_targets').select('id, week_start, decision_text, decision_by, decision_at').eq('business_id', businessId).eq('week_start', week).maybeSingle());
+export async function setDecision(supabase, { businessId, userId, body = {}, now = Date.now() }) {
+  const week = body.week;
+  if (typeof week !== 'string' || mondayOf(week) !== week) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
+  if (typeof body.text !== 'string') return reply(400, { error: 'Send the decision as text' });
+  const text = body.text.replace(/\s+/g, ' ').trim();
+  if (text.length > DECISION_MAX) return reply(400, { error: `The decision is at most ${DECISION_MAX} characters` });
+  const row = await weekRow(supabase, businessId, week);
+  if (!row) return reply(409, { error: `The week of ${week} has no target row to hold a decision; import the weekly targets first` });
+  if ((row.decision_text ?? '') === text) return reply(200, { week_start: week, applied: false, decision: decisionOf(row), nothing: 'That is the decision on file; nothing was written' });
+  const at = new Date(now).toISOString();
+  const after = text ? { decision_text: text, decision_by: userId, decision_at: at } : { decision_text: null, decision_by: null, decision_at: null };
+  must(await supabase.from('sales_weekly_targets').update(after).eq('business_id', businessId).eq('id', row.id).select('id'));
+  const event = await logEvent(supabase, { business_id: businessId, kind: 'decision', week_start: week, before: decisionOf(row), after, by_user: userId, origin: 'manual', at });
+  return reply(200, { week_start: week, applied: true, decision: after, event });
 }
 
 const f500Records = async (supabase, businessId) => {
@@ -375,14 +415,14 @@ export async function importFortune500(supabase, { businessId, userId, body = {}
   return reply(200, { ...answer, applied: true, event });
 }
 
-// POST goals/weekly-targets/events/:id/undo (Owner): the latest import of the targets, the latest Fortune 500 list, or
-// the latest typed save - each puts back exactly what its event says stood before. A typed value changed since is
-// left alone and the undo refused.
-const UNDO_WORD = { import_targets: 'import', import_fortune500: 'Fortune 500 list', type_actual: 'typed save' };
+// POST goals/weekly-targets/events/:id/undo (Owner): the latest import of the targets, the latest Fortune 500 list,
+// the latest typed save or the latest decision line - each puts back exactly what its event says stood before. A typed
+// value or a decision changed since is left alone and the undo refused.
+const UNDO_WORD = { import_targets: 'import', import_fortune500: 'Fortune 500 list', type_actual: 'typed save', decision: 'decision' };
 export async function undoEvent(supabase, { businessId, userId, eventId, now = Date.now() }) {
   if (!UUID.test(eventId || '')) return reply(400, { error: 'send the event id' });
   const ev = must(await supabase.from('sales_weekly_events').select('id, kind').eq('business_id', businessId).eq('id', eventId).maybeSingle());
-  if (!ev || !UNDO_WORD[ev.kind]) return reply(404, { error: 'No such import or typed save' });
+  if (!ev || !UNDO_WORD[ev.kind]) return reply(404, { error: 'No such import, typed save or decision' });
   if (ev.kind === 'import_targets') return undoImport(supabase, { businessId, userId, eventId, now });
   const latest = await latestOf(supabase, businessId, ev.kind);
   if (latest.id !== eventId) return reply(409, { error: `Only the latest ${UNDO_WORD[ev.kind]} can be undone` });
@@ -394,6 +434,11 @@ export async function undoEvent(supabase, { businessId, userId, eventId, now = D
     const back = (table, was = [], now_ = []) => Promise.all([setFlag(supabase, businessId, table, now_.filter(id => !was.includes(id)), false), setFlag(supabase, businessId, table, was.filter(id => !now_.includes(id)), true)]);
     await back('sales_opportunities', before.employers, after.employers); await back('sales_targets', before.targets, after.targets);
     detail = { flags_cleared: (after.employers || []).filter(id => !(before.employers || []).includes(id)).length + (after.targets || []).filter(id => !(before.targets || []).includes(id)).length };
+  } else if (ev.kind === 'decision') {
+    const week = day(latest.week_start), row = await weekRow(supabase, businessId, week), wrote = latest.after || {};
+    if (!row || (row.decision_text ?? null) !== (wrote.decision_text ?? null) || !sameInstant(row.decision_at, wrote.decision_at)) return reply(409, { error: `The decision for the week of ${week} has changed since; nothing was undone` });
+    must(await supabase.from('sales_weekly_targets').update(decisionOf(latest.before)).eq('business_id', businessId).eq('id', row.id).select('id'));
+    detail = { week_start: week, restored: decisionOf(latest.before).decision_text != null };
   } else {
     const week = day(latest.week_start), wrote = latest.after?.rows || [], current = await weekActuals(supabase, businessId, week);
     const moved = wrote.find(w => { const r = current.find(c => c.measure === w.measure); return !r || r.source !== 'typed' || Number(r.value) !== Number(w.value); });
@@ -452,7 +497,8 @@ export const importTargetsRoute = guard(ownerOnly(req => importTargets(getSupaba
 export const undoImportRoute = guard(ownerOnly(req => undoEvent(getSupabase(), { ...who(req), eventId: req.params.id })));
 export const typeActualsRoute = guard(ownerOnly(req => typeActuals(getSupabase(), who(req)), 'The workspace owner types the actuals'));
 export const importFortune500Route = guard(ownerOnly(req => importFortune500(getSupabase(), who(req)), 'The workspace owner imports the Fortune 500 list'));
-export const writeNowRoute = guard(req => writeWeekActuals(getSupabase(), { ...who(req), weekStart: req.body?.week || null, confirm: req.body?.confirm === true, origin: 'manual' }));
+export const writeNowRoute = guard(req => writeWeekActuals(getSupabase(), { ...who(req), weekStart: req.body?.week || null, confirm: req.body?.confirm === true, only: req.body?.only ?? null, origin: 'manual' }));
+export const decisionRoute = guard(ownerOnly(req => setDecision(getSupabase(), who(req)), 'The workspace owner types the decision'));
 export async function exportCsvRoute(req, res) {
   try {
     const csv = await exportCsv(getSupabase(), req.params.businessId);

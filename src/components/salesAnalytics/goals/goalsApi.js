@@ -106,6 +106,8 @@ export const goalsApi = {
   weeklyGauges: id => call(id, '/weekly-targets/gauges').then(sure('gauges')),
   typeWeeklyActuals: (id, body) => call(id, '/weekly-targets/typed', { method: 'POST', body }).then(sure('typed')),
   importFortune500: (id, body) => call(id, '/weekly-targets/fortune-500/import', { method: 'POST', body }).then(sure('diff')),
+  mondayReport: id => call(id, '/weekly-targets/monday').then(sure('engines')),
+  saveDecision: (id, body) => call(id, '/weekly-targets/decision', { method: 'POST', body }).then(sure('decision')),
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
   deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),
   // the polish: a member's check of one company in one step (Undo = flowUndo below), and the owner's model settings

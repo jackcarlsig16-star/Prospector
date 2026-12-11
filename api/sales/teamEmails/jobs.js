@@ -1,6 +1,6 @@
 import { WEEKDAYS, EVERY_DAY, laClock } from './scheduler.js';
 import { getGrant } from '../../lib/microsoftGrants.js';
-import { sendTeamEmail, loadSettings, loadMembers, senderOf, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR } from './send.js';
+import { sendTeamEmail, loadSettings, loadMembers, senderOf, WEEKLY_PENDING_ERROR, FUNNEL_PENDING_ERROR, PLAN_PENDING_ERROR, MONDAY_PENDING_ERROR } from './send.js';
 import { loadVisitorData, loadRankedBook, loadCumulative, buildVisitorEmail, dayWindowFor } from './visitorEmail.js';
 import { dueAlerts, sendClientAlert } from './clientAlert.js';
 import { visitorsTrend } from '../visitTrend.js';
@@ -15,6 +15,8 @@ import { buildFunnelEmail } from './funnelEmail.js';
 import { planForEmail } from '../planRoutes.js';
 import { buildPlanEmail } from './planEmail.js';
 import { writeWeekActuals, gaugesForEmail, WEEKLY_ACTUALS_JOB } from '../weeklyTargets.js';
+import { loadMondayReport } from '../mondayReport.js';
+import { buildMondayEmail } from './mondayEmail.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -24,6 +26,7 @@ export const VISITOR_EMAIL_JOB = 'team-visitor-email';
 export const WEEKLY_EMAIL_JOB = 'team-weekly-email';
 export const FUNNEL_EMAIL_JOB = 'team-funnel-email';
 export const PLAN_EMAIL_JOB = 'team-plan-email';
+export const MONDAY_EMAIL_JOB = 'team-monday-email';
 export const FRIDAY = [5];
 export const MONDAY = [1];
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
@@ -166,6 +169,26 @@ export async function planEmailDaysFor(supabase, businessId, now = Date.now()) {
   return settings?.plan_on && !settings.plan_pending && laClock(now).date.endsWith('-01') ? EVERY_DAY : [];
 }
 
+// scorecard-2027-v1 S5 - the Monday report: the week that closed the day before, as the 06:30 writer left it, built from
+// the report route's own body and sent through the one send path to the visitor email's list. OFF until the owner turns
+// its switch on; a test goes to the sender whatever the switch says, for the week asked for (default: the closed week).
+export async function mondayEmailJob(supabase, businessId, { now = Date.now(), deps, test = false, week = null } = {}) {
+  const settings = await loadSettings(supabase, businessId);
+  if (!settings) return { status: 'skipped', reason: 'no team email settings' };
+  if (settings.monday_pending) return { status: 'skipped', reason: MONDAY_PENDING_ERROR };
+  if (!settings.monday_on && !test) return { status: 'skipped', reason: 'Monday report is off' };
+  const r = await loadMondayReport(supabase, businessId, { week, now });
+  if (r.status !== 200) return { status: 'skipped', reason: r.body.error };
+  const mail = buildMondayEmail(r.body);
+  if (/@/.test(mail.text) || /@/.test(mail.subject)) return { status: 'skipped', reason: 'refused: the email holds an address' };
+  const sent = await sendTeamEmail(supabase, businessId, { kind: 'monday', subject: mail.subject, html: mail.html, text: mail.text, slot: laClock(now).date, test }, deps);
+  return { ...sent, week_start: r.body.week_start, gauges: mail.gauges, engines: mail.engines, red: mail.red, subject: mail.subject };
+}
+export async function mondayEmailDaysFor(supabase, businessId) {
+  const settings = await loadSettings(supabase, businessId);
+  return settings?.monday_on && !settings.monday_pending ? MONDAY : [];
+}
+
 export async function clientAlertsJob(supabase, businessId, { now = Date.now(), deps } = {}) {
   const settings = await loadSettings(supabase, businessId);
   if (!settings?.client_on) return [];
@@ -217,6 +240,11 @@ export function hlJobs(d) {
       const r = await (d.writeActuals || writeWeekActuals)(supabase, { businessId: scope, origin: 'system', now });
       if (r.status !== 200) throw new Error(r.body.error);
       return { week_start: r.body.week_start, written: r.body.written.length, kept_typed: r.body.kept_typed.length };
+    } },
+    // scorecard-2027-v1 S5: Monday 07:10, after the 06:30 writer and the 07:00 visitor email.
+    { name: MONDAY_EMAIL_JOB, at: '07:10', days: MONDAY, days_for: mondayEmailDaysFor, days_label: 'Mon (by its switch)', scope: 'team', catchup_min: EMAIL_CATCHUP_MIN, run: async ({ supabase, scope, now }) => {
+      const r = await mondayEmailJob(supabase, scope, { now, deps: d.deps });
+      return { status: r.status, recipients: r.recipients ?? 0, week_start: r.week_start ?? null, red: r.red ?? 0 };
     } },
     { name: 'client-alerts', scope: 'team', run: ({ supabase, scope, now }) => clientAlertsJob(supabase, scope, { now, deps: d.deps }) },
   ];
