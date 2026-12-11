@@ -1,0 +1,186 @@
+// scorecard-2027-v1 Stage 1 - the weekly targets file and the gauge rule, pure (the server module api/sales/weeklyTargets.js
+// and every screen import this; nothing here reads a table). The CSV's shape is the 2027 sheet's: Week · Week starting ·
+// Quarter · sixteen targets · eight "Actual:" columns. A column is matched by its name before any bracketed note, so
+// "(30/day each in warm-up…)" may be reworded without the import refusing; a column missing or added is refused by name.
+export const TARGET_COLUMNS = [
+  ['emails_delivered', 'Emails delivered (30/day each in warm-up, 60/day from Jan 18)'],
+  ['linkedin_tasks', 'LinkedIn tasks (15/day each)'],
+  ['new_employers_reached', 'New employers reached (500+ staff)'],
+  ['seif_new_employers', 'Seif target: new employers (20K/yr)'],
+  ['fortune500_reached', 'of which Fortune 500'],
+  ['fortune500_to_date', 'Fortune 500 reached to date'],
+  ['qualified_lives_visiting', 'Qualified-employer lives visiting'],
+  ['high_intent_lives', 'High-intent lives (22%)'],
+  ['lives_in_first_meetings', 'Lives in first meetings (70%)'],
+  ['first_meetings', 'First meetings (companies)'],
+  ['lives_signed_direct', 'Covered lives signed: direct'],
+  ['lives_signed_strategic', 'Covered lives signed: strategic'],
+  ['lives_signed_total', 'Covered lives signed: total'],
+  ['lives_to_date', 'Covered lives to date'],
+  ['registered_users', 'Registered users'],
+  ['strategic_partners_to_date', 'Strategic partners signed to date'],
+];
+export const ACTUAL_COLUMNS = [
+  ['first_meetings', 'Actual: first meetings'],
+  ['lives_signed', 'Actual: covered lives signed'],
+  ['emails_delivered', 'Actual: emails delivered'],
+  ['fortune500_reached', 'Actual: Fortune 500 reached'],
+  ['high_intent_lives', 'Actual: high-intent lives'],
+  ['replies', 'Actual: replies'],
+  ['linkedin_tasks', 'Actual: LinkedIn tasks'],
+  ['accounts_touched', 'Actual: accounts touched'],
+];
+export const TARGET_KEYS = TARGET_COLUMNS.map(c => c[0]);
+export const MEASURES = ACTUAL_COLUMNS.map(c => c[0]);
+// The to-date targets: a total of the year is the last week's figure, not a sum.
+export const TO_DATE_KEYS = ['fortune500_to_date', 'lives_to_date', 'strategic_partners_to_date'];
+export const CSV_HEADER = ['Week', 'Week starting', 'Quarter', ...TARGET_COLUMNS.map(c => c[1]), ...ACTUAL_COLUMNS.map(c => c[1])];
+export const TOTAL_LABEL = 'TOTAL';
+const LABEL = /^(Actual|Ramp|W[1-9][0-9]?)$/;
+const DAY = 864e5;
+const at = day => Date.parse(`${day}T00:00:00Z`);
+const ymd = ms => new Date(ms).toISOString().slice(0, 10);
+const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(at(v)) && ymd(at(v)) === v;
+
+export const addDays = (day, n) => ymd(at(day) + n * DAY);
+export const mondayOf = day => addDays(day, -((new Date(at(day)).getUTCDay() + 6) % 7));
+export const weekEnd = weekStart => addDays(weekStart, 6);
+// The newest week that has ended: Mon-Sun, the Sunday before today (LA) or earlier.
+export const closedWeekStart = today => addDays(mondayOf(today), -7);
+export const isClosedWeek = (weekStart, today) => weekEnd(weekStart) < today;
+export const inWeek = (day, weekStart) => !!day && day >= weekStart && day <= weekEnd(weekStart);
+
+// The words every surface prints for a measure, with its one definition (rulings Dec 10 3:35 PM, 8).
+export const MEASURE_WORD = {
+  first_meetings: 'First meetings', lives_signed: 'Covered lives signed', emails_delivered: 'Emails delivered', fortune500_reached: 'Fortune 500 reached',
+  high_intent_lives: 'High-intent lives', replies: 'Replies', linkedin_tasks: 'LinkedIn tasks', accounts_touched: 'Accounts emailed',
+};
+export const MEASURE_DEFINITION = {
+  first_meetings: 'Companies whose first dated meeting (calendar, logged or stage) falls in the week.',
+  lives_signed: 'Employees of the clients signed in the week.',
+  emails_delivered: 'Apollo emails delivered in the week, as Prospector stores them.',
+  fortune500_reached: 'Fortune 500 companies on the imported list with a delivered email, a call or a meeting in the week.',
+  high_intent_lives: 'Employees of the tier A and B companies whose page views went up on a pull in the week.',
+  replies: 'Apollo replies landing in the week that are not automatic, not interested or an unsubscribe.',
+  linkedin_tasks: 'Typed each week; Prospector has no count of its own.',
+  accounts_touched: 'Apollo accounts with a delivered email in the week.',
+};
+export const NOT_TYPED = 'Not typed';
+export const NO_LIST = 'No list yet';
+export const NO_TARGET = 'no target set';
+
+export function parseCsv(text) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  const src = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quoted) { if (ch === '"' && src[i + 1] === '"') { cell += '"'; i += 1; } else if (ch === '"') quoted = false; else cell += ch; continue; }
+    if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && src[i + 1] === '\n') i += 1; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+const csvCell = v => (v == null ? '' : /[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+export const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+
+const baseName = h => String(h || '').replace(/\s*\(.*$/, '').trim().toLowerCase();
+const number = raw => { const s = String(raw ?? '').trim().replace(/,/g, ''); if (s === '') return null; const n = Number(s); return Number.isFinite(n) && n >= 0 ? n : NaN; };
+
+// The file -> { weeks: [{ week_start, label, quarter, targets {16}, actuals {8} }], total_skipped } or { error }. Nothing
+// is half-read: the first problem found is the answer, naming its column or its row.
+export function readTargetsCsv(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return { error: 'The file is empty' };
+  const header = rows[0].map(baseName), want = CSV_HEADER.map(baseName);
+  const missing = CSV_HEADER.find((h, i) => !header.includes(want[i]));
+  if (missing) return { error: `The file lacks the column "${missing}"`, column: missing };
+  const added = rows[0].find((h, i) => !want.includes(header[i]));
+  if (added !== undefined) return { error: `The file adds the column "${String(added).trim() || '(no name)'}"`, column: String(added).trim() };
+  const twice = rows[0].find((h, i) => header.indexOf(header[i]) !== i);
+  if (twice !== undefined) return { error: `The file has the column "${String(twice).trim()}" twice`, column: String(twice).trim() };
+  const col = name => header.indexOf(baseName(name));
+  const weeks = []; let totalSkipped = 0;
+  const seen = new Set();
+  for (let n = 1; n < rows.length; n += 1) {
+    const r = rows[n], label = String(r[col('Week')] ?? '').trim(), line = n + 1;
+    if (label.toUpperCase() === TOTAL_LABEL) { totalSkipped += 1; continue; }
+    if (!LABEL.test(label)) return { error: `Line ${line}: the Week "${label}" is not Actual, Ramp or W1 to W52`, column: 'Week' };
+    const weekStart = String(r[col('Week starting')] ?? '').trim();
+    if (!isDay(weekStart) || mondayOf(weekStart) !== weekStart) return { error: `Line ${line}: the Week starting "${weekStart}" is not a Monday as YYYY-MM-DD`, column: 'Week starting' };
+    if (seen.has(weekStart)) return { error: `Line ${line}: the week of ${weekStart} is in the file twice`, column: 'Week starting' };
+    seen.add(weekStart);
+    const read = cols => { const out = {}; for (const [key, name] of cols) { const v = number(r[col(name)]); if (Number.isNaN(v)) return { bad: name }; out[key] = v; } return out; };
+    const targets = read(TARGET_COLUMNS), actuals = read(ACTUAL_COLUMNS);
+    const bad = targets.bad || actuals.bad;
+    if (bad) return { error: `Line ${line}: "${bad}" is not a number of 0 or more`, column: bad };
+    weeks.push({ week_start: weekStart, label, quarter: String(r[col('Quarter')] ?? '').trim() || null, targets, actuals });
+  }
+  if (!weeks.length) return { error: 'The file has no week rows' };
+  return { weeks: weeks.sort((a, b) => a.week_start.localeCompare(b.week_start)), total_skipped: totalSkipped };
+}
+
+const sameNumber = (a, b) => (a == null ? null : Number(a)) === (b == null ? null : Number(b));
+export const sameWeek = (stored, week) => stored.label === week.label && (stored.quarter ?? null) === (week.quarter ?? null) && TARGET_KEYS.every(k => sameNumber(stored[k], week.targets[k]));
+
+// What an import would do, before anything is written. stored = the workspace's target rows; actuals = its actual rows
+// (any source). An "Actual:" cell becomes an 'imported' row only for a week that has closed and only where no row is there.
+export function diffTargets(weeks, { stored = [], actuals = [], today }) {
+  const byWeek = new Map(stored.map(r => [String(r.week_start).slice(0, 10), r]));
+  const has = new Set(actuals.map(a => `${String(a.week_start).slice(0, 10)}|${a.measure}`));
+  const fresh = [], changed = [], unchanged = [], imported = []; let openSkipped = 0, kept = 0;
+  for (const w of weeks) {
+    const was = byWeek.get(w.week_start);
+    (was ? (sameWeek(was, w) ? unchanged : changed) : fresh).push(w.week_start);
+    for (const m of MEASURES) {
+      if (w.actuals[m] == null) continue;
+      if (!isClosedWeek(w.week_start, today)) openSkipped += 1;
+      else if (has.has(`${w.week_start}|${m}`)) kept += 1;
+      else imported.push({ week_start: w.week_start, measure: m, value: w.actuals[m] });
+    }
+  }
+  return { weeks: weeks.length, new: fresh, changed, unchanged, actuals: { imported, kept, open_skipped: openSkipped } };
+}
+export const diffCounts = d => ({ weeks: d.weeks, new: d.new.length, changed: d.changed.length, unchanged: d.unchanged.length, actuals_imported: d.actuals.imported.length, actuals_kept: d.actuals.kept, actuals_open_skipped: d.actuals.open_skipped });
+export const diffLine = c => `${c.weeks} weeks · ${c.new} new · ${c.changed} changed · ${c.unchanged} unchanged`;
+
+const tidy = n => (n == null ? '' : String(Math.round(Number(n) * 10) / 10));
+// The file back out: the stored target rows and every actual on file, then the TOTAL row computed (a to-date column's
+// total is its last week; the rest are sums). The TOTAL row is never stored.
+export function exportTargetsCsv(targetRows, actualRows) {
+  const actual = new Map(actualRows.map(a => [`${String(a.week_start).slice(0, 10)}|${a.measure}`, a.value]));
+  const rows = [...targetRows].sort((a, b) => String(a.week_start).localeCompare(String(b.week_start)));
+  const lines = rows.map(r => { const week = String(r.week_start).slice(0, 10); return [r.label, week, r.quarter ?? '', ...TARGET_KEYS.map(k => tidy(r[k])), ...MEASURES.map(m => tidy(actual.get(`${week}|${m}`)))]; });
+  const total = TARGET_KEYS.map(k => {
+    const vals = rows.map(r => r[k]).filter(v => v != null).map(Number);
+    return vals.length ? tidy(TO_DATE_KEYS.includes(k) ? vals[vals.length - 1] : vals.reduce((s, v) => s + v, 0)) : '';
+  });
+  return toCsv([CSV_HEADER, ...lines, [TOTAL_LABEL, '', '', ...total, ...MEASURES.map(() => '')]]);
+}
+
+// The gauge rule (S2): green at or above the green share of target, amber from the amber share, red under it; grey
+// before the measure's first non-zero target; no target row = no colour at all. The shares are the workspace's
+// settings rows, the defaults the plan's.
+export const SCORECARD_DEFAULTS = { green_pct: 90, amber_pct: 50, red_weeks: 2, email_cap: 30, email_cap_after: 60, email_cap_after_date: null, people_sending: 2, engine_target_visitors: 3, engine_target_outbound: 1.5, engine_target_partners: 1.5 };
+export const SCORECARD_SETTING_KEYS = Object.keys(SCORECARD_DEFAULTS).map(k => `scorecard_${k}`);
+export function scorecardSettings(row) {
+  const out = {};
+  for (const k of Object.keys(SCORECARD_DEFAULTS)) { const v = row?.[`scorecard_${k}`]; out[k] = v == null ? SCORECARD_DEFAULTS[k] : k === 'email_cap_after_date' ? String(v).slice(0, 10) : Number(v); }
+  return out;
+}
+export const COLOUR_WORD = { green: 'on target', amber: 'gap', red: 'miss', grey: 'not started', none: NO_TARGET };
+export function gaugeColour(actual, target, settings = SCORECARD_DEFAULTS) {
+  if (target == null) return 'none';
+  if (!(Number(target) > 0)) return 'grey';
+  if (actual == null) return 'grey';
+  const pct = (Number(actual) / Number(target)) * 100;
+  return pct >= settings.green_pct ? 'green' : pct >= settings.amber_pct ? 'amber' : 'red';
+}
+export const gaugePct = (actual, target) => (actual == null || !(Number(target) > 0) ? null : Math.round((Number(actual) / Number(target)) * 100));
+// S6: the week's email capacity - the cap a person a day (the later cap from its typed date) x people x 5 days.
+export function emailCapacity(weekStart, settings = SCORECARD_DEFAULTS) {
+  const perDay = settings.email_cap_after_date && weekStart >= settings.email_cap_after_date ? settings.email_cap_after : settings.email_cap;
+  return perDay * settings.people_sending * 5;
+}

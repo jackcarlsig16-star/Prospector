@@ -14,6 +14,7 @@ import { writeFunnelSnapshot, loadAccountFunnel } from '../accountFunnelRoutes.j
 import { buildFunnelEmail } from './funnelEmail.js';
 import { planForEmail } from '../planRoutes.js';
 import { buildPlanEmail } from './planEmail.js';
+import { writeWeekActuals, WEEKLY_ACTUALS_JOB } from '../weeklyTargets.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -24,6 +25,7 @@ export const WEEKLY_EMAIL_JOB = 'team-weekly-email';
 export const FUNNEL_EMAIL_JOB = 'team-funnel-email';
 export const PLAN_EMAIL_JOB = 'team-plan-email';
 export const FRIDAY = [5];
+export const MONDAY = [1];
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const timeLabel = iso => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -207,6 +209,13 @@ export function hlJobs(d) {
     { name: PLAN_EMAIL_JOB, at: '07:20', days: EVERY_DAY, days_for: planEmailDaysFor, days_label: '1st of the month (by its switch)', scope: 'team', catchup_min: EMAIL_CATCHUP_MIN, run: async ({ supabase, scope, now }) => {
       const r = await planEmailJob(supabase, scope, { now, deps: d.deps });
       return { status: r.status, recipients: r.recipients ?? 0, goals: r.goals ?? 0 };
+    } },
+    // scorecard-2027-v1 S4 (rulings Dec 10, 8): Monday 06:30, after the 06:00 sync and before the 07:00 email - the week
+    // that closed the day before. A missed run is the "Write now" button; nothing else depends on this slot.
+    { name: WEEKLY_ACTUALS_JOB, at: '06:30', days: MONDAY, days_label: 'Mon', scope: 'team', run: async ({ supabase, scope, now }) => {
+      const r = await (d.writeActuals || writeWeekActuals)(supabase, { businessId: scope, origin: 'system', now });
+      if (r.status !== 200) throw new Error(r.body.error);
+      return { week_start: r.body.week_start, written: r.body.written.length, kept_typed: r.body.kept_typed.length };
     } },
     { name: 'client-alerts', scope: 'team', run: ({ supabase, scope, now }) => clientAlertsJob(supabase, scope, { now, deps: d.deps }) },
   ];

@@ -1097,6 +1097,12 @@ app.delete('/api/sales/:businessId/goals/partners/:id/domains/:domainId', salesM
 app.get('/api/sales/:businessId/goals/scorecard', salesModuleRoute('./api/sales/goalsReportRoutes.js', 'scorecardRoute', 'goals/scorecard'));
 app.get('/api/sales/:businessId/goals/weekly', salesModuleRoute('./api/sales/weeklyRoutes.js', 'weeklyRoute', 'goals/weekly'));
 app.put('/api/sales/:businessId/goals/weekly/manual', salesModuleRoute('./api/sales/weeklyRoutes.js', 'manualRoute', 'goals/weekly/manual PUT'));
+app.get('/api/sales/:businessId/goals/weekly-targets', salesModuleRoute('./api/sales/weeklyTargets.js', 'weeklyStateRoute', 'goals/weekly-targets'));
+app.get('/api/sales/:businessId/goals/weekly-targets/gauges', salesModuleRoute('./api/sales/weeklyTargets.js', 'gaugesRoute', 'goals/weekly-targets/gauges'));
+app.get('/api/sales/:businessId/goals/weekly-targets/export.csv', salesModuleRoute('./api/sales/weeklyTargets.js', 'exportCsvRoute', 'goals/weekly-targets/export.csv'));
+app.post('/api/sales/:businessId/goals/weekly-targets/import', salesModuleRoute('./api/sales/weeklyTargets.js', 'importTargetsRoute', 'goals/weekly-targets/import POST'));
+app.post('/api/sales/:businessId/goals/weekly-targets/write-now', salesModuleRoute('./api/sales/weeklyTargets.js', 'writeNowRoute', 'goals/weekly-targets/write-now POST'));
+app.post('/api/sales/:businessId/goals/weekly-targets/events/:id/undo', salesModuleRoute('./api/sales/weeklyTargets.js', 'undoImportRoute', 'goals/weekly-targets/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));
 app.get('/api/sales/:businessId/goals/kpi', salesModuleRoute('./api/sales/goalsReportRoutes.js', 'kpiRoute', 'goals/kpi'));

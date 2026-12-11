@@ -1,0 +1,73 @@
+scorecard-2027-v1 Stage 0 - live read-only output, 2026-12-10 (HEAD 129ed6d). scripts/verify/scorecard-2027-v1-stage0.mjs + a 5-request follow-up.
+today (LA) 2026-12-10 · the week of Dec 7 is OPEN (to date)
+read set: delivered 1,396 · messages 444 · activity 552 · outlook 2,769 · calendar 30 · web_visits 1,850 · daily counts 841 · stage log 257 · qual items 607
+
+(a) THE MEETING READER - every meeting the funnel counts: 11 over 8 companies · where: logged 9 · stage 1 · calendar 1 · typed sources on file: 0
+    stage meetings: 1 · dated from the stage log: 1 · no date anywhere: 0
+    week of 2026-11-30: meetings 0 · companies 0 · companies whose FIRST dated meeting is this week 0
+      where: none
+      engine (derived): none
+      source (typed, else engine): none · typed 0
+      record type: none · taken out by a member's check: 0
+    week of 2026-12-07: meetings 0 · companies 0 · companies whose FIRST dated meeting is this week 0
+      where: none
+      engine (derived): none
+      source (typed, else engine): none · typed 0
+      record type: none · taken out by a member's check: 0
+
+(b) A/B LIVES VISITING - web_visits companies 607 · newest pull 2026-12-10 · stored tiers: NQ 436 · C 144 · B 22 · A 5 · tiers are today's (no tier history is stored; newest qual_computed_at 2026-12-10)
+    week of 2026-11-30: not counted (partner track / outside the US / excluded) with activity 28
+      page views added on a pull in the week (the stored total stepped up): visiting companies 50 (NQ 30 · C 9 · B 9 · A 2) · A+B 11 · lives 403,900 · headcount unknown 1
+      a stored last visit day inside the week: visiting companies 81 (NQ 46 · C 23 · B 10 · A 2) · A+B 12 · lives 404,694 · headcount unknown 1
+      A+B by the first rule: Apple A 166,000 · Flowserve Corporation A 16,000 · Dallas Independent School District B 17,000 · DNOW B 5,100 · IXL Learning B 5,400 · Hilton B 182,000 · Amazon B unknown · Life.Church B 1,800 · Toshiba Global Commerce Solutions B 9,000 · Qubika B 900 · Cover Genius B 700
+    week of 2026-12-07: not counted (partner track / outside the US / excluded) with activity 19
+      page views added on a pull in the week (the stored total stepped up): visiting companies 44 (NQ 25 · B 10 · C 8 · A 1) · A+B 11 · lives 235,574 · headcount unknown 1
+      a stored last visit day inside the week: visiting companies 69 (NQ 43 · C 15 · B 10 · A 1) · A+B 11 · lives 234,880 · headcount unknown 1
+      A+B by the first rule: Flowserve Corporation A 16,000 · Cloudflare B 5,200 · Hilton B 182,000 · Amazon B unknown · Total Safety B 3,294 · GreyOrange B 1,173 · Toshiba Global Commerce Solutions B 9,000 · Crane Worldwide Logistics B 3,507 · Qubika B 900 · Cover Genius B 700 · UFP Industries B 13,800
+
+(c) EMAIL, REPLIES, ACCOUNTS TOUCHED - daily counts run 2026-08-28 .. 2026-12-10
+    week of 2026-11-30: delivered 110 (sales_email_delivered rows 110) · hard bounced 3 · spam blocked 1 · opened 24 · replied by delivery day 1 · days with rows 5
+      replies landing in the week (Apollo messages, by reply day): 0 · classes: none · not auto (the week strip's rule) 0 · counted by the funnel (not not_interested / unsubscribe) 0
+      accounts touched (touches.js, ours, any of email / call / meeting / linkedin / note / todo / contacted): 32 companies (name 12 · target 11 · employer 6 · partner 3) · with an outreach kind (email / call / meeting / linkedin) 32 · with an Apollo email 32
+      touches by kind: email 62
+      companies first touched in the week 16 (not partners 16 · of those 500+ staff 4 · size unknown 12)
+      signed in the week: 0 clients · lives 0
+    week of 2026-12-07: delivered 143 (sales_email_delivered rows 143) · hard bounced 1 · spam blocked 1 · opened 38 · replied by delivery day 1 · days with rows 4
+      replies landing in the week (Apollo messages, by reply day): 2 · classes: follow_up_question 1 · unclassified 1 · not auto (the week strip's rule) 2 · counted by the funnel (not not_interested / unsubscribe) 2
+      accounts touched (touches.js, ours, any of email / call / meeting / linkedin / note / todo / contacted): 72 companies (target 33 · name 27 · partner 7 · employer 5) · with an outreach kind (email / call / meeting / linkedin) 64 · with an Apollo email 56
+      touches by kind: email 83 · note 9 · call 8 · todo 6
+      companies first touched in the week 26 (not partners 26 · of those 500+ staff 2 · size unknown 24)
+      signed in the week: 0 clients · lives 0
+
+(d)(e) SCHEMA PROBES (a SELECT of a column that is not there answers 42703)
+    sales_opportunities.fortune_500: absent (42703)
+    sales_targets.fortune_500: absent (42703)
+    sales_goals.strategic: absent (42703)
+    sales_goals.strategic_lives: absent (42703)
+    sales_weekly_targets.id: absent (PGRST205)
+    sales_weekly_actuals.id: absent (PGRST205)
+    sales_weekly_events.id: absent (PGRST205)
+    sales_settings columns today: 39 · any named scorecard_* / *_cap* / engine_target*: auto_create_daily_cap, people_search_daily_cap, fathom_extract_cap, context_import_cap
+    signed clients on file: 0 · partners 79
+
+THE EIGHT ACTUALS, week of 2026-12-07 (to date, 2026-12-10) - Prospector | the CSV's Actual row
+    first meetings       0 (companies 0) | blank
+    lives signed         0 (0 clients) | blank
+    emails delivered     143 | 167
+    Fortune 500 reached  no flag, no list | blank in the file (the go says 4)
+    high-intent lives    235,574 over 11 A+B companies, 1 unknown | blank
+    replies              2 not auto (2 of any class) | 1
+    LinkedIn tasks       0 logged LinkedIn touches (no task source) | 61
+    accounts touched     72 any kind · 64 outreach kinds · 56 Apollo email | 101
+
+ran 5 s (declared under 90 s) · requests 45 (declared about 120)
+
+net: 45 requests · ~0 KB (content-length where sent) · refused 0 · writes 0 · Claude 0 · Apollo 0
+
+FOLLOW-UP (5 requests, read-only)
+delivered per day: 11-30 1 · 12-01 1 · 12-02 22 · 12-03 12 · 12-04 74 · 12-07 45 · 12-08 57 · 12-09 36 · 12-10 5 · mailboxes 2
+week 2026-11-30: delivered rows 110 · distinct Apollo accounts 75 · distinct contacts 110
+week 2026-12-07: delivered rows 143 · distinct Apollo accounts 83 · distinct contacts 143
+week 2026-11-30: external calendar meetings HELD 3 · BOOKED 4
+week 2026-12-07: external calendar meetings HELD 4 · BOOKED 1
+apollo-sync slots: 2026-12-10 06:00 ok · 2026-12-09 06:00 ok · 2026-12-08 06:00 ok

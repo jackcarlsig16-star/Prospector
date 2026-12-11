@@ -98,6 +98,11 @@ export const goalsApi = {
   planGoalTodos: (id, goalId) => call(id, `/plan/${goalId}/todos`),
   savePlanSettings: (id, body) => call(id, '/plan/settings', { method: 'PUT', body }).then(sure('tolerance')).then(d => d.tolerance),
   setVertical: (id, body) => call(id, '/plan/vertical', { method: 'PATCH', body }),
+  weeklyTargets: id => call(id, '/weekly-targets').then(sure('closed_week')),
+  importWeeklyTargets: (id, body) => call(id, '/weekly-targets/import', { method: 'POST', body }).then(sure('diff')),
+  undoWeeklyImport: (id, eventId) => call(id, `/weekly-targets/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
+  writeWeeklyActuals: (id, body) => call(id, '/weekly-targets/write-now', { method: 'POST', body }).then(sure('written')),
+  weeklyTargetsCsvUrl: id => `/api/sales/${id}/goals/weekly-targets/export.csv`,
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),
   deleteFunnelTier: (id, tierId) => call(id, `/account-funnel/tiers/${tierId}`, { method: 'DELETE' }),
   // the polish: a member's check of one company in one step (Undo = flowUndo below), and the owner's model settings

@@ -1,0 +1,45 @@
+mode: APPLY (one import, one write-now) · file lines 65 · before: targets 0 · actuals 0 · events 0
+[13s] PASS GET weekly-targets answers - weeks 0 · with actuals 0 · closed week 2026-11-30 (rows 0)
+[14s] PASS the import shows its diff and writes nothing
+    DIFF BEFORE: 63 weeks · 63 new · 0 changed · 0 unchanged · TOTAL rows skipped 1 · "Actual:" values to import 28 (kept 0 · in an open week, skipped 4)
+    new weeks: 2026-10-19 .. 2027-12-27
+[14s] PASS a file with a column taken out is refused by name
+[15s] PASS ONE import applied - 63 weeks · 63 new · 0 changed · 0 unchanged
+    EVENTS ROW AFTER: {"id":"fa7b1e45-8ecc-471e-bb89-811d159c68ca","kind":"import_targets","detail":{"new":63,"file":"weekly_targets_2027.csv","weeks":63,"changed":0,"unchanged":0,"actuals_kept":0,"total_skipped":1,"actuals_imported":28,"actuals_open_skipped":4},"by_user":"Jack","origin":"manual","at":"2026-12-11T01:08:42.481+00:00","undone_at":null}
+[16s] PASS the import is one event by Jack
+[16s] PASS the same file again would change nothing - 63 weeks · 0 new · 0 changed · 63 unchanged
+[18s] PASS GET gauges for the week of Nov 30
+[18s] PASS emails_delivered = the Stage 0 figure - 110 vs 110
+[18s] PASS accounts_touched = the Stage 0 figure - 75 vs 75
+[18s] PASS replies = the Stage 0 figure - 0 vs 0
+[18s] PASS first_meetings = the Stage 0 figure - 0 vs 0
+[18s] PASS high_intent_lives = the Stage 0 figure - 403,900 vs 403,900
+[18s] PASS no Fortune 500 list = no figure, never 0
+    first meetings detail: {"companies":[],"taken_out_by_a_check":0,"calendar_held":3,"calendar_unmatched":3}
+    high-intent detail: {"companies":11,"headcount_unknown":1,"visiting_companies":50,"qualified_lives_visiting":428660,"qualified_companies":20,"qualified_headcount_unknown":5,"tiers_as_of":"2026-12-10"}
+    G1 First meetings a week: 0 / no target · none
+    G2 High-intent lives a week: 403,900 / no target · none
+    G3 Emails delivered this week: 110 / no target · none
+    G4 Fortune 500 reached this week: none / No list yet · none
+    G5 Strategic partners signed: 0 / no target · none
+    G6 Covered lives under contract: 0 / no target · none
+[19s] PASS write-now asks first when the week has rows (nothing written) - Replace the week of 2026-11-30? Typed values are kept.
+[21s] PASS ONE write-now for the week of Nov 30 - written first_meetings, lives_signed, emails_delivered, high_intent_lives, replies, accounts_touched · not written {"linkedin_tasks":"typed only","fortune500_reached":"no Fortune 500 list imported"}
+    THE EIGHT ROWS, week of Nov 30 - stored | Stage 0
+      emails_delivered     110 (read) | 110
+      accounts_touched     75 (read) | 75
+      replies              0 (read) | 0
+      first_meetings       0 (read) | 0
+      high_intent_lives    403,900 (read) | 403,900
+      lives_signed         0 (read) | 0 (0 clients)
+      fortune500_reached   no row | no flag, no list
+      linkedin_tasks       150 (imported) | not written by Prospector (the file says 150)
+[21s] PASS the five Stage 0 figures are the stored read rows
+[21s] PASS no Fortune 500 row and no LinkedIn row written by the writer
+[22s] PASS the export answers in the file's shape - 65 lines
+[22s] PASS the export carries every week of the file + TOTAL - 65 vs 65
+[22s] PASS no request was refused by the browser guard
+after: targets 63 · actuals 31 · events 2
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+20/20 checks · ran 23 s (declared 60 s) · writes 2 (declared 2, kept) · Claude 0 · Apollo 0 · sends 0
