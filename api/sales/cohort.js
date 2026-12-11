@@ -8,7 +8,7 @@
 // in sync by hand, or a shared plain-data module under src/. Flagged in the
 // Stage 2 report rather than silently resolved.
 
-import { HOSPITALITY_WORDS, nameVertical } from '../../src/constants/verticals.js';
+import { HOSPITALITY_WORDS, CODE_VERTICALS } from '../../src/constants/verticals.js';
 
 const COHORT_KEYWORDS = [
   ['Retail', /retail/i],
@@ -21,7 +21,7 @@ const COHORT_KEYWORDS = [
 
 // campaign-tracking-v1 K2: the vertical a sequence's name says for a campaign of that kind, or null - the fallback
 // under the bucket code and the companies' majority. The words are the vertical table's own (src/constants/verticals.js).
-export const verticalForSequenceName = (name, kind = null) => nameVertical(name, kind);
+export const verticalForSequenceName = (name, kind = null, verticals = CODE_VERTICALS) => verticals.nameVertical(name, kind);
 
 export function cohortForSequenceName(name) {
   const n = name || '';

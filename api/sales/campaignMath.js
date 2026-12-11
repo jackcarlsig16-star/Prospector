@@ -3,8 +3,8 @@ import { laDateString } from './laDate.js';
 import { accountFunnel, funnelRollup, sequenceRows } from './accountFunnel.js';
 import { funnelContext, funnelWindow, companyJoin, FUNNEL_SINCE } from './funnelMath.js';
 import { verticalForSequenceName } from './cohort.js';
-import { PLAN_VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
-import { bucketForName } from '../../src/constants/buckets.js';
+import { CODE_VERTICALS } from '../../src/constants/verticals.js';
+import { bucketForName, standardCode, familyOf } from '../../src/constants/buckets.js';
 import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 
 // campaign-tracking-v1 Stage 1 - a campaign is an Apollo sequence seen in the data. Everything here is pure over rows
@@ -48,22 +48,29 @@ const tally = (list, key) => { const t = new Map(); for (const x of list) { cons
 const plural = (count, one, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 const monthWord = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-// K2. companies: the campaign's companies as accountFunnel returns them (kind, vertical). -> the bucket code its name
-// starts with, the derived vertical, how it was reached (code | majority | name | null) and the count that says so, the
-// derived kind and engine. Order: the code -> the majority of its companies -> the words of its name -> none.
-export function deriveCampaign({ name, companies = [] }) {
-  const bucket = bucketForName(name);
+// K2 + owners-and-verticals V4. companies: the campaign's companies as accountFunnel returns them (kind, vertical).
+// -> the code its name carries, the derived vertical, how it was reached (code | majority | name | null) and the count
+// that says so, the derived kind, engine, play and owner. Order: the standard's code ("CODE | OWNER | name"; ALL names
+// no vertical, so the companies say it) -> the legacy code -> the majority of its companies -> the words of its name ->
+// none. A name written in the standard's shape that does not parse is filed by the later rules and says why (no_code).
+// initials: { JC: <user id> } as Settings › Owners holds them; initials that match nobody leave the owner unknown.
+export function deriveCampaign({ name, companies = [], verticals = CODE_VERTICALS, initials = {} }) {
+  const { VERTICAL_WORD } = verticals, read = standardCode(name, verticals), std = read?.ok ? read : null;
+  const legacy = std ? null : bucketForName(name);
+  const bucket = std ? { code: std.code, kind: std.kind, vertical: std.vertical, engine: std.engine } : legacy;
   const v = tally(companies, c => c.vertical), top = v[0] || null;
   const k = tally(companies.filter(c => c.kind === 'employer' || c.kind === 'partner'), c => c.kind), said = k.reduce((s, x) => s + x[1], 0);
-  const kind = bucket ? bucket.kind : !said ? null : k[0][1] >= said * KIND_SHARE ? k[0][0] : 'mixed';
+  const kind = bucket?.kind ? bucket.kind : !said ? null : k[0][1] >= said * KIND_SHARE ? k[0][0] : 'mixed';
   const coded = bucket?.vertical || null;
   const majority = !coded && !!top && !(v[1] && v[1][1] === top[1]) && top[1] >= companies.length * VERTICAL_SHARE;
-  const named = coded || majority ? null : verticalForSequenceName(name, kind);
+  const named = coded || majority ? null : verticalForSequenceName(name, kind, verticals);
   return {
     bucket_code: bucket?.code || null, engine: bucket?.engine || 'outbound',
     vertical: coded || (majority ? top[0] : named), vertical_via: coded ? 'code' : majority ? 'majority' : named ? 'name' : null,
     vertical_why: coded ? `its name starts with ${bucket.code}` : majority ? `${n(top[1])} of ${plural(companies.length, 'company', 'companies')}` : named ? 'its name' : !top ? 'no company of it has a vertical' : `${VERTICAL_WORD[top[0]]} is ${n(top[1])} of ${n(companies.length)} companies, under half`,
-    kind,
+    kind, play: std?.play || null, family: std?.family || null, version: std?.version || null,
+    code_owner: read?.owner_initials || null, code_owner_user_id: (read && initials?.[read.owner_initials]) || null,
+    no_code: !bucket, no_code_why: bucket ? null : read ? read.why : 'its name carries no code',
     counts: { companies: companies.length, by_vertical: Object.fromEntries(v), by_kind: Object.fromEntries(k) },
   };
 }
@@ -110,7 +117,7 @@ export const statusOf = ({ last_sent_on, apollo = null, today, liveDays }) => (l
 // (lifetime, from the daily counts); daily: its daily-count rows. Every number is one of those three reads.
 export function campaignMetrics({ rows, sequence, steps = null, daily = [], today }) {
   const companies = accountFunnel(rows, { sequence });
-  const R = funnelRollup(companies), mine = sequenceRows(rows, sequence);
+  const R = funnelRollup(companies, rows.verticals), mine = sequenceRows(rows, sequence);
   const held = new Set(mine.delivered.map(d => d.apollo_message_id));
   // The email window reads delivered rows; a message kept only because it was opened, clicked or replied stands in for
   // its own delivery (the account funnel's rule), so one function reads the whole sequence.
@@ -167,7 +174,7 @@ export const servesLine = (c, line) => (c.goal_id === line.id ? 'linked' : !c.go
 // sizes: Map 'type:id' -> employees (an employer, a target) or reach (a partner) | null; companies: the whole account
 // funnel. -> per vertical: known companies, the employers' employees and the partners' reach in the Funnel's shape
 // ({ sum, companies, known, unknown } each, never added), how many have been approached, how many have not.
-export function verticalFacts({ records, sizes = new Map(), companies = [] }) {
+export function verticalFacts({ records, sizes = new Map(), companies = [], verticals: { PLAN_VERTICALS, VERTICAL_WORD } = CODE_VERTICALS }) {
   const approachedKeys = new Set(companies.flatMap(c => c.aliases || [c.key]));
   const sized = keys => ({ sum: keys.reduce((s, key) => s + (sizes.get(key) || 0), 0), companies: keys.length, known: keys.filter(key => sizes.get(key)).length, unknown: keys.filter(key => !sizes.get(key)).length });
   return PLAN_VERTICALS.map(vertical => {
@@ -182,7 +189,7 @@ export function verticalFacts({ records, sizes = new Map(), companies = [] }) {
 // company-level rows (id, name, vertical, parent_id, status, to_date, target, expected, measure); t: the thresholds.
 export const RULE_WORD = { R1: 'A vertical with audience and no live campaign', R2: 'A plan line behind pace with no live campaign', R3: 'The best campaign shape so far', R4: 'An approached vertical gone quiet', R5: 'Visitors who got no second step' };
 export const MAX_RECOMMENDATIONS = 5;
-export function recommendations({ campaigns = [], drafts = [], verticals = [], lines = [], thresholds: t = DEFAULT_THRESHOLDS, today }) {
+export function recommendations({ campaigns = [], drafts = [], verticals = [], lines = [], thresholds: t = DEFAULT_THRESHOLDS, today, words: VERTICAL_WORD = CODE_VERTICALS.VERTICAL_WORD }) {
   const out = [];
   // K5: a sequence built and never sent is no campaign to the rules, but a row whose vertical holds one says so.
   const draftIn = v => drafts.find(d => v && d.vertical === v) || null;
@@ -232,7 +239,7 @@ export function recommendations({ campaigns = [], drafts = [], verticals = [], l
     const shape = [best.shape?.steps ? plural(best.shape.steps, 'step') : null, best.shape?.days_between_steps != null ? `${plural(best.shape.days_between_steps, 'day')} between steps` : null].filter(Boolean).join(', ');
     add({ rule: 'R3', vertical: where?.untouched ? where.vertical : null, suggestion: where?.untouched ? `Repeat the shape of “${best.name}” in ${where.word}` : `Repeat the shape of “${best.name}”`,
       why: `Because ${n(best.metrics.replies.n)} of ${n(best.metrics.people)} people ${best.metrics.partial ? 'held ' : ''}replied${best.metrics.partial ? ` (${HELD_WORD})` : ''} - the best of ${plural(scale.length, 'campaign')} that read${scale.length === 1 ? 's' : ''} Scale${shape ? ` (${shape})` : ''}${where?.untouched ? `; ${where.word} has the most known companies not yet approached, ${n(where.untouched)}` : ''}.${heldNote}`,
-      numbers: { campaign_id: best.id, by: 'reply', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, scale: scale.length, untouched: where?.untouched || 0, held: !!best.metrics.partial, partial_held: held } });
+      numbers: { campaign_id: best.id, family: best.family || null, by: 'reply', replies: best.metrics.replies.n, people: best.metrics.people, visited: best.metrics.visited.n, accounts: best.metrics.accounts, based: based.length, scale: scale.length, untouched: where?.untouched || 0, held: !!best.metrics.partial, partial_held: held } });
   }
   const quietFrom = addDays(today, -t.quiet_days);
   for (const v of verticals.filter(x => x.approached > 0 && !r1.includes(x) && !(lastIn(x.vertical) >= quietFrom))) {
@@ -262,7 +269,7 @@ export function evidenceOf(verdicts) {
   if (verdicts.includes('keep_testing')) return 'keep_testing';
   return verdicts.length ? 'too_little' : 'untested';
 }
-export function bucketScores({ lines = [], campaigns = [], drafts = [], bonuses = {} }) {
+export function bucketScores({ lines = [], campaigns = [], drafts = [], bonuses = {}, words: VERTICAL_WORD = CODE_VERTICALS.VERTICAL_WORD }) {
   const set = EVIDENCE.every(k => Number.isFinite(bonuses?.[k]));
   if (!set) return { set, note: BONUSES_NOT_SET, rows: [] };
   const byId = new Map(lines.map(l => [l.id, l]));
@@ -291,3 +298,23 @@ export function briefText(rec, { verticals = [], campaigns = [] } = {}) {
     '', 'Ask: draft the sequence (steps, timing, one angle) for this audience. Every number above is counted, not estimated.',
   ].join('\n');
 }
+
+// owners-and-verticals V5 - a campaign FAMILY is one code across its versions (HOS-PUSH-COLD: v1 · v2). campaigns: the
+// list's rows (family, version, verdict, metrics). -> one group per family, its versions in order with the same
+// measures on the same bases, and the BEST version: one that reads Scale ahead of one that does not, a whole history
+// ahead of a partial one, then the higher reply rate, then the newer version. A campaign whose name carries no
+// standard code is in no family. R3 and "clone the winner" read `best`.
+const replyRate = c => (c.metrics?.people ? c.metrics.replies.n / c.metrics.people : 0);
+export const bestVersion = list => [...list].sort((a, b) => Number(b.verdict === 'scale') - Number(a.verdict === 'scale') || Number(!!a.metrics?.partial) - Number(!!b.metrics?.partial) || replyRate(b) - replyRate(a) || (b.version || 0) - (a.version || 0))[0] || null;
+export function familyGroups(campaigns = [], drafts = []) {
+  const by = new Map();
+  for (const c of [...campaigns, ...drafts]) { if (!c.family) continue; if (!by.has(c.family)) by.set(c.family, []); by.get(c.family).push(c); }
+  return [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([family, list]) => {
+    const sent = list.filter(c => c.metrics), best = bestVersion(sent);
+    return { family, vertical: list.find(c => c.vertical)?.vertical || null, play: list[0].play || null, best: best ? { id: best.id, version: best.version } : null,
+      versions: list.sort((a, b) => (a.version || 0) - (b.version || 0) || a.name.localeCompare(b.name)).map(c => ({ id: c.id, name: c.name, version: c.version, owner: c.owner || null, status: c.status, verdict: c.verdict, verdict_word: c.verdict_word, verdict_line: c.verdict_line,
+        people: c.metrics?.people ?? null, replies: c.metrics?.replies.n ?? null, meetings: c.metrics?.meetings.n ?? null, partial: !!c.metrics?.partial })) };
+  });
+}
+// What a stored campaign row says of its family (the list, the drawer and the hub all read this).
+export const familyFields = c => { const f = familyOf(c.bucket_code); return { family: f?.family || null, version: f?.version || null }; };

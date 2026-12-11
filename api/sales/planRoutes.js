@@ -14,7 +14,9 @@ import { saveTarget, targetsFor } from './goalsReportRoutes.js';
 import { logFlow } from './flowEvents.js';
 import { buildPlanEmail, PLAN_VERSIONS } from './teamEmails/planEmail.js';
 import { RECORD_TABLE, ownerPerson } from './companyFields.js';
-import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
+import { UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
+import { loadVerticals } from './verticals.js';
+import { loadLeads } from './owners.js';
 import { buildPlan, verticalCard, funnelToDate, outcomeToDate, measureOf, measureList, childPeriods, splitEven, yearPeriod, todosForGoal, classifyRecords, leadOf, attachesTo,
   LEVELS, CHILD_LEVEL, MEASURE_KINDS, OUTCOME_KEY, DEFAULT_TOLERANCE_PCT, TOLERANCE_MAX_PCT, STATUS_WORD, STATUS_GLYPH, WEEK_FUNNEL_NOTE, NOT_FORECAST } from './planMath.js';
 
@@ -83,14 +85,14 @@ async function planContext(supabase, businessId, goals, { now, tolerancePct, nam
   const opened = scored.map(g => g.period_start).filter(d => d <= today).sort()[0];
   const span = opened ? Math.min(YEAR_WEEKS, Math.round((Date.parse(laMonday(today)) - Date.parse(laMonday(opened))) / (7 * 864e5)) + 1) : 0;
   const weekStarts = [...new Set(scored.filter(g => g.level === 'week').map(g => g.period_start))];
-  const [companies, weekly, weekGoals, events] = await Promise.all([
-    funnel ? planReads.companies(supabase, businessId) : [],
+  const [verticals, leads, companies, weekly, weekGoals, events] = await Promise.all([
+    loadVerticals(supabase, businessId), loadLeads(supabase, businessId), funnel ? planReads.companies(supabase, businessId) : [],
     span ? planReads.weekly(supabase, businessId, { span, now }) : null,
     targetsFor(supabase, businessId, 'week', weekStarts),
     goalEvents(supabase, businessId, goals.map(g => g.id)),
   ]);
   if (weekly && weekly.status !== 200) throw new Error(weekly.body.error);
-  return { today, tolerancePct, companies, weekly: new Map((weekly?.body.metrics || []).map(m => [m.key, m])), weekGoals, events, names };
+  return { today, tolerancePct, companies, weekly: new Map((weekly?.body.metrics || []).map(m => [m.key, m])), weekGoals, events, names, verticals, leads };
 }
 
 export async function loadPlan(supabase, businessId, { year = null, now = Date.now(), role = 'viewer', userId = null } = {}) {
@@ -106,9 +108,9 @@ export async function loadPlan(supabase, businessId, { year = null, now = Date.n
   return reply(200, {
     year: y, today, week_of_year: weekOfYear(today), tolerance: { ...tolerance, max: TOLERANCE_MAX_PCT, label: 'tolerance' },
     vision: vision ? { id: vision.id, text: vision.name, can_edit: vision.can_edit, updated_at: vision.updated_at } : null,
-    goals: rows.filter(r => !r.vision), verticals: verticalCard(rows, ctx.companies, { year: y, today }),
+    goals: rows.filter(r => !r.vision), verticals: verticalCard(rows, ctx.companies, { year: y, today, verticals: ctx.verticals, leads: ctx.leads, names }),
     members: members.filter(m => m.role !== 'viewer').map(m => ({ user_id: m.userId, name: m.firstName || 'A member', role: m.role })),
-    measures: measureList(), how_features: HOW_FEATURES, vertical_words: { ...VERTICAL_WORD, ...UNCLASSIFIED_WORD }, status_words: STATUS_WORD, status_glyphs: STATUS_GLYPH,
+    measures: measureList(), how_features: HOW_FEATURES, vertical_words: { ...ctx.verticals.VERTICAL_WORD, ...UNCLASSIFIED_WORD }, vertical_options: ctx.verticals.VERTICALS, status_words: STATUS_WORD, status_glyphs: STATUS_GLYPH,
     can: { add_goal: role === 'owner', set_tolerance: role === 'owner', set_vertical: role !== 'viewer' },
     wording: { to_date: "Every 'to date' is read from the Scorecard or the Funnel, never typed.", week_funnel: WEEK_FUNNEL_NOTE, not_forecast: NOT_FORECAST },
   });
@@ -118,7 +120,7 @@ export async function loadPlan(supabase, businessId, { year = null, now = Date.n
 // to-do picks from. Nothing is computed.
 export async function planLines(supabase, businessId, { now = Date.now() } = {}) {
   const year = Number(laDateString(new Date(now)).slice(0, 4));
-  const goals = (await liveGoals(supabase, businessId, null)).filter(g => [year, year + 1].includes(g.year) && g.level === 'company' && g.measure_kind);
+  const goals = (await liveGoals(supabase, businessId, null)).filter(g => [year, year + 1].includes(g.year) && g.level === 'company' && g.measure_kind), { VERTICAL_WORD } = await loadVerticals(supabase, businessId);
   return reply(200, { lines: goals.sort((a, b) => a.year - b.year || String(a.created_at).localeCompare(String(b.created_at))).map(g => ({ id: g.id, year: g.year, name: g.name, vertical_word: g.vertical ? VERTICAL_WORD[g.vertical] : null })) });
 }
 
@@ -223,7 +225,7 @@ export async function createGoal(supabase, { businessId, userId, role, body = {}
   const key = parent ? parent.measure_key : kind && OUTCOME_KEY[kind] ? OUTCOME_KEY[kind] : body.measure_key ?? null;
   if (parent && ((body.measure_kind && body.measure_kind !== kind) || (body.measure_key && body.measure_key !== key))) return reply(400, { error: 'A line under another is measured the same way as the line above it' });
   if (kind && (!MEASURE_KINDS.includes(kind) || !measureOf({ measure_kind: kind, measure_key: key }))) return reply(400, { error: 'measure_kind and measure_key must name a measure from the list' });
-  const vertical = body.vertical ?? (parent ? parent.vertical : null);
+  const vertical = body.vertical ?? (parent ? parent.vertical : null), { VERTICALS } = await loadVerticals(supabase, businessId);
   if (vertical != null && !VERTICALS.includes(vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}` });
   const level = body.level || (parent ? CHILD_LEVEL[parent.level] : 'company');
   if (!LEVELS.includes(level)) return reply(400, { error: `level must be one of ${LEVELS.join(', ')}` });
@@ -442,10 +444,10 @@ export async function listEvents(supabase, { businessId, id }) {
 export async function goalTodos(supabase, { businessId, id, now = Date.now() }) {
   const goal = await findGoal(supabase, businessId, id);
   if (!goal) return reply(404, { error: 'That line is gone - reload' });
-  const [today, rows, stageMoves] = await Promise.all([planReads.today(supabase, businessId, { now }), planReads.records(supabase, businessId),
+  const [verticals, today, rows, stageMoves] = await Promise.all([loadVerticals(supabase, businessId), planReads.today(supabase, businessId, { now }), planReads.records(supabase, businessId),
     selectAllPages(() => supabase.from('sales_opportunity_events').select('id, opportunity_id, event_type, from_stage, to_stage, changed_at').eq('business_id', businessId).eq('event_type', 'stage_change').order('changed_at').order('id')).then(liveStageEvents)]);
   const shown = today.view.groups.flatMap(g => g.rows);
-  const list = todosForGoal(goal, shown, { links: new Map(today.todos.map(t => [t.id, { link_type: t.link_type, link_id: t.link_id }])), records: classifyRecords({ ...rows, stageMoves }) });
+  const list = todosForGoal(goal, shown, { links: new Map(today.todos.map(t => [t.id, { link_type: t.link_type, link_id: t.link_id }])), records: classifyRecords({ ...rows, stageMoves, verticals }), verticals });
   // P33: the line's own number on each weekday of its current week (a week row: that week) - the same readers over one
   // day. A Scorecard measure has no daily series, so its tiles read empty rather than a second computation.
   const day0 = laDateString(new Date(now)), monday = goal.level === 'week' ? goal.period_start : laMonday(day0);
@@ -470,7 +472,7 @@ export async function saveSettings(supabase, { businessId, userId = null, body =
 // (Q3) - it wins over the category and the industry; null gives the record back to the derivation. One flow event, so
 // the record's Activity shows it and its Undo takes it back.
 export async function setVertical(supabase, { businessId, userId, body = {}, now = Date.now() }) {
-  const { type, id } = body, vertical = body.vertical ?? null;
+  const { type, id } = body, vertical = body.vertical ?? null, { VERTICALS, VERTICAL_WORD } = await loadVerticals(supabase, businessId);
   if (!RECORD_TABLE[type] || !UUID.test(String(id || ''))) return reply(400, { error: 'type and id must name a record' });
   if (vertical != null && !VERTICALS.includes(vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}, or empty` });
   const table = RECORD_TABLE[type];

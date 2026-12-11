@@ -11,6 +11,7 @@ import { VISITOR_ROLE } from './visitorPeopleMove.js';
 import { fitBlock } from './fitRadar.js';
 import { touchesFor, TOUCH_KIND_WORD } from './touches.js';
 import { qualifyBook } from './qualificationRun.js';
+import { loadVerticals } from './verticals.js';
 
 // intent-score-v1 S2 - the inputs gatherer (ONE pass over the workspace with selectAllPages, no model, no Apollo), the
 // recompute runner that writes sales_company_scores + today's sales_company_score_days row, and the trigger hook the
@@ -202,7 +203,7 @@ export async function recomputeScores(supabase, { businessId, trigger = 'manual'
   const { inputs, weights, settings, visits } = await gatherInputs(supabase, businessId, { now });
   const chosen = only ? inputs.filter(i => i.type === only.type && i.id === only.id) : inputs;
   if (only && !chosen.length) throw Object.assign(new Error(`${only.type} not found`), { status: 404 });
-  const book = qualifyBook({ inputs, visits, settings, now });
+  const book = qualifyBook({ inputs, visits, settings, verticals: await loadVerticals(supabase, businessId), now });
   const rows = chosen.map(i => ({ ...scoreRow(i, weights, { businessId, now, fitSettings: settings?.fit_settings || null }), ...book.columns(i) }));
   const today = laDateString(new Date(now));
   for (let i = 0; i < rows.length; i += 200) must(await supabase.from('sales_company_scores').upsert(rows.slice(i, i + 200), { onConflict: 'business_id,company_type,company_id' }).select('company_id'));

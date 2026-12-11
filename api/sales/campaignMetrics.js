@@ -5,6 +5,9 @@ import { laDateString } from './laDate.js';
 import { addDays } from './goalsShared.js';
 import { STAGE_ORDER } from './pipelineStages.js';
 
+// owners-and-verticals-v1 V8 / V9 - the ONE file a campaign's measures are defined in: the dictionary (what each word
+// counts, on what base) and the credit rule. The list, the drawer, the hub, the plan band and the emails import it; the
+// words they print are METRIC's.
 // campaign-tracking-v1 Stage 2b.2 (A-2) - CREDIT. A meeting, an opportunity or a signing belongs to ONE place:
 //   the campaign whose delivered email to that company is the last one inside the window before the outcome's day;
 //   else "Outlook · <owner>" when the only mail of ours in that window was Outlook mail (computed, never stored);
@@ -33,7 +36,7 @@ export function creditOf(rows, { windowDays = DEFAULT_ATTRIBUTION_DAYS } = {}) {
   for (const e of rows.oppEvents || []) if (!moved.has(e.opportunity_id) || e.changed_at > moved.get(e.opportunity_id)) moved.set(e.opportunity_id, e.changed_at);
   const oppById = new Map((rows.opportunities || []).map(o => [o.id, o]));
 
-  const by_sequence = new Map(), by_outlook = new Map(), by_engine = {}, list = [];
+  const by_sequence = new Map(), by_outlook = new Map(), by_engine = {}, list = [], lives = new Map();
   const slot = (map, key) => { if (!map.has(key)) map.set(key, zero()); return map.get(key); };
   const place = (c, outcome, day) => {
     const mail = c.aliases.flatMap(a => sends.get(a) || []), mine = c.aliases.flatMap(a => outlook.get(a) || []);
@@ -44,6 +47,8 @@ export function creditOf(rows, { windowDays = DEFAULT_ATTRIBUTION_DAYS } = {}) {
     if (to.to === 'campaign') slot(by_sequence, to.sequence)[outcome] += 1;
     else if (to.to === 'outlook') slot(by_outlook, to.owner_user_id || 'unmapped')[outcome] += 1;
     else { by_engine[to.engine] = by_engine[to.engine] || zero(); by_engine[to.engine][outcome] += 1; }
+    // V9: lives = the headcount of what a campaign signed; a signed company with no headcount is counted as unknown.
+    if (to.to === 'campaign' && outcome === 'signed') { const l = lives.get(to.sequence) || { sum: 0, signed: 0, unknown: 0 }; l.signed += 1; if (c.employees > 0) l.sum += c.employees; else l.unknown += 1; lives.set(to.sequence, l); }
     list.push({ company: { key: c.key, type: c.type, id: c.id, name: c.name }, outcome, day, ...to });
   };
   const companies = accountFunnel(rows);
@@ -59,10 +64,49 @@ export function creditOf(rows, { windowDays = DEFAULT_ATTRIBUTION_DAYS } = {}) {
   }
   const owners = [...new Set([...by_outlook.keys(), ...outlookOnly.keys()])];
   return {
-    window_days: windowDays, by_sequence, by_engine, list,
+    window_days: windowDays, by_sequence, by_engine, list, lives,
     outlook: owners.map(owner => ({ owner_user_id: owner === 'unmapped' ? null : owner, companies: outlookOnly.get(owner) || 0, ...(by_outlook.get(owner) || zero()) })),
     totals: Object.fromEntries(OUTCOMES.map(k => [k, list.filter(r => r.outcome === k).length])),
     undated: list.filter(r => r.undated).length,
   };
 }
 export const creditFor = (credit, sequence) => credit.by_sequence.get(sequence) || zero();
+export const livesFor = (credit, sequence) => credit.lives.get(sequence) || { sum: 0, signed: 0, unknown: 0 };
+
+// Outlook mail is no campaign: one computed row per member whose Outlook mail reached a company no campaign email
+// did, or was the last touch before an outcome. Never stored. names: Map user id -> first name.
+export const OUTLOOK_FORMER = 'A former member', OUTLOOK_UNMAPPED = 'no member mapped';
+export const outlookRows = (credit, names = new Map()) => credit.outlook.map(o => {
+  const owner = o.owner_user_id ? { id: o.owner_user_id, name: names.get(o.owner_user_id) || OUTLOOK_FORMER } : null;
+  return { key: `outlook:${o.owner_user_id || 'unmapped'}`, name: `Outlook · ${owner ? owner.name : OUTLOOK_UNMAPPED}`, computed: true, owner, companies: o.companies, meetings: o.meetings, opportunities: o.opportunities, signed: o.signed };
+}).sort((x, y) => x.name.localeCompare(y.name));
+export const creditWords = credit => `Each meeting, opportunity and signing is credited once: to the campaign with the last delivered email in the ${credit.window_days} days before it, else to Outlook mail in that window, else to the company’s engine.`;
+
+// V9 - the metric dictionary. held: false = Prospector stores nothing that says it (the word is printed with `note`,
+// never a number). base = what a rate of it stands on. Stage 0 (Dec 10): Apollo's per-contact sequence rows are not
+// stored, so ENROLLED cannot be counted and replies are read per 100 PEOPLE EMAILED - the row says which.
+export const METRIC = {
+  enrolled: { word: 'Enrolled', held: false, note: 'not held: Prospector stores no per-contact sequence rows' },
+  delivered: { word: 'Delivered', held: true, says: 'emails delivered - the daily counts' },
+  bounced: { word: 'Bounced', held: true, says: 'hard bounces and spam blocks of the daily counts', base: 'delivered' },
+  opens: { word: 'Opens', held: true, greyed: true, says: 'human opens - shown greyed: mail clients open on their own' },
+  replies: { word: 'Replies', held: true, says: 'human replies (out-of-office and automatic answers left out)', base: 'people emailed' },
+  replies_per_100: { word: 'Replies per 100', held: true, says: 'replies per 100 people emailed', base: 'people emailed' },
+  positive: { word: 'Positive replies', held: false, note: 'not held yet: a reply carries no positive tag' },
+  first_meetings: { word: 'First meetings', held: true, credited: true, says: 'meetings credited to this campaign' },
+  opportunities: { word: 'Opportunities', held: true, credited: true, says: 'Proposal/pilot · Verbal · Contract, credited to this campaign' },
+  signed: { word: 'Signed', held: true, credited: true, says: 'signings credited to this campaign' },
+  lives: { word: 'Lives', held: true, credited: true, says: 'employees of the companies this campaign signed' },
+};
+export const REPLY_BASE = METRIC.replies_per_100.base;
+// A campaign's dictionary row, from the list's own numbers. m: the list's metrics (people, replies, delivered, human_opens,
+// partial) · credited: creditFor · lives: livesFor · delivery: deliveryOf. A partial campaign prints no comparable rate.
+export function metricRow({ metrics: m, credited, lives, delivery }) {
+  const per100 = !m.partial && m.people > 0 ? Math.round((1000 * m.replies.n) / m.people) / 10 : null;
+  return {
+    enrolled: { value: null, note: METRIC.enrolled.note }, delivered: { value: m.delivered }, bounced: { value: delivery.hard_bounced + delivery.spam_blocked, of: delivery.delivered },
+    opens: { value: m.human_opens.n, of: m.human_opens.of, greyed: true }, replies: { value: m.replies.n, of: m.people },
+    replies_per_100: { value: per100, base: REPLY_BASE, note: m.partial ? 'not comparable · partial history' : null }, positive: { value: null, note: METRIC.positive.note },
+    first_meetings: { value: credited.meetings }, opportunities: { value: credited.opportunities }, signed: { value: credited.signed }, lives: { value: lives.sum, unknown: lives.unknown },
+  };
+}

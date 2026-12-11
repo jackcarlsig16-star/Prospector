@@ -6,7 +6,7 @@ import { accountFunnel } from './accountFunnel.js';
 import { loadAccountFunnelRows, forgetFunnel } from './accountFunnelRoutes.js';
 import { classifyRecords } from './planMath.js';
 import { headcountWrite } from './headcountFill.js';
-import { VERTICAL_WORD, naicsVertical, nameVertical, cohortVertical, industryVertical } from '../../src/constants/verticals.js';
+import { CODE_VERTICALS } from '../../src/constants/verticals.js';
 
 // campaign-tracking-v1 Stage 2b.2 K7 - FILL FROM STORED DATA. 0 Apollo credits, never a new call: every source is a row
 // already kept.
@@ -23,14 +23,15 @@ import { VERTICAL_WORD, naicsVertical, nameVertical, cohortVertical, industryVer
 const CHUNK = 100;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const VIA_SAYS = { industry: (v, why) => `Apollo industry “${cleanText(why, 60)}”`, naics: (v, why) => `NAICS ${why}`, cohort: (v, why) => `cohort text “${cleanText(why, 60)}”`, campaign: (v, why) => `the campaign “${cleanText(why, 80)}”` };
-export const fillText = f => `Vertical derived from ${VIA_SAYS[f.via](f.vertical, f.why)}: ${VERTICAL_WORD[f.vertical]}`;
+export const fillText = (f, { VERTICAL_WORD } = CODE_VERTICALS) => `Vertical derived from ${VIA_SAYS[f.via](f.vertical, f.why)}: ${VERTICAL_WORD[f.vertical]}`;
 const has = v => Array.isArray(v) && v.length > 0;
 const whole = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
 
 // rows: the funnel's row set · visits: web_visits { matched_type, matched_id, domain, company_name, naics_codes } ·
 // sequenced: sales_sequenced_accounts { account_id, name, employees } · campaigns: sales_campaigns { sequence_id, name }.
 export function planFills({ rows, visits = [], sequenced = [], campaigns = [] }) {
-  const records = classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners });
+  const V = rows.verticals || CODE_VERTICALS, { naicsVertical, nameVertical, cohortVertical, industryVertical } = V;
+  const records = classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners, verticals: V });
   const byRec = new Map(), byDomain = new Map(), byName = new Map();
   const push = (map, key, v) => { if (!key) return; if (!map.has(key)) map.set(key, []); map.get(key).push(v); };
   for (const v of visits) { if (!has(v.naics_codes)) continue; if (v.matched_id) push(byRec, `${v.matched_type}:${v.matched_id}`, v); push(byDomain, String(v.domain || '').toLowerCase(), v); push(byName, normName(v.company_name || ''), v); }
@@ -101,7 +102,7 @@ export const fillReads = {
 // refillOnly (the campaign sync's call): only the re-derivations of name-filed records are written.
 export async function runFills(supabase, { businessId, apply = false, refillOnly = false, rows: given = null, now = Date.now() }) {
   const [rows, visits, sequenced, campaigns] = await Promise.all([given || fillReads.rows(supabase, businessId), fillReads.visits(supabase, businessId), fillReads.sequenced(supabase, businessId), fillReads.campaigns(supabase, businessId)]);
-  const plan = planFills({ rows, visits, sequenced, campaigns });
+  const plan = planFills({ rows, visits, sequenced, campaigns }), V = rows.verticals || CODE_VERTICALS;
   if (!apply) return { applied: false, plan };
   const at = new Date(now).toISOString(), wrote = { vertical: 0, events: 0, headcount: 0, refilled: 0 };
   for (const f of plan.vertical.refills) {
@@ -109,7 +110,7 @@ export async function runFills(supabase, { businessId, apply = false, refillOnly
     const done = must(await supabase.from(RECORD_TABLE[f.type]).update({ vertical: f.vertical, vertical_via: f.via }).eq('business_id', businessId).eq('id', f.id).eq('vertical_via', 'campaign').select('id'));
     if (!done.length) continue;
     wrote.refilled += 1;
-    must(await supabase.from('sales_flow_events').insert({ business_id: businessId, record_type: f.type, record_id: String(f.id), kind: 'vertical_fill', text: cleanText(`${fillText(f)} (was ${VERTICAL_WORD[f.was]}, derived from a campaign name)`, 300), prev: { vertical: f.was, vertical_via: 'campaign' }, meta: { source: f.via, why: f.why, refill: true, set: { vertical: f.vertical, vertical_via: f.via } }, by_user: null, at }).select('id'));
+    must(await supabase.from('sales_flow_events').insert({ business_id: businessId, record_type: f.type, record_id: String(f.id), kind: 'vertical_fill', text: cleanText(`${fillText(f, V)} (was ${V.VERTICAL_WORD[f.was]}, derived from a campaign name)`, 300), prev: { vertical: f.was, vertical_via: 'campaign' }, meta: { source: f.via, why: f.why, refill: true, set: { vertical: f.vertical, vertical_via: f.via } }, by_user: null, at }).select('id'));
   }
   if (refillOnly) { if (wrote.refilled) forgetFunnel(businessId); return { applied: true, plan, wrote }; }
   const groups = new Map();
@@ -122,7 +123,7 @@ export async function runFills(supabase, { businessId, apply = false, refillOnly
       const done = must(await supabase.from(RECORD_TABLE[type]).update({ vertical, vertical_via: via }).eq('business_id', businessId).is('vertical', null).in('id', part.map(f => f.id)).select('id'));
       wrote.vertical += done.length;
       if (!done.length) continue;
-      wrote.events += must(await supabase.from('sales_flow_events').insert(done.map(r => ({ business_id: businessId, record_type: type, record_id: String(r.id), kind: 'vertical_fill', text: cleanText(fillText(byId.get(r.id)), 300), prev: { vertical: null, vertical_via: null }, meta: { source: via, why: byId.get(r.id).why, set: { vertical, vertical_via: via } }, by_user: null, at }))).select('id')).length;
+      wrote.events += must(await supabase.from('sales_flow_events').insert(done.map(r => ({ business_id: businessId, record_type: type, record_id: String(r.id), kind: 'vertical_fill', text: cleanText(fillText(byId.get(r.id), V), 300), prev: { vertical: null, vertical_via: null }, meta: { source: via, why: byId.get(r.id).why, set: { vertical, vertical_via: via } }, by_user: null, at }))).select('id')).length;
     }
   }
   for (const f of plan.headcount.fills) wrote.headcount += must(await supabase.from(RECORD_TABLE[f.type]).update({ employees: f.employees, employees_source: 'apollo', employees_at: at }).eq('business_id', businessId).eq('id', f.id).is('employees', null).select('id')).length;

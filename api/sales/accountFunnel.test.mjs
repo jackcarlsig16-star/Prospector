@@ -613,7 +613,7 @@ test('rulings 3 + 5: the override wins, a partner reads its category, an employe
   const hosp = await loadAccountFunnel(sb, B, { now: NOW, vertical: 'hospitality' });
   assert.deepEqual([hosp.body.companies.map(c => c.name), hosp.body.rollup.approached, hosp.body.vertical], [['Acme', 'Echo'], 2, 'hospitality']);
   assert.equal((await loadAccountFunnel(sb, B, { now: NOW, vertical: 'crypto' })).status, 400);
-  assert.ok(VERTICALS.length === 14);
+  assert.ok(VERTICALS.length === 16);
   const year = await loadAccountFunnel(sb, B, { now: NOW, cohort: '2026' });
   assert.equal(year.body.rollup.approached, all.rollup.approached, 'every first touch of the fixture is in 2026');
   assert.equal((await loadAccountFunnel(sb, B, { now: NOW, cohort: '2027' })).body.rollup.approached, 0);

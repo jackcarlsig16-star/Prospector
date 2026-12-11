@@ -1,5 +1,5 @@
 import { selectAllPages } from '../lib/selectAllPages.js';
-import { nameVertical } from '../../src/constants/verticals.js';
+import { CODE_VERTICALS } from '../../src/constants/verticals.js';
 import { qualify, mergeRules, qualSummary } from './qualification.js';
 import { SETTINGS_KEY, mergeSettings, trackingStart } from '../../src/utils/visitorMetrics.js';
 
@@ -15,7 +15,7 @@ function placeOf(rows) {
   return { hq_country: placed?.hq_country || null, size_band: byNew.find(r => r.size_band)?.size_band || null, place_known: !!placed, naics: byNew.find(r => r.naics_codes?.length)?.naics_codes[0] || null };
 }
 
-export function qualifyBook({ inputs, visits, settings, now = Date.now() }) {
+export function qualifyBook({ inputs, visits, settings, verticals: { nameVertical } = CODE_VERTICALS, now = Date.now() }) {
   const rules = mergeRules(settings?.qualification_rules);
   const stamp = new Date(now).toISOString();
   const start = trackingStart(visits, mergeSettings(settings?.visitor_filters?.[SETTINGS_KEY]));

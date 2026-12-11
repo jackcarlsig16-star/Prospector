@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { cleanText, hasPii } from './scrubText.js';
 import { askMinutesOf } from './composeLint.js';
-import { VERTICALS, VERTICAL_WORD, kindOf, verticalOf, storedVertical } from '../../src/constants/verticals.js';
+import { VERTICALS, VERTICAL_WORD, CODE_VERTICALS, kindOf, storedVertical } from '../../src/constants/verticals.js';
+import { loadVerticals } from './verticals.js';
 
 // company-context-v1 - what a workspace knows about itself, one fact per row (sales_company_context), read by every
 // draft. A row is filed to 'all', to a kind ('employer' | 'partner') or to one vertical key; a NULL segment reads as
@@ -37,7 +38,7 @@ export const segmentOf = s => (s == null ? 'all' : s);
 
 // A record's kind and vertical, read the way the Funnel and the Plan read them (verticals.js).
 const RECORD = { employer: ['sales_opportunities', 'id, cohort, vertical, vertical_via, apollo_firmographics'], target: ['sales_targets', 'id, kind, suggested_category, vertical, vertical_via, apollo_firmographics'], partner: ['sales_goals', 'id, category, vertical, vertical_via, apollo_firmographics'] };
-export function segmentOfRecord(type, r) {
+export function segmentOfRecord(type, r, { verticalOf } = CODE_VERTICALS) {
   if (!r || !RECORD[type]) return { kind: null, vertical: null };
   const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category });
   const { vertical } = verticalOf({ kind, ...storedVertical(r), industry: r.apollo_firmographics?.industry, cohortText: type === 'employer' ? r.cohort : null, category: type === 'partner' ? r.category : type === 'target' ? r.suggested_category : null });
@@ -46,7 +47,7 @@ export function segmentOfRecord(type, r) {
 export async function recordSegment(supabase, { businessId, type, id }) {
   if (!RECORD[type] || !id) return { kind: null, vertical: null };
   const [table, cols] = RECORD[type];
-  return segmentOfRecord(type, must(await supabase.from(table).select(cols).eq('business_id', businessId).eq('id', id).maybeSingle()));
+  return segmentOfRecord(type, must(await supabase.from(table).select(cols).eq('business_id', businessId).eq('id', id).maybeSingle()), await loadVerticals(supabase, businessId));
 }
 
 // The segments a record reads, most specific first: its vertical, its kind, all.

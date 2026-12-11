@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from 'react';
 import { goalsApi } from './goalsApi';
 import { memberColor } from '../../../constants/memberColors';
 import { OWNER_TEAMS, TEAM_LABEL } from '../../../constants/ownership';
-import { VERTICALS, VERTICAL_WORD, VIA_WORD } from '../../../constants/verticals';
+import { VIA_WORD } from '../../../constants/verticals';
+import { verticalOptions, verticalWord } from './verticalWords';
 import { editControls, researchNumbers, readinessOf } from './companyPanelFacts';
 import { ORG_TYPE_ENUM, ORG_TYPE_LABELS } from '../pipelineStages';
 import useCompanyEdits, { nextStepWritable } from './companyEdits';
@@ -131,14 +132,14 @@ export default function CompanyFacts({ businessId, row, record, detail, steps, f
     try {
       const r = await goalsApi.setVertical(businessId, { type: row.type, id: row.id, vertical: value || null, expect: vertical.typed });
       close(); onChanged();
-      onToast({ text: `${row.name}: vertical ${value ? VERTICAL_WORD[value] : 'back to derived'}.`, ...(r.event ? { undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } } : {}) });
+      onToast({ text: `${row.name}: vertical ${value ? verticalWord(vertical, value) : 'back to derived'}.`, ...(r.event ? { undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } } : {}) });
     } catch (e) { onToast({ text: e.message, tone: 'bad' }); } finally { setVBusy(false); }
   };
   const control = label => {
     if (label === 'Owner') return <Options value={row.owner_user_id || ''} busy={busy('owner')} onPick={async v => done(await edits.changeOwner(v))} options={[...people.map(m => ({ value: m.user_id, label: m.name, dot: colorOf(m) })), { value: '', label: 'Unassigned' }]} />;
     if (label === 'Team') return <Options value={row.owner_team || ''} busy={busy('team')} onPick={async v => done(await edits.changeTeam(v))} options={[...OWNER_TEAMS.map(t => ({ value: t, label: TEAM_LABEL[t] })), { value: '', label: 'None' }]} />;
     if (label === 'Type') return <Options value={record?.org_type || row.org_type || ''} busy={busy('type')} onPick={async v => done(await edits.changeType(v))} options={ORG_TYPE_ENUM.map(t => ({ value: t, label: ORG_TYPE_LABELS[t] }))} />;
-    if (label === 'Vertical') return <Options value={vertical.typed || ''} busy={vBusy} onPick={pickVertical} options={[{ value: '', label: vertical.derived ? `${VERTICAL_WORD[vertical.derived]} (derived)` : 'Unclassified (derived)' }, ...VERTICALS.map(v => ({ value: v, label: VERTICAL_WORD[v] }))]} />;
+    if (label === 'Vertical') return <Options value={vertical.typed || ''} busy={vBusy} onPick={pickVertical} options={[{ value: '', label: vertical.derived ? `${verticalWord(vertical, vertical.derived)} (derived)` : 'Unclassified (derived)' }, ...verticalOptions(vertical)]} />;
     if (label === 'Employees') return <NumberForm draftKey={`employees:${key}`} fields={[['employees', 'Employees']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
     if (label === 'Reach') return <NumberForm draftKey={`reach:${key}`} fields={[['reach_employees', 'Covers (employees)'], ['reach_clients', 'Clients']]} record={record} found={found} busy={busy('numbers')} onSave={saveNumbers} />;
     if (label === 'Domains') return <div className="ui-theme-dark" style={{ padding: 6 }}><PartnerDomains partner={{ id: row.id }} canEdit api={domainApi} data={domains} onData={d => { setDomains(d); onChanged(); }} /></div>;
@@ -151,7 +152,7 @@ export default function CompanyFacts({ businessId, row, record, detail, steps, f
       {shown.map(([label, value, muted, sub]) => {
         const ed = editable.includes(label);
         const nd = muted && need[label] ? need[label] : null;
-        const title = nd ? nd.title : label === 'Vertical' && vertical ? (vertical.typed ? `typed · the derivation says ${vertical.derived ? `${VERTICAL_WORD[vertical.derived]} · from its ${VIA_WORD[vertical.derived_via]}` : 'nothing stored says'}` : undefined) : typeof value === 'string' ? value : undefined;
+        const title = nd ? nd.title : label === 'Vertical' && vertical ? (vertical.typed ? `typed · the derivation says ${vertical.derived ? `${verticalWord(vertical, vertical.derived)} · from its ${VIA_WORD[vertical.derived_via]}` : 'nothing stored says'}` : undefined) : typeof value === 'string' ? value : undefined;
         const dot = label === 'Owner' && owner && !nd ? colorOf(owner) : null;
         const body = (
           <>

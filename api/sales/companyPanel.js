@@ -1,4 +1,5 @@
-import { kindOf, verticalOf, verticalLabel, storedVertical, tierWords } from '../../src/constants/verticals.js';
+import { kindOf, storedVertical, tierWords, CODE_VERTICALS } from '../../src/constants/verticals.js';
+import { loadVerticals } from './verticals.js';
 import { CLIENT_STATUS_LABEL } from '../../src/constants/clients.js';
 import { applyTodo } from './todoWrite.js';
 import { CLIENT_COLS } from './clientCols.js';
@@ -92,32 +93,33 @@ async function promotedTo(supabase, businessId, t) {
 // company-plan-v1 Q3: a record's vertical as the company window shows it - the typed override when there is one, else
 // what the code table derives (and from what), else nothing.
 const VERTICAL_COLS = 'vertical, vertical_via, apollo_firmographics';
-export function verticalFact(type, r, extra = {}) {
+export function verticalFact(type, r, extra = {}, { verticalOf, verticalLabel, VERTICALS, VERTICAL_WORD } = CODE_VERTICALS) {
   const kind = kindOf({ type, targetKind: r.kind, category: r.suggested_category });
   // A vertical a fill stored (it carries a via) is DERIVED, never typed; the tier says where the value came from.
   const { override, filled } = storedVertical(r);
   const derived = verticalOf({ kind, industry: r.apollo_firmographics?.industry, filled, ...extra });
   const typed = override, now = typed || derived.vertical, via = typed ? 'typed' : derived.via;
-  return { typed, derived: derived.vertical, derived_via: derived.via, via, tier: now ? tierWords(via) : null, value: now, word: verticalLabel({ kind, vertical: now }), kind };
+  return { typed, derived: derived.vertical, derived_via: derived.via, via, tier: now ? tierWords(via) : null, value: now, word: verticalLabel({ kind, vertical: now }), derived_word: derived.vertical ? VERTICAL_WORD[derived.vertical] : null, options: VERTICALS.map(v => ({ value: v, label: VERTICAL_WORD[v] })), kind };
 }
 
 async function loadRecord(supabase, businessId, type, id) {
+  const V = await loadVerticals(supabase, businessId);
   if (type === 'partner') {
     const g = must(await supabase.from('sales_goals').select(`id, name, pipeline_status, category, tier, pinned_until, pin_reason, owner_user_id, owner_team, co_owner_name, no_double_touch, next_step, next_meeting_at, last_touch_at, channel, priority, priority_set_by, priority_set_at, notes, record_id, angle, do_not_say, sequence_to_use, ${VERTICAL_COLS}, ${SIZE_COLS}, ${REACH_COLS}`)
       .eq('business_id', businessId).eq('id', id).eq('goal_type', 'partnership').maybeSingle());
-    return g && { type, id: g.id, name: g.name, stage: g.pipeline_status || 'not_started', category: g.category, sheet: { angle: cleanText(g.angle, 600) || null, do_not_say: cleanText(g.do_not_say, 600) || null, sequence_to_use: cleanText(g.sequence_to_use, 200) || null }, tier: g.tier, ...starOf(g), owner_user_id: g.owner_user_id, owner_team: g.owner_team, co_owner_name: g.co_owner_name, no_double_touch: !!g.no_double_touch, next_step: g.next_step, next_step_due: g.next_meeting_at, last_touch_at: g.last_touch_at, channel: g.channel, priority: g.priority, priority_set_by: g.priority_set_by, priority_set_at: g.priority_set_at, record_id: g.record_id, notes: g.notes, vertical: verticalFact(type, g, { category: g.category }), ...pick(g, SIZE_COLS), ...pick(g, REACH_COLS) };
+    return g && { type, id: g.id, name: g.name, stage: g.pipeline_status || 'not_started', category: g.category, sheet: { angle: cleanText(g.angle, 600) || null, do_not_say: cleanText(g.do_not_say, 600) || null, sequence_to_use: cleanText(g.sequence_to_use, 200) || null }, tier: g.tier, ...starOf(g), owner_user_id: g.owner_user_id, owner_team: g.owner_team, co_owner_name: g.co_owner_name, no_double_touch: !!g.no_double_touch, next_step: g.next_step, next_step_due: g.next_meeting_at, last_touch_at: g.last_touch_at, channel: g.channel, priority: g.priority, priority_set_by: g.priority_set_by, priority_set_at: g.priority_set_at, record_id: g.record_id, notes: g.notes, vertical: verticalFact(type, g, { category: g.category }, V), ...pick(g, SIZE_COLS), ...pick(g, REACH_COLS) };
   }
   if (type === 'employer') {
     const o = must(await supabase.from('sales_opportunities').select(`id, organization, stage, org_type, owner_user_id, owner_team, co_owner_name, tier, pinned_until, pin_reason, next_action, next_action_date, channel, priority, priority_set_by, priority_set_at, notes, decision_makers, champion, covered_lives, record_id, apollo_account_id, expected_close, expected_launch, cohort, ${VERTICAL_COLS}, ${CLIENT_COLS.join(', ')}, ${SIZE_COLS}`)
       .eq('business_id', businessId).eq('id', id).is('archived_at', null).maybeSingle());
-    return o && { type, id: o.id, name: o.organization, stage: o.stage, org_type: o.org_type, owner_team: o.owner_team, co_owner_name: o.co_owner_name, tier: o.tier, ...starOf(o), next_step: o.next_action, next_step_due: o.next_action_date, channel: o.channel, priority: o.priority, priority_set_by: o.priority_set_by, priority_set_at: o.priority_set_at, covered_lives: o.covered_lives, record_id: o.record_id, notes: o.notes, decision_makers: o.decision_makers, champion: o.champion, apollo_linked: !!o.apollo_account_id, owner_user_id: o.owner_user_id, vertical: verticalFact(type, o, { cohortText: o.cohort }), ...pick(o, SIZE_COLS),
+    return o && { type, id: o.id, name: o.organization, stage: o.stage, org_type: o.org_type, owner_team: o.owner_team, co_owner_name: o.co_owner_name, tier: o.tier, ...starOf(o), next_step: o.next_action, next_step_due: o.next_action_date, channel: o.channel, priority: o.priority, priority_set_by: o.priority_set_by, priority_set_at: o.priority_set_at, covered_lives: o.covered_lives, record_id: o.record_id, notes: o.notes, decision_makers: o.decision_makers, champion: o.champion, apollo_linked: !!o.apollo_account_id, owner_user_id: o.owner_user_id, vertical: verticalFact(type, o, { cohortText: o.cohort }, V), ...pick(o, SIZE_COLS),
       // homelover-clients-v1: the client card + Make client sheet read these.
       client: { ...pick(o, CLIENT_COLS.join(', ')), expected_close: o.expected_close, launch_date: o.expected_launch, apollo_account_id: o.apollo_account_id } };
   }
   if (type === 'target') {
     const r = must(await supabase.from('sales_targets').select(`id, name, kind, status, suggested_category, owner_team, co_owner_name, owner_user_id, evidence, research_notes, channel, created_at, promoted_goal_id, employer_id, ${VERTICAL_COLS}, ${SIZE_COLS}`)
       .eq('business_id', businessId).eq('id', id).maybeSingle());
-    return r && { promoted_to: await promotedTo(supabase, businessId, r), type, id: r.id, name: r.name, kind: r.kind, stage: r.status, category: r.suggested_category, owner_team: r.owner_team, co_owner_name: r.co_owner_name, channel: r.channel, created_at: r.created_at, evidence: r.evidence, research_notes: r.research_notes, promoted_goal_id: r.promoted_goal_id, owner_user_id: r.owner_user_id, vertical: verticalFact(type, r, { category: r.suggested_category }), ...pick(r, SIZE_COLS) };
+    return r && { promoted_to: await promotedTo(supabase, businessId, r), type, id: r.id, name: r.name, kind: r.kind, stage: r.status, category: r.suggested_category, owner_team: r.owner_team, co_owner_name: r.co_owner_name, channel: r.channel, created_at: r.created_at, evidence: r.evidence, research_notes: r.research_notes, promoted_goal_id: r.promoted_goal_id, owner_user_id: r.owner_user_id, vertical: verticalFact(type, r, { category: r.suggested_category }, V), ...pick(r, SIZE_COLS) };
   }
   if (type === 'apollo') {
     const a = must(await supabase.from('sales_sequenced_accounts').select('account_id, name, first_sequenced_at, sequence_id, employees').eq('business_id', businessId).eq('account_id', id).maybeSingle());

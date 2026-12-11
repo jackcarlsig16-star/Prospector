@@ -71,7 +71,7 @@ test('K1 the industry rule is kind-aware: the same string lands on the employer�
   const kw = (name, kind = 'employer') => nameVertical(name, kind);
   assert.deepEqual([kw('Fitness Employers / Gyms'), kw('V2 Retail'), kw('Hospital systems West'), kw('V2 Disability Services'), kw('Human Services orgs'), kw('SaaS HCOL (A)'), kw('VP Total Rewards – Tech – Affordability Opener'), kw('V2 Fintech'), kw('Bank HR leaders'), kw('Bank HR leaders', 'partner'), kw('Aerospace & Manufacturing'), kw('Car Rental & Dealerships'), kw('Wireless / Cell Phone Companies'), kw('Hotel / Motels A/B'), kw('Credit Union CFOs'), kw('Rental Rewards'), kw('Hospitality groups'), kw('')],
     ['fitness', 'retail', 'healthcare', 'healthcare', 'healthcare', 'tech', 'tech', 'financial_services', 'financial_services', 'wealth_banks_credit_unions', 'manufacturing', 'general', 'general', 'hospitality', 'wealth_banks_credit_unions', null, 'hospitality', null]);
-  assert.deepEqual([VERTICALS.length, PLAN_VERTICALS.includes('general'), PLAN_VERTICALS.length, VERTICAL_WORD.financial_services, [50, 100, 499, 500, 4999, 5000, 0, null].map(headcountBand)], [14, false, 13, 'Financial services', ['under_100', '100_499', '100_499', '500_4999', '500_4999', '5000_plus', null, null]], 'mid-market is a headcount band, never a vertical');
+  assert.deepEqual([VERTICALS.length, PLAN_VERTICALS.includes('general'), PLAN_VERTICALS.length, VERTICAL_WORD.financial_services, [50, 100, 499, 500, 4999, 5000, 0, null].map(headcountBand)], [16, false, 15, 'Financial services', ['under_100', '100_499', '100_499', '500_4999', '500_4999', '5000_plus', null, null]], 'mid-market is a headcount band, never a vertical');
 });
 
 test('ruling 4 status and the send facts: live inside the window, paused while Apollo says active, done otherwise; the owner is the member behind the mailbox that sent most', () => {
@@ -301,7 +301,7 @@ test('K5 R1-R5 each fire on a fixture and say why in counts with their bases; "t
 test('the rules over the routes: the verticals as the records and the Funnel know them, the brief on every row, Plan it = one to-do on the plan line through applyTodo; the thresholds are the owner’s and empty is the default', async () => {
   const line = { id: id(50), name: 'Meetings', level: 'company', vertical: null, parent_id: null, status: 'behind', to_date: 0, target: 31, expected: 4, measure: { kind: 'funnel', key: 'meeting' } };
   stub([line, { ...line, id: id(52), level: 'quarter', name: 'Q4' }]);
-  // 13 verticals and three companies with a size: the cut is read at the 90th percentile here so one vertical clears it
+  // 15 verticals and three companies with a size: the cut is read at the 90th percentile here so one vertical clears it
   const sb = db({ sales_settings: [{ business_id: B, campaign_audience_pct: 90 }] });
   await syncCampaigns(sb, { businessId: B, now: NOV20 });
   const facts = verticalFacts({ records: new Map([['employer:1', { kind: 'employer', vertical: 'hospitality' }], ['employer:2', { kind: 'employer', vertical: 'hospitality' }], ['partner:9', { kind: 'partner', vertical: 'brokers_consultants' }]]), sizes: new Map([['employer:1', 100], ['partner:9', 9000]]), companies: [{ key: 'employer:1', aliases: ['employer:1'], vertical: 'hospitality' }] });
@@ -309,8 +309,8 @@ test('the rules over the routes: the verticals as the records and the Funnel kno
   const r = await loadRecommendations(sb, B, { now: NOV20 });
   assert.deepEqual(r.verticals.filter(v => v.companies).map(v => [v.word, v.companies, v.audience.sum, v.partner_reach.sum, v.approached, v.untouched]), [['Hospitality', 2, 1200, 0, 2, 0], ['Brokers · consultants', 1, 0, 9000, 0, 1], ['Financial services', 1, 5000, 0, 1, 0]]);
   assert.deepEqual(r.recommendations.map(x => [x.rule, x.vertical, x.serves?.name ?? null]), [['R1', 'hospitality', 'Meetings'], ['R3', null, null], ['R5', 'hospitality', 'Meetings']]);
-  assert.match(r.recommendations[0].why, /employees at or above the 90th percentile of the 13 verticals \(1,200\) - and no campaign there has sent since Nov 2026\./, 'reach is not named: its cut is 0 (one partner holds all of it)');
-  assert.deepEqual([r.verticals.length, r.verticals.some(v => v.vertical === 'general'), r.drafts.map(x => [x.name, x.status, x.verdict_word, x.steps])], [13, false, [['Never sent', 'draft', 'Draft', null]]]);
+  assert.match(r.recommendations[0].why, /employees at or above the 90th percentile of the 15 verticals \(1,200\) - and no campaign there has sent since Nov 2026\./, 'reach is not named: its cut is 0 (one partner holds all of it)');
+  assert.deepEqual([r.verticals.length, r.verticals.some(v => v.vertical === 'general'), r.drafts.map(x => [x.name, x.status, x.verdict_word, x.steps])], [15, false, [['Never sent', 'draft', 'Draft', null]]]);
   assert.ok(r.recommendations.every(x => x.brief.startsWith('Campaign brief - ') && x.brief.includes(x.why)) && r.recommendations.find(x => x.rule === 'R3').too_few);
   assert.ok(!r.recommendations.some(x => x.rule === 'R2'), 'V2 Fintech is live and the company-wide line is a funnel line: it is served');
   noAddress(r.recommendations, 'the recommendations');

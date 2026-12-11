@@ -15,7 +15,8 @@ import { loadMembers } from './teamEmails/send.js';
 import { planSnapshot } from './planRoutes.js';
 import { campaignSnapshot } from './campaignRoutes.js';
 import { buildFunnelEmail, FUNNEL_VERSIONS } from './teamEmails/funnelEmail.js';
-import { VERTICALS, VERTICAL_WORD, UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
+import { UNCLASSIFIED_WORD } from '../../src/constants/verticals.js';
+import { loadVerticals } from './verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
 import { ENGINES, ENGINE_WORD } from '../../src/constants/buckets.js';
 import { planFills } from './verticalFill.js';
@@ -34,8 +35,8 @@ const TIER_COLS = 'id, tier, rule, likelihood_pct, enabled, sort, note, set_by, 
 
 export async function loadAccountFunnelRows(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
-  const [touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks] = await Promise.all([
-    loadTouchRows(supabase, businessId),
+  const [verticals, touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks] = await Promise.all([
+    loadVerticals(supabase, businessId), loadTouchRows(supabase, businessId),
     all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, signed_date, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via', q => q.eq('goal_type', 'partnership')),
@@ -46,7 +47,7 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('sales_email_messages', 'apollo_message_id, contact_id, reply_class, replied_at, replied_seen_at, sequence_id', q => q.eq('replied', true), 'apollo_message_id'),
     all('sales_flow_events', 'id, record_type, record_id, meta, by_user, at, undone_at', q => q.eq('kind', 'funnel_check')),
   ]);
-  return { ...touch, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks };
+  return { ...touch, verticals, opportunities, targets, partners, visits, runs, people, calEvents, replies, checks };
 }
 
 // Settings › Funnel model beside the tiers (design rulings A-1, A-2, A-4): the rule the audience estimate uses (none
@@ -86,6 +87,7 @@ export const COHORT_ERROR = 'cohort must be all, YYYY, YYYY-MM, or <from>_<to> a
 // engine= (campaign-tracking-v1 K3): one of the six engines, or 'none' for the companies no rule gives one.
 export const ENGINE_FILTERS = [...ENGINES, 'none'];
 export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', vertical = null, engine = null, now = Date.now() } = {}) {
+  const { VERTICALS, VERTICAL_WORD } = await loadVerticals(supabase, businessId);
   if (vertical != null && !VERTICALS.includes(vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}` });
   if (engine != null && !ENGINE_FILTERS.includes(engine)) return reply(400, { error: `engine must be one of ${ENGINE_FILTERS.join(', ')}` });
   const [rows, tiers, model, members, clientList, last] = await Promise.all([
@@ -102,7 +104,7 @@ export async function loadAccountFunnel(supabase, businessId, { cohort = 'all', 
   const engines = ENGINE_FILTERS.map(e => ({ engine: e, word: e === 'none' ? 'No engine' : ENGINE_WORD[e], approached: inVertical.filter(c => (c.engine || 'none') === e).length })).filter(e => e.approached || e.engine === engine);
   // Transcript ruling A2 (AUDIT visitor-counts-reconcile R5): no distinct-visitor number leaves the server, and a tier
   // whose rule reads one is hidden, not shown as off. The stored rows and the pure functions keep them.
-  const { visitors, ...rollup } = funnelRollup(companies);
+  const { visitors, ...rollup } = funnelRollup(companies, rows.verticals);
   const table = tierTable(companies, tiers);
   const tierOut = { ...table, rows: table.rows.filter(r => !r.pending) };
   // A12: a tracked client that no approached company answers to came another way; it is shown beside the funnel, never in it.

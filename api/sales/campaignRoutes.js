@@ -12,13 +12,15 @@ import { classifyRecords } from './planMath.js';
 import { loadPlan } from './planRoutes.js';
 import { applyTodo } from './todoWrite.js';
 import { ownerPerson } from './companyFields.js';
-import { VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
+import { CODE_VERTICALS, PLAY_WORD } from '../../src/constants/verticals.js';
+import { loadVerticals } from './verticals.js';
+import { loadInitials } from './owners.js';
 import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, recommendations, briefText,
-  campaignWords, servesLine, verdictOf, verdictLine, bucketScores, deliveryOf, deliveryWords, HELD_WORD, DEFAULT_THRESHOLDS, THRESHOLD_COLUMN, THRESHOLD_RANGE, THRESHOLD_UNIT, THRESHOLD_DECIMAL, BONUS_COLUMN, BONUS_RANGE, EVIDENCE, STATUSES, DRAFT, VERDICT_WORD, CAMPAIGN_KINDS, PARTIAL_NOTE } from './campaignMath.js';
-import { ENGINES, ENGINE_WORD } from '../../src/constants/buckets.js';
+  campaignWords, servesLine, verdictOf, verdictLine, bucketScores, deliveryOf, deliveryWords, familyGroups, familyFields, HELD_WORD, DEFAULT_THRESHOLDS, THRESHOLD_COLUMN, THRESHOLD_RANGE, THRESHOLD_UNIT, THRESHOLD_DECIMAL, BONUS_COLUMN, BONUS_RANGE, EVIDENCE, STATUSES, DRAFT, VERDICT_WORD, CAMPAIGN_KINDS, PARTIAL_NOTE } from './campaignMath.js';
+import { CAMPAIGN_ENGINES as ENGINES, CAMPAIGN_ENGINE_WORD as ENGINE_WORD } from '../../src/constants/buckets.js';
 import { syncEngines } from './engineWrite.js';
 import { runFills } from './verticalFill.js';
-import { creditOf, creditFor, DEFAULT_ATTRIBUTION_DAYS, ATTRIBUTION_RANGE } from './campaignCredit.js';
+import { creditOf, creditFor, livesFor, outlookRows, creditWords, metricRow, METRIC, DEFAULT_ATTRIBUTION_DAYS, ATTRIBUTION_RANGE } from './campaignMetrics.js';
 // Rulings 1440 #7: the word and its definition, printed wherever the credited counts are.
 export const OPPORTUNITY_WORDS = 'opportunity = Proposal/pilot · Verbal · Contract, dated by the latest stage move';
 
@@ -72,16 +74,16 @@ async function loadAttribution(supabase, businessId, set) {
 
 // Everything a campaign read needs, loaded once: the funnel's rows, the daily counts, the newest sequences snapshot.
 async function loadData(supabase, businessId, { now = Date.now() } = {}) {
-  const [rows, daily, snap, thresholds] = await Promise.all([
+  const [rows, daily, snap, thresholds, initials] = await Promise.all([
     campaignReads.rows(supabase, businessId),
     selectAllPages(() => supabase.from('sales_email_daily_counts').select('day, mailbox, sequence_id, step, delivered, hard_bounced, spam_blocked, opened, replied').eq('business_id', businessId).order('day').order('mailbox').order('sequence_id').order('step')),
     supabase.from('sales_raw_snapshots').select('payload').eq('business_id', businessId).eq('entity', 'sequences').order('captured_at', { ascending: false }).limit(1).maybeSingle().then(must),
-    loadThresholds(supabase, businessId),
+    loadThresholds(supabase, businessId), loadInitials(supabase, businessId),
   ]);
   const owners = new Map((rows.mailboxes || []).map(m => [String(m.mailbox_email || '').toLowerCase(), m.user_id]));
   const dailyBy = new Map();
   for (const r of daily) { if (!r.sequence_id) continue; if (!dailyBy.has(r.sequence_id)) dailyBy.set(r.sequence_id, []); dailyBy.get(r.sequence_id).push(r); }
-  return { rows, daily, dailyBy, owners, thresholds, credit: creditOf(rows, { windowDays: thresholds.attribution_days }), today: laDateString(new Date(now)), apollo: new Map((Array.isArray(snap?.payload) ? snap.payload : []).map(s => [String(s.id), s])),
+  return { rows, daily, dailyBy, owners, thresholds, initials, verticals: rows.verticals || CODE_VERTICALS, credit: creditOf(rows, { windowDays: thresholds.attribution_days }), today: laDateString(new Date(now)), apollo: new Map((Array.isArray(snap?.payload) ? snap.payload : []).map(s => [String(s.id), s])),
     steps: buildSequenceSteps(daily, { owned: new Set(owners.keys()) }).sequences };
 }
 const sequenceIds = d => [...new Set([...d.dailyBy.keys(), ...(d.rows.delivered || []).map(x => x.sequence_id), ...(d.rows.messages || []).map(x => x.sequence_id)].filter(Boolean))].sort();
@@ -92,9 +94,9 @@ function derivedOf(d, sequence) {
   const facts = factsOf(d, sequence), apollo = d.apollo.get(sequence) || null;
   const draft = !facts.started_on;
   const m = draft ? null : campaignMetrics({ rows: d.rows, sequence, steps: d.steps[sequence] || null, daily: d.dailyBy.get(sequence) || [], today: d.today });
-  const derived = deriveCampaign({ name: apollo?.name || '', companies: m ? m.companies : [] });
+  const derived = deriveCampaign({ name: apollo?.name || '', companies: m ? m.companies : [], verticals: d.verticals, initials: d.initials });
   const status = draft ? DRAFT : statusOf({ last_sent_on: facts.last_sent_on, apollo, today: d.today, liveDays: d.thresholds.live_days });
-  return { facts, apollo, derived, draft, fields: { vertical: derived.vertical, vertical_via: derived.vertical_via, kind: derived.kind, bucket_code: derived.bucket_code, engine: derived.engine, owner_user_id: facts.owner_user_id, started_on: facts.started_on, last_sent_on: facts.last_sent_on, status,
+  return { facts, apollo, derived, draft, fields: { vertical: derived.vertical, vertical_via: derived.vertical_via, kind: derived.kind, bucket_code: derived.bucket_code, engine: derived.engine, play: derived.play, code_owner: derived.code_owner, owner_user_id: derived.code_owner_user_id || facts.owner_user_id, started_on: facts.started_on, last_sent_on: facts.last_sent_on, status,
     verdict: verdictOf({ draft, people: m?.metrics.people || 0, replies: m?.metrics.replies.n || 0 }, d.thresholds) } };
 }
 const logEvent = async (supabase, { businessId, campaignId, kind, before = {}, after = {}, note = null, userId = null, now, undoOf = null }) => must(await supabase.from('sales_campaign_events')
@@ -123,17 +125,17 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
     if (!row) {
       const made = must(await supabase.from('sales_campaigns').insert({ business_id: businessId, sequence_id: sequence, name: String(apollo?.name || UNNAMED).trim().slice(0, 300) || UNNAMED, ...fields, vertical_typed: false, kind_typed: false, owner_typed: false, status_typed: false, created_at: at, updated_at: at }).select('*').single());
       await logEvent(supabase, { businessId, campaignId: made.id, kind: 'create', after: { ...fields, name: made.name, companies: derived.counts.companies, vertical_why: derived.vertical_why }, userId, now });
-      out.created.push({ id: made.id, name: made.name, vertical: made.vertical, vertical_via: made.vertical_via, vertical_why: derived.vertical_why, bucket_code: made.bucket_code, engine: made.engine, verdict: made.verdict, kind: made.kind, status: made.status, started_on: made.started_on, last_sent_on: made.last_sent_on, companies: derived.counts.companies });
+      out.created.push({ id: made.id, name: made.name, vertical: made.vertical, vertical_via: made.vertical_via, vertical_why: derived.vertical_why, no_code_why: derived.no_code_why, bucket_code: made.bucket_code, engine: made.engine, verdict: made.verdict, kind: made.kind, status: made.status, started_on: made.started_on, last_sent_on: made.last_sent_on, companies: derived.counts.companies });
       continue;
     }
-    const next = { started_on: fields.started_on, last_sent_on: fields.last_sent_on, bucket_code: fields.bucket_code, engine: fields.engine, verdict: fields.verdict, ...(apollo?.name ? { name: String(apollo.name).trim().slice(0, 300) } : {}),
+    const next = { started_on: fields.started_on, last_sent_on: fields.last_sent_on, bucket_code: fields.bucket_code, engine: fields.engine, play: fields.play, code_owner: fields.code_owner, verdict: fields.verdict, ...(apollo?.name ? { name: String(apollo.name).trim().slice(0, 300) } : {}),
       ...(row.vertical_typed ? {} : { vertical: fields.vertical, vertical_via: fields.vertical_via }), ...(row.kind_typed ? {} : { kind: fields.kind }), ...(row.owner_typed ? {} : { owner_user_id: fields.owner_user_id }), ...(row.status_typed ? {} : { status: fields.status }) };
     const changed = Object.keys(next).filter(k => (next[k] ?? null) !== (row[k] ?? null));
     if (!changed.length) { out.unchanged += 1; continue; }
     const set = Object.fromEntries(changed.map(k => [k, next[k] ?? null])), before = Object.fromEntries(changed.map(k => [k, row[k] ?? null]));
     must(await supabase.from('sales_campaigns').update({ ...set, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
     await logEvent(supabase, { businessId, campaignId: row.id, kind: 'sync', before, after: set, userId, now });
-    out.updated.push({ id: row.id, name: next.name || row.name, changed, vertical: next.vertical ?? row.vertical, vertical_via: next.vertical_via ?? row.vertical_via, vertical_why: derived.vertical_why });
+    out.updated.push({ id: row.id, name: next.name || row.name, changed, vertical: next.vertical ?? row.vertical, vertical_via: next.vertical_via ?? row.vertical_via, vertical_why: derived.vertical_why, no_code_why: derived.no_code_why });
   }
   // A-1: the same rows say each record's engine; the sync stores it (a typed one is never touched).
   out.engines = await syncEngines(supabase, { businessId, rows: d.rows });
@@ -143,8 +145,9 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
   return out;
 }
 
-const filing = c => ({ id: c.id, sequence_id: c.sequence_id, name: c.name, vertical: c.vertical, vertical_word: c.vertical ? VERTICAL_WORD[c.vertical] : null, vertical_via: c.vertical_via, vertical_typed: c.vertical_typed, kind: c.kind, kind_typed: c.kind_typed,
-  bucket_code: c.bucket_code || null, engine: c.engine || null, engine_word: c.engine ? ENGINE_WORD[c.engine] : null });
+const filing = (c, d) => ({ id: c.id, sequence_id: c.sequence_id, name: c.name, vertical: c.vertical, vertical_word: c.vertical ? d.verticals.VERTICAL_WORD[c.vertical] || c.vertical : null, vertical_via: c.vertical_via, vertical_typed: c.vertical_typed, kind: c.kind, kind_typed: c.kind_typed,
+  bucket_code: c.bucket_code || null, ...familyFields(c), play: c.play || null, play_word: c.play ? PLAY_WORD[c.play] : null, code_owner: c.code_owner || null, code_owner_known: c.code_owner ? !!d.initials[c.code_owner] : null,
+  engine: c.engine || null, engine_word: c.engine ? ENGINE_WORD[c.engine] : null });
 const view = (c, d, names, goals) => {
   const read = campaignMetrics({ rows: d.rows, sequence: c.sequence_id, steps: d.steps[c.sequence_id] || null, daily: d.dailyBy.get(c.sequence_id) || [], today: d.today }), { shape, weekly, this_week, companies } = read;
   // A-2: a meeting, an opportunity or a signing counts for ONE campaign - the last delivered touch inside the window -
@@ -156,13 +159,13 @@ const view = (c, d, names, goals) => {
   const status = c.status_typed ? c.status : statusOf({ last_sent_on: c.last_sent_on, apollo: d.apollo.get(c.sequence_id) || null, today: d.today, liveDays: d.thresholds.live_days });
   // The verdict is read again too (the stored one is what the last sync saw).
   const verdict = verdictOf({ people: metrics.people, replies: metrics.replies.n }, d.thresholds);
-  return { row: { ...filing(c), owner: c.owner_user_id ? { id: c.owner_user_id, name: names.get(c.owner_user_id) || 'A former member' } : null, owner_typed: c.owner_typed, angle: c.angle, started_on: c.started_on, last_sent_on: c.last_sent_on, status, status_typed: c.status_typed,
+  return { row: { ...filing(c, d), owner: c.owner_user_id ? { id: c.owner_user_id, name: names.get(c.owner_user_id) || 'A former member' } : null, owner_typed: c.owner_typed, angle: c.angle, started_on: c.started_on, last_sent_on: c.last_sent_on, status, status_typed: c.status_typed,
     verdict, verdict_word: VERDICT_WORD[verdict], verdict_basis: metrics.partial ? HELD_WORD : null, verdict_line: verdictLine(verdict, { people: metrics.people, replies: metrics.replies.n, partial: metrics.partial }),
-    delivery: { ...delivery, words: deliveryWords(delivery) },
+    delivery: { ...delivery, words: deliveryWords(delivery) }, dictionary: metricRow({ metrics, credited, lives: livesFor(d.credit, c.sequence_id), delivery }),
     goal_id: c.goal_id, goal: c.goal_id && goals.has(c.goal_id) ? { id: c.goal_id, name: goals.get(c.goal_id) } : null, note: c.note, archived_at: c.archived_at, updated_at: c.updated_at, partial: metrics.partial, metrics, words: campaignWords(metrics), this_week, shape }, weekly, companies };
 };
 // A draft as it is listed: its filing and Apollo's own flags - no number, no rate, no place in a median (K5).
-const draftView = (c, d) => { const a = d.apollo.get(c.sequence_id) || null; return { ...filing(c), status: DRAFT, verdict: DRAFT, verdict_word: VERDICT_WORD.draft, verdict_line: verdictLine(DRAFT), steps: a?.num_steps ?? null, built_on: a?.created_at ? String(a.created_at).slice(0, 10) : null, active_in_apollo: !!a?.active, goal_id: c.goal_id, archived_at: c.archived_at, updated_at: c.updated_at }; };
+const draftView = (c, d) => { const a = d.apollo.get(c.sequence_id) || null; return { ...filing(c, d), status: DRAFT, verdict: DRAFT, verdict_word: VERDICT_WORD.draft, verdict_line: verdictLine(DRAFT), steps: a?.num_steps ?? null, built_on: a?.created_at ? String(a.created_at).slice(0, 10) : null, active_in_apollo: !!a?.active, goal_id: c.goal_id, archived_at: c.archived_at, updated_at: c.updated_at }; };
 async function board(supabase, businessId, { now = Date.now(), archived = false } = {}) {
   const [d, rows, members, goalRows] = await Promise.all([loadData(supabase, businessId, { now }), allCampaigns(supabase, businessId), loadMembers(supabase, businessId),
     selectAllPages(() => supabase.from('sales_plan_goals').select('id, name').eq('business_id', businessId).order('id'))]);
@@ -193,10 +196,10 @@ export async function listCampaigns(supabase, businessId, { now = Date.now(), ar
   const byMember = [...new Set(mine.map(r => b.d.owners.get(String(r.mailbox).toLowerCase())))].map(u => { const one = deliveryOf(mine.filter(r => b.d.owners.get(String(r.mailbox).toLowerCase()) === u)); return { owner: { id: u, name: b.names.get(u) || 'A former member' }, ...one, words: deliveryWords(one) }; }).sort((x, y) => y.delivered - x.delivered || x.owner.name.localeCompare(y.owner.name));
   return reply(200, { today: b.d.today, campaigns: b.views.map(v => v.row), drafts: b.drafts,
     // A-2: Outlook mail is no campaign - these rows are computed on every read and never stored.
-    outlook_rows: b.d.credit.outlook.map(o => ({ key: `outlook:${o.owner_user_id || 'unmapped'}`, name: `Outlook · ${o.owner_user_id ? b.names.get(o.owner_user_id) || 'A former member' : 'no member mapped'}`, computed: true, owner: o.owner_user_id ? { id: o.owner_user_id, name: b.names.get(o.owner_user_id) || 'A former member' } : null, companies: o.companies, meetings: o.meetings, opportunities: o.opportunities, signed: o.signed })).sort((x, y) => x.name.localeCompare(y.name)),
-    credit: { window_days: b.d.credit.window_days, totals: b.d.credit.totals, by_engine: b.d.credit.by_engine, undated: b.d.credit.undated, words: `Each meeting, opportunity and signing is credited once: to the campaign with the last delivered email in the ${b.d.credit.window_days} days before it, else to Outlook mail in that window, else to the company’s engine.` },
+    outlook_rows: outlookRows(b.d.credit, b.names), families: familyGroups(b.views.map(v => v.row), b.drafts), metric_words: METRIC, play_words: PLAY_WORD,
+    credit: { window_days: b.d.credit.window_days, totals: b.d.credit.totals, by_engine: b.d.credit.by_engine, undated: b.d.credit.undated, words: creditWords(b.d.credit) },
     delivery: { ...total, words: deliveryWords(total), by_member: byMember },
-    thresholds: b.d.thresholds, statuses: STATUSES, kinds: CAMPAIGN_KINDS, vertical_words: VERTICAL_WORD, verdict_words: VERDICT_WORD, engine_words: ENGINE_WORD, partial_note: PARTIAL_NOTE });
+    thresholds: b.d.thresholds, statuses: STATUSES, kinds: CAMPAIGN_KINDS, vertical_words: b.d.verticals.VERTICAL_WORD, verdict_words: VERDICT_WORD, engine_words: ENGINE_WORD, partial_note: PARTIAL_NOTE });
 }
 
 const ACCOUNT = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical, vertical_tier: c.vertical_tier, employees_note: c.employees_note, constituency: c.constituency, first_touch: c.first_touch, last_touch: c.last_touch, people_emailed: c.people_emailed, employees: c.employees,
@@ -246,6 +249,7 @@ export async function updateCampaign(supabase, { businessId, userId, id, body = 
   let back = null;
   const derived = async () => { back = back || derivedOf(await loadData(supabase, businessId, { now }), c.sequence_id).fields; return back; };
   if ('vertical' in body) {
+    const { VERTICALS } = await loadVerticals(supabase, businessId);
     if (body.vertical != null && !VERTICALS.includes(body.vertical)) return reply(400, { error: `vertical must be one of ${VERTICALS.join(', ')}, or empty` });
     sets.vertical = body.vertical ? { vertical: body.vertical, vertical_via: 'typed', vertical_typed: true } : { vertical: (await derived()).vertical, vertical_via: (await derived()).vertical_via, vertical_typed: false };
   }
@@ -314,13 +318,13 @@ export async function archiveCampaign(supabase, { businessId, userId, id, restor
 export async function loadRecommendations(supabase, businessId, { now = Date.now() } = {}) {
   const b = await board(supabase, businessId, { now }), { rows } = b.d;
   const sizes = new Map([...rows.opportunities.map(r => [`employer:${r.id}`, r.employees]), ...rows.targets.map(r => [`target:${r.id}`, r.employees]), ...rows.partners.map(r => [`partner:${r.id}`, r.reach_employees ?? r.employees])]);
-  const verticals = verticalFacts({ records: classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners }), sizes, companies: accountFunnel(rows) });
+  const V = b.d.verticals, verticals = verticalFacts({ records: classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners, verticals: V }), sizes, companies: accountFunnel(rows), verticals: V });
   const year = Number(b.d.today.slice(0, 4)), lines = [];
   for (const y of [year, year + 1]) { const p = await campaignReads.plan(supabase, businessId, { year: y, now }); if (p.status === 200) lines.push(...p.body.goals.filter(g => g.level === 'company' && g.measure)); }
   const campaigns = b.views.map(v => v.row);
-  const list = recommendations({ campaigns, drafts: b.drafts, verticals, lines, thresholds: b.d.thresholds, today: b.d.today });
+  const list = recommendations({ campaigns, drafts: b.drafts, verticals, lines, thresholds: b.d.thresholds, today: b.d.today, words: V.VERTICAL_WORD });
   // K6: the bucket scores stand beside the ranked rules, never inside the five - silent until the five bonuses are typed.
-  const buckets = bucketScores({ lines, campaigns, drafts: b.drafts, bonuses: b.d.thresholds.bonuses });
+  const buckets = bucketScores({ lines, campaigns, drafts: b.drafts, bonuses: b.d.thresholds.bonuses, words: V.VERTICAL_WORD });
   return { today: b.d.today, thresholds: b.d.thresholds, verticals, campaigns, drafts: b.drafts, lines, buckets, recommendations: list.map(r => ({ ...r, brief: briefText(r, { verticals, campaigns }) })) };
 }
 export const recommendationsReply = async (supabase, businessId, o) => { const r = await loadRecommendations(supabase, businessId, o); return reply(200, { today: r.today, thresholds: r.thresholds, verticals: r.verticals, recommendations: r.recommendations, buckets: r.buckets }); };

@@ -3,7 +3,7 @@ import { laDateString } from './laDate.js';
 import { cohortOf, funnelRollup } from './accountFunnel.js';
 import { METRICS } from './weeklyMetrics.js';
 import { STAGE_ORDER } from './pipelineStages.js';
-import { PLAN_VERTICALS, VERTICAL_WORD, kindOf, verticalOf, storedVertical } from '../../src/constants/verticals.js';
+import { CODE_VERTICALS, kindOf, storedVertical } from '../../src/constants/verticals.js';
 import { verbalYesWords } from '../../src/constants/funnelWords.js';
 
 // company-plan-v1 Stage 1 - the plan, pure over rows the route loads. A goal line stores a name, a measure, a period, a
@@ -148,7 +148,7 @@ export const attachesTo = (line, wide) => !!line.vertical && line.level === 'com
 // row, weekGoals: Map 'week|goal key' -> the Scorecard's weekly goal, events: Map goal id -> [event], names: Map user id -> first name }. -> rows in tree order, each with its
 // to-date, pace, status and gaps. A week row of a Scorecard measure reads its goal from the Scorecard's weekly goal.
 export function buildPlan(goals, ctx) {
-  const { today, tolerancePct = DEFAULT_TOLERANCE_PCT, companies = [], weekly = new Map(), weekGoals = new Map(), events = new Map(), names = new Map() } = ctx;
+  const { today, tolerancePct = DEFAULT_TOLERANCE_PCT, companies = [], weekly = new Map(), weekGoals = new Map(), events = new Map(), names = new Map(), verticals: { VERTICAL_WORD } = CODE_VERTICALS, leads = new Map() } = ctx;
   const byId = new Map(goals.map(g => [g.id, g]));
   const kids = new Map();
   // a line whose line above is archived is not shown (archive takes the lines under it too)
@@ -161,8 +161,11 @@ export function buildPlan(goals, ctx) {
     for (const g of (kids.get(parent) || []).sort(order)) {
       const measure = measureOf(g), log = events.get(g.id) || [], notes = log.filter(e => e.note);
       const owner = g.owner_user_id ? { id: g.owner_user_id, name: names.get(g.owner_user_id) || 'A former member' } : null;
+      // owners-and-verticals V2: a vertical's line says who leads the vertical when that is not the line's typed owner.
+      // The typed owner stays until someone clicks "use lead" (a PATCH of owner_user_id) - nothing is re-owned here.
+      const lead = verticalLead(g.vertical, leads, names);
       const row = { id: g.id, parent_id: parent, depth, level: g.level, year: g.year, name: g.name, vision: !measure && g.level === 'company' && !g.parent_id, vertical: g.vertical || null, vertical_word: g.vertical ? VERTICAL_WORD[g.vertical] : null,
-        owner, period_start: g.period_start, period_end: g.period_end, current: g.period_start <= today && today <= g.period_end, split: g.split || null, how: g.how || [], obstacle: g.obstacle || null,
+        owner, lead, lead_is: lead && lead.id !== owner?.id ? `lead is ${lead.name}` : null, period_start: g.period_start, period_end: g.period_end, current: g.period_start <= today && today <= g.period_end, split: g.split || null, how: g.how || [], obstacle: g.obstacle || null,
         notes: notes.length, last_change: log.length ? { at: log[log.length - 1].at, by: names.get(log[log.length - 1].by_user) || null, kind: log[log.length - 1].kind, note: log[log.length - 1].note || null } : null, updated_at: g.updated_at };
       if (measure) {
         const done = g.status_override === 'done';
@@ -198,11 +201,12 @@ export function buildPlan(goals, ctx) {
 
 // P17-P21: one row per vertical, and the whole go-to-market first. A vertical keeps its actuals with no owner and no
 // lines; its owner is the owner of its first line (an owner is a member - there is no owner without a line).
-export function verticalCard(rows, companies, { year, today }) {
+const verticalLead = (vertical, leads, names) => (vertical && leads.get(vertical) ? { id: leads.get(vertical), name: names.get(leads.get(vertical)) || 'A former member' } : null);
+export function verticalCard(rows, companies, { year, today, verticals: { PLAN_VERTICALS, VERTICAL_WORD } = CODE_VERTICALS, leads = new Map(), names = new Map() }) {
   const period = yearPeriod(year);
   const actual = vertical => Object.fromEntries(Object.keys(FUNNEL_MEASURES).map(key => [key, funnelToDate(companies, { ...{ period_start: period.start, period_end: period.end }, vertical, measure_key: key }, today).value]));
   const lines = rows.filter(r => r.level === 'company' && r.measure);
-  const one = (vertical, mine) => ({ vertical, word: vertical ? VERTICAL_WORD[vertical] : 'Go-to-market overall', owner: mine.find(r => r.owner)?.owner || null, lines: mine.length, ...actual(vertical), status: mine[0]?.status || null, status_word: mine[0]?.status_word || null });
+  const one = (vertical, mine) => ({ vertical, word: vertical ? VERTICAL_WORD[vertical] : 'Go-to-market overall', owner: mine.find(r => r.owner)?.owner || null, lead: verticalLead(vertical, leads, names), lines: mine.length, ...actual(vertical), status: mine[0]?.status || null, status_word: mine[0]?.status_word || null });
   // Every vertical the plan names; "general" only once a line is typed to it (K1).
   const shown = [...PLAN_VERTICALS, ...(lines.some(r => r.vertical === 'general') ? ['general'] : [])];
   const list = [one(null, lines.filter(r => !r.vertical)), ...shown.map(v => one(v, lines.filter(r => r.vertical === v)))];
@@ -211,7 +215,7 @@ export function verticalCard(rows, companies, { year, today }) {
 
 // P37: the investor version carries no person, no obstacle, no note and no internal score - by rule, on every key of
 // whatever is handed in, so a field added later is stripped too unless it is named here as safe.
-const INVESTOR_DROP = new Set(['owner', 'owner_user_id', 'obstacle', 'notes', 'last_change', 'created_by', 'by_user', 'note', 'checkers', 'score', 'scores', 'tier', 'tier_likelihood_pct', 'heat', 'intent', 'priority', 'members', 'todos']);
+const INVESTOR_DROP = new Set(['owner', 'owner_user_id', 'lead', 'lead_is', 'obstacle', 'notes', 'last_change', 'created_by', 'by_user', 'note', 'checkers', 'score', 'scores', 'tier', 'tier_likelihood_pct', 'heat', 'intent', 'priority', 'members', 'todos']);
 export function investorPlan(value) {
   if (Array.isArray(value)) return value.map(investorPlan);
   if (!value || typeof value !== 'object') return value;
@@ -224,7 +228,7 @@ export function investorPlan(value) {
 // ── Q6: the to-dos that move a line ─────────────────────────────────────────
 // records: { opportunities, targets, partners } -> Map 'type:id' -> { kind, vertical, stage } from the one code table.
 // stageMoves: an employer's stage_change events -> contacted_on, the first LA day it stood at Contacted or later.
-export function classifyRecords({ opportunities = [], targets = [], partners = [], stageMoves = [] }) {
+export function classifyRecords({ opportunities = [], targets = [], partners = [], stageMoves = [], verticals: { verticalOf } = CODE_VERTICALS }) {
   const out = new Map();
   const contactedOn = new Map();
   for (const e of [...stageMoves].sort((a, b) => String(a.changed_at).localeCompare(String(b.changed_at)))) if (STAGE_ORDER.indexOf(e.to_stage) >= AT_CONTACTED && !contactedOn.has(e.opportunity_id)) contactedOn.set(e.opportunity_id, laDateString(new Date(e.changed_at)));
@@ -250,7 +254,7 @@ export const STEP_RULE = {
 };
 // rows: Today's rows (key, kind 'todo', id, text, verb, company { type, id }); links: Map to-do id -> { link_type,
 // link_id }. -> the to-dos explicitly linked to the goal first, then the ones the rule finds; each says why. Never a guess.
-export function todosForGoal(goal, rows, { links = new Map(), records = new Map() } = {}) {
+export function todosForGoal(goal, rows, { links = new Map(), records = new Map(), verticals: { VERTICAL_WORD } = CODE_VERTICALS } = {}) {
   const todos = rows.filter(r => r.kind === 'todo');
   const linked = todos.filter(r => { const l = links.get(r.id); return l?.link_type === 'plan_goal' && l.link_id === goal.id; });
   const rule = goal.measure_kind === 'funnel' ? STEP_RULE[goal.measure_key] : null;

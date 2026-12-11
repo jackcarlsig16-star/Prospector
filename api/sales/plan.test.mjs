@@ -169,8 +169,8 @@ test('ruling 6: the owner edits every line; a member only the lines they own and
   const [o, c, v] = [await read(JACK, 'owner'), await read(CLAIRE, 'member'), await read(VIC, 'viewer')];
   assert.deepEqual([o.vision.text, o.goals.map(r => r.name), o.goals.map(r => r.depth)], ['Every hourly worker can own a home', ['Approach employers', 'Hospitality', 'Q1'], [0, 1, 2]]);
   assert.deepEqual([o.goals.map(r => r.can_edit), c.goals.map(r => r.can_edit), v.goals.map(r => r.can_edit), o.can.add_goal, c.can.add_goal, v.can.set_vertical], [[true, true, true], [false, true, false], [false, false, false], true, false, false]);
-  assert.deepEqual([o.goals[0].gaps, o.goals[0].how, o.goals[0].status, o.goals[1].owner.name, o.verticals.rows.map(r => [r.word, r.lines, r.owner?.name || null]).slice(0, 3), o.verticals.unowned], [['no_owner'], ['scout', 'today_verbs'], 'not_started', 'Claire', [['Go-to-market overall', 1, null], ['Hospitality', 1, 'Claire'], ['Real estate', 0, null]], 12]);
-  assert.deepEqual([o.verticals.of, o.verticals.rows.length, o.verticals.rows.some(r => r.vertical === 'general'), o.verticals.rows.slice(-2).map(r => r.word)], [13, 14, false, ['Tech', 'Manufacturing']], 'campaign-tracking 2b K1: the plan lists every vertical but General, which shows only once a line is typed to it');
+  assert.deepEqual([o.goals[0].gaps, o.goals[0].how, o.goals[0].status, o.goals[1].owner.name, o.verticals.rows.map(r => [r.word, r.lines, r.owner?.name || null]).slice(0, 3), o.verticals.unowned], [['no_owner'], ['scout', 'today_verbs'], 'not_started', 'Claire', [['Go-to-market overall', 1, null], ['Hospitality', 1, 'Claire'], ['Real estate', 0, null]], 14]);
+  assert.deepEqual([o.verticals.of, o.verticals.rows.length, o.verticals.rows.some(r => r.vertical === 'general'), o.verticals.rows.slice(-2).map(r => r.word)], [15, 16, false, ['Education', 'Rental rewards']], 'campaign-tracking 2b K1: the plan lists every vertical but General, which shows only once a line is typed to it');
   const notes = (await listEvents(sb, { businessId: B, id: hosp.id })).body.events;
   assert.deepEqual(notes.map(e => [e.kind, e.by, e.note]).sort((x, y) => x[0].localeCompare(y[0])), [['assign', 'Jack', null], ['create', 'Jack', null], ['target', 'Cyrus', 'Raised after the Q4 review']], 'who · what changed, one line per save (this test pins one clock, so the order is by kind)');
   // archive takes the lines under it and restore brings back exactly those; nothing is deleted
@@ -307,7 +307,7 @@ test('the investor strip, by rule: no owner, no obstacle, no note, no score - an
   assert.deepEqual(inv.nested, [{ keep: 1 }]);
   assert.deepEqual([inv.goals.map(r => [r.name, r.to_date, r.target, r.status_word]), inv.vision.text], [[['Approach employers', 4, 100, 'Behind'], ['Hotels', 2, 30, 'Behind']], 'A sentence about where we are going']);
   assert.deepEqual(inv.verticals.rows.map(r => [r.word, r.staffing, r.approached]).slice(0, 3), [['Go-to-market overall', 'Staffed', 4], ['Hospitality', 'Staffed', 2], ['Real estate', 'Not yet staffed', 1]]);
-  assert.deepEqual(verticalCard(body.goals, COMPANIES, { year: 2027, today: '2027-02-19' }).rows[1], { vertical: 'hospitality', word: 'Hospitality', owner: { id: CY, name: 'Cyrus' }, lines: 1, approached: 2, audience: 4000, returned: 0, meeting: 1, client: 1, status: 'behind', status_word: 'Behind' });
+  assert.deepEqual(verticalCard(body.goals, COMPANIES, { year: 2027, today: '2027-02-19' }).rows[1], { vertical: 'hospitality', word: 'Hospitality', owner: { id: CY, name: 'Cyrus' }, lead: null, lines: 1, approached: 2, audience: 4000, returned: 0, meeting: 1, client: 1, status: 'behind', status_word: 'Behind' });
 });
 
 test('Q6: the to-dos that move a line - the linked ones first, then by rule (the vertical and the step), each saying why; a to-do links to a live goal line only', async () => {
@@ -369,7 +369,7 @@ test('C5 + C6: the snapshot keeps the plan as the page reads it (nothing when th
   assert.ok(intent.match(ask('how are we doing against the plan')) && !intent.match(ask('who visited the site')) && !intent.match(ask("what's behind", { company: ['Hilton'] })));
   const run = (q, over) => intent.run(sb, { businessId: B, auth: { user: { id: JACK } }, ask: ask(q, over), now: FEB19, today: '2027-02-19' });
   const all = await run('how are we doing against the plan');
-  assert.match(all.items[0].text, /^2027 plan as of 2027-02-19 · no vision line yet · 1 goal lines · 1 behind · 0 with no target · 12 of 13 verticals have no owner · on pace = within 10 % \(tolerance\)$/);
+  assert.match(all.items[0].text, /^2027 plan as of 2027-02-19 · no vision line yet · 1 goal lines · 1 behind · 0 with no target · 14 of 15 verticals have no owner · on pace = within 10 % \(tolerance\)$/);
   assert.deepEqual(all.items.slice(1).map(i => i.text), [
     'Goal 1 · Funnel · approached · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 4 · goal 100 · on pace for ~29 · Behind · children add to 1 of 100 · unallocated 99',
     '› Goal 2 · Funnel · approached · Hospitality · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 2 · goal 1 · on pace for ~15 · Done']);

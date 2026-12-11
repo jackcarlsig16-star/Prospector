@@ -2,7 +2,8 @@ import { useState, useId } from 'react';
 import { SA } from '../theme';
 import { goalsApi } from './goalsApi';
 import { labelStyle } from './goalsUi';
-import { VERTICALS, VERTICAL_WORD, VIA_WORD } from '../../../constants/verticals';
+import { VIA_WORD } from '../../../constants/verticals';
+import { verticalOptions, verticalWord } from './verticalWords';
 
 // company-plan-v1 Q3 - the company window's Vertical: what the code table derives for this record (and from what), or
 // the typed override, which wins. A member picks one of the table's verticals or gives the record back to the derivation; the
@@ -16,17 +17,17 @@ export default function VerticalFact({ businessId, row, vertical, canEdit, onCha
     try {
       const r = await goalsApi.setVertical(businessId, { type: row.type, id: row.id, vertical: value || null, expect: vertical.typed });
       onChanged();
-      onToast({ text: `${row.name}: vertical ${value ? VERTICAL_WORD[value] : 'back to derived'}`, ...(r.event ? { undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } } : {}) });
+      onToast({ text: `${row.name}: vertical ${value ? verticalWord(vertical, value) : 'back to derived'}`, ...(r.event ? { undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } } : {}) });
     } catch (e) { onToast({ text: e.message }); } finally { setBusy(false); }
   };
-  const derived = vertical.derived ? `${VERTICAL_WORD[vertical.derived]} · from its ${VIA_WORD[vertical.derived_via]}` : 'nothing stored says';
+  const derived = vertical.derived ? `${verticalWord(vertical, vertical.derived)} · from its ${VIA_WORD[vertical.derived_via]}` : 'nothing stored says';
   return (
     <div data-vertical-fact={vertical.value || 'none'} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: SA.muted }}>
       <label htmlFor={id} style={labelStyle}>Vertical</label>
       {canEdit ? (
         <select id={id} className="ui-input ui-input--sm" disabled={busy} value={vertical.typed || ''} onChange={e => pick(e.target.value)} style={{ width: 'auto', maxWidth: '100%' }}>
-          <option value="">{vertical.derived ? `${VERTICAL_WORD[vertical.derived]} (derived)` : 'Unclassified (derived)'}</option>
-          {VERTICALS.map(v => <option key={v} value={v}>{VERTICAL_WORD[v]}</option>)}
+          <option value="">{vertical.derived ? `${verticalWord(vertical, vertical.derived)} (derived)` : 'Unclassified (derived)'}</option>
+          {verticalOptions(vertical).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       ) : <b id={id} style={{ fontWeight: 500, color: SA.text }}>{vertical.word}</b>}
       <span>{vertical.typed ? `typed · the derivation says ${derived}` : `derived · ${derived}`}</span>

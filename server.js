@@ -1033,6 +1033,12 @@ app.get('/api/sales/:businessId/goals/meeting-sources', salesModuleRoute('./api/
 app.post('/api/sales/:businessId/goals/meeting-sources/plan', salesModuleRoute('./api/sales/meetingSources.js', 'planMeetingSourceRoute', 'goals/meeting-sources/plan POST'));
 app.post('/api/sales/:businessId/goals/meeting-sources/act', salesModuleRoute('./api/sales/meetingSources.js', 'actMeetingSourceRoute', 'goals/meeting-sources/act POST'));
 app.post('/api/sales/:businessId/goals/meeting-sources/events/:id/undo', salesModuleRoute('./api/sales/meetingSources.js', 'undoMeetingSourceEventRoute', 'goals/meeting-sources/events/:id/undo POST'));
+// owners-and-verticals-v1 V2 - Settings > Owners (the workspace owner only; plan -> act -> undo).
+app.get('/api/sales/:businessId/goals/owners', salesModuleRoute('./api/sales/ownerRoutes.js', 'listOwnersRoute', 'goals/owners'));
+app.post('/api/sales/:businessId/goals/owners/plan', salesModuleRoute('./api/sales/ownerRoutes.js', 'planOwnerRoute', 'goals/owners/plan POST'));
+app.post('/api/sales/:businessId/goals/owners/act', salesModuleRoute('./api/sales/ownerRoutes.js', 'actOwnerRoute', 'goals/owners/act POST'));
+app.post('/api/sales/:businessId/goals/owners/events/:id/undo', salesModuleRoute('./api/sales/ownerRoutes.js', 'undoOwnerEventRoute', 'goals/owners/events/:id/undo POST'));
+app.put('/api/sales/:businessId/goals/owners/initials', salesModuleRoute('./api/sales/ownerRoutes.js', 'saveInitialsRoute', 'goals/owners/initials PUT'));
 app.get('/api/sales/:businessId/goals/company-context', salesModuleRoute('./api/sales/companyContextRoutes.js', 'listContextRoute', 'goals/company-context'));
 app.post('/api/sales/:businessId/goals/company-context/plan', salesModuleRoute('./api/sales/companyContextRoutes.js', 'planContextRoute', 'goals/company-context/plan POST'));
 app.post('/api/sales/:businessId/goals/company-context/act', salesModuleRoute('./api/sales/companyContextRoutes.js', 'actContextRoute', 'goals/company-context/act POST'));

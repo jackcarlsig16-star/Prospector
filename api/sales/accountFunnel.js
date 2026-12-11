@@ -7,7 +7,7 @@ import { laMonday } from './goalsShared.js';
 import { normName } from './normName.js';
 import { cleanText } from './scrubText.js';
 import { CLIENT_STATUSES } from '../../src/constants/clients.js';
-import { KINDS, KIND_WORD, VERTICAL_ORDER, kindOf, verticalOf, verticalLabel, categoryOf, storedVertical, tierWords, naicsVertical } from '../../src/constants/verticals.js';
+import { KINDS, KIND_WORD, CODE_VERTICALS, kindOf, categoryOf, storedVertical, tierWords } from '../../src/constants/verticals.js';
 import { engineOf } from './engineMath.js';
 
 // audience-funnel-v1 Stage 1 - the ONE account funnel (T1 per company, T2 the roll-up), pure over rows the route loads.
@@ -63,7 +63,7 @@ const idOf = key => key.slice(key.indexOf(':') + 1);
 // before it does not open the campaign's clock). Every step after that is the rule above, unchanged.
 export const sequenceRows = (rows, sequence) => ({ ...rows, delivered: (rows.delivered || []).filter(d => d.sequence_id === sequence), messages: (rows.messages || []).filter(m => m.sequence_id === sequence), replies: (rows.replies || []).filter(m => m.sequence_id === sequence) });
 export function accountFunnel(allRows, { sequence = null } = {}) {
-  const rows = sequence ? sequenceRows(allRows, sequence) : allRows;
+  const rows = sequence ? sequenceRows(allRows, sequence) : allRows, V = allRows.verticals || CODE_VERTICALS;
   const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], visits = [], runs = [], people = [], replies = [], checks = [] } = rows;
   const oppById = new Map(opportunities.map(o => [o.id, o])), targetById = new Map(targets.map(t => [t.id, t])), partnerById = new Map(partners.map(g => [g.id, g]));
   const { companyOf, keyOf } = companyJoin(rows);
@@ -165,7 +165,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     const meetingFound = sources.length > 0, repliedFound = [...aliases].some(a => repliedCounted.has(a));
     const classed = members.filter(m => m.rec);
     const kind = kindOf({ type: lead.type, targetKind: lead.rec?.kind, category: lead.rec?.suggested_category });
-    const { vertical, via } = verticalOf({
+    const { vertical, via } = V.verticalOf({
       kind, override: classed.map(m => storedVertical(m.rec).override).find(Boolean), filled: classed.map(m => storedVertical(m.rec).filled).find(Boolean),
       category: categoryOf(classed.map(m => (m.type === 'partner' ? m.rec.category : m.type === 'target' ? m.rec.suggested_category : null))),
       industry: classed.map(m => m.rec.apollo_firmographics?.industry).find(Boolean), cohortText: stageRec?.cohort,
@@ -176,7 +176,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
     const meetingRefs = [...new Map(meetings.filter(m => m.ref && (m.source !== 'calendar' || laDay(m.at) >= first)).map(m => [`${m.ref.table}:${m.ref.id}`, { ...m.ref, kind: m.source, day: m.at ? laDay(m.at) : null }])).values()];
     out.push({
       key: lead.key, type: lead.type, id: lead.rec ? idOf(lead.key) : null, name: lead.name, folded: members.length - 1, aliases: [...aliases],
-      kind, vertical, vertical_via: via, vertical_tier: tierWords(via, via === 'naics' ? vr.flatMap(r => (r.naics_codes || []).map(String)).find(c => naicsVertical(c, kind)) : null), constituency: verticalLabel({ kind, vertical }),
+      kind, vertical, vertical_via: via, vertical_tier: tierWords(via, via === 'naics' ? vr.flatMap(r => (r.naics_codes || []).map(String)).find(c => V.naicsVertical(c, kind)) : null), constituency: V.verticalLabel({ kind, vertical }),
       engine, engine_via: engineVia, engine_derived: engineOf(engineFacts).engine, first_touch_sequence: dated[0].kind === 'email' ? dated.some(t => t.day === first && t.kind === 'email' && t.apollo) : null, meeting_refs: meetingRefs,
       first_touch: first, first_touch_kind: dated[0].kind, last_touch: dated[dated.length - 1].day, touches: dated.length, cohort_month: first.slice(0, 7),
       partial_history: first < FUNNEL_SINCE, touch_by_id: members.some(m => m.type !== 'name' && byId.has(m.key)),
@@ -228,7 +228,7 @@ function steps(list) {
 }
 
 // T2. -> the roll-up of one cohort's companies; months = the same numbers per first-touch month.
-export function funnelRollup(companies) {
+export function funnelRollup(companies, { VERTICAL_ORDER } = CODE_VERTICALS) {
   const one = list => ({
     approached: list.length, audience: audience(list), partner_reach: reach(list), people_emailed: list.reduce((s, c) => s + c.people_emailed, 0),
     steps: steps(list), people_identified: list.reduce((s, c) => s + c.people_identified, 0),

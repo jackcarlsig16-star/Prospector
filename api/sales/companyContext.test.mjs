@@ -36,7 +36,7 @@ const seed = (context = [], extra = {}) => ({
 
 test('segment resolution: a record reads its vertical, its kind and all - most specific first; a NULL segment reads as all; a row filed elsewhere is not read', () => {
   assert.equal(segmentOf(null), 'all');
-  assert.equal(CONTEXT_SEGMENTS.length, 17);
+  assert.equal(CONTEXT_SEGMENTS.length, 19);
   assert.deepEqual(segmentOfRecord('target', { kind: 'employer', vertical: 'hospitality', vertical_via: null }), { kind: 'employer', vertical: 'hospitality' });
   assert.deepEqual(segmentOfRecord('partner', { category: '4. Brokers' }).kind, 'partner');
   assert.deepEqual(segmentOfRecord('employer', {}), { kind: 'employer', vertical: null });
@@ -192,7 +192,7 @@ test('import: the cap is read from the settings row; ONE call; what comes back i
   assert.deepEqual([capped.status, calls.length], [429, 2]);
   assert.equal((await importContext(db, { businessId: B, userId: JACK, body: { text: '  ' }, now: NOW })).status, 400);
   const board = await contextBoard(db, B, { canEdit: true, now: NOW });
-  assert.deepEqual([board.body.counts, board.body.import.used, board.body.import.max, board.body.can_edit, board.body.segments.length], [{ active: 1, proposed: 1, retired: 1 }, 2, 2, true, 17]);
+  assert.deepEqual([board.body.counts, board.body.import.used, board.body.import.max, board.body.can_edit, board.body.segments.length], [{ active: 1, proposed: 1, retired: 1 }, 2, 2, true, 19]);
 });
 
 test('call notes: our proof points and the objections heard become proposals with the note id; no evidence, no item; a repeat is skipped', async () => {

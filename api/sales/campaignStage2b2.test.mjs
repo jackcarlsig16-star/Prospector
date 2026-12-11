@@ -12,7 +12,7 @@ import { accountFunnel } from './accountFunnel.js';
 import { loadAccountFunnel, forgetFunnel } from './accountFunnelRoutes.js';
 import { recordEngines, syncEngines, planEngine, actEngine, engineReads } from './engineWrite.js';
 import { undoFlow } from './flowEvents.js';
-import { creditOf, creditFor, DEFAULT_ATTRIBUTION_DAYS, OPPORTUNITY_STAGES } from './campaignCredit.js';
+import { creditOf, creditFor, DEFAULT_ATTRIBUTION_DAYS, OPPORTUNITY_STAGES } from './campaignMetrics.js';
 import { verdictOf, verdictLine, bucketScores, deliveryOf, deliveryWords, DEFAULT_THRESHOLDS, HELD_WORD } from './campaignMath.js';
 import { planFills, runFills, fillReads, fillText } from './verticalFill.js';
 import { visitorAttention } from './visitorAttention.js';
