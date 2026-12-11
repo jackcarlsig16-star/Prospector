@@ -87,8 +87,17 @@ test('homelover-team-emails-v1: Sales › Settings opens on Team emails', () => 
   expect(normalizeNav('settings')).toEqual({ tab: 'settings', view: 'team-emails' });
   expect(normalizeNav('settings', 'bogus')).toEqual({ tab: 'settings', view: 'team-emails' });
   // fathom-notes-v1 follow-up (S-1): one Connections page (the user menu's); an old Settings › Connections link lands on Team emails.
-  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan']]);
+  expect(SUB_VIEWS.settings).toEqual([['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan'], ['verticals', 'Verticals'], ['owners', 'Owners']]);
   expect(normalizeNav('settings', 'company-context')).toEqual({ tab: 'settings', view: 'company-context' });
   expect(normalizeNav('settings', 'funnel-model')).toEqual({ tab: 'settings', view: 'funnel-model' });
   expect(normalizeNav('settings', 'connections')).toEqual({ tab: 'settings', view: 'team-emails' });
+});
+
+test('owners-and-verticals-v1: the hub is its own tab with no sub-views; Verticals and Owners are Settings views', () => {
+  expect(TABS.map(([id]) => id)).toEqual(['dashboard', 'mine', 'pipeline', 'actions', 'settings']);
+  expect(normalizeNav('mine')).toEqual({ tab: 'mine', view: null });
+  expect(normalizeNav('mine', 'overview')).toEqual({ tab: 'mine', view: null });
+  expect(subViewsFor('mine')).toBeNull();
+  expect(normalizeNav('settings', 'verticals')).toEqual({ tab: 'settings', view: 'verticals' });
+  expect(normalizeNav('settings', 'owners')).toEqual({ tab: 'settings', view: 'owners' });
 });

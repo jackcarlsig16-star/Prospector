@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings › Owners (owners-and-verticals-v1)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.btn.dng{color:#FF6B6B}
+.btn.ai{border-color:transparent;background:linear-gradient(#12161B,#12161B) padding-box,linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C) border-box}
+.btn.go{border-color:rgba(61,214,140,.7);color:#3DD68C}
+.fade.ai{height:2px;background:linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C);opacity:.85;-webkit-mask-image:linear-gradient(90deg,#000 55%,transparent);mask-image:linear-gradient(90deg,#000 55%,transparent)}
+.sw{display:inline-block;width:3px;height:16px;margin-right:9px;vertical-align:-3px}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9;white-space:nowrap}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px;white-space:nowrap}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 10.5px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:0 4px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0;border:1px solid rgba(120,130,144,.42)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.sv{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 13px Geist,sans-serif;white-space:nowrap}
+.dim{opacity:.30}
+.modal{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif;min-height:38px}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.pop{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px;z-index:6}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;height:32px;padding:0 10px;border-radius:6px;font-size:13.5px;color:#E9ECF0;white-space:nowrap}
+.mi span{color:#A8B2C0;font-size:12px}
+.mi.on{background:#2E3540}
+/* the window */
+.win{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.wh{display:flex;align-items:center;gap:10px;padding:16px 22px 12px;flex-wrap:wrap}
+.wh h2{margin:0;font:600 24px Geist,sans-serif;letter-spacing:-.02em}
+.act{display:flex;align-items:center;gap:8px;padding:0 22px 14px;flex-wrap:wrap}
+.facts{display:grid;border-top:1px solid rgba(120,130,144,.20);border-bottom:1px solid rgba(120,130,144,.20)}
+.f{padding:10px 14px 10px 0;border-right:1px solid rgba(120,130,144,.20);min-width:0}
+.f:first-child{padding-left:22px}.f:last-child{border-right:0}
+.f .v{font-size:14px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .s{font-size:11.5px;color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f+.f{padding-left:14px}
+.jr{display:flex;align-items:flex-start;padding:14px 22px 12px;gap:0}
+.jn{flex:1;position:relative;text-align:center;font-size:12px;color:#A8B2C0}
+.jn::before{content:"";position:absolute;left:-50%;right:50%;top:7px;height:2px;background:rgba(120,130,144,.42)}
+.jn:first-child::before{display:none}
+.jn i{position:relative;display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid rgba(120,130,144,.6);background:#12161B}
+.jn.done i{background:#3DD68C;border-color:#3DD68C}.jn.done::before{background:#3DD68C}
+.jn.cur i{border-color:#E9ECF0;background:#E9ECF0;box-shadow:0 0 0 4px rgba(233,236,240,.15)}.jn.cur::before{background:#3DD68C}
+.jn.cur b{color:#E9ECF0}
+.jn.next i{border-color:#AFC0FF;border-style:dashed}
+.jn b{display:block;font-weight:500;margin-top:4px}
+.jn small{display:block;font:11px 'Geist Mono',monospace;color:#6B7480}
+.dr{display:grid;grid-template-columns:150px 36px 1fr auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px}
+.dr .p{color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:5px 10px;font-size:13px;line-height:1.4}
+
+.chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px 0 7px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:#12161B;font:500 13px Geist,sans-serif;white-space:nowrap}
+.chip .g{color:#6B7480;font-size:11px;letter-spacing:-2px}
+.chip.sup{border-style:dashed;color:#C9D0D9}
+.chip.lift{border-color:#8FA8FF;box-shadow:0 14px 30px rgba(0,0,0,.6);transform:rotate(-2deg)}
+.chip.ghost{opacity:.35;border-style:dotted}
+.col{flex:1;min-width:0;padding:0 16px;border-left:1px solid rgba(120,130,144,.20)}
+.col:first-child{border-left:0;padding-left:0}
+.drop{border:1px dashed #8FA8FF;border-radius:8px;height:30px;display:flex;align-items:center;padding:0 10px;color:#AFC0FF;font-size:12.5px;background:rgba(143,168,255,.07)}
+.tr{display:grid;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px;gap:0 14px}
+.th{font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;min-height:30px;border-top:0}
+.k4{border-radius:16px;background:linear-gradient(135deg,#1E242C,#171C22);border:1px solid rgba(120,130,144,.20)}
+.st b{display:block;font:600 26px Geist,sans-serif;letter-spacing:-.02em}
+.seg{display:inline-flex;border:1px solid rgba(120,130,144,.42);border-radius:8px;overflow:hidden}
+.seg span{padding:6px 11px;font-size:13px;color:#A8B2C0;border-left:1px solid rgba(120,130,144,.42)}.seg span:first-child{border-left:0}.seg .on{background:#2E3540;color:#E9ECF0}
+</style>
+</helmet>
+<div style="width:1440px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="position:relative;height:1580px;display:flex;overflow:hidden">
+<div class="nav"><div class="ws"><span class="av">H</span><span style="display:flex;flex-direction:column;flex:1"><span style="font-weight:600;font-size:14px">HomeLover</span><span class="mono" style="font-size:11px">Prospector · Owner</span></span><span class="mono">⌃</span></div>
+<div style="padding-top:10px"><div class="ni">Home </div><div class="ni">Jack </div><div class="ni">Today <span class="mono num">70</span></div><div class="ni">Pipeline </div></div><div style="flex:1"></div><div class="ni on">Settings</div><div class="ni" style="height:44px"><span class="eb" style="font-size:10.5px">Prospector</span><span class="mono">‹</span></div></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div class="hdr"><div class="sf"><span style="color:#39FF14">★</span><span style="flex:1">Search companies, people and to-dos, or ask Scout</span><span class="kbd">⌘K</span></div><div style="flex:1"></div><button class="btn" style="height:34px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14h3"/></svg> Needs attention <b class="num">[53]</b></button><button class="pri">＋ To-do</button><span class="ua">JC</span></div>
+<main style="padding:26px 32px;position:relative;flex:1;background-image:radial-gradient(rgba(120,130,144,.16) 1px,transparent 1px);background-size:22px 22px;background-position:0 0"><div style="background:linear-gradient(180deg,#0B0D10 0,#0B0D10 150px,rgba(11,13,16,.0) 100%);position:absolute;inset:0"></div><div style="position:relative">
+<div class="eb" style="color:#E2418A">Settings › Owners</div><div style="display:flex;align-items:flex-end;gap:16px;margin:8px 0 6px"><h1 style="margin:0;font:600 40px Geist,sans-serif;letter-spacing:-.03em;flex:1">Owners</h1></div><div style="color:#A8B2C0;font-size:14px;margin-bottom:20px;max-width:820px">Who leads what. Each vertical and each responsibility has one lead; anyone else can support. The hub, the plan lines and the suggestions read this page. Only the workspace owner can change it.</div><div class="sec" style="margin-top:22px"><h3><span class="mk">1</span> Verticals</h3><span class="mono">one lead each · drag, or use the chip's menu</span></div><div class="fade"></div><div style="display:flex">
+<div class="col" style="flex:.9"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px">Unassigned</b><span class="mono">9 · no lead</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="chip ghost"><span class="g">⋮⋮</span>Retail</span><span class="chip "><span class="g">⋮⋮</span>Fitness</span><span class="chip "><span class="g">⋮⋮</span>Healthcare</span><span class="chip "><span class="g">⋮⋮</span>Financial services</span><span class="chip "><span class="g">⋮⋮</span>Tech</span><span class="chip "><span class="g">⋮⋮</span>Manufacturing</span><span class="chip "><span class="g">⋮⋮</span>General</span><span class="chip "><span class="g">⋮⋮</span>Education</span><span class="chip "><span class="g">⋮⋮</span>Rental rewards</span></div></div>
+<div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span></b><span class="mono">5 lead</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="chip "><span class="g">⋮⋮</span>Wealth · banks · credit unions<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><span class="chip "><span class="g">⋮⋮</span>Government<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><span class="chip "><span class="g">⋮⋮</span>Brokers · consultants<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><span class="chip "><span class="g">⋮⋮</span>PEO · platforms<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><span class="chip "><span class="g">⋮⋮</span>Membership<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><span class="chip sup"><span class="g">⋮⋮</span>[Hospitality]<span class="tag" style="height:16px;font-size:9.5px">Support</span></span></div></div>
+<div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span></b><span class="mono">1 lead</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="chip "><span class="g">⋮⋮</span>Hospitality<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span><div class="drop" style="width:100%"><span class="mk">2</span>&nbsp; Drop to make Cyrus lead</div></div></div>
+<div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#4FD1C5;display:inline-block"></i>Seif</span></b><span class="mono">1 lead</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="chip "><span class="g">⋮⋮</span>Real estate<span class="tag" style="height:16px;font-size:9.5px">Lead</span></span></div></div></div><div style="position:absolute;left:470px;top:330px"><span class="chip lift"><span class="g">⋮⋮</span>Retail</span></div>
+<div class="sec" style="margin-top:22px"><h3>Responsibilities</h3><span class="mono">the plan's engines and channels · labels editable</span></div><div class="fade"></div><div style="display:flex">
+<div class="col" style="flex:.9"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px">Unassigned</b><span class="mono">8 · none typed</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="chip "><span class="g">⋮⋮</span>Inbound visitors</span><span class="chip "><span class="g">⋮⋮</span>Outbound</span><span class="chip "><span class="g">⋮⋮</span>Brokers &amp; consultants</span><span class="chip "><span class="g">⋮⋮</span>Marketplaces &amp; PEOs</span><span class="chip "><span class="g">⋮⋮</span>Credit unions &amp; banks</span><span class="chip "><span class="g">⋮⋮</span>Real estate</span><span class="chip "><span class="g">⋮⋮</span>Government</span><span class="chip "><span class="g">⋮⋮</span>Partners · Brad intros</span></div></div>
+<div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span></b><span class="mono">0</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"><span class="mono">Drag a responsibility here</span></div></div><div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span></b><span class="mono">0</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"></div></div><div class="col"><div style="display:flex;align-items:baseline;gap:8px;padding:10px 0 8px;border-bottom:1px solid rgba(120,130,144,.20)"><b style="font-size:15px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#4FD1C5;display:inline-block"></i>Seif</span></b><span class="mono">0</span></div><div style="display:flex;flex-direction:column;gap:7px;align-items:flex-start;padding:10px 0 14px;min-height:60px"></div></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 40px">
+<div><div class="sec" style="margin-top:22px"><h3><span class="mk">5</span> Initials</h3><span class="mono">the Apollo naming standard's owner codes</span></div><div class="fade"></div><div class="tr" style="grid-template-columns:60px 1fr auto"><span class="tag">JC</span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span><a class="lnk" href="#">Change ▸</a></div><div class="tr" style="grid-template-columns:60px 1fr auto"><span class="tag">CY</span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span><a class="lnk" href="#">Change ▸</a></div><div class="tr" style="grid-template-columns:auto 1fr auto;color:#A8B2C0"><span style="display:flex;gap:4px"><span class="tag">CL</span><span class="tag">FS</span><span class="tag">MK</span><span class="tag">SS</span></span><span>Not a member yet. Their sequences file as “owner unknown”.</span><a class="lnk" href="#">Map ▸</a></div></div>
+<div><div class="sec" style="margin-top:22px"><h3><span class="mk">6</span> Hygiene</h3><span class="mono">counts with their lists</span></div><div class="fade"></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Verticals with no lead</span><b class="num gap">9</b><a class="lnk" href="#">Open ▸</a></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Plan lines whose owner is not the lead</span><b class="num gap">[n]</b><a class="lnk" href="#">Open ▸</a></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Sequences with no code</span><b class="num gap">[n]</b><a class="lnk" href="#">Open ▸</a></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Code and owner disagree</span><b class="num gap">[n]</b><a class="lnk" href="#">Open ▸</a></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Campaign play is not the vertical's play</span><b class="num gap">[n]</b><a class="lnk" href="#">Open ▸</a></div><div class="tr" style="grid-template-columns:1fr auto auto"><span>Initials that match no member</span><b class="num gap">4 · CL · FS · MK · SS</b><a class="lnk" href="#">Open ▸</a></div></div></div>
+<div style="display:flex;gap:28px;align-items:flex-start;margin-top:28px;padding-top:18px;border-top:1px solid rgba(120,130,144,.42)"><div><div class="eb" style="margin-bottom:8px">After the drop</div><div class="modal" style="position:relative;width:400px;border-radius:12px"><div style="padding:16px 18px 4px;font-weight:600;font-size:15px"><span class="mk">3</span> Move Retail lead to Cyrus?</div><div style="padding:0 18px 12px;color:#C9D0D9;font-size:13.5px">Retail has no lead today. Cyrus's hub, “Next for me” and the plan lines read it from here. You can undo it.</div><div class="foot" style="padding-top:0"><span style="flex:1"></span><button class="btn">Cancel</button><button class="pri">Move</button></div></div></div><div><div class="eb" style="margin-bottom:8px">Then</div><div style="display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid rgba(120,130,144,.42);border-radius:10px;background:#12161B;font-size:13.5px;width:max-content"><span class="ok">✓</span>Retail: Cyrus leads. <a class="lnk" href="#">Undo <span class="nc num">8 s</span></a></div></div><div><div class="eb" style="margin-bottom:8px">Without dragging · any chip</div><div class="pop" style="position:relative;width:230px"><div class="mi eb" style="justify-content:flex-start"><span class="mk">4</span>&nbsp;Hospitality</div><div class="mi">Make lead<span>Jack · Seif ▸</span></div><div class="mi">Add support<span>Jack · Seif ▸</span></div><div class="mi">Open vertical<span>▸</span></div><div style="height:1px;background:rgba(120,130,144,.20);margin:4px 0"></div><div class="mi">Unassign</div></div></div></div></div></main></div></div><div class="leg"><div><h4>Treatments and shapes</h4><p><span class="code">K2</span> hairlines between the member columns and under each column head; no cards. <span class="code">K1</span> faded line starts each section.</p><p><span class="code">K7</span> chips are soft 8 px: a vertical or a responsibility. Solid edge = lead, dashed edge = support, dotted and faint = where a dragged chip came from. <span class="code">K8</span> the Lead / Support and initials tags.</p><p>The lifted chip and the drop slot are the accent blue; nothing else on the page is.</p><p>The confirm card, the Toast and the Popover are the Stage 0 ones. One primary on the page (“＋ To-do”); Move is the card's own.</p></div><div><h4>What the numbers mark</h4><p><span class="mk">1</span> Columns are the members. “Unassigned” is the first column, so a vertical with no lead is visible, not hidden.</p><p><span class="mk">2</span> Drag mid-way: Retail lifted from Unassigned, the column under the pointer shows one slot, and it always reads “Drop to make &lt;name&gt; lead”.</p><p><span class="mk">3</span> Every drop asks once, then a done line with Undo. Moving a lead that someone holds reads “Move Hospitality lead: Jack → Cyrus”.</p><p><span class="mk">4</span> The same moves from a menu on any chip, for keyboard and phone. Support comes only from here (“Add support ▸”): a drop always means lead.</p><p><span class="mk">5</span> Initials map. Unknown initials are a row to map, never an error.</p><p><span class="mk">6</span> Hygiene is a list of counts; each opens its filtered list. Real: 9 with no lead (the plan types seven of the 16) and the four unmapped initials. The rest are [n].</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

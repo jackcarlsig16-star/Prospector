@@ -10,11 +10,13 @@
 // Plan (company-plan-v1 P1) = the year's goals down to this week, each read from the Funnel or the Scorecard.
 // Company context (company-context-v1 X2) = what the workspace knows about itself, read by every draft.
 // homelover-team-emails-v1: Settings = workspace settings (owner edits, everyone else reads); Team emails first.
-export const TABS = [['dashboard', 'Home'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
+// owners-and-verticals-v1 V3: Mine = the member's hub (?tab=mine; the nav shows it under the member's first name);
+// Settings gains Verticals (the list every screen reads) and Owners (the workspace owner's board).
+export const TABS = [['dashboard', 'Home'], ['mine', 'Mine'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
 export const SUB_VIEWS = {
   pipeline: [['top-targets', 'Top targets'], ['companies', 'Companies'], ['clients', 'Clients'], ['priorities', 'Map'], ['people', 'People'], ['partners', 'Partner workflow'], ['campaigns', 'Campaigns']],
   dashboard: [['overview', 'Overview'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']],
-  settings: [['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan']],
+  settings: [['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan'], ['verticals', 'Verticals'], ['owners', 'Owners']],
 };
 export const DEFAULT_TAB = 'actions';
 export const SALES_NAV = 'prospector:sales-nav';

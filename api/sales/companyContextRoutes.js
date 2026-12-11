@@ -6,7 +6,8 @@ import { MODELS, estimateCostUsd } from '../../src/config/models.js';
 import { laDateString } from './laDate.js';
 import { scrubAddresses } from './scrubText.js';
 import { loadMembers } from './teamEmails/send.js';
-import { CONTEXT_SEGMENTS, TEXT_MAX, PROPOSALS_MAX, ADMIN_OPS, CONTEXT_PENDING_ERROR, DECLINE_DAYS_DEFAULT, DECLINE_DAYS_RANGE, contextMissing, listContext, planContext, actContext, undoContextEvent, fileProposals, declineWindow, linesNotImported } from './companyContext.js';
+import { loadVerticals } from './verticals.js';
+import { contextSegments, TEXT_MAX, PROPOSALS_MAX, ADMIN_OPS, CONTEXT_PENDING_ERROR, DECLINE_DAYS_DEFAULT, DECLINE_DAYS_RANGE, contextMissing, listContext, planContext, actContext, undoContextEvent, fileProposals, declineWindow, linesNotImported } from './companyContext.js';
 
 // company-context-v1 X2 - Settings › Company context, all under /api/sales/:businessId/goals/company-context
 // (salesGate: a Viewer reads, a Member writes; the role each write needs is checked here):
@@ -66,7 +67,9 @@ export async function saveContextSettings(supabase, { businessId, userId = null,
   return reply(200, { saved: Object.keys(set), import: { ...use, text_max: IMPORT_TEXT_MAX, rows_max: PROPOSALS_MAX, range: IMPORT_CAP_RANGE }, decline: { ...win, default: DECLINE_DAYS_DEFAULT, range: DECLINE_DAYS_RANGE } });
 }
 
-export const IMPORT_SYSTEM = `You read text a company wrote about itself (project instructions, a deck's text, a one-pager) and propose rows for its sales context table. A member reviews every row: propose only what the text states or clearly implies, never general sales advice.
+// segments: the workspace's own (contextSegments over its vertical table) - a vertical the owner added is offered,
+// an archived one is not.
+export const importSystem = segments => `You read text a company wrote about itself (project instructions, a deck's text, a one-pager) and propose rows for its sales context table. A member reviews every row: propose only what the text states or clearly implies, never general sales advice.
 
 Each row is ONE fact, at most ${TEXT_MAX} characters, in plain words:
 - kind "proof_point": a number or named fact the company may cite about itself (a result, a client count, a named customer, a reach figure). Keep the number exactly as written.
@@ -76,7 +79,7 @@ Each row is ONE fact, at most ${TEXT_MAX} characters, in plain words:
 - kind "about": what the company is or does, one sentence per row.
 - kind "never": a phrase or claim the company never makes (the phrase itself, short).
 - kind "ask": the standard ask of a first email (one row at most).
-segment: one of ${CONTEXT_SEGMENTS.join(' | ')} - "all" unless the text ties the fact to one kind of buyer or one vertical.
+segment: one of ${segments.join(' | ')} - "all" unless the text ties the fact to one kind of buyer or one vertical.
 confidence: "stated" when the text says it outright, "inferred" when you read it between the lines.
 When the text is already written one fact per line under headings, propose one row per line, in the text's own order and the line's own words, and keep any note in brackets the line carries (its source, a "(confirm)"): the reviewer reads it.
 Never include an email address, a phone number or a person's private details. At most ${PROPOSALS_MAX} rows; the most useful first.
@@ -94,7 +97,7 @@ export async function importContext(supabase, { businessId, userId, body = {}, n
   if (use.used >= use.max) return reply(429, { error: `Import cap reached (${use.max} per day for this workspace)`, ...use });
   const model = MODELS.STANDARD;
   const text = scrubAddresses(body.text);
-  const data = await importDeps.call({ system: IMPORT_SYSTEM, messages: [{ role: 'user', content: `<text>\n${text}\n</text>` }], max_tokens: IMPORT_MAX_TOKENS, model, thinking: false, stream: true, timeoutMs: IMPORT_TIMEOUT_MS, supabase, businessId, userId, callType: IMPORT_CALL_TYPE });
+  const data = await importDeps.call({ system: importSystem(contextSegments(await loadVerticals(supabase, businessId)).ids), messages: [{ role: 'user', content: `<text>\n${text}\n</text>` }], max_tokens: IMPORT_MAX_TOKENS, model, thinking: false, stream: true, timeoutMs: IMPORT_TIMEOUT_MS, supabase, businessId, userId, callType: IMPORT_CALL_TYPE });
   if (data.stop_reason === 'max_tokens') return reply(502, { error: 'The reply was cut off - paste a shorter text' });
   const out = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   let raw;

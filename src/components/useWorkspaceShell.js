@@ -25,7 +25,7 @@ const APP_PAGES = ['admin', 'connections', 'voice-profile', 'ui-kit', 'businesse
 const SETTINGS_PAGES = ['admin', 'connections', 'voice-profile'];
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const initialsOf = name => String(name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-const SALES_ITEM = { dashboard: 'home', actions: 'today', pipeline: 'pipeline', settings: 'settings' };
+const SALES_ITEM = { dashboard: 'home', mine: 'mine', actions: 'today', pipeline: 'pipeline', settings: 'settings' };
 
 export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage, setBusinessPage, activeBusiness, businesses, compact, showAdmin, showUiKit, ideasBadge, openScoutItem, onSelectBusiness, onAllWorkspaces, onOpenDigest, onOpenBugReport, onOpenProfile, legacyScout }) {
   const meId = me?.profile?.id || 'anon';
@@ -83,6 +83,7 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
 
   const onSales = page === 'business-detail' && businessPage === 'sales-analytics';
   const inSettings = !!entry && (SETTINGS_PAGES.includes(page) || (onSales && salesNav.tab === 'settings'));
+  const firstName = activeUser?.name ? activeUser.name.split(' ')[0] : null;
   const nav = useMemo(() => {
     if (entry) {
       const badge = { today: todayBadge, ideas: ideasBadge };
@@ -91,17 +92,17 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
         : page !== 'business-detail' ? null
         : onSales ? SALES_ITEM[salesNav.tab] || null
         : entry.items.some(i => i.to.page === businessPage) ? entry.items.find(i => i.to.page === businessPage).id : null;
-      return { items: entry.items.map(i => ({ ...i, badge: i.badge ? badge[i.badge] || 0 : 0 })), footer: first ? [{ id: 'settings', label: 'Settings', icon: 'settings', to: first.to }] : [], active, phoneTabs: entry.phone };
+      return { items: entry.items.map(i => ({ ...i, label: i.labelFrom === 'me' ? firstName || i.label : i.label, badge: i.badge ? badge[i.badge] || 0 : 0 })), footer: first ? [{ id: 'settings', label: 'Settings', icon: 'settings', to: first.to }] : [], active, phoneTabs: entry.phone };
     }
     if (workspace) return { items: workspaceNav(workspace).map(n => ({ id: n.id, label: n.lb, glyph: n.ic, to: { page: n.id }, badge: n.id === 'ideas' ? ideasBadge : 0 })), footer: [], active: page === 'business-detail' ? businessPage : null };
     return { items: [{ id: 'workspaces', label: 'Workspaces', icon: 'grid', to: { page: 'businesses-home' } }, ...(showAdmin ? [{ id: 'admin', label: 'Admin', icon: 'settings', to: { page: 'admin' } }] : [])], footer: [], active: page === 'businesses-home' ? 'workspaces' : page === 'admin' ? 'admin' : null };
-  }, [entry, workspace, todayBadge, ideasBadge, inSettings, page, onSales, salesNav, businessPage, showAdmin]);
+  }, [entry, workspace, todayBadge, ideasBadge, inSettings, page, onSales, salesNav, businessPage, showAdmin, firstName]);
 
   // Settings: WORKSPACE (everyone reads) and ADMIN (the workspace owner and the platform owner; absent otherwise - Q4).
   const settings = useMemo(() => {
     if (!inSettings) return null;
     const s = settingsFor(entry, { role, isPlatformOwner });
-    const here = page === 'voice-profile' ? 'voice-profile' : page === 'connections' ? 'connections' : page === 'admin' ? (s.admin.find(p => p.to.page === 'admin' && p.to.section === adminSection)?.id || null) : ((s.workspace.find(p => p.to.tab === 'settings' && p.to.view === salesNav?.view) || s.workspace.find(p => p.to.tab === 'settings'))?.id || null);
+    const here = page === 'voice-profile' ? 'voice-profile' : page === 'connections' ? 'connections' : page === 'admin' ? (s.admin.find(p => p.to.page === 'admin' && p.to.section === adminSection)?.id || null) : (([...s.workspace, ...s.admin].find(p => p.to.tab === 'settings' && p.to.view === salesNav?.view) || s.workspace.find(p => p.to.tab === 'settings'))?.id || null);
     const picked = settingsPick && [...s.workspace, ...s.admin].find(p => p.id === settingsPick && p.to.page === (onSales ? 'sales-analytics' : page));
     return { groups: [{ label: 'Workspace', items: s.workspace }, { label: 'Admin', tag: 'Owner', items: s.admin }], active: picked ? picked.id : here, onGo: p => { setSettingsPick(p.id); track(p.to); go(p.to); } };
   }, [inSettings, entry, role, isPlatformOwner, page, adminSection, settingsPick, onSales, go, track, salesNav]);

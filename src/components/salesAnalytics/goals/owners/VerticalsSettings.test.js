@@ -1,0 +1,135 @@
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import VerticalsSettings from './VerticalsSettings';
+import { goalsApi } from '../goalsApi';
+import { ToastHost } from '../../../../ui/overlay/Toast';
+
+jest.mock('../goalsApi', () => ({ goalsApi: { verticals: jest.fn(), planVertical: jest.fn(), actVertical: jest.fn(), undoVertical: jest.fn() } }));
+
+// owners-and-verticals-v1 Stage 2 - Settings › Verticals over an invented GET goals/verticals: the hairline table, the
+// dashed Prospector codes, "— Set ▸" for what is not typed, "No lead ▸" going to Owners, the one modal, the confirm card
+// inside it, the done line with Undo, archive (never delete) and bring back. Invented rows, 0 network.
+const v = (key, label, short_code, kind, extra = {}) => ({ id: `id-${key}`, key, label, short_code, code_source: 'standard', kind, play: null, promise: null, fit: null, rules: { industries: { any: ['Hospitality', 'Hotels'] }, naics: { any: ['72'] }, name: { any: ['hotel'] } }, rules_count: { industries: 2, naics: 1, words: 1 }, lead: null, stamp: 's1', ...extra });
+const ROWS = [v('hospitality', 'Hospitality', 'HOS', 'employer', { lead: { id: 'u2', name: 'Cyrus' } }), v('membership', 'Membership', 'MEM', 'partner', { code_source: 'prospector' }), v('retail', 'Retail', 'RET', 'employer', { play: 'lead_now', promise: 4, fit: 2 })];
+const board = (over = {}) => ({ can_edit: true, migration_pending: false, verticals: ROWS, archived: [], plays: [['lead_now', 'Lead now'], ['fix_and_push', 'Fix and push'], ['harvest_inbound', 'Harvest inbound'], ['later', 'Later'], ['partner', 'Partner']].map(([id, word]) => ({ id, word })),
+  kinds: [{ id: 'employer', word: 'Employer' }, { id: 'partner', word: 'Partner' }], counts: { live: 3, codes: 3, no_lead: 2, not_standard: 1 }, ...over });
+const lookup = id => ({ color: id === 'u2' ? '#C97626' : '#6F8CF0' });
+const rowOf = key => document.querySelector(`[data-vertical="${key}"]`);
+const mount = (props = {}) => { const onNav = jest.fn(); render(<><VerticalsSettings businessId="b1" lookup={lookup} onNav={onNav} {...props} /><ToastHost /></>); return { onNav }; };
+beforeEach(() => {
+  goalsApi.verticals.mockResolvedValue(board());
+  goalsApi.planVertical.mockImplementation(async (_b, body) => ({ op: body.op, text: body.op === 'archive' ? 'Archive Hospitality?' : body.op === 'reorder' ? 'Move Retail to place 1 of 3?' : body.op === 'create' ? `Add the vertical ${body.label}?` : 'Save Hospitality?', lines: ['play: not set → Fix and push'], unchanged: false, confirm: { ...body, expect: 's1' } }));
+  goalsApi.actVertical.mockResolvedValue({ done: 'Hospitality saved.', key: 'hospitality', event: { id: 'e1' } });
+  goalsApi.undoVertical.mockResolvedValue({ undone: 'e1' });
+});
+afterEach(() => jest.clearAllMocks());
+const found = sel => waitFor(() => { const el = document.querySelector(sel); expect(el).toBeTruthy(); return el; });
+
+test('the list: one row per vertical in order; a Prospector code is dashed and marked; what is not typed reads "— Set ▸"; the lead is a round member dot; no lead goes to Owners', async () => {
+  const { onNav } = mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  expect([...document.querySelectorAll('[data-vertical]')].map(n => n.dataset.vertical)).toEqual(['hospitality', 'membership', 'retail']);
+  expect(rowOf('membership').querySelector('[data-code-source="prospector"]').style.borderStyle).toBe('dashed');
+  expect(rowOf('membership')).toHaveTextContent('(not in the Apollo standard)');
+  expect(rowOf('hospitality').querySelector('[data-code-source="standard"]').style.borderStyle).toBe('');
+  expect(within(rowOf('hospitality')).getAllByRole('button', { name: /^Set the / }).map(b => b.getAttribute('aria-label'))).toEqual(['Set the play of Hospitality', 'Set the promise of Hospitality', 'Set the fit of Hospitality']);
+  expect(rowOf('retail')).toHaveTextContent('Lead now');
+  expect(within(rowOf('retail')).queryByRole('button', { name: /^Set the / })).toBeNull();
+  expect(rowOf('hospitality').querySelector('[data-member-dot]').dataset.k2Shape).toBe('round');
+  expect(rowOf('hospitality')).toHaveTextContent('2 industries · 1 NAICS · 1 word');
+  fireEvent.click(within(rowOf('retail')).getByRole('button', { name: 'Retail has no lead. Open Settings › Owners' }));
+  expect(onNav).toHaveBeenCalledWith('settings', 'owners');
+  expect(document.querySelector('[data-verticals-archived]')).toHaveTextContent('Archived: 0');
+  expect(document.querySelector('[data-verticals-archived]')).toHaveTextContent('3 verticals, 3 codes');
+  expect(screen.getAllByRole('button').filter(b => b.dataset.k2Shape === 'round')).toHaveLength(0);
+});
+
+test('"Set ▸" opens the one modal on that field; Save is plan -> the confirm card inside the modal -> act; the done line carries Undo', async () => {
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  fireEvent.click(screen.getByRole('button', { name: 'Set the play of Hospitality' }));
+  const modal = screen.getByRole('dialog', { name: 'Edit vertical' });
+  expect(modal).toHaveTextContent('key hospitality · never changes');
+  expect(within(modal).getByRole('button', { name: 'Save' })).toBeDisabled();
+  fireEvent.click(within(modal).getByRole('button', { name: 'Fix and push' }));
+  fireEvent.click(within(within(modal).getByRole('group', { name: 'Promise, 1 to 5' })).getByRole('button', { name: '4' }));
+  fireEvent.click(within(modal).getByRole('button', { name: 'Save' }));
+  await within(modal).findByText('Save Hospitality?');
+  expect(goalsApi.planVertical).toHaveBeenCalledWith('b1', expect.objectContaining({ op: 'edit', key: 'hospitality', play: 'fix_and_push', promise: 4, fit: null, label: 'Hospitality', short_code: 'HOS', kind: 'employer' }));
+  expect(goalsApi.actVertical).not.toHaveBeenCalled();
+  expect(within(modal).getByText('play: not set → Fix and push')).toBeTruthy();
+  fireEvent.click(within(modal).getByRole('button', { name: /^Save/ }));
+  await waitFor(() => expect(goalsApi.actVertical).toHaveBeenCalledWith('b1', expect.objectContaining({ op: 'edit', expect: 's1' })));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const toast = await found('[data-ui-toast]');
+  expect(toast).toHaveTextContent('Hospitality saved.');
+  await act(async () => { fireEvent.click(within(toast).getByRole('button', { name: 'Undo' })); });
+  expect(goalsApi.undoVertical).toHaveBeenCalledWith('b1', 'e1');
+  expect(goalsApi.verticals).toHaveBeenCalledTimes(3);
+});
+
+test('typed text is guarded: Close over an unsaved edit asks first; rules are tokens - one added under the vertical\'s kind, one removed', async () => {
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Hospitality' }));
+  const modal = screen.getByRole('dialog', { name: 'Edit vertical' });
+  fireEvent.click(within(modal).getByRole('button', { name: 'Remove Hotels (any kind)' }));
+  const add = within(modal).getByRole('textbox', { name: 'Add a NAICS code' });
+  fireEvent.change(add, { target: { value: '7211' } });
+  fireEvent.keyDown(add, { key: 'Enter' });
+  fireEvent.click(within(modal).getByRole('button', { name: 'Close Edit vertical' }));
+  expect(document.querySelector('[data-ui-dirty-guard]')).toHaveTextContent('Not saved yet. Save it, or Discard.');
+  fireEvent.click(within(modal).getByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(within(modal).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenCalled());
+  expect(goalsApi.planVertical.mock.calls[0][1].rules).toEqual({ industries: { any: ['Hospitality'] }, naics: { any: ['72'], employer: ['7211'] }, name: { any: ['hotel'] } });
+});
+
+test('"＋ Vertical" is a soft button on the same modal, empty; Archive asks with the card and deletes nothing; an archived vertical is brought back from the fold', async () => {
+  goalsApi.verticals.mockResolvedValue(board({ archived: [v('fitness', 'Fitness', 'FIT', 'employer')] }));
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  expect(document.querySelector('[data-add-vertical]').dataset.k2Shape).toBe('soft');
+  fireEvent.click(screen.getByRole('button', { name: '＋ Vertical' }));
+  let modal = screen.getByRole('dialog', { name: 'Add a vertical' });
+  expect(within(modal).queryByRole('button', { name: 'Archive' })).toBeNull();
+  fireEvent.change(within(modal).getByRole('textbox', { name: 'Label' }), { target: { value: 'Logistics' } });
+  fireEvent.change(within(modal).getByRole('textbox', { name: 'Code' }), { target: { value: 'lo9g' } });
+  fireEvent.click(within(modal).getByRole('button', { name: 'Save' }));
+  await within(modal).findByText('Add the vertical Logistics?');
+  expect(goalsApi.planVertical).toHaveBeenLastCalledWith('b1', expect.objectContaining({ op: 'create', label: 'Logistics', short_code: 'LOG', kind: 'employer' }));
+  fireEvent.click(within(modal).getByRole('button', { name: /^Cancel/ }));
+  fireEvent.click(within(modal).getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Hospitality' }));
+  modal = screen.getByRole('dialog', { name: 'Edit vertical' });
+  fireEvent.click(within(modal).getByRole('button', { name: 'Archive' }));
+  await within(modal).findByText('Archive Hospitality?');
+  expect(goalsApi.planVertical).toHaveBeenLastCalledWith('b1', { op: 'archive', key: 'hospitality' });
+  fireEvent.click(within(modal).getByRole('button', { name: /^Archive/ }));
+  await waitFor(() => expect(goalsApi.actVertical).toHaveBeenCalledWith('b1', { op: 'archive', key: 'hospitality', expect: 's1' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: /Archived: 1/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bring Fitness back' }));
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenLastCalledWith('b1', { op: 'restore', key: 'fitness' }));
+  expect(await screen.findByRole('button', { name: /^Bring back/ })).toBeTruthy();
+});
+
+test('reorder: the handle\'s arrow keys ask to move one place; a member reads the list with no control on it', async () => {
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Retail: place 3 of 3. Arrow up or down moves it' }), { key: 'ArrowUp' });
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenCalledWith('b1', { op: 'reorder', key: 'retail', to: 1 }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Move/ }));
+  await waitFor(() => expect(goalsApi.actVertical).toHaveBeenCalledWith('b1', { op: 'reorder', key: 'retail', to: 1, expect: 's1' }));
+});
+
+test('a member: the same rows, no ＋ Vertical, no Set, no Edit, no handle - and "No lead" is not a link', async () => {
+  goalsApi.verticals.mockResolvedValue(board({ can_edit: false }));
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Verticals' });
+  expect(screen.queryByRole('button', { name: '＋ Vertical' })).toBeNull();
+  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expect(screen.getByText('Only the workspace owner changes this list.')).toBeTruthy();
+  expect(rowOf('retail')).toHaveTextContent('No lead');
+});

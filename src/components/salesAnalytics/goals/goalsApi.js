@@ -177,6 +177,18 @@ export const goalsApi = {
   saveCampaignThresholds: (id, body) => call(id, '/campaigns/settings', { method: 'PUT', body }).then(d => d.thresholds),
   // company-context-v1 - Settings > Company context: what the workspace knows about itself, one fact per row. A write
   // is plan (what would change + the stamp) then act; every act returns the event its Undo takes back.
+  // owners-and-verticals-v1 Stage 2: Settings › Verticals, Settings › Owners, the hub.
+  verticals: id => call(id, '/verticals'),
+  planVertical: (id, body) => call(id, '/verticals/plan', { method: 'POST', body }).then(sure('confirm')),
+  actVertical: (id, confirm) => call(id, '/verticals/act', { method: 'POST', body: confirm }),
+  undoVertical: (id, eventId) => call(id, `/verticals/events/${eventId}/undo`, { method: 'POST' }),
+  owners: id => call(id, '/owners'),
+  ownersHygiene: id => call(id, '/owners/hygiene'),
+  planOwner: (id, body) => call(id, '/owners/plan', { method: 'POST', body }).then(sure('confirm')),
+  actOwner: (id, confirm) => call(id, '/owners/act', { method: 'POST', body: confirm }),
+  undoOwner: (id, eventId) => call(id, `/owners/events/${eventId}/undo`, { method: 'POST' }),
+  saveInitials: (id, body) => call(id, '/owners/initials', { method: 'PUT', body }),
+  mine: (id, member = null) => call(id, `/mine${member ? `?member=${member}` : ''}`),
   companyContext: id => call(id, '/company-context'),
   planCompanyContext: (id, body) => call(id, '/company-context/plan', { method: 'POST', body }).then(sure('confirm')),
   actCompanyContext: (id, body) => call(id, '/company-context/act', { method: 'POST', body }).then(sure('row')),

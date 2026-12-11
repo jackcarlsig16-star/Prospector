@@ -315,17 +315,29 @@ export async function archiveCampaign(supabase, { businessId, userId, id, restor
 
 // K5. The rules over today's rows: the campaigns, the seven verticals as the records and the Funnel know them, and the
 // plan's company lines of this year and next.
-export async function loadRecommendations(supabase, businessId, { now = Date.now() } = {}) {
-  const b = await board(supabase, businessId, { now }), { rows } = b.d;
+export const loadRecommendations = async (supabase, businessId, { now = Date.now() } = {}) => recommendationsOf(supabase, businessId, await board(supabase, businessId, { now }), { now });
+async function recommendationsOf(supabase, businessId, b, { now }) {
+  const { rows } = b.d;
   const sizes = new Map([...rows.opportunities.map(r => [`employer:${r.id}`, r.employees]), ...rows.targets.map(r => [`target:${r.id}`, r.employees]), ...rows.partners.map(r => [`partner:${r.id}`, r.reach_employees ?? r.employees])]);
   const V = b.d.verticals, verticals = verticalFacts({ records: classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners, verticals: V }), sizes, companies: accountFunnel(rows), verticals: V });
   const year = Number(b.d.today.slice(0, 4)), lines = [];
-  for (const y of [year, year + 1]) { const p = await campaignReads.plan(supabase, businessId, { year: y, now }); if (p.status === 200) lines.push(...p.body.goals.filter(g => g.level === 'company' && g.measure)); }
+  for (const p of await Promise.all([year, year + 1].map(y => campaignReads.plan(supabase, businessId, { year: y, now })))) if (p.status === 200) lines.push(...p.body.goals.filter(g => g.level === 'company' && g.measure));
   const campaigns = b.views.map(v => v.row);
   const list = recommendations({ campaigns, drafts: b.drafts, verticals, lines, thresholds: b.d.thresholds, today: b.d.today, words: V.VERTICAL_WORD });
   // K6: the bucket scores stand beside the ranked rules, never inside the five - silent until the five bonuses are typed.
   const buckets = bucketScores({ lines, campaigns, drafts: b.drafts, bonuses: b.d.thresholds.bonuses, words: V.VERTICAL_WORD });
   return { today: b.d.today, thresholds: b.d.thresholds, verticals, campaigns, drafts: b.drafts, lines, buckets, recommendations: list.map(r => ({ ...r, brief: briefText(r, { verticals, campaigns }) })) };
+}
+// owners-and-verticals V3 - what the hub and Settings › Owners' hygiene read of the campaigns: the board the company
+// window already keeps (recentBoard - one per workspace per CAMPAIGN_MEMO_MS), never a second load. Archived campaigns
+// are left out, as the list leaves them out. companies = each campaign's own account rows (key, name, vertical).
+export async function hubCampaigns(supabase, businessId, { now = Date.now() } = {}) {
+  const all = await recentBoard(supabase, businessId, { now });
+  const b = { ...all, views: all.views.filter(v => !v.row.archived_at), drafts: all.drafts.filter(d => !d.archived_at) };
+  const recs = await recommendationsOf(supabase, businessId, b, { now });
+  return { today: b.d.today, rows: b.d.rows, verticals: b.d.verticals, initials: b.d.initials, names: b.names, campaigns: b.views.map(v => v.row), drafts: b.drafts,
+    companies: new Map(b.views.map(v => [v.row.id, v.companies.map(c => ({ key: c.key, name: c.name, vertical: c.vertical }))])),
+    outlook_rows: outlookRows(b.d.credit, b.names), recommendations: recs.recommendations, lines: recs.lines };
 }
 export const recommendationsReply = async (supabase, businessId, o) => { const r = await loadRecommendations(supabase, businessId, o); return reply(200, { today: r.today, thresholds: r.thresholds, verticals: r.verticals, recommendations: r.recommendations, buckets: r.buckets }); };
 

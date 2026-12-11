@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { segmentOf, segmentOfRecord, segmentsFor, contextFor, contextMarkdown, voiceSummary, composeContext, listContext, planContext, actContext, undoContextEvent, fileProposals, callContextItems, proposeFromCall, readFields, linesNotImported, CONTEXT_SEGMENTS, VOICE_WORDS_MAX } from './companyContext.js';
-import { importContext, importUse, importDeps, contextBoard, saveContextSettings, mayUndo, IMPORT_CAP_DEFAULT, IMPORT_CALL_TYPE } from './companyContextRoutes.js';
+import { segmentOf, segmentOfRecord, segmentsFor, contextFor, contextMarkdown, voiceSummary, composeContext, listContext, planContext, actContext, undoContextEvent, fileProposals, callContextItems, proposeFromCall, readFields, linesNotImported, contextSegments, VOICE_WORDS_MAX } from './companyContext.js';
+import { importContext, importUse, importDeps, importSystem, contextBoard, saveContextSettings, mayUndo, IMPORT_CAP_DEFAULT, IMPORT_CALL_TYPE } from './companyContextRoutes.js';
 import { ADMIN_OPS, LINES_BY_KIND, LINES_MAX, DECLINE_DAYS_DEFAULT, declineWindow } from './companyContext.js';
 import { lintDraft, mergeRules, refsOf } from './composeLint.js';
 import { readMessageStream } from '../businesses/shared.js';
@@ -36,7 +36,7 @@ const seed = (context = [], extra = {}) => ({
 
 test('segment resolution: a record reads its vertical, its kind and all - most specific first; a NULL segment reads as all; a row filed elsewhere is not read', () => {
   assert.equal(segmentOf(null), 'all');
-  assert.equal(CONTEXT_SEGMENTS.length, 19);
+  assert.equal(contextSegments().ids.length, 19);
   assert.deepEqual(segmentOfRecord('target', { kind: 'employer', vertical: 'hospitality', vertical_via: null }), { kind: 'employer', vertical: 'hospitality' });
   assert.deepEqual(segmentOfRecord('partner', { category: '4. Brokers' }).kind, 'partner');
   assert.deepEqual(segmentOfRecord('employer', {}), { kind: 'employer', vertical: null });
@@ -372,4 +372,26 @@ test('F-4: one ask source - an active ask row sets the minutes (its own number, 
   assert.deepEqual(r.body.lint.issues, []);
   const old = await lintPasted(db, { businessId: B, userName: 'Cyrus Y', type: 'target', id: HOTEL, body: { subject: 's', body: 'Hi,\n\nGot 25 minutes? [Tue 10am]\n\nCyrus' }, now: NOW });
   assert.deepEqual(old.body.lint.issues.map(i => i.rule), ['number_unverified'], 'the setting no longer rides beside the ask row');
+});
+
+test("owners-and-verticals Stage 2: the segments are the workspace's own verticals - one the owner added is offered and filed to, an archived one keeps its rows and takes no new one", async () => {
+  const db = fakeSupabase(seed([row('angle', 'gyms churn staff', 'fitness')]));
+  assert.equal((await listContext(db, B)).body.segments.length, 19, 'first read: the default set is copied in');
+  await db.from('sales_verticals').insert({ business_id: B, key: 'logistics', label: 'Logistics', short_code: 'LOG', code_source: 'prospector', kind: 'employer', rules_json: {}, sort: 16 });
+  await db.from('sales_verticals').update({ archived_at: '2026-12-20T00:00:00Z' }).eq('key', 'fitness');
+  const { forgetVerticals } = await import('./verticals.js');
+  forgetVerticals(db, B);
+  const board = (await listContext(db, B)).body;
+  assert.deepEqual([board.segments.some(s => s.id === 'logistics' && s.word === 'Logistics'), board.segments.some(s => s.id === 'fitness'), board.segments.length], [true, false, 19]);
+  assert.equal(board.rows[0].segment_word, 'archived: Fitness', 'the row on file keeps its segment and says so');
+  const plan = await planContext(db, { businessId: B, body: { op: 'add', kind: 'angle', text: 'drivers move often', segment: 'logistics' } });
+  assert.equal(plan.status, 200);
+  assert.match(plan.body.says, /Add angle · Logistics: /);
+  assert.equal((await actContext(db, { businessId: B, userId: JACK, body: plan.body.confirm, now: NOW })).status, 201);
+  assert.match((await planContext(db, { businessId: B, body: { op: 'add', kind: 'angle', text: 'gyms hire young', segment: 'fitness' } })).body.error, /segment must be one of .*logistics/);
+  assert.match(contextFor(db.db.sales_company_context, { kind: 'employer', vertical: 'logistics' }, contextSegments(await (await import('./verticals.js')).loadVerticals(db, B))).footer, /^our lines: Logistics first, then Employers, then All/);
+  const filed = await fileProposals(db, { businessId: B, userId: JACK, items: [{ kind: 'about', text: 'We ship to depots', segment: 'logistics' }, { kind: 'about', text: 'Gyms love us', segment: 'fitness' }], source: 'import', origin: 'import', now: NOW });
+  assert.deepEqual(filed.proposed.map(r => r.segment), ['logistics', 'all'], 'a proposal to an archived vertical is filed to all');
+  assert.match(importSystem(board.segments.map(s => s.id)), /segment: one of all \| employer \| partner \|.*logistics/);
+  assert.doesNotMatch(importSystem(board.segments.map(s => s.id)), /fitness/);
 });

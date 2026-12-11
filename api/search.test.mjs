@@ -156,16 +156,18 @@ test('registry: the sales entry is valid (items · feeds · admin pages), applie
   assert.equal(reg.entryFor({ features: { goals_sales: true } }), SALES_SHELL);
   assert.equal(reg.entryFor({ features: {} }), null);
   assert.equal(reg.entryFor(null), null);
-  assert.deepEqual(SALES_SHELL.items.map(i => i.label), ['Home', 'Today', 'Pipeline']);
+  // owners-and-verticals-v1 (rulings Q5): the hub is the item under Home; the shell hook labels it with the member's first name
+  assert.deepEqual(SALES_SHELL.items.map(i => i.label), ['Home', 'Mine', 'Today', 'Pipeline']);
+  assert.equal(SALES_SHELL.items.find(i => i.id === 'mine').labelFrom, 'me');
   assert.deepEqual(SALES_SHELL.items.filter(i => i.group), []);
   assert.deepEqual(SALES_SHELL.phone, ['today', 'pipeline', 'home']);
   assert.deepEqual(SALES_SHELL.feeds.map(f => f.label), ['Microsoft', 'Fathom', 'Apollo'], 'facade-v1 Stage 1: Site visitors is a Feeds row, not a card');
-  assert.deepEqual(SALES_SHELL.settings.admin.map(p => p.label), ['Team', 'Switches']);
+  assert.deepEqual(SALES_SHELL.settings.admin.map(p => p.label), ['Owners', 'Team', 'Switches']);
   assert.ok(SALES_SHELL.settings.workspace.some(p => p.id === 'connections'), 'facade-v1 N9: Connections is a Workspace page');
-  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'owner' }).admin.map(p => p.id), ['team']);
-  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'member', isPlatformOwner: true }).admin.map(p => p.id), ['team', 'switches']);
+  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'owner' }).admin.map(p => p.id), ['owners', 'team']);
+  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'member', isPlatformOwner: true }).admin.map(p => p.id), ['owners', 'team', 'switches']);
   for (const role of ['admin', 'member', 'viewer']) assert.deepEqual(settingsFor(SALES_SHELL, { role }).admin, [], role);
-  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'viewer' }).workspace.map(p => p.label), ['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
+  assert.deepEqual(settingsFor(SALES_SHELL, { role: 'viewer' }).workspace.map(p => p.label), ['Team emails', 'Funnel model', 'Company context', 'Plan', 'Verticals', 'Connections', 'Voice profile']);
   assert.deepEqual([canAdd({ role: 'viewer' }), canAdd({ role: 'member' }), canAdd({ role: 'viewer', isPlatformOwner: true })], [false, true, true]);
   assert.throws(() => createShellRegistry([{ id: 'x', appliesTo: () => true, items: [{ id: 'a', label: 'A', icon: 'home', to: {} }], home: 'b' }]), /home b is not an item/);
   assert.throws(() => createShellRegistry([{ ...SALES_SHELL, settings: { admin: [{ id: 'p', label: 'P', icon: 'x', to: {}, gate: 'anyone' }] } }]), /gate must be owner or platform/);

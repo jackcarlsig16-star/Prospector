@@ -71,7 +71,7 @@ export default function AppShell({ compact, userId, workspace, role, workspaces,
 // The Settings page's frame: the WORKSPACE group (everyone reads) and the ADMIN group (the owner; absent otherwise).
 // A page with its own K11 header (its eyebrow already says SETTINGS) hides the frame's heading (facade-v1 Stage 1
 // rulings, deviation 1); the rest keep it until Stage 5.
-export const K11_SETTINGS = new Set(['connections']);
+export const K11_SETTINGS = new Set(['connections', 'verticals', 'owners']);
 export function SettingsFrame({ groups, active, onGo, children }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-shell-settings>

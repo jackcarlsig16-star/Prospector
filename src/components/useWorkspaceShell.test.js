@@ -86,7 +86,9 @@ test('P1: the nav is Home · Today · Pipeline with Settings below; Home is acti
   const h = mount();
   await act(async () => {});
   const nav = () => h.result.current.shell.nav;
-  expect(nav().items.map(i => i.label)).toEqual(['Home', 'Today', 'Pipeline']);
+  // owners-and-verticals-v1 (rulings Q5): the hub is the second item, under the member's own first name
+  expect(nav().items.map(i => i.label)).toEqual(['Home', 'Ana', 'Today', 'Pipeline']);
+  sales(h, 'mine'); expect(nav().active).toBe('mine');
   expect(nav().footer.map(i => i.label)).toEqual(['Settings']);
   expect(nav().phoneTabs).toEqual(['today', 'pipeline', 'home']);
   for (const view of ['overview', 'analytics', 'funnel', 'plan']) { sales(h, 'dashboard', view); expect([view, nav().active]).toEqual([view, 'home']); }
@@ -95,7 +97,13 @@ test('P1: the nav is Home · Today · Pipeline with Settings below; Home is acti
   sales(h, 'settings', 'plan');
   expect(nav().active).toBe('settings');
   expect(h.result.current.settings.active).toBe('plan');
-  expect(h.result.current.settings.groups[0].items.map(p => p.label)).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
+  // Owners is the workspace owner's page: a member's Settings list does not hold it
+  sales(h, 'settings', 'owners');
+  expect(h.result.current.settings.groups[1].items.map(p => p.id)).not.toContain('owners');
+  sales(h, 'settings', 'verticals');
+  expect(h.result.current.settings.active).toBe('verticals');
+  sales(h, 'settings', 'plan');
+  expect(h.result.current.settings.groups[0].items.map(p => p.label)).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Verticals', 'Connections', 'Voice profile']);
   h.rerender({ ...h.props, businessPage: 'scout' });
   expect(nav().active).toBeNull();
 });

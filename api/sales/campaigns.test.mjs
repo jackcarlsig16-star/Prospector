@@ -440,7 +440,7 @@ test('K2 a bucket code at the head of a name files the campaign before any other
   // the code beats a majority that says otherwise, and beats the words of the name
   assert.deepEqual(d('[EMP-FIT] Retail stores', [co('retail'), co('retail'), co('retail')]), ['EMP-FIT', 'fitness', 'code', 'its name starts with EMP-FIT', 'employer', 'outbound']);
   assert.deepEqual(d('PRT-BRK Brokers Q1', [co(null), co(null)]), ['PRT-BRK', 'brokers_consultants', 'code', 'its name starts with PRT-BRK', 'partner', 'partner']);
-  assert.deepEqual(d('[PRT-RR] Rental Rewards'), ['PRT-RR', 'membership', 'code', 'its name starts with PRT-RR', 'partner', 'partner']);
+  assert.deepEqual(d('[PRT-RR] Rental Rewards'), ['PRT-RR', 'rental_rewards', 'code', 'its name starts with PRT-RR', 'partner', 'partner']);
   // INB-VIS and INT-NEW name no vertical: the accounts decide, then the name; the kind and the engine are still the code's
   assert.deepEqual(d('INB-VIS warm visitors', [co('tech'), co('tech'), co(null)]), ['INB-VIS', 'tech', 'majority', '2 of 3 companies', 'employer', 'visitor']);
   assert.deepEqual(d('[INT-NEW] new benefits leaders - retail', [co(null)]), ['INT-NEW', 'retail', 'name', 'its name', 'employer', 'outbound']);

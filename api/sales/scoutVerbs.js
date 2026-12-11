@@ -7,7 +7,7 @@ import { linkFor } from './todoLink.js';
 import { laMonday } from './goalsShared.js';
 import { FIVE } from './todayRank.js';
 import { roleAtLeast } from '../../src/constants/roles.js';
-import { KIND_WORD, SEGMENT_WORD, readFields } from './companyContext.js';
+import { KIND_WORD, BASE_SEGMENT_WORD, readFields } from './companyContext.js';
 
 // scout-v3 S1 + the Stage 0 rulings (R1-R9) - the sales module's verbs for Scout's plan / act / undo. Every write goes
 // through an EXISTING route or its function with that route's guards, and every reverse is that route's own Undo:
@@ -412,7 +412,7 @@ const addContext = {
     const kind = CONTEXT_KIND[CONTEXT_LEAD.exec(typed.toLowerCase())?.[1]];
     const f = readFields({ kind, text: typed.replace(new RegExp(CONTEXT_LEAD.source, 'i'), ''), segment: 'all' });
     if (f.error) return { cant: { reason: f.error === 'text is required' ? 'Say the fact after it, like "add a proof point: 40 employers offer HomeLover".' : f.error, nearest: 'add_context' } };
-    return { rows: [{ key: 'context:new', kind: 'context', title: f.fields.text, from: null, to: `active ${KIND_WORD[kind]} · ${SEGMENT_WORD.all}`, note: 'every draft may cite it once added', exec: { add: f.fields } }] };
+    return { rows: [{ key: 'context:new', kind: 'context', title: f.fields.text, from: null, to: `active ${KIND_WORD[kind]} · ${BASE_SEGMENT_WORD.all}`, note: 'every draft may cite it once added', exec: { add: f.fields } }] };
   },
   async act(sb, ctx, x) {
     const r = ok(await salesWrites.context(sb, { businessId: ctx.businessId, userId: ctx.auth.user.id, body: { op: 'add', ...x.add }, origin: 'scout', batchId: ctx.planId, now: ctx.now }));

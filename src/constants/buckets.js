@@ -4,7 +4,8 @@
 //   BUCKET   the plan's 16 codes. A code names a kind, an engine and - for most - a vertical; INB-VIS and INT-NEW
 //            name none, so those campaigns take the vertical of their accounts. A sequence whose NAME starts with a
 //            code ("[EMP-FIT] ..." or "EMP-FIT ...") is filed by it before any other rule.
-// The codes are rows here and nowhere else. REVISABLE: PRT-RR (Rental Rewards) stands on the membership row.
+// The codes are rows here and nowhere else. PRT-RR is Rental Rewards by its own label: it files to the Rental rewards
+// row (its own vertical since owners-and-verticals-v1), not to Membership.
 export const ENGINES = ['visitor', 'outbound', 'partner', 'friends_family', 'network', 'referral'];
 export const DERIVED_ENGINES = ['visitor', 'outbound', 'partner'];
 export const ENGINE_WORD = { visitor: 'Visitor', outbound: 'Outbound', partner: 'Partner', friends_family: 'Friends & family', network: 'Network', referral: 'Referral' };
@@ -22,7 +23,7 @@ export const BUCKETS = [
   { code: 'INT-NEW', kind: 'employer', vertical: null, engine: 'outbound', signal: true },
   { code: 'PRT-BRK', kind: 'partner', vertical: 'brokers_consultants', engine: 'partner' },
   { code: 'PRT-MKT', kind: 'partner', vertical: 'peo_platforms', engine: 'partner' },
-  { code: 'PRT-RR', kind: 'partner', vertical: 'membership', engine: 'partner' },
+  { code: 'PRT-RR', kind: 'partner', vertical: 'rental_rewards', engine: 'partner' },
   { code: 'FS-BANK', kind: 'partner', vertical: 'wealth_banks_credit_unions', engine: 'partner' },
   { code: 'RE', kind: 'partner', vertical: 'real_estate', engine: 'partner' },
   { code: 'GOV', kind: 'employer', vertical: 'government', engine: 'outbound' },

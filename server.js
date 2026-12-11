@@ -1039,6 +1039,14 @@ app.post('/api/sales/:businessId/goals/owners/plan', salesModuleRoute('./api/sal
 app.post('/api/sales/:businessId/goals/owners/act', salesModuleRoute('./api/sales/ownerRoutes.js', 'actOwnerRoute', 'goals/owners/act POST'));
 app.post('/api/sales/:businessId/goals/owners/events/:id/undo', salesModuleRoute('./api/sales/ownerRoutes.js', 'undoOwnerEventRoute', 'goals/owners/events/:id/undo POST'));
 app.put('/api/sales/:businessId/goals/owners/initials', salesModuleRoute('./api/sales/ownerRoutes.js', 'saveInitialsRoute', 'goals/owners/initials PUT'));
+// owners-and-verticals-v1 Stage 2 - Settings > Owners' hygiene, Settings > Verticals (everyone reads, the owner writes:
+// plan -> act -> undo) and the member's hub.
+app.get('/api/sales/:businessId/goals/owners/hygiene', salesModuleRoute('./api/sales/mine.js', 'ownersHygieneRoute', 'goals/owners/hygiene'));
+app.get('/api/sales/:businessId/goals/mine', salesModuleRoute('./api/sales/mine.js', 'mineRoute', 'goals/mine'));
+app.get('/api/sales/:businessId/goals/verticals', salesModuleRoute('./api/sales/verticalRoutes.js', 'listVerticalsRoute', 'goals/verticals'));
+app.post('/api/sales/:businessId/goals/verticals/plan', salesModuleRoute('./api/sales/verticalRoutes.js', 'planVerticalRoute', 'goals/verticals/plan POST'));
+app.post('/api/sales/:businessId/goals/verticals/act', salesModuleRoute('./api/sales/verticalRoutes.js', 'actVerticalRoute', 'goals/verticals/act POST'));
+app.post('/api/sales/:businessId/goals/verticals/events/:id/undo', salesModuleRoute('./api/sales/verticalRoutes.js', 'undoVerticalEventRoute', 'goals/verticals/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/company-context', salesModuleRoute('./api/sales/companyContextRoutes.js', 'listContextRoute', 'goals/company-context'));
 app.post('/api/sales/:businessId/goals/company-context/plan', salesModuleRoute('./api/sales/companyContextRoutes.js', 'planContextRoute', 'goals/company-context/plan POST'));
 app.post('/api/sales/:businessId/goals/company-context/act', salesModuleRoute('./api/sales/companyContextRoutes.js', 'actContextRoute', 'goals/company-context/act POST'));

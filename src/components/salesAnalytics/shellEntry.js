@@ -9,6 +9,9 @@
 // and Send logs (Team emails plus a scroll) are gone.
 // facade-v1 Stage 1 (N9): Connections is a Workspace page everyone reads (the feeds page); feeds = its three account
 // boxes, the feeds themselves come from goals/attention.
+// owners-and-verticals-v1 (rulings Q5): the hub is the fifth item, under Home, labelled with the member's own first
+// name (label: 'me' - the shell hook fills it in). Verticals is a Workspace page everyone reads; Owners is the
+// workspace owner's (the Admin group), absent for everyone else.
 export const SALES_SHELL = {
   id: 'sales',
   appliesTo: b => !!b?.features?.goals_sales,
@@ -18,6 +21,7 @@ export const SALES_SHELL = {
   tryAsking: ['who visited this week', 'my overdue to-dos', 'my top targets'],
   items: [
     { id: 'home', label: 'Home', icon: 'home', to: { page: 'sales-analytics', tab: 'dashboard', view: 'overview' } },
+    { id: 'mine', label: 'Mine', labelFrom: 'me', icon: 'person', to: { page: 'sales-analytics', tab: 'mine' } },
     { id: 'today', label: 'Today', icon: 'today', badge: 'today', to: { page: 'sales-analytics', tab: 'actions' } },
     { id: 'pipeline', label: 'Pipeline', icon: 'pipeline', to: { page: 'sales-analytics', tab: 'pipeline' } },
   ],
@@ -27,10 +31,12 @@ export const SALES_SHELL = {
       { id: 'funnel-model', label: 'Funnel model', icon: 'dashboard', to: { page: 'sales-analytics', tab: 'settings', view: 'funnel-model' } },
       { id: 'company-context', label: 'Company context', icon: 'voice', to: { page: 'sales-analytics', tab: 'settings', view: 'company-context' } },
       { id: 'plan', label: 'Plan', icon: 'today', to: { page: 'sales-analytics', tab: 'settings', view: 'plan' } },
+      { id: 'verticals', label: 'Verticals', icon: 'company', to: { page: 'sales-analytics', tab: 'settings', view: 'verticals' } },
       { id: 'connections', label: 'Connections', icon: 'link', to: { page: 'connections' } },
       { id: 'voice-profile', label: 'Voice profile', icon: 'voice', to: { page: 'voice-profile' } },
     ],
     admin: [
+      { id: 'owners', label: 'Owners', icon: 'person', gate: 'owner', to: { page: 'sales-analytics', tab: 'settings', view: 'owners' } },
       { id: 'team', label: 'Team', icon: 'team', gate: 'owner', to: { page: 'admin', section: 'users' } },
       { id: 'switches', label: 'Switches', icon: 'switch', gate: 'platform', to: { page: 'admin', section: 'settings' } },
     ],

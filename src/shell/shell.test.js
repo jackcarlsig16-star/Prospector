@@ -37,7 +37,7 @@ test('nav (facade-v1 P1): Home · Today · Pipeline and Settings below - no Dash
   const onGo = jest.fn();
   render(<ShellNav workspace={WS[0]} role="Owner" workspaces={WS} {...navOf('today')} rail={false} onRail={jest.fn()} onGo={onGo} onPickWorkspace={jest.fn()} onAllWorkspaces={jest.fn()} />);
   const nav = screen.getByRole('navigation', { name: 'Main' });
-  expect([...nav.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['home', 'today', 'pipeline', 'settings']);
+  expect([...nav.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['home', 'mine', 'today', 'pipeline', 'settings']);
   expect(nav.querySelector('.sh-grp')).toBeNull();
   expect(nav.querySelector('[data-nav-item] svg')).toBeNull();
   expect(nav.querySelector('.sh-wsline')).toBeTruthy();
@@ -119,18 +119,18 @@ test('Settings is one list: WORKSPACE (Plan and Connections in it - facade-v1 N9
   const items = g => [...document.querySelectorAll(`[data-settings-group="${g}"] [data-settings-item]`)].map(n => n.textContent);
   // facade-v1 Stage 1 rulings, deviation 1: Connections has its own K11 header, so the frame's heading steps aside
   expect(screen.queryByRole('heading', { level: 1, name: 'Settings' })).toBeNull();
-  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
-  expect(items('Admin')).toEqual(['Team']);
+  expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Verticals', 'Connections', 'Voice profile']);
+  expect(items('Admin')).toEqual(['Owners', 'Team']);
   expect(screen.getByRole('button', { name: 'Connections' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(screen.getByRole('button', { name: 'Team' }));
   expect(onGo.mock.calls[0][0].to).toEqual({ page: 'admin', section: 'users' });
   rerender(<SettingsFrame groups={frame({ role: 'member', isPlatformOwner: true })} active={null} onGo={onGo}><p>the page</p></SettingsFrame>);
-  expect(items('Admin')).toEqual(['Team', 'Switches']);
+  expect(items('Admin')).toEqual(['Owners', 'Team', 'Switches']);
   expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
   for (const role of ['viewer', 'member', 'admin']) {
     rerender(<SettingsFrame groups={frame({ role })} active="team-emails" onGo={onGo}><p>the page</p></SettingsFrame>);
     expect(document.querySelector('[data-settings-group="Admin"]')).toBeNull();
-    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Connections', 'Voice profile']);
+    expect(items('Workspace')).toEqual(['Team emails', 'Funnel model', 'Company context', 'Plan', 'Verticals', 'Connections', 'Voice profile']);
   }
   expect([canAdd({ role: 'viewer' }), canAdd({ role: 'member' })]).toEqual([false, true]);
 });
@@ -298,7 +298,7 @@ test('phone: a top bar, three tabs + the centre search + More; More holds the re
   expect(screen.getByRole('button', { name: 'Add a to-do' }).style.height).toBe('44px');
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   const sheet = screen.getByRole('dialog', { name: 'More' });
-  expect([...sheet.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['settings']);
+  expect([...sheet.querySelectorAll('[data-nav-item]')].map(n => n.dataset.navItem)).toEqual(['mine', 'settings']);
   expect(sheet.dataset.popoverShape).toBe('sheet');
   expect(within(sheet).getByText('Owner · switch workspace')).toBeTruthy();
   expect(within(sheet).queryByText('Second Space')).toBeNull();

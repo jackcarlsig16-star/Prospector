@@ -24,6 +24,9 @@ import PlanSettings from './plan/PlanSettings';
 import WeeklyTargetsRows from './plan/WeeklyTargetsRows';
 import FunnelModelSettings from './FunnelModelSettings';
 import CompanyContextSettings from './CompanyContextSettings';
+import VerticalsSettings from './owners/VerticalsSettings';
+import OwnersSettings from './owners/OwnersSettings';
+import MineView from './owners/MineView';
 import ClientsView from './ClientsView';
 import TopTargetsView from './topTargets/TopTargetsView';
 import TeamEmailsSettings from './TeamEmailsSettings';
@@ -75,6 +78,7 @@ export function homeOf(target) {
 // app-shell-v2 Q8: "Needs attention" and "+ To-do" live once, in the shell's header (they were this page's two buttons).
 export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddle, initialTarget, pipelineTarget = null, analytics }) {
   const compact = useMediaQuery('(max-width: 1099px)');
+  const phone = useMediaQuery('(max-width: 899px)');
   const [weekStart, setWeekStart] = useState(() => laWeekStart());
   // null until the first choice: actions-v2 REV2 A1 defaults it to the signed-in Member (Team for a Viewer).
   const [ownerSlug, setOwnerSlug] = useState(() => new URLSearchParams(window.location.search).get('owner') || readStored(OWNER_KEY) || null);
@@ -250,6 +254,9 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'settings' && view === 'plan' && me && <WeeklyTargetsRows businessId={businessId} isOwner={isOwner} canWrite={canEdit} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'company-context' && me && <CompanyContextSettings businessId={businessId} canPropose={canEdit} />}
+        {section === 'settings' && view === 'verticals' && me && <VerticalsSettings businessId={businessId} lookup={lookup} compact={phone} onNav={onNav} />}
+        {section === 'settings' && view === 'owners' && me && <OwnersSettings businessId={businessId} isOwner={isOwner} lookup={lookup} compact={phone} onNav={onNav} />}
+        {section === 'mine' && me && <MineView businessId={businessId} lookup={lookup} canEdit={canEdit} compact={phone} onNav={onNav} />}
         {section === 'dashboard' && view === 'analytics' && analytics}
         {section === 'dashboard' && view === 'scorecard' && me && <ScorecardView businessId={businessId} isOwner={isOwner} canEdit={canEdit} toolsSlot={toolsSlot} />}
 
