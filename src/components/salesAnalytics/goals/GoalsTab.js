@@ -22,6 +22,7 @@ import FunnelView from './funnel/FunnelView';
 import PlanView from './plan/PlanView';
 import PlanSettings from './plan/PlanSettings';
 import WeeklyTargetsRows from './plan/WeeklyTargetsRows';
+import ScorecardSettingsRows from './plan/ScorecardSettingsRows';
 import FunnelModelSettings from './FunnelModelSettings';
 import CompanyContextSettings from './CompanyContextSettings';
 import VerticalsSettings from './owners/VerticalsSettings';
@@ -252,6 +253,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} onOpenFunnel={year => { setFunnelYear(year); onNav('dashboard', 'funnel'); }} />}
         {section === 'settings' && view === 'plan' && me && <PlanSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'plan' && me && <WeeklyTargetsRows businessId={businessId} isOwner={isOwner} canWrite={canEdit} />}
+        {section === 'settings' && view === 'plan' && me && <ScorecardSettingsRows businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'company-context' && me && <CompanyContextSettings businessId={businessId} canPropose={canEdit} />}
         {section === 'settings' && view === 'verticals' && me && <VerticalsSettings businessId={businessId} lookup={lookup} compact={phone} onNav={onNav} />}

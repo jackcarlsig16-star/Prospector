@@ -25,11 +25,28 @@ export async function writeSettings(supabase, { businessId, set, userId = null, 
   const before = must(await supabase.from(SETTINGS_TABLE).select(keys.join(', ')).eq('business_id', businessId).maybeSingle());
   const saved = must(await supabase.from(SETTINGS_TABLE).upsert({ business_id: businessId, ...set }, { onConflict: 'business_id' }).select('business_id'));
   const changes = settingsChanges(before, set);
+  let events = [];
   if (changes.length) {
-    const batch_id = randomUUID();
-    must(await supabase.from('sales_settings_events').insert(changes.map(c => ({ business_id: businessId, table_name: SETTINGS_TABLE, kind: 'set', ...c, actor_user_id: userId, origin, batch_id }))).select('id'));
+    const batch_id = randomUUID(), at = new Date().toISOString();
+    events = must(await supabase.from('sales_settings_events').insert(changes.map(c => ({ business_id: businessId, table_name: SETTINGS_TABLE, kind: 'set', ...c, actor_user_id: userId, origin, batch_id, at }))).select('id, key'));
   }
-  return { saved, changed: changes.map(c => c.key) };
+  return { saved, changed: changes.map(c => c.key), events };
+}
+
+// The settings Undo: one 'set' event taken back. The key goes back to the event's old value, the event is stamped and
+// an 'undo' row is filed beside it; nothing is deleted. Refused when the key's value is no longer what that save
+// wrote (someone changed it since), when it is already undone, and for a key outside `keys` (the caller's own rows).
+export async function undoSettingsEvent(supabase, { businessId, userId = null, eventId, keys, now = Date.now() }) {
+  const ev = must(await supabase.from('sales_settings_events').select('id, key, kind, old_value, new_value, undone_at').eq('business_id', businessId).eq('table_name', SETTINGS_TABLE).eq('id', eventId).maybeSingle());
+  if (!ev || ev.kind !== 'set' || !keys.includes(ev.key)) return reply(404, { error: 'No such settings change' });
+  if (ev.undone_at) return reply(409, { error: 'That change is already undone' });
+  const row = must(await supabase.from(SETTINGS_TABLE).select(ev.key).eq('business_id', businessId).maybeSingle());
+  if (!same(row?.[ev.key], ev.new_value)) return reply(409, { error: 'The value has changed since; nothing was undone' });
+  const at = new Date(now).toISOString();
+  must(await supabase.from(SETTINGS_TABLE).update({ [ev.key]: ev.old_value ?? null }).eq('business_id', businessId).select('business_id'));
+  must(await supabase.from('sales_settings_events').update({ undone_at: at, undone_by: userId }).eq('business_id', businessId).eq('id', ev.id).select('id'));
+  must(await supabase.from('sales_settings_events').insert({ business_id: businessId, table_name: SETTINGS_TABLE, kind: 'undo', key: ev.key, old_value: ev.new_value ?? null, new_value: ev.old_value ?? null, actor_user_id: userId, origin: 'manual', at, undo_of: ev.id }).select('id'));
+  return reply(200, { undone: ev.id, key: ev.key, value: ev.old_value ?? null });
 }
 
 export async function recordPageOpen(supabase, { businessId, userId, body = {}, now = Date.now() }) {

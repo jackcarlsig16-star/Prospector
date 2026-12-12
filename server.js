@@ -1120,6 +1120,9 @@ app.post('/api/sales/:businessId/goals/weekly-targets/events/:id/undo', salesMod
 app.post('/api/sales/:businessId/goals/weekly-targets/typed', salesModuleRoute('./api/sales/weeklyTargets.js', 'typeActualsRoute', 'goals/weekly-targets/typed POST'));
 app.post('/api/sales/:businessId/goals/weekly-targets/fortune-500/import', salesModuleRoute('./api/sales/weeklyTargets.js', 'importFortune500Route', 'goals/weekly-targets/fortune-500/import POST'));
 app.post('/api/sales/:businessId/goals/weekly-targets/decision', salesModuleRoute('./api/sales/weeklyTargets.js', 'decisionRoute', 'goals/weekly-targets/decision POST'));
+app.get('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'scorecardSettingsRoute', 'goals/scorecard-settings'));
+app.put('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'saveScorecardSettingRoute', 'goals/scorecard-settings PUT'));
+app.post('/api/sales/:businessId/goals/scorecard-settings/events/:id/undo', salesModuleRoute('./api/sales/scorecardSettings.js', 'undoScorecardSettingRoute', 'goals/scorecard-settings/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/weekly-targets/monday', salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));

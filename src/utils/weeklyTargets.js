@@ -175,6 +175,31 @@ export function scorecardSettings(row) {
   for (const k of Object.keys(SCORECARD_DEFAULTS)) { const v = row?.[`scorecard_${k}`]; out[k] = v == null ? SCORECARD_DEFAULTS[k] : k === 'email_cap_after_date' ? String(v).slice(0, 10) : Number(v); }
   return out;
 }
+// Stage 3c - the ten rows as Settings › Plan shows them. min / max / int are the columns' own CHECKs (migration
+// 20261214); the date has none. An empty value = NULL = the default above.
+const ENGINE_SAYS = 'a week, from the plan’s meeting ramp';
+export const SCORECARD_ROW_GROUPS = ['Thresholds', 'Email capacity', 'Meetings by engine'];
+export const SCORECARD_ROWS = [
+  { key: 'green_pct', group: 'Thresholds', name: 'Green from', says: 'A gauge is green at or above this share of the week’s target.', unit: '%', min: 1, max: 100 },
+  { key: 'amber_pct', group: 'Thresholds', name: 'Amber from', says: 'Amber from this share up to green; red under it.', unit: '%', min: 0, max: 99 },
+  { key: 'red_weeks', group: 'Thresholds', name: 'Red weeks', says: 'A gauge red this many closed weeks running asks for a named fix.', unit: 'weeks', min: 1, max: 12, int: true },
+  { key: 'email_cap', group: 'Email capacity', name: 'Cap', says: 'Emails one sender may send a day.', unit: 'a day', min: 1, max: 1000, int: true },
+  { key: 'email_cap_after', group: 'Email capacity', name: 'Cap after', says: 'The cap from the date below.', unit: 'a day', min: 1, max: 1000, int: true },
+  { key: 'email_cap_after_date', group: 'Email capacity', name: 'Cap-after date', says: 'The first day the later cap applies. Empty: the first cap stays.', unit: '', date: true },
+  { key: 'people_sending', group: 'Email capacity', name: 'Senders', says: 'A week’s capacity is the cap × senders × 5 days.', unit: 'people', min: 1, max: 50, int: true },
+  { key: 'engine_target_visitors', group: 'Meetings by engine', name: 'Visitors', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
+  { key: 'engine_target_outbound', group: 'Meetings by engine', name: 'Outbound', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
+  { key: 'engine_target_partners', group: 'Meetings by engine', name: 'Partners', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
+];
+const realDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
+// What is wrong with a typed value for a row, as the alert's words; null = it may be saved. value null = the default.
+export function scorecardValueError(row, value) {
+  if (value == null) return null;
+  if (row.date) return typeof value === 'string' && realDay(value) ? null : 'Type a date';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'Type a number';
+  if (row.int && !Number.isInteger(value)) return `A whole number, ${row.min} to ${row.max}`;
+  return value < row.min || value > row.max ? `${row.min} to ${row.max}` : null;
+}
 export const COLOUR_WORD = { green: 'on target', amber: 'gap', red: 'miss', grey: 'not started', none: NO_TARGET };
 export function gaugeColour(actual, target, settings = SCORECARD_DEFAULTS) {
   if (target == null) return 'none';
