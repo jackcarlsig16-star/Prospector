@@ -15,7 +15,8 @@ import { MakeClientForm } from './ClientParts';
 // companies for the Person typeahead: given by Pipeline (its board rows), else fetched once from the board.
 // 'client' (homelover-clients-v1 C3) = the Make client sheet for a company not yet open: the employer is found by domain
 // (then name) or created. onToast carries its Undo; without one the result reads as the add note.
-export default function AddFlows({ businessId, members = [], adding, onClose, onAdded, onToast = null, companies = null }) {
+// prefill { name } = the Target form opens with that name typed (a visiting company with no record).
+export default function AddFlows({ businessId, members = [], adding, onClose, onAdded, onToast = null, companies = null, prefill = null }) {
   const [fetched, setFetched] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -59,7 +60,7 @@ export default function AddFlows({ businessId, members = [], adding, onClose, on
   if (adding === 'target') {
     return (
       <SidePanel label="Add target" width={520} onClose={onClose}>
-        <AddTargetForm businessId={businessId} onCancel={onClose}
+        <AddTargetForm businessId={businessId} initialName={prefill?.name || ''} onCancel={onClose}
           onAdded={r => onAdded(r.created || r.already, { already: !!r.already, text: r.already ? `${r.already.name} is already in Prospector - opened it` : `${r.created.name} added as a target` })} />
       </SidePanel>
     );

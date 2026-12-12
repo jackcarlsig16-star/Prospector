@@ -5,8 +5,8 @@ import { inputStyle, ErrorNote } from './goalsUi';
 
 // FIX pipeline-quick-fixes-v1 A - "+ Add ▾ › Target": a company to research first, with the kind picker (employer or
 // partner) and an optional website. POST goals/targets answers with the live record when one already matches.
-export default function AddTargetForm({ businessId, onAdded, onCancel }) {
-  const [name, setName] = useState('');
+export default function AddTargetForm({ businessId, onAdded, onCancel, initialName = '' }) {
+  const [name, setName] = useState(initialName);
   const [kind, setKind] = useState('employer');
   const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);

@@ -1,0 +1,119 @@
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import TopVisiting, { touchesWord, activeOf, footLine } from './TopVisiting';
+import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
+
+// home-top-visiting-v1 (H27-H37) - Home › Overview's "Top visiting companies" over an invented Monday read: the six
+// columns, a row with a record as one link to its account card, a company with no record not a link and offering
+// Add target with its name filled, amber only on "untouched", the foot line, the empty week, the stacked phone row,
+// a Viewer with no Add.
+let width = 1440;
+window.matchMedia = q => { const m = /max-width:\s*(\d+)px/.exec(q); return { matches: m ? width <= Number(m[1]) : false, addEventListener() {}, removeEventListener() {} }; };
+const O1 = '22222222-2222-4222-8222-222222222222', T1 = '33333333-3333-4333-8333-333333333333';
+const ROWS = [
+  { company_key: 'hilton', name: 'Hilton', tier: 'A', why: 'size 3 · 5 active weeks 3', page_views: 1240, active_weeks: 5, weeks_total: 8, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: 'cyrus', touches: 35 },
+  { company_key: 'newco', name: 'Newco', tier: 'B', why: 'size 2', page_views: 7, active_weeks: 1, weeks_total: 8, identified: 0, record: null, owner_user_id: null, touches: 0 },
+  { company_key: 'quiet', name: 'Quiet Co', tier: 'B', why: null, page_views: 6, active_weeks: 2, weeks_total: 8, identified: 1, record: { type: 'target', id: T1 }, owner_user_id: 'jack', touches: 0 },
+  { company_key: 'snap', name: 'Snap-on', tier: 'C', why: 'size 2', page_views: 1, active_weeks: 1, weeks_total: 8, identified: 0, record: { type: 'target', id: T1 }, owner_user_id: null, touches: 1 },
+];
+const DATA = { week_start: '2026-12-07', n: 23, rows: ROWS, last_pull: '2026-12-12' };
+const PEOPLE = { cyrus: { first: 'Cyrus', color: '#C97626' }, jack: { first: 'Jack', color: '#6F8CF0' } };
+const lookup = id => PEOPLE[id] || { first: 'Unassigned', color: '#8A93A0' };
+const row = key => document.querySelector(`[data-tv-row="${key}"]`);
+const mount = (props = {}) => {
+  const onOpenMap = jest.fn();
+  render(<TopVisiting businessId="b1" data={DATA} lookup={lookup} canEdit onOpenMap={onOpenMap} {...props} />);
+  return onOpenMap;
+};
+beforeEach(() => { width = 1440; jest.spyOn(goalsApi, 'visitorMetrics').mockResolvedValue({ footnote: 'Page views, not people.' }); });
+afterEach(() => jest.restoreAllMocks());
+
+test('the words: touches, active weeks, the foot line', () => {
+  expect([touchesWord(1), touchesWord(35), touchesWord(1200)]).toEqual(['1 touch', '35 touches', '1,200 touches']);
+  expect(activeOf(ROWS[0])).toBe('active 5 of 8 weeks');
+  expect(footLine(DATA)).toBe('Top 4 of 23 visiting companies this week. A and B first, then by page views.');
+});
+
+test('the table: the title line with the Map link, the six heads, each row\'s cells in the route\'s order', async () => {
+  const onOpenMap = mount();
+  expect(screen.getByRole('heading', { name: 'Top visiting companies' })).toBeTruthy();
+  const section = document.querySelector('[data-top-visiting="2026-12-07"]');
+  expect(section.querySelector('.k2-mono').textContent).toBe('this week · ignores Period · All 23 on the Map ▸');
+  fireEvent.click(screen.getByRole('button', { name: 'All 23 on the Map ▸' }));
+  expect(onOpenMap).toHaveBeenCalledTimes(1);
+  expect([...section.querySelectorAll('.tv-head span')].map(s => s.textContent).filter(Boolean)).toEqual(['Visiting company · why', 'Tier', 'This week', 'Identified people', 'In Prospector · owner', 'Touches']);
+  expect([...section.querySelectorAll('[data-tv-row]')].map(r => r.getAttribute('data-tv-row'))).toEqual(['hilton', 'newco', 'quiet', 'snap']);
+  expect(row('hilton').textContent).toBe('Hiltonsize 3 · 5 active weeks 3A · Hot1,240 page viewsactive 5 of 8 weeksidentified people 3owner Cyrus35 touches▸');
+  expect(row('hilton').querySelector('[data-tier]').getAttribute('data-tier')).toBe('A');
+  expect(row('snap').textContent).toBe('Snap-onsize 2C · Watch1 page viewactive 1 of 8 weeksnone identifiedowner Unassigned1 touch▸');
+  expect(section.querySelector('[data-tv-foot]').textContent).toBe(footLine(DATA));
+  expect((await screen.findByText('Page views, not people.')).getAttribute('data-visitor-footnote')).not.toBeNull();
+  expect(section.textContent).not.toMatch(/\bvisits\b|\bvisitors\b/i);
+});
+
+test('a row with a record is one link to the account card and holds no button; amber is spent only on "untouched"', () => {
+  mount();
+  const opened = [];
+  const on = e => opened.push(e.detail);
+  window.addEventListener(OPEN_PIPELINE_RECORD, on);
+  const link = within(row('hilton')).getByRole('link');
+  expect(link.getAttribute('href')).toMatch(new RegExp(`tab=pipeline&view=companies&open=employer-${O1}$`));
+  expect(row('hilton').querySelector('button')).toBeNull();
+  fireEvent.click(link);
+  expect(opened).toEqual([{ key: `employer-${O1}` }]);
+  fireEvent.click(link, { metaKey: true });
+  expect(opened.length).toBe(1);
+  window.removeEventListener(OPEN_PIPELINE_RECORD, on);
+  const amber = [...document.querySelectorAll('[data-top-visiting] *')].filter(n => n.style.color === 'rgb(242, 181, 68)');
+  expect(amber.map(n => n.textContent)).toEqual(['untouched']);
+  expect(row('quiet').querySelector('[data-tv-touches]').textContent).toBe('untouched');
+  expect(row('newco').querySelector('[data-tv-touches]').textContent).toBe('—no touches');
+});
+
+test('a company with no record: not a link; "Not in Prospector · Add ▸" opens Add target with the name filled in', () => {
+  mount();
+  expect(within(row('newco')).queryByRole('link')).toBeNull();
+  expect(row('newco').getAttribute('data-tv-record')).toBe('none');
+  expect(row('newco').querySelector('[data-tv-owner]').textContent).toBe('Not in Prospector · Add ▸');
+  expect(document.querySelector('[data-add-target]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Newco as a target' }));
+  expect(document.querySelector('[data-add-target]')).toBeTruthy();
+  expect(screen.getByLabelText('Company name').value).toBe('Newco');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(document.querySelector('[data-add-target]')).toBeNull();
+});
+
+test('a Viewer reads the same rows with no Add', () => {
+  mount({ canEdit: false });
+  expect(row('newco').querySelector('[data-tv-owner]').textContent).toBe('Not in Prospector');
+  expect(screen.queryByRole('button', { name: /Add/ })).toBeNull();
+  expect(within(row('hilton')).getByRole('link')).toBeTruthy();
+});
+
+test('the empty week: the section stays with one muted row and the last pull; no tiered company says so', () => {
+  const { unmount } = render(<TopVisiting businessId="b1" data={{ week_start: '2026-12-07', n: 0, rows: [], last_pull: '2026-12-12' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(screen.getByRole('heading', { name: 'Top visiting companies' })).toBeTruthy();
+  expect(document.querySelector('[data-tv-empty]').textContent).toBe('No visiting company yet this week. The list fills as page views arrive; last pull Dec 12.');
+  expect(document.querySelector('[data-top-visiting] .k2-mono').textContent).toBe('this week · ignores Period');
+  expect(document.querySelector('.tv-head')).toBeNull();
+  unmount();
+  render(<TopVisiting businessId="b1" data={{ week_start: '2026-12-07', n: 4, rows: [], last_pull: '2026-12-12' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(document.querySelector('[data-tv-empty]').textContent).toBe('None of the 4 visiting companies this week is tier A, B or C.');
+});
+
+test('loading and a failed read: the head alone, then the route\'s words', () => {
+  const { unmount } = render(<TopVisiting businessId="b1" data={undefined} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(document.querySelector('[data-top-visiting="loading"] .k2-mono').textContent).toBe('Loading…');
+  unmount();
+  render(<TopVisiting businessId="b1" data={{ error: 'web_visits is down' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(screen.getByText('web_visits is down')).toBeTruthy();
+  expect(document.querySelector('[data-tv-row]')).toBeNull();
+});
+
+test('phone: each row stacks - name and tier, the mono line, owner and touches', () => {
+  width = 390;
+  mount();
+  expect(document.querySelector('.tv-head')).toBeNull();
+  const card = row('hilton').querySelector('a.tv-card');
+  expect([...card.children].map(c => c.textContent)).toEqual(['HiltonA · Hot', '1,240 page views · active 5 of 8 weeks · identified people: 3', 'owner Cyrus·35 touches']);
+  expect([...row('newco').querySelector('div.tv-card').children].map(c => c.textContent)).toEqual(['NewcoB · Qualified', '7 page views · active 1 of 8 weeks · none identified', 'Not in Prospector · Add ▸·—no touches']);
+});

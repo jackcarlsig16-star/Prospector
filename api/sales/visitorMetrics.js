@@ -9,7 +9,7 @@ import { SETTINGS_KEY, mergeSettings, trackingStart, companyFigures, notCountedR
 //   start        the tracking start, computed from every stored weekly bucket (never a constant)
 //   last_added   the newest day a person was filed from the Apollo visitor list - the identified-people source
 //   qual         the stored qualification per company_key (R1 / R2): identified people, always-on, the gate reason
-const VISIT_COLS = 'id, company_key, domain, pulled_on, seen_to, first_visit, last_visit, visits_7d, weekly';
+export const VISIT_COLS = 'id, company_key, domain, pulled_on, seen_to, first_visit, last_visit, visits_7d, weekly';
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 
 export async function loadVisitorMetrics(supabase, businessId) {
@@ -38,14 +38,15 @@ export async function loadVisitorMetrics(supabase, businessId) {
 // figure. The start needs every stored bucket, so the answer is kept for an hour per workspace.
 const TTL_MS = 60 * 60e3;
 const cache = new Map();
-export async function visitorMetricsRoute(req, res) {
-  const businessId = req.params.businessId, supabase = getSupabase();
+export async function visitorMetricsBody(supabase, businessId) {
   const hit = cache.get(businessId);
-  if (hit && Date.now() - hit.at < TTL_MS) return res.status(200).json(hit.body);
-  try {
-    const m = await loadVisitorMetrics(supabase, businessId);
-    const body = { start: m.start, last_added: m.last_added, excluded: m.excluded, footnote: m.footnote(), glossary: GLOSSARY.filter(g => g.shown !== false).map(g => ({ term: g.term, means: g.means })) };
-    cache.set(businessId, { at: Date.now(), body });
-    res.status(200).json(body);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.body;
+  const m = await loadVisitorMetrics(supabase, businessId);
+  const body = { start: m.start, last_added: m.last_added, excluded: m.excluded, footnote: m.footnote(), glossary: GLOSSARY.filter(g => g.shown !== false).map(g => ({ term: g.term, means: g.means })) };
+  cache.set(businessId, { at: Date.now(), body });
+  return body;
+}
+export async function visitorMetricsRoute(req, res) {
+  try { res.status(200).json(await visitorMetricsBody(getSupabase(), req.params.businessId)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 }

@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { loadGauges, weekMeasures, writeWeekActuals, setDecision, undoEvent, weeklyReads } from './weeklyTargets.js';
+import { loadGauges, weekMeasures, writeWeekActuals, setDecision, undoEvent, weeklyReads, buildGauges, toDateReads } from './weeklyTargets.js';
 import { loadMondayReport, redGaugeItems, writerGapItem, meetingsByEngine } from './mondayReport.js';
 import { scorecardRow, scorecardSection, scorecardLines } from './teamEmails/scorecardBlock.js';
 import { buildMondayEmail } from './teamEmails/mondayEmail.js';
@@ -254,4 +254,35 @@ test('3b the writer\'s gap: the newest closed week with no row the writer wrote 
   assert.equal(await writerGapItem(db(), B, at('2026-12-14T14:59:00Z')), null, 'Monday 06:59 LA: the 06:30 slot is still running');
   assert.deepEqual(await writerGapItem(db(), B, at('2026-12-14T15:00:00Z')), { week_start: THIS, line: 'Monday writer did not run for the week of Dec 7' });
   assert.equal((await writerGapItem(db(), B, at('2026-12-14T07:59:00Z'))).week_start, LAST, 'Sunday 23:59 LA still reads the week before');
+});
+
+// home-top-visiting-v1 + G2 basis state (rulings Dec 12 9:45 AM, Part 1)
+test('G2 with its basis not settled is read by neither the bottleneck nor the red-weeks run; the settings row puts it back', () => {
+  const i = inputs(), stored = [actual(LAST, 'first_meetings', 2), actual(LAST, 'high_intent_lives', 100), actual(LAST, 'emails_delivered', 300)];
+  const week = (w, settings) => ({ week_start: w, gauges: buildGauges({ weekStart: w, target: target(w), measures: {}, toDate: toDateReads(i, w), stored, settings, closed: true }) });
+  const grey = [week(LAST, SCORECARD_DEFAULTS), week(PRIOR, SCORECARD_DEFAULTS)];
+  assert.deepEqual(grey[0].gauges.slice(0, 3).map(g => g.colour), ['green', 'none', 'green']);
+  assert.equal(bottleneckOf(grey[0].gauges), null);
+  assert.deepEqual(redRuns(grey, 2), []);
+  assert.equal(hasTargetSet(grey[0].gauges), true);
+  const typed = { ...SCORECARD_DEFAULTS, g2_basis: 'prospector' }, read = [week(LAST, typed), week(PRIOR, typed)];
+  assert.equal(bottleneckOf(read[0].gauges).line, 'G2 High-intent lives a week: 100 / 1,000 · 10 %');
+  assert.deepEqual(redRuns(read, 2).map(r => r.line), ['G2 red two weeks: name a fix']);
+});
+
+test('the route asks for Home\'s list and the email does not: top_visiting rides the report only on request, and its failure stays its own', async () => {
+  const sb = db({ sales_weekly_targets: [target(LAST)], web_visits: [], sales_people: [], sales_company_scores: [], sales_visit_qualifications: [] });
+  const plain = await withInputs(() => loadMondayReport(sb, B, { now: NOW }));
+  assert.equal('top_visiting' in plain.body, false);
+  const asked = await withInputs(() => loadMondayReport(sb, B, { now: NOW, topVisiting: true }));
+  assert.deepEqual(asked.body.top_visiting, { week_start: THIS, n: 0, rows: [], last_pull: null });
+  const was = weeklyReads.inputs;
+  const visit = (id, day, total) => ({ id, company_key: 'k1', company_name: 'Visitco', domain: null, pulled_on: day, visits_7d: 1, unique_visitors_7d: total, matched_type: null, matched_id: null });
+  weeklyReads.inputs = async () => ({ ...inputs(), rows: { ...inputs().rows, visits: [visit(1, '2026-12-04', 5), visit(2, '2026-12-08', 9)] }, qualItems: [{ key: 'k1', tier: 'A', reason: null, parts: { people: { count: 0 } } }] });
+  try {
+    const broken = await loadMondayReport({ ...sb, from: t => { if (t === 'web_visits') throw new Error('web_visits is down'); return sb.from(t); } }, 'b-broken', { now: NOW, topVisiting: true });
+    assert.equal(broken.status, 200);
+    assert.deepEqual(broken.body.top_visiting, { error: 'web_visits is down' });
+    assert.equal(broken.body.gauges.length, 6);
+  } finally { weeklyReads.inputs = was; }
 });

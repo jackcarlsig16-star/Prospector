@@ -12,6 +12,7 @@ import { EMAIL_SITE_TILE, emailSiteMetric } from './funnelModel';
 import { cardStyle, labelStyle, numStyle, ErrorNote, Chip, fmt } from './goalsUi';
 import ExplorerView from './ExplorerView';
 import HomeCards from './HomeCards';
+import TopVisiting from './TopVisiting';
 
 // dashboard-v3 Stage 2 - Dashboard › Home (specs/design/dashboard-v3/Dash.dc.html; the app's sidebar leaves the tiles
 // ~150 px, so the sparkline gets its own line under the delta instead of sitting beside it): the title line, PULSE (seven tiles
@@ -87,7 +88,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
     goalsApi.funnel(businessId, { windows: '30d', days: 30 }).then(f => { if (live) setEmailSite(emailSiteMetric(f)); }).catch(() => {});
     return () => { live = false; };
   }, [businessId]);
-  // The 2027 targets strip and the Monday panel are one read.
+  // The 2027 targets strip, the Monday panel and Top visiting companies are one read.
   const [monday, setMonday] = useState(null);
   const [mondayError, setMondayError] = useState('');
   const loadMonday = useCallback(() => goalsApi.mondayReport(businessId).then(d => { setMonday(d); setMondayError(''); }).catch(e => setMondayError(e.message)), [businessId]);
@@ -114,6 +115,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
       {pulse && (
         <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />
       )}
+      <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} onOpenMap={onOpenMap} />
       <Insights data={insights} error={insightsError} syncedAgo={synced} onOpenEmail={onOpenEmail} />
       <ExplorerView businessId={businessId} canEdit={canEdit} context="home" />
       <HomeCards businessId={businessId} owner={owner} lookup={lookup} onOpenMap={onOpenMap} onOpenActions={onOpenActions} />

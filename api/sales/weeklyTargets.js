@@ -12,11 +12,11 @@ import { replyAt } from './replyTime.js';
 import { AUTO_REPLY_CLASSES } from './weekStripRoutes.js';
 import { HEAT } from './heatScore.js';
 import { loadMembers } from './teamEmails/send.js';
-import { SETTINGS_KEY, mergeSettings, notCountedReason, pullPageViews } from '../../src/utils/visitorMetrics.js';
+import { SETTINGS_KEY, mergeSettings, notCountedReason, pageViewsInWeek } from '../../src/utils/visitorMetrics.js';
 import {
   TARGET_KEYS, MEASURES, ALL_MEASURES, MEASURE_WORD, MEASURE_DEFINITION, NOT_TYPED, NO_LIST, NO_TARGET, SCORECARD_SETTING_KEYS,
   readTargetsCsv, diffTargets, diffCounts, diffLine, exportTargetsCsv, scorecardSettings, gaugeColour, gaugePct, emailCapacity,
-  mondayOf, weekEnd, closedWeekStart, isClosedWeek, inWeek, addDays, readFortune500Csv, matchFortune500,
+  mondayOf, weekEnd, closedWeekStart, isClosedWeek, inWeek, addDays, readFortune500Csv, matchFortune500, basisUnmatched,
 } from '../../src/utils/weeklyTargets.js';
 
 // scorecard-2027-v1 Stage 1 - the ONE module behind the 2027 targets: the week's eight measures and the six gauges
@@ -32,6 +32,7 @@ import {
 // snapshot and Scout read that body and nothing else); the owner types the two measures Prospector cannot count; the
 // Fortune 500 list sets fortune_500 on employers and targets (domain, then the exact name).
 export const WEEKLY_PENDING_ERROR = 'Run supabase/migrations/20261214_scorecard_2027_v1_stage1.sql first (the weekly targets tables are not set up)';
+export const G2_BASIS_PENDING_ERROR = 'Run supabase/migrations/20261218_scorecard_g2_basis.sql first (the scorecard_g2_basis settings column is not set up)';
 export const WEEKLY_ACTUALS_JOB = 'weekly-actuals';
 export const WRITER_NEVER = ['linkedin_tasks'];
 export const TYPED_MEASURES = ['linkedin_tasks', 'fortune500_reached'];
@@ -47,6 +48,8 @@ const la = iso => (iso ? laDateString(new Date(iso)) : null);
 const day = v => String(v || '').slice(0, 10);
 const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const missing = e => /sales_weekly_(targets|actuals|events)|fortune_500|strategic|scorecard_|decision_/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '');
+// What a read answers when a migration has not run: the file to run, by the column the database names.
+export const pendingError = e => (missing(e) ? (/scorecard_g2_basis/.test(e.message) ? G2_BASIS_PENDING_ERROR : WEEKLY_PENDING_ERROR) : e.message);
 
 export async function loadWeekInputs(supabase, businessId) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
@@ -143,7 +146,7 @@ export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
   const visiting = [];
   for (const [key, list] of byKey) {
     if (notCountedReason(qual.get(key)?.reason || null, { company_key: key, domain: list.find(r => r.domain)?.domain || null }, visitorSettings)) continue;
-    if (!pullPageViews(list).some(p => here(p.row.pulled_on) && p.span !== 'week' && p.views > 0)) continue;
+    if (!pageViewsInWeek(list, here)) continue;
     visiting.push({ tier: qual.get(key)?.tier || null, employees: Number(qual.get(key)?.employees) || 0 });
   }
   const ab = visiting.filter(v => v.tier === 'A' || v.tier === 'B'), abc = visiting.filter(v => ['A', 'B', 'C'].includes(v.tier));
@@ -188,6 +191,8 @@ export function buildGauges({ weekStart, target = null, measures, toDate, stored
   const detail = m => (kept(m) ? (kept(m).source === 'read' ? kept(m).detail : null) : measures[m]?.detail) || {};
   const g = (key, label, value, targetKey, extra = {}) => {
     const t = target ? target[targetKey] ?? null : null;
+    // A target cut on a basis Prospector does not measure is printed and read against nothing: no share, no colour.
+    if (Number(t) > 0 && basisUnmatched(extra.measure, settings)) return { key, label, actual: value, target: Number(t), pct: null, colour: 'none', text: null, basis_unmatched: true, ...extra };
     return { key, label, actual: value, target: t == null ? null : Number(t), pct: gaugePct(value, t), colour: target ? gaugeColour(value, t, settings) : 'none', text: target ? null : NO_TARGET, ...extra };
   };
   const of = (m, extra = {}) => ({ measure: m, source: MEASURE_DEFINITION[m], from: from(m), detail: detail(m), ...extra });
@@ -487,7 +492,7 @@ export async function exportCsv(supabase, businessId) {
 }
 
 const send = (res, r) => res.status(r.status).json(r.body);
-const guard = fn => async (req, res) => { try { send(res, await fn(req)); } catch (e) { res.status(e.status || 500).json({ error: missing(e) ? WEEKLY_PENDING_ERROR : e.message }); } };
+const guard = fn => async (req, res) => { try { send(res, await fn(req)); } catch (e) { res.status(e.status || 500).json({ error: pendingError(e) }); } };
 const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
 const ownerOnly = (fn, refusal = 'The workspace owner imports the weekly targets') => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: refusal }));
 
@@ -505,5 +510,5 @@ export async function exportCsvRoute(req, res) {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="weekly_targets_${laDateString()}.csv"`);
     res.send(csv);
-  } catch (e) { res.status(500).json({ error: missing(e) ? WEEKLY_PENDING_ERROR : e.message }); }
+  } catch (e) { res.status(500).json({ error: pendingError(e) }); }
 }

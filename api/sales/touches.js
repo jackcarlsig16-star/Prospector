@@ -33,7 +33,7 @@ const PARTNER_KIND = { email: 'email', call: 'call', meeting: 'meeting', linkedi
 // A person marked contacted in the same request as a to-do is that to-do, not a second touch.
 const SAME_ACT_MS = 10e3;
 const CHUNK = 100;
-const keyOfRecord = r => (RECORD_TYPES.includes(r?.type) && r.id ? `${r.type}:${r.id}` : r?.name ? `name:${normName(r.name)}` : null);
+export const keyOfRecord = r => (RECORD_TYPES.includes(r?.type) && r.id ? `${r.type}:${r.id}` : r?.name ? `name:${normName(r.name)}` : null);
 const noon = date => `${String(date).slice(0, 10)}T20:00:00.000Z`;
 
 const all = (sb, b, table, cols, build = q => q, order = 'id') => selectAllPages(() => build(sb.from(table).select(cols).eq('business_id', b)).order(order));

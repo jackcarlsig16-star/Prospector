@@ -1,7 +1,7 @@
 import { KIT2 } from '../../../ui/tokens';
 import { SectionHead } from '../../../ui/kit2';
 import { ErrorNote } from './goalsUi';
-import { gaugeNumber, gaugeFigure, gaugeBase, colourWord, qualifiedLine, NO_TARGET } from '../../../utils/weeklyTargets';
+import { gaugeNumber, gaugeFigure, gaugeBase, colourWord, qualifiedLine, basisLine, NO_TARGET, BASIS_FOOTNOTE } from '../../../utils/weeklyTargets';
 
 // scorecard-2027-v1 Stage 2 (S3a) - Home › Overview's "2027 targets" strip: the kit's KPI strip (an outlined box, a
 // hairline between cells, a gauge track in the gauge's colour), six gauges for this week to date with the closed week
@@ -34,8 +34,9 @@ if (typeof document !== 'undefined' && !document.getElementById('targets-strip-c
   document.head.appendChild(el);
 }
 const weekWord = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-// What stands beside the big number: "/ target · n % · word", or that no target is set.
-export const againstTarget = g => (g.target == null ? (g.actual == null ? null : NO_TARGET) : [`/ ${gaugeNumber(g.target)}`, g.pct == null ? null : `${g.pct} %`, colourWord(g)].filter(Boolean).join(' · '));
+// What stands beside the big number: "/ target · n % · word", that no target is set, or - for a target cut on a basis
+// Prospector does not measure - the target and that it is not read against.
+export const againstTarget = g => (g.basis_unmatched ? basisLine(g) : g.target == null ? (g.actual == null ? null : NO_TARGET) : [`/ ${gaugeNumber(g.target)}`, g.pct == null ? null : `${g.pct} %`, colourWord(g)].filter(Boolean).join(' · '));
 const share = (n, of) => Math.max(0, Math.min(100, (Number(n) / Number(of)) * 100));
 export const capacityLine = (g, s) => `${gaugeNumber(g.actual)} of ${gaugeNumber(g.cap)} · week's capacity (${gaugeNumber(g.cap / (s.people_sending * 5))} a day × ${gaugeNumber(s.people_sending)} senders × 5)`;
 // The track under a tile: null = the dotted rule (no target, or nothing to count); a target = the fill in the gauge's
@@ -62,7 +63,7 @@ function Cell({ g, last, settings }) {
       <div className={words ? 'tg-n tg-n--words' : 'tg-n'} style={words && g.text && g.text !== NO_TARGET ? { color: KIT2.gap } : undefined} data-gauge-actual>{words ? (g.text && g.text !== NO_TARGET ? g.text : '—') : gaugeNumber(g.actual)}</div>
       <div className="tg-l">{g.label}</div>
       {capacity && <div className="tg-s" data-gauge-capacity>{track.label}</div>}
-      {against && <div className="tg-s" style={g.target == null ? undefined : { color: GAUGE_INK[g.colour] }} data-gauge-target>{against}</div>}
+      {against && <div className="tg-s" style={g.target == null ? undefined : { color: GAUGE_INK[g.colour] }} data-gauge-target data-basis={g.basis_unmatched ? 'unmatched' : undefined}>{against}</div>}
       {base && <div className="tg-s" data-gauge-base>{base}</div>}
       {under && <div className="tg-s" data-gauge-under>{under}</div>}
       {last && <div className="tg-d" style={{ color: last.target == null ? KIT2.muted : GAUGE_INK[last.colour] }} data-gauge-last>last week {gaugeFigure(last)}{colourWord(last) ? ` · ${colourWord(last)}` : ''}</div>}
@@ -88,6 +89,7 @@ export default function TargetsStrip({ monday, error }) {
           </div>
           <p className="tg-foot" data-targets-also>Also this week: {also.map(m => `${m.label} ${m.value == null ? m.text || '—' : gaugeNumber(m.value)}`).join(' · ')}</p>
           {!t && !data.last?.target && <p className="tg-foot" data-targets-empty>No target row for this week or the last. The weekly targets come in on Settings › Plan.</p>}
+          {data.gauges.some(g => g.basis_unmatched) && <p className="tg-foot" data-targets-basis>{BASIS_FOOTNOTE}</p>}
           <p className="tg-foot" data-targets-rule>Green from {s.green_pct} % of the week's target · amber from {s.amber_pct} % · red under it. Last week is the closed week of {weekWord(data.last.week_start)} as written.</p>
         </>
       )}

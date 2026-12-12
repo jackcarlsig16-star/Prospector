@@ -2,9 +2,10 @@ import { hasRole } from '../lib/requireAuth.js';
 import { getSupabase } from './goalsShared.js';
 import { loadMembers } from './teamEmails/send.js';
 import { writeSettings, undoSettingsEvent, SETTINGS_TABLE } from './settingsEvents.js';
-import { SCORECARD_ROWS, SCORECARD_DEFAULTS, scorecardValueError } from '../../src/utils/weeklyTargets.js';
+import { SCORECARD_ROWS, SCORECARD_DEFAULTS, scorecardValueError, scorecardPairError, scorecardSettings } from '../../src/utils/weeklyTargets.js';
+import { pendingError } from './weeklyTargets.js';
 
-// scorecard-2027-v1 Stage 3c - the ten scorecard_* settings rows behind Settings › Plan. Nothing is seeded: a row not
+// scorecard-2027-v1 Stage 3c - the scorecard_* settings rows behind Settings › Plan (ten, and the G2 basis). Nothing is seeded: a row not
 // typed is NULL and every reader takes the code default (scorecardSettings).
 //   GET  goals/scorecard-settings                   (Viewer) each row's stored value, its default, its last change
 //   PUT  goals/scorecard-settings { key, value }    (Owner)  one row; null = back to the default; the range is the column's CHECK
@@ -13,7 +14,7 @@ const column = key => `scorecard_${key}`;
 const COLUMNS = SCORECARD_ROWS.map(r => column(r.key));
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const reply = (status, body) => ({ status, body });
-const stored = (row, v) => (v == null ? null : row.date ? String(v).slice(0, 10) : Number(v));
+const stored = (row, v) => (v == null ? null : row.date ? String(v).slice(0, 10) : row.options ? String(v) : Number(v));
 
 export async function loadScorecardSettings(supabase, businessId) {
   const [settings, events, members] = await Promise.all([
@@ -33,13 +34,17 @@ export async function saveScorecardSetting(supabase, { businessId, userId, body 
   if (!row || Object.keys(body).some(k => k !== 'key' && k !== 'value')) return reply(400, { error: 'Send one key and its value' });
   const wrong = scorecardValueError(row, value);
   if (wrong) return reply(400, { error: `${row.name}: ${wrong}` });
+  if (row.key === 'green_pct' || row.key === 'amber_pct') {
+    const pair = scorecardPairError(row, value, scorecardSettings(must(await supabase.from(SETTINGS_TABLE).select('scorecard_green_pct, scorecard_amber_pct').eq('business_id', businessId).maybeSingle())));
+    if (pair) return reply(400, { error: `${row.name}: ${pair}` });
+  }
   const { events } = await writeSettings(supabase, { businessId, userId, set: { [column(row.key)]: value } });
   return reply(200, { saved: { key: row.key, value }, event_id: events[0]?.id || null });
 }
 
 export const undoScorecardSetting = (supabase, { businessId, userId, eventId }) => undoSettingsEvent(supabase, { businessId, userId, eventId, keys: COLUMNS });
 
-const guard = fn => async (req, res) => { try { const r = await fn(req); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ error: e.message }); } };
+const guard = fn => async (req, res) => { try { const r = await fn(req); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ error: pendingError(e) }); } };
 const ownerOnly = fn => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: 'The workspace owner sets these' }));
 export const scorecardSettingsRoute = guard(req => loadScorecardSettings(getSupabase(), req.params.businessId));
 export const saveScorecardSettingRoute = guard(ownerOnly(req => saveScorecardSetting(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} })));

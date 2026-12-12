@@ -91,7 +91,7 @@ test('the daily row, the Friday section and the snapshot lines read the gauges b
   const body = (await withInputs(inputs(), () => loadGauges(sb, B, { now: NOW }))).body;
   const row = scorecardRow(body);
   assert.equal(row.gauges, 6);
-  assert.equal(row.text, '2027 TARGETS · WEEK OF DEC 7 TO DATE\nFirst meetings 0 / 2 · 0 % (miss) · High-intent lives 0 / 1,000 · 0 % (miss) · Emails delivered 3 / 4 · 75 % (gap) · Fortune 500 reached No list yet · Strategic partners 0 / 0 (not started) · Covered lives 1,200 / 2,000 · 60 % (gap)');
+  assert.equal(row.text, '2027 TARGETS · WEEK OF DEC 7 TO DATE\nFirst meetings 0 / 2 · 0 % (miss) · High-intent lives 0 · target 1,000 · basis differs — not read against · Emails delivered 3 / 4 · 75 % (gap) · Fortune 500 reached No list yet · Strategic partners 0 / 0 (not started) · Covered lives 1,200 / 2,000 · 60 % (gap)');
   assert.match(row.html, /Emails delivered<\/span> 3 \/ 4 · 75 % <span style="color:#F2B544">\(gap\)<\/span>/);
   assert.doesNotMatch(row.html, /<img|<script|<style/);
   const section = scorecardSection(body);
@@ -252,11 +252,11 @@ test('Scout: "are we on pace", "how are we doing this week" and "what\'s red" re
     assert.equal(calls, 1);
     assert.equal(all.read, 'goals/weekly-targets/gauges · week of 2026-12-07 · 6 of 6 gauges');
     assert.deepEqual(all.items.map(i => i.id), ['targets:week', 'targets:G1', 'targets:G2', 'targets:G3', 'targets:G4', 'targets:G5', 'targets:G6', 'targets:also']);
-    assert.equal(all.items[0].text, '2027 targets · week of 2026-12-07, to date 2026-12-10 · targets row W1 (Warm-up) · 0 green · 2 amber · 2 red · 1 not started · 1 with no colour · green from 90 % of target, amber from 50 %');
+    assert.equal(all.items[0].text, '2027 targets · week of 2026-12-07, to date 2026-12-10 · targets row W1 (Warm-up) · 0 green · 2 amber · 1 red · 1 not started · 2 with no colour · green from 90 % of target, amber from 50 %');
     assert.match(all.items[3].text, /^Emails delivered this week: 3 \/ 4 · 75 % \(gap\) · of 300 cap · 0 bounced · 0 spam · last week \(2026-11-30\): 2 \/ 4 · 50 % \(gap\) · Apollo emails delivered in the week/);
     assert.match(all.items[7].text, /LinkedIn tasks Not typed/);
     const red = await intent.run(null, { businessId: B, ask: ask("what's red"), now: NOW });
-    assert.deepEqual(red.items.map(i => i.id), ['targets:week', 'targets:G1', 'targets:G2']);
+    assert.deepEqual(red.items.map(i => i.id), ['targets:week', 'targets:G1'], 'G2 has no colour until its basis is typed');
     assert.ok(all.items.every(i => i.entity === 'targets' && !/@/.test(i.text)));
     salesReads.loadGauges = async () => ({ status: 500, body: { error: 'x' } });
     assert.deepEqual(await intent.run(null, { businessId: B, ask: ask('are we on pace'), now: NOW }), { read: 'goals/weekly-targets/gauges (500)', items: [] });

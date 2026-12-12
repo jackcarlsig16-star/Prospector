@@ -168,17 +168,26 @@ export function exportTargetsCsv(targetRows, actualRows) {
 // The gauge rule (S2): green at or above the green share of target, amber from the amber share, red under it; grey
 // before the measure's first non-zero target; no target row = no colour at all. The shares are the workspace's
 // settings rows, the defaults the plan's.
-export const SCORECARD_DEFAULTS = { green_pct: 90, amber_pct: 50, red_weeks: 2, email_cap: 30, email_cap_after: 60, email_cap_after_date: null, people_sending: 2, engine_target_visitors: 3, engine_target_outbound: 1.5, engine_target_partners: 1.5 };
+export const SCORECARD_DEFAULTS = { green_pct: 90, amber_pct: 50, red_weeks: 2, email_cap: 30, email_cap_after: 60, email_cap_after_date: null, people_sending: 2, engine_target_visitors: 3, engine_target_outbound: 1.5, engine_target_partners: 1.5, g2_basis: null };
+// The two bases the High-intent lives target can be read on (rulings Dec 12 9:45 AM): Prospector's own tiers A and B,
+// or the file's own cut. NULL = neither is settled.
+export const G2_BASES = [['prospector', 'Prospector’s tiers A and B'], ['file', 'The file’s own cut']];
 export const SCORECARD_SETTING_KEYS = Object.keys(SCORECARD_DEFAULTS).map(k => `scorecard_${k}`);
 export function scorecardSettings(row) {
   const out = {};
-  for (const k of Object.keys(SCORECARD_DEFAULTS)) { const v = row?.[`scorecard_${k}`]; out[k] = v == null ? SCORECARD_DEFAULTS[k] : k === 'email_cap_after_date' ? String(v).slice(0, 10) : Number(v); }
+  for (const k of Object.keys(SCORECARD_DEFAULTS)) { const v = row?.[`scorecard_${k}`]; out[k] = v == null ? SCORECARD_DEFAULTS[k] : k === 'email_cap_after_date' ? String(v).slice(0, 10) : k === 'g2_basis' ? (G2_BASES.some(b => b[0] === v) ? v : null) : Number(v); }
   return out;
 }
-// Stage 3c - the ten rows as Settings › Plan shows them. min / max / int are the columns' own CHECKs (migration
+// A measure whose target was cut on a basis Prospector cannot reproduce carries a flag: its gauge prints the actual and
+// the target, takes no colour and is read by neither the bottleneck nor the red-weeks run. The settings row lifts it.
+export const MEASURE_FLAGS = { high_intent_lives: 'basis_unmatched' };
+export const basisUnmatched = (measure, settings = SCORECARD_DEFAULTS) => MEASURE_FLAGS[measure] === 'basis_unmatched' && settings.g2_basis == null;
+export const BASIS_DIFFERS = 'basis differs — not read against';
+export const BASIS_FOOTNOTE = 'High-intent lives is not read against its target: the file’s figure was cut on a different basis than Prospector’s tier A and B page views. The owner sets the basis on Settings › Plan.';
+// Stage 3c - the rows as Settings › Plan shows them. min / max / int are the columns' own CHECKs (migration
 // 20261214); the date has none. An empty value = NULL = the default above.
 const ENGINE_SAYS = 'a week, from the plan’s meeting ramp';
-export const SCORECARD_ROW_GROUPS = ['Thresholds', 'Email capacity', 'Meetings by engine'];
+export const SCORECARD_ROW_GROUPS = ['Thresholds', 'Email capacity', 'Meetings by engine', 'High-intent lives'];
 export const SCORECARD_ROWS = [
   { key: 'green_pct', group: 'Thresholds', name: 'Green from', says: 'A gauge is green at or above this share of the week’s target.', unit: '%', min: 1, max: 100 },
   { key: 'amber_pct', group: 'Thresholds', name: 'Amber from', says: 'Amber from this share up to green; red under it.', unit: '%', min: 0, max: 99 },
@@ -190,15 +199,25 @@ export const SCORECARD_ROWS = [
   { key: 'engine_target_visitors', group: 'Meetings by engine', name: 'Visitors', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
   { key: 'engine_target_outbound', group: 'Meetings by engine', name: 'Outbound', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
   { key: 'engine_target_partners', group: 'Meetings by engine', name: 'Partners', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
+  { key: 'g2_basis', group: 'High-intent lives', name: 'Target basis', says: 'What the High-intent lives target is read against. Not set: the gauge prints grey and is read against nothing.', unit: '', options: G2_BASES },
 ];
 const realDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
 // What is wrong with a typed value for a row, as the alert's words; null = it may be saved. value null = the default.
 export function scorecardValueError(row, value) {
   if (value == null) return null;
+  if (row.options) return row.options.some(o => o[0] === value) ? null : 'Pick one of the list';
   if (row.date) return typeof value === 'string' && realDay(value) ? null : 'Type a date';
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'Type a number';
   if (row.int && !Number.isInteger(value)) return `A whole number, ${row.min} to ${row.max}`;
   return value < row.min || value > row.max ? `${row.min} to ${row.max}` : null;
+}
+// Amber from at or above green leaves no amber at all, so the pair is refused on whichever row is typed. current = the
+// values in force (scorecardSettings' shape); a cleared value counts as its default.
+export const AMBER_UNDER_GREEN = 'amber must be under green';
+export function scorecardPairError(row, value, current = SCORECARD_DEFAULTS) {
+  if (row.key !== 'green_pct' && row.key !== 'amber_pct') return null;
+  const next = { green_pct: current.green_pct, amber_pct: current.amber_pct, [row.key]: value ?? SCORECARD_DEFAULTS[row.key] };
+  return next.amber_pct >= next.green_pct ? AMBER_UNDER_GREEN : null;
 }
 export const COLOUR_WORD = { green: 'on target', amber: 'gap', red: 'miss', grey: 'not started', none: NO_TARGET };
 export function gaugeColour(actual, target, settings = SCORECARD_DEFAULTS) {
@@ -221,9 +240,11 @@ const shown = v => (v == null ? '—' : (Math.round(Number(v) * 10) / 10).toLoca
 export const gaugeNumber = shown;
 export const FROM_WORD = { typed: 'typed', imported: 'from the imported file' };
 export const GAUGE_SHORT = { G1: 'First meetings', G2: 'High-intent lives', G3: 'Emails delivered', G4: 'Fortune 500 reached', G5: 'Strategic partners', G6: 'Covered lives' };
+export const basisLine = g => `target ${shown(g.target)} · ${BASIS_DIFFERS}`;
 export function gaugeFigure(g) {
   if (g.actual == null && g.text && g.text !== NO_TARGET) return g.text;
   if (g.target == null) return `${shown(g.actual)} · ${NO_TARGET}`;
+  if (g.basis_unmatched) return `${shown(g.actual)} · ${basisLine(g)}`;
   return `${shown(g.actual)} / ${shown(g.target)}${g.pct == null ? '' : ` · ${g.pct} %`}`;
 }
 // capSaid: the Emails tile already printed the week's capacity on its own line, so the cap is not said again.

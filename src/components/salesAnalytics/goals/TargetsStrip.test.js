@@ -135,3 +135,30 @@ test('3b no target or no source elsewhere: the dotted rule, no track', () => {
   expect(document.querySelector('[data-gauge-capacity]')).toBeNull();
   expect(trackOf({ key: 'G3', actual: null, cap: 300, target: null }, SETTINGS)).toBeNull();
 });
+
+// home-top-visiting-v1 + G2 basis state (rulings Dec 12 9:45 AM, Part 1)
+test('G2 with its basis not settled: the actual, the target said as not read against, the dotted rule, no colour, one footnote line', () => {
+  const g2 = { ...GAUGES[1], pct: null, colour: 'none', basis_unmatched: true };
+  const gauges = GAUGES.map(g => (g.key === 'G2' ? g2 : g));
+  render(<TargetsStrip monday={monday({ gauges }, { gauges })} />);
+  expect(part('G2', 'actual')).toBe('235,574');
+  expect(part('G2', 'target')).toBe('target 143,220 · basis differs — not read against');
+  expect(cell('G2').querySelector('[data-gauge-target]').getAttribute('data-basis')).toBe('unmatched');
+  expect(cell('G2').querySelector('[data-gauge-target]').style.color).toBe('rgb(168, 178, 192)');
+  expect(cell('G2').getAttribute('data-colour')).toBe('none');
+  expect(cell('G2').querySelector('[data-gauge-rule]')).toBeTruthy();
+  expect(cell('G2').querySelector('[data-gauge-track]')).toBeNull();
+  expect(trackOf(g2, SETTINGS)).toBeNull();
+  expect(againstTarget(g2)).toBe('target 143,220 · basis differs — not read against');
+  expect(part('G2', 'last')).toBe('last week 235,574 · target 143,220 · basis differs — not read against');
+  expect(cell('G2').querySelector('[data-gauge-last]').style.color).toBe('rgb(168, 178, 192)');
+  expect(document.querySelectorAll('[data-targets-basis]').length).toBe(1);
+  expect(document.querySelector('[data-targets-basis]').textContent).toMatch(/^High-intent lives is not read against its target/);
+  expect(cell('G1').getAttribute('data-colour')).toBe('red');
+});
+
+test('G2 with its basis typed: no footnote line, the colour is back', () => {
+  render(<TargetsStrip monday={monday()} />);
+  expect(document.querySelector('[data-targets-basis]')).toBeNull();
+  expect(part('G2', 'target')).toBe('/ 143,220 · 164 % · on target');
+});

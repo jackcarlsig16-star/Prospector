@@ -10,6 +10,7 @@ jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./TargetsStrip', () => ({ __esModule: true, default: ({ monday, error }) => <section aria-label="2027 targets" data-targets-strip={monday ? monday.this_week.week_start : error || 'loading'} /> }));
 jest.mock('./MondayPanel', () => ({ __esModule: true, default: ({ businessId, monday, error, reload }) => <section aria-label="This week vs target" data-monday-panel={monday ? monday.week_start : error || 'loading'} data-business={businessId} onClick={reload} /> }));
+jest.mock('./TopVisiting', () => ({ __esModule: true, default: ({ data, canEdit }) => <section aria-label="Top visiting companies" data-top-visiting={data ? data.week_start : 'loading'} data-can-edit={String(!!canEdit)} /> }));
 jest.mock('./ExplorerView', () => ({ __esModule: true, default: ({ canEdit, context }) => <section aria-label="Explorer" data-explorer={context} data-can-edit={String(!!canEdit)} /> }));
 // The small cards have their own suite (HomeCards.test.js); here a stand-in reports what Home hands them.
 jest.mock('./HomeCards', () => ({ __esModule: true, default: ({ owner }) => <section aria-label="Small cards" data-home-cards-owner={owner || 'team'} /> }));
@@ -43,7 +44,7 @@ const INS = {
 };
 beforeEach(() => {
   goalsApi.planPulse.mockResolvedValue(null);
-  goalsApi.mondayReport.mockReset().mockResolvedValue({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' } });
+  goalsApi.mondayReport.mockReset().mockResolvedValue({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' }, top_visiting: { week_start: '2026-12-07', n: 0, rows: [], last_pull: null } });
   goalsApi.pulse.mockResolvedValue(PULSE);
   goalsApi.funnel.mockResolvedValue({ ready: false });
   fetchInsights.mockResolvedValue(INS);
@@ -181,4 +182,18 @@ test('3b one heavy read: the strip and the panel share GET goals/weekly-targets/
   await waitFor(() => expect(document.querySelector('[data-targets-strip="boom"]')).toBeTruthy());
   expect(document.querySelector('[data-monday-panel="boom"]')).toBeTruthy();
   expect(goalsApi.mondayReport).toHaveBeenCalledTimes(3);
+});
+
+// home-top-visiting-v1 H27: after Pulse, before Insights, fed by the Monday read whatever the period.
+test('Top visiting companies sits after Pulse and before Insights and is handed the Monday read', async () => {
+  render(<HomeView businessId="b1" period="90_days" owner={null} canEdit lookup={() => ({ first: 'Jack', color: '#6F8CF0' })} />);
+  await waitFor(() => expect(document.querySelector('[data-top-visiting="2026-12-07"]')).toBeTruthy());
+  await waitFor(() => expect(document.querySelector('[data-insights]')).toBeTruthy());
+  const top = document.querySelector('[data-top-visiting]'), after = n => !!(top.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(after(document.querySelector('[data-insights]'))).toBe(true);
+  expect(after(document.querySelector('[data-targets-strip]'))).toBe(false);
+  expect(after(document.querySelector('[data-pulse]'))).toBe(false);
+  expect(after(document.querySelector('[data-monday-panel]'))).toBe(false);
+  expect(top.getAttribute('data-can-edit')).toBe('true');
+  expect(goalsApi.mondayReport).toHaveBeenCalledTimes(1);
 });

@@ -19,10 +19,10 @@ const mount = async (rows, props = { isOwner: true }) => {
   return read;
 };
 
-test('ten rows in three groups under their names; nothing typed shows the defaults, "never changed" and no Save', async () => {
+test('the rows in their groups under their names; nothing typed shows the defaults, "never changed" and no Save', async () => {
   await mount(NOTHING);
-  expect([...document.querySelectorAll('[data-scorecard-group]')].map(g => `${g.getAttribute('data-scorecard-group')} ${g.querySelectorAll('[data-row]').length}`)).toEqual(['Thresholds 3', 'Email capacity 4', 'Meetings by engine 3']);
-  expect(SCORECARD_ROWS.map(r => input(r.key).value)).toEqual(['90', '50', '2', '30', '60', '', '2', '3', '1.5', '1.5']);
+  expect([...document.querySelectorAll('[data-scorecard-group]')].map(g => `${g.getAttribute('data-scorecard-group')} ${g.querySelectorAll('[data-row]').length}`)).toEqual(['Thresholds 3', 'Email capacity 4', 'Meetings by engine 3', 'High-intent lives 1']);
+  expect(SCORECARD_ROWS.filter(r => !r.options).map(r => input(r.key).value)).toEqual(['90', '50', '2', '30', '60', '', '2', '3', '1.5', '1.5']);
   expect(screen.getByLabelText('Visitors')).toBe(input('engine_target_visitors'));
   for (const k of ['visitors', 'outbound', 'partners']) expect(within(row(`engine_target_${k}`)).getByText('a week, from the plan’s meeting ramp')).toBeTruthy();
   expect(row('green_pct').querySelector('[data-row-changed]').textContent).toBe('default · never changed');
@@ -96,4 +96,35 @@ test('a member reads: values with units, no inputs, no Save', async () => {
   expect(row('engine_target_visitors').querySelector('[data-row-value]').textContent).toBe('3 a week');
   expect(row('email_cap_after_date').querySelector('[data-row-value]').textContent).toBe('Jan 18, 2027');
   expect(screen.getByText('The workspace owner sets these.')).toBeTruthy();
+});
+
+// home-top-visiting-v1 + G2 basis state (rulings Dec 12 9:45 AM)
+test('amber must be under green: the row says so, Save is off and nothing is sent; one under is saved', async () => {
+  await mount(NOTHING);
+  const save = jest.spyOn(goalsApi, 'saveScorecardSetting').mockResolvedValue({ saved: {}, event_id: null });
+  fireEvent.change(input('amber_pct'), { target: { value: '90' } });
+  expect(within(row('amber_pct')).getByRole('alert').textContent).toBe('amber must be under green');
+  expect(within(row('amber_pct')).getByRole('button', { name: 'Save' }).disabled).toBe(true);
+  fireEvent.keyDown(input('amber_pct'), { key: 'Enter' });
+  fireEvent.change(input('green_pct'), { target: { value: '50' } });
+  expect(within(row('green_pct')).getByRole('alert').textContent).toBe('amber must be under green');
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.change(input('amber_pct'), { target: { value: '89' } });
+  expect(within(row('amber_pct')).queryByRole('alert')).toBeNull();
+  fireEvent.click(within(row('amber_pct')).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('b1', { key: 'amber_pct', value: 89 }));
+});
+
+test('the G2 basis row: "Not set" until one of the two is picked; the pick is saved as its word', async () => {
+  await mount(NOTHING);
+  const save = jest.spyOn(goalsApi, 'saveScorecardSetting').mockResolvedValue({ saved: {}, event_id: null });
+  const pick = row('g2_basis').querySelector('select');
+  expect([...pick.options].map(o => o.textContent)).toEqual(['Not set', 'Prospector’s tiers A and B', 'The file’s own cut']);
+  expect(pick.value).toBe('');
+  expect(row('g2_basis').querySelector('[data-row-changed]').textContent).toBe('not set · never changed');
+  expect(within(row('g2_basis')).queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.change(pick, { target: { value: 'prospector' } });
+  fireEvent.click(within(row('g2_basis')).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('b1', { key: 'g2_basis', value: 'prospector' }));
+  await waitFor(() => expect(document.querySelector('[data-ui-toast] span').textContent).toBe('High-intent lives · Target basis: not set → Prospector’s tiers A and B.'));
 });

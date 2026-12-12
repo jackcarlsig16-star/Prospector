@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { loadScorecardSettings, saveScorecardSetting, undoScorecardSetting } from './scorecardSettings.js';
-import { SCORECARD_ROWS, SCORECARD_DEFAULTS, SCORECARD_SETTING_KEYS, SCORECARD_ROW_GROUPS, scorecardValueError, scorecardSettings } from '../../src/utils/weeklyTargets.js';
+import { SCORECARD_ROWS, SCORECARD_DEFAULTS, SCORECARD_SETTING_KEYS, SCORECARD_ROW_GROUPS, scorecardValueError, scorecardPairError, scorecardSettings, AMBER_UNDER_GREEN } from '../../src/utils/weeklyTargets.js';
 
 const B = 'b1', JACK = 'u1';
 const db = (settings = { business_id: B }) => fakeSupabase({
@@ -16,14 +16,15 @@ const db = (settings = { business_id: B }) => fakeSupabase({
 const all = async (s, t) => (await s.from(t).select('*')).data;
 const row = key => SCORECARD_ROWS.find(r => r.key === key);
 
-test('the ten rows are the ten settings columns, in three groups, engine rows saying where the number comes from', () => {
+test('the rows are the settings columns (ten and the G2 basis), in their groups, engine rows saying where the number comes from', () => {
+  assert.equal(SCORECARD_ROWS.length, 11);
   assert.deepEqual(SCORECARD_ROWS.map(r => `scorecard_${r.key}`).sort(), [...SCORECARD_SETTING_KEYS].sort());
   assert.deepEqual([...new Set(SCORECARD_ROWS.map(r => r.group))], SCORECARD_ROW_GROUPS);
   assert.deepEqual(SCORECARD_ROWS.filter(r => r.group === 'Meetings by engine').map(r => r.says), Array(3).fill('a week, from the plan’s meeting ramp'));
 });
 
 test('the range is the column CHECK: bounds pass, one past is refused, whole-number columns refuse a fraction', () => {
-  for (const r of SCORECARD_ROWS.filter(x => !x.date)) {
+  for (const r of SCORECARD_ROWS.filter(x => !x.date && !x.options)) {
     assert.equal(scorecardValueError(r, r.min), null, r.key);
     assert.equal(scorecardValueError(r, r.max), null, r.key);
     assert.ok(scorecardValueError(r, r.max + 1), r.key);
@@ -108,4 +109,36 @@ test('undo: refused when the value moved since, and for a settings change that i
   assert.equal((await all(s, 'sales_settings'))[0].scorecard_people_sending, 4);
   await s.from('sales_settings_events').insert({ id: 'other', business_id: B, table_name: 'sales_settings', kind: 'set', key: 'plan_tolerance_pct', old_value: null, new_value: 10 }).select('id');
   assert.equal((await undoScorecardSetting(s, { businessId: B, userId: JACK, eventId: 'other' })).status, 404);
+});
+
+// home-top-visiting-v1 + G2 basis state (rulings Dec 12 9:45 AM)
+test('amber must be under green: refused on whichever row is typed, against the value in force; a cleared row counts as its default', async () => {
+  assert.equal(scorecardPairError(row('amber_pct'), 90, SCORECARD_DEFAULTS), AMBER_UNDER_GREEN);
+  assert.equal(scorecardPairError(row('amber_pct'), 89, SCORECARD_DEFAULTS), null);
+  assert.equal(scorecardPairError(row('green_pct'), 50, SCORECARD_DEFAULTS), AMBER_UNDER_GREEN);
+  assert.equal(scorecardPairError(row('green_pct'), 51, SCORECARD_DEFAULTS), null);
+  assert.equal(scorecardPairError(row('green_pct'), null, { ...SCORECARD_DEFAULTS, amber_pct: 95 }), AMBER_UNDER_GREEN, 'clearing green back to 90 under an amber of 95');
+  assert.equal(scorecardPairError(row('red_weeks'), 99, SCORECARD_DEFAULTS), null, 'only the pair');
+  const s = db({ business_id: B, scorecard_green_pct: 80 });
+  const save = body => saveScorecardSetting(s, { businessId: B, userId: JACK, body });
+  assert.deepEqual([(await save({ key: 'amber_pct', value: 80 })).status, (await save({ key: 'amber_pct', value: 80 })).body], [400, { error: 'Amber from: amber must be under green' }]);
+  assert.deepEqual((await save({ key: 'green_pct', value: 50 })).body, { error: 'Green from: amber must be under green' });
+  assert.equal((await all(s, 'sales_settings_events')).length, 0);
+  assert.equal((await save({ key: 'amber_pct', value: 79 })).status, 200);
+  assert.equal((await save({ key: 'green_pct', value: 79 })).status, 400, 'the stored amber is read back');
+});
+
+test('the G2 basis row: one of two words or not set; saved as text with an event and an Undo', async () => {
+  const basis = row('g2_basis');
+  assert.deepEqual([scorecardValueError(basis, 'prospector'), scorecardValueError(basis, 'file'), scorecardValueError(basis, null)], [null, null, null]);
+  assert.ok(scorecardValueError(basis, 'apollo'));
+  assert.equal(scorecardSettings({ scorecard_g2_basis: 'apollo' }).g2_basis, null);
+  const s = db();
+  assert.equal((await saveScorecardSetting(s, { businessId: B, userId: JACK, body: { key: 'g2_basis', value: 'apollo' } })).status, 400);
+  const r = await saveScorecardSetting(s, { businessId: B, userId: JACK, body: { key: 'g2_basis', value: 'prospector' } });
+  assert.deepEqual(r.body.saved, { key: 'g2_basis', value: 'prospector' });
+  assert.equal(scorecardSettings((await all(s, 'sales_settings'))[0]).g2_basis, 'prospector');
+  assert.equal((await loadScorecardSettings(s, B)).body.rows.find(x => x.key === 'g2_basis').value, 'prospector');
+  assert.equal((await undoScorecardSetting(s, { businessId: B, userId: JACK, eventId: r.body.event_id })).status, 200);
+  assert.equal(scorecardSettings((await all(s, 'sales_settings'))[0]).g2_basis, null);
 });

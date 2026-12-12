@@ -12,7 +12,7 @@ import { mergeSettings, PAGE_VIEWS_TOTAL_COL } from '../../src/utils/visitorMetr
 import {
   CSV_HEADER, TARGET_KEYS, MEASURES, readTargetsCsv, diffTargets, diffCounts, exportTargetsCsv, toCsv, gaugeColour, scorecardSettings, emailCapacity,
   closedWeekStart, isClosedWeek, mondayOf, SCORECARD_DEFAULTS,
-} from '../../src/utils/weeklyTargets.js';
+ gaugeFigure } from '../../src/utils/weeklyTargets.js';
 
 const B = 'b1', U = 'u1', WEEK = '2026-11-30';
 const NOW = Date.parse('2026-12-10T20:00:00Z');
@@ -225,7 +225,17 @@ test('the gauges: this week against this week\'s target row, the colour rule, th
   const target = { first_meetings: 2, high_intent_lives: 2000, emails_delivered: 400, fortune500_reached: 25, fortune500_to_date: 78, strategic_partners_to_date: 0, lives_to_date: 200000 };
   const g = Object.fromEntries(buildGauges({ weekStart: WEEK, target, measures, toDate, settings: inputs.settings }).map(x => [x.key, x]));
   assert.deepEqual([g.G1.actual, g.G1.target, g.G1.pct, g.G1.colour], [2, 2, 100, 'green']);
-  assert.deepEqual([g.G2.pct, g.G2.colour, g.G2.under.value], [50, 'amber', 1300]);
+  // G2 basis state: until the basis row is typed the target is printed and read against nothing.
+  assert.deepEqual([g.G2.actual, g.G2.target, g.G2.pct, g.G2.colour, g.G2.basis_unmatched, g.G2.under.value], [1000, 2000, null, 'none', true, 1300]);
+  assert.equal(gaugeFigure(g.G2), '1,000 · target 2,000 · basis differs — not read against');
+  assert.ok(Object.values(g).every(x => x.key === 'G2' || !x.basis_unmatched));
+  for (const basis of ['prospector', 'file']) {
+    const read = buildGauges({ weekStart: WEEK, target, measures, toDate, settings: { ...inputs.settings, g2_basis: basis } })[1];
+    assert.deepEqual([read.pct, read.colour, read.basis_unmatched], [50, 'amber', undefined], basis);
+  }
+  assert.equal(buildGauges({ weekStart: WEEK, target: { ...target, high_intent_lives: null }, measures, toDate, settings: inputs.settings })[1].basis_unmatched, undefined, 'no target = nothing to mismatch');
+  const ramp = buildGauges({ weekStart: WEEK, target: { ...target, high_intent_lives: 0 }, measures, toDate, settings: inputs.settings })[1];
+  assert.deepEqual([ramp.colour, ramp.basis_unmatched], ['grey', undefined], 'a target of 0 stays "not started"');
   assert.deepEqual([g.G3.pct, g.G3.colour, g.G3.cap, g.G3.above_cap], [1, 'red', 300, true]);
   assert.deepEqual([g.G4.actual, g.G4.text, g.G4.colour], [null, 'No list yet', 'none']);
   assert.equal(g.G5.colour, 'grey');
