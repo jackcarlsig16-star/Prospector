@@ -17,7 +17,7 @@ const pulls = (key, name, views, over = {}) => [
   { id: ++seq, company_key: key, company_name: name, domain: `${key}.example`, pulled_on: '2026-12-04', visits_7d: 1, unique_visitors_7d: 10, matched_type: null, matched_id: null, ...over },
   { id: ++seq, company_key: key, company_name: name, domain: `${key}.example`, pulled_on: '2026-12-08', visits_7d: views, unique_visitors_7d: 10 + views, matched_type: null, matched_id: null, ...over },
 ];
-const q = (key, tier, over = {}) => ({ key, name: key, tier, reason: tier === 'NQ' ? 'low_intent' : null, parts: { why: `why ${key}`, people: { count: 0 } }, always_on: false, employees: 1000, ...over });
+const q = (key, tier, over = {}) => ({ key, name: key, tier, reason: tier === 'NQ' ? 'low_intent' : null, parts: { why: `size 1 · 1 active week 1 = 2`, size: { points: 1, employees: 1000, band: null }, people: { count: 0 } }, always_on: false, employees: 1000, ...over });
 const inputs = (visits, qualItems, rows = {}) => ({
   rows: { opportunities: [], targets: [], partners: [], prospects: [], sequenced: [], events: [], todos: [], partnerEvents: [], outlook: [], notes: [], mailboxes: [], messages: [], calEvents: [], delivered: [], ...rows, visits },
   companies: [], stageLog: [], qualItems, daily: [], strategicPartners: [], visitorSettings: mergeSettings(), settings: SCORECARD_DEFAULTS, fortune500: { employers: new Set(), targets: new Set(), list: null },
@@ -37,7 +37,7 @@ test('order: A, then B, then page views; C fills the five; NQ, an untiered compa
   assert.equal(r.n, 8, 'six tiered, the NQ and the untiered one - partner track, outside the US, a week with no page view and a first pull are not visiting');
   assert.equal(r.n, weekMeasures(i, THIS, { now: NOW }).high_intent_lives.detail.visiting_companies, 'the gauge\'s own count');
   assert.equal(r.last_pull, '2026-12-09');
-  assert.equal(r.picked[0].why, 'why a-big');
+  assert.deepEqual(r.picked[0].size, { points: 1, employees: 1000, band: null });
 });
 
 test('fewer than five A, B and C: fewer rows; no visiting company: none, with the last pull', () => {
@@ -55,7 +55,7 @@ test('the rows: page views of the week, active weeks from the stored buckets, th
     ...pulls('snap', 'Snap-on', 4, { matched_type: 'target', matched_id: T1, weekly: [{ week_start: '2026-12-04', count: 4 }], business_id: B, first_visit: null, last_visit: null, seen_to: null }),
     ...pulls('newco', 'Newco', 7, { weekly: [{ week_start: '2026-12-04', count: 7 }], business_id: B, first_visit: null, last_visit: null, seen_to: null }),
   ];
-  const quals = [q('hilton', 'A', { parts: { why: 'size 3 · 2 active weeks 2', people: { count: 3 } } }), q('snap', 'C'), q('newco', 'B')];
+  const quals = [q('hilton', 'A', { parts: { why: 'size 2 · 2 active weeks 2 · identified people: 3 1 · decider 0 = 5', size: { points: 2, employees: null, band: '10k_plus' }, people: { points: 1, count: 3 } } }), q('snap', 'C'), q('newco', 'B')];
   const rows = {
     opportunities: [{ id: O1, organization: 'Hilton', apollo_account_id: 'acc-h', domain: 'hilton.example' }], targets: [{ id: T1, name: 'Snap-on', apollo_account_id: null, employer_id: null, domain: 'snap.example', source_note_id: null }],
     sequenced: [{ account_id: 'acc-n', name: 'Newco', employees: 900 }],
@@ -73,8 +73,10 @@ test('the rows: page views of the week, active weeks from the stored buckets, th
   assert.deepEqual([body.week_start, body.n, body.last_pull], [THIS, 3, '2026-12-08']);
   assert.deepEqual(body.rows.map(r => r.name), ['Hilton', 'Newco', 'Snap-on']);
   const [hilton, newco, snap] = body.rows;
-  assert.deepEqual(hilton, { company_key: 'hilton', name: 'Hilton', tier: 'A', why: 'size 3 · 2 active weeks 2', page_views: 12, active_weeks: 2, weeks_total: 3, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: OWNER, touches: 2 });
+  assert.deepEqual(hilton, { company_key: 'hilton', name: 'Hilton', tier: 'A', why: '10,000+ staff · active 2 of 3 weeks · 3 identified people', page_views: 12, active_weeks: 2, weeks_total: 3, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: OWNER, touches: 2 });
   assert.deepEqual([snap.record, snap.owner_user_id, snap.touches, snap.identified, snap.active_weeks], [{ type: 'target', id: T1 }, null, 0, 0, 1]);
   assert.deepEqual([newco.record, newco.owner_user_id, newco.touches], [null, null, 1], 'no record: its Apollo emails are still counted, by name');
+  assert.deepEqual([snap.why, newco.why], ['500+ staff · active 1 of 3 weeks · none identified', '500+ staff · active 1 of 3 weeks · none identified']);
+  assert.ok(body.rows.every(r => !/size|decider|points|=/.test(r.why)), 'words only: no breakdown key, no points');
   assert.ok(body.rows.every(r => !/@/.test(JSON.stringify(r))));
 });

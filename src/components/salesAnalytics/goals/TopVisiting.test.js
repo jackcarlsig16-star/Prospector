@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import TopVisiting, { touchesWord, activeOf, footLine } from './TopVisiting';
 import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
+import { visitingWhy, headcountBandWord } from '../../../utils/visitorMetrics';
 
 // home-top-visiting-v1 (H27-H37) - Home › Overview's "Top visiting companies" over an invented Monday read: the six
 // columns, a row with a record as one link to its account card, a company with no record not a link and offering
@@ -10,10 +11,10 @@ let width = 1440;
 window.matchMedia = q => { const m = /max-width:\s*(\d+)px/.exec(q); return { matches: m ? width <= Number(m[1]) : false, addEventListener() {}, removeEventListener() {} }; };
 const O1 = '22222222-2222-4222-8222-222222222222', T1 = '33333333-3333-4333-8333-333333333333';
 const ROWS = [
-  { company_key: 'hilton', name: 'Hilton', tier: 'A', why: 'size 3 · 5 active weeks 3', page_views: 1240, active_weeks: 5, weeks_total: 8, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: 'cyrus', touches: 35 },
-  { company_key: 'newco', name: 'Newco', tier: 'B', why: 'size 2', page_views: 7, active_weeks: 1, weeks_total: 8, identified: 0, record: null, owner_user_id: null, touches: 0 },
+  { company_key: 'hilton', name: 'Hilton', tier: 'A', why: '10,000+ staff · active 5 of 8 weeks · 3 identified people', page_views: 1240, active_weeks: 5, weeks_total: 8, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: 'cyrus', touches: 35 },
+  { company_key: 'newco', name: 'Newco', tier: 'B', why: '500+ staff · active 1 of 8 weeks · none identified', page_views: 7, active_weeks: 1, weeks_total: 8, identified: 0, record: null, owner_user_id: null, touches: 0 },
   { company_key: 'quiet', name: 'Quiet Co', tier: 'B', why: null, page_views: 6, active_weeks: 2, weeks_total: 8, identified: 1, record: { type: 'target', id: T1 }, owner_user_id: 'jack', touches: 0 },
-  { company_key: 'snap', name: 'Snap-on', tier: 'C', why: 'size 2', page_views: 1, active_weeks: 1, weeks_total: 8, identified: 0, record: { type: 'target', id: T1 }, owner_user_id: null, touches: 1 },
+  { company_key: 'snap', name: 'Snap-on', tier: 'C', why: '500+ staff · active 1 of 8 weeks · none identified', page_views: 1, active_weeks: 1, weeks_total: 8, identified: 0, record: { type: 'target', id: T1 }, owner_user_id: null, touches: 1 },
 ];
 const DATA = { week_start: '2026-12-07', n: 23, rows: ROWS, last_pull: '2026-12-12' };
 const PEOPLE = { cyrus: { first: 'Cyrus', color: '#C97626' }, jack: { first: 'Jack', color: '#6F8CF0' } };
@@ -42,9 +43,9 @@ test('the table: the title line with the Map link, the six heads, each row\'s ce
   expect(onOpenMap).toHaveBeenCalledTimes(1);
   expect([...section.querySelectorAll('.tv-head span')].map(s => s.textContent).filter(Boolean)).toEqual(['Visiting company · why', 'Tier', 'This week', 'Identified people', 'In Prospector · owner', 'Touches']);
   expect([...section.querySelectorAll('[data-tv-row]')].map(r => r.getAttribute('data-tv-row'))).toEqual(['hilton', 'newco', 'quiet', 'snap']);
-  expect(row('hilton').textContent).toBe('Hiltonsize 3 · 5 active weeks 3A · Hot1,240 page viewsactive 5 of 8 weeksidentified people 3owner Cyrus35 touches▸');
+  expect(row('hilton').textContent).toBe('Hilton10,000+ staff · active 5 of 8 weeks · 3 identified peopleA · Hot1,240 page viewsactive 5 of 8 weeksidentified people 3owner Cyrus35 touches▸');
   expect(row('hilton').querySelector('[data-tier]').getAttribute('data-tier')).toBe('A');
-  expect(row('snap').textContent).toBe('Snap-onsize 2C · Watch1 page viewactive 1 of 8 weeksnone identifiedowner Unassigned1 touch▸');
+  expect(row('snap').textContent).toBe('Snap-on500+ staff · active 1 of 8 weeks · none identifiedC · Watch1 page viewactive 1 of 8 weeksnone identifiedowner Unassigned1 touch▸');
   expect(section.querySelector('[data-tv-foot]').textContent).toBe(footLine(DATA));
   expect((await screen.findByText('Page views, not people.')).getAttribute('data-visitor-footnote')).not.toBeNull();
   expect(section.textContent).not.toMatch(/\bvisits\b|\bvisitors\b/i);
@@ -114,6 +115,17 @@ test('phone: each row stacks - name and tier, the mono line, owner and touches',
   mount();
   expect(document.querySelector('.tv-head')).toBeNull();
   const card = row('hilton').querySelector('a.tv-card');
-  expect([...card.children].map(c => c.textContent)).toEqual(['HiltonA · Hot', '1,240 page views · active 5 of 8 weeks · identified people: 3', 'owner Cyrus·35 touches']);
+  expect([...card.children].map(c => c.textContent)).toEqual(['HiltonA · Hot', '1,240 page views · active 5 of 8 weeks · 3 identified people', 'owner Cyrus·35 touches']);
   expect([...row('newco').querySelector('div.tv-card').children].map(c => c.textContent)).toEqual(['NewcoB · Qualified', '7 page views · active 1 of 8 weeks · none identified', 'Not in Prospector · Add ▸·—no touches']);
+});
+
+test('the why line is the three qualification facts in words: headcount band · active weeks · identified people', () => {
+  const BANDS = { min: 500, largeOver: 10000 };
+  expect(visitingWhy({ size: { points: 1, employees: 6200, band: null }, active_weeks: 8, weeks_total: 9, identified: 2 }, BANDS)).toBe('500+ staff · active 8 of 9 weeks · 2 identified people');
+  expect(visitingWhy({ size: { points: 2, employees: null, band: '10k_plus' }, active_weeks: 1, weeks_total: 9, identified: 1 }, BANDS)).toBe('10,000+ staff · active 1 of 9 weeks · 1 identified person');
+  expect(visitingWhy({ size: { points: 1, employees: null, band: '500_10k' }, active_weeks: 3, weeks_total: 9, identified: 0 }, BANDS)).toBe('500+ staff · active 3 of 9 weeks · none identified');
+  expect([10000, 10001, 499].map(employees => headcountBandWord({ employees, band: null }, BANDS))).toEqual(['500+ staff', '10,000+ staff', null]);
+  expect(visitingWhy({ size: null, active_weeks: 2, weeks_total: 9, identified: 0 }, BANDS)).toBe('active 2 of 9 weeks · none identified');
+  mount();
+  for (const r of document.querySelectorAll('[data-tv-row] .tv-clip')) expect(r.textContent).not.toMatch(/size|decider|points|=|\d active week/);
 });

@@ -3,7 +3,7 @@ import { KIT2 } from '../../../ui/tokens';
 import { SectionHead } from '../../../ui/kit2';
 import { toast } from '../../../ui/overlay/Toast';
 import useMediaQuery from '../../../utils/useMediaQuery';
-import { pageViews, identifiedPeople, mdWord } from '../../../utils/visitorMetrics';
+import { pageViews, identifiedWord, mdWord } from '../../../utils/visitorMetrics';
 import { companyWindowUrl } from '../salesNav';
 import { OPEN_PIPELINE_RECORD } from './goalsApi';
 import { ErrorNote } from './goalsUi';
@@ -67,7 +67,6 @@ function Touches({ row }) {
   if (!row.record) return <span className="tv-mono" data-tv-touches="0"><span aria-hidden="true">—</span><span className="k2-sr">no touches</span></span>;
   return <span className="tv-mono" data-tv-touches="0" style={{ color: KIT2.gap }}>untouched</span>;
 }
-const identifiedWord = row => (row.identified > 0 ? identifiedPeople(row.identified) : 'none identified');
 
 function Row({ row, stacked, lookup, canEdit, onAdd }) {
   const [views, ...unit] = pageViews(row.page_views).split(' ');
@@ -75,7 +74,7 @@ function Row({ row, stacked, lookup, canEdit, onAdd }) {
   const inner = stacked ? (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1, minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</b><TierChip qual={qual} /></div>
-      <div className="tv-mono" style={{ marginTop: 4, lineHeight: 1.5 }}>{pageViews(row.page_views)} · {activeOf(row)} · {identifiedWord(row)}</div>
+      <div className="tv-mono" style={{ marginTop: 4, lineHeight: 1.5 }}>{pageViews(row.page_views)} · {activeOf(row)} · {identifiedWord(row.identified)}</div>
       <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><Owner row={row} lookup={lookup} canEdit={canEdit} onAdd={onAdd} /><span className="tv-mono" aria-hidden="true">·</span><Touches row={row} /></div>
     </>
   ) : (

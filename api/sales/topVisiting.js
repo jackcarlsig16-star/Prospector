@@ -2,7 +2,8 @@ import { selectAllPages } from '../lib/selectAllPages.js';
 import { touchIndex, summarize, keyOfRecord, RECORD_TYPES } from './touches.js';
 import { visitorMetricsBody, VISIT_COLS } from './visitorMetrics.js';
 import { inWeek } from '../../src/utils/weeklyTargets.js';
-import { notCountedReason, pageViewsInWeek, companyFigures } from '../../src/utils/visitorMetrics.js';
+import { notCountedReason, pageViewsInWeek, companyFigures, visitingWhy } from '../../src/utils/visitorMetrics.js';
+import { DEFAULT_RULES } from './qualification.js';
 
 // home-top-visiting-v1 (H27-H37, rulings Dec 12 9:45 AM) - Home › Overview's "Top visiting companies": the running
 // week's visiting companies (the High-intent lives gauge's own test, so n here = that gauge's visiting_companies) with
@@ -12,6 +13,7 @@ import { notCountedReason, pageViewsInWeek, companyFigures } from '../../src/uti
 // No person's name, address or phone is read here: identified people is the stored count.
 export const TOP_VISITING_N = 5;
 const TIER_RANK = { A: 0, B: 1, C: 2 };
+const BANDS = { min: DEFAULT_RULES.gate.min_employees, largeOver: DEFAULT_RULES.points.size.large_over };
 const OWNER_TABLE = { employer: 'sales_opportunities', target: 'sales_targets', partner: 'sales_goals' };
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const newestFirst = (a, b) => String(b.pulled_on).localeCompare(String(a.pulled_on));
@@ -35,7 +37,7 @@ export function rankVisiting(inputs, weekStart) {
     if (!views) continue;
     const pulls = [...list].sort(newestFirst), matched = pulls.find(r => RECORD_TYPES.includes(r.matched_type) && r.matched_id);
     visiting.push({
-      company_key: key, name: pulls[0].company_name || q?.name || 'Unnamed company', tier: q?.tier || null, why: q?.parts?.why || null, page_views: views,
+      company_key: key, name: pulls[0].company_name || q?.name || 'Unnamed company', tier: q?.tier || null, size: q?.parts?.size || null, page_views: views,
       identified: Number(q?.parts?.people?.count) || 0, always_on: !!q?.always_on, record: matched ? { type: matched.matched_type, id: matched.matched_id } : null,
     });
   }
@@ -60,7 +62,7 @@ export async function loadTopVisiting(supabase, businessId, { inputs, weekStart 
     rows: picked.map(p => {
       const figures = companyFigures(visits.filter(v => v.company_key === p.company_key), { start: metrics.start, identified: p.identified, alwaysOn: p.always_on });
       return {
-        company_key: p.company_key, name: p.name, tier: p.tier, why: p.why, page_views: p.page_views, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified,
+        company_key: p.company_key, name: p.name, tier: p.tier, why: visitingWhy({ size: p.size, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified }, BANDS), page_views: p.page_views, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified,
         record: p.record, owner_user_id: p.record ? ownerOf.get(p.record.id) ?? null : null, touches: summarize(touches.get(keyOfRecord(p.record || { name: p.name })) || null).count,
       };
     }),

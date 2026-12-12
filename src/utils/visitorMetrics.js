@@ -160,6 +160,16 @@ export const briefLine = n => `page views in 7 d: ${n}`;
 export const BRIEF_LINE = /^page views in 7 d: ([\d,]+)/;
 export const activeWeeksWord = n => `${num(n)} active week${Number(n) === 1 ? '' : 's'}`;
 export const identifiedPeople = n => `identified people: ${num(n)}`;
+// Top visiting's why line: the three facts a tier is read from, in words - never the points they earn.
+// size = the qualifier's parts.size ({ employees, band }); bands = { min, largeOver } from its rules.
+export function headcountBandWord(size, bands) {
+  const n = Number.isFinite(size?.employees) ? size.employees : null;
+  const large = n != null ? n > bands.largeOver : size?.band === '10k_plus';
+  const known = n != null ? n >= bands.min : large || size?.band === '500_10k';
+  return known ? `${num(large ? bands.largeOver : bands.min)}+ staff` : null;
+}
+export const identifiedWord = n => (Number(n) > 0 ? `${num(n)} identified ${Number(n) === 1 ? 'person' : 'people'}` : 'none identified');
+export const visitingWhy = (f, bands) => [headcountBandWord(f.size, bands), `active ${num(f.active_weeks)} of ${num(f.weeks_total)} weeks`, identifiedWord(f.identified)].filter(Boolean).join(' · ');
 // "Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 0"
 export const figuresLine = (f, settings = DEFAULTS) => [
   `Page views: ${num(f.this_week)} ${settings.week_days === 7 ? 'this week' : `in the last ${settings.week_days} days`}`, `${num(f.since_start)} since ${mdWord(f.start) || 'tracking began'}`,
