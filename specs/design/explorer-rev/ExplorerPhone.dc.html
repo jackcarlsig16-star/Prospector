@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explorer REV · phone 390 (Board 6)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0B0D10}
+*{box-sizing:border-box}
+a{color:#AFC0FF;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#A8B2C0}
+.eb{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;font-weight:500}
+.fade{height:1px;background:linear-gradient(90deg,rgba(120,130,144,.42) 0%,rgba(120,130,144,.42) 35%,rgba(120,130,144,0) 100%)}
+.hl{border-top:1px solid rgba(120,130,144,.20)}
+.box{border:1px solid rgba(120,130,144,.42);border-radius:10px;overflow:hidden}
+.btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:transparent;color:#E9ECF0;font:500 13px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.btn.dis{border-style:dashed;color:#A8B2C0}
+.btn.dng{color:#FF6B6B}
+.btn.ai{border-color:transparent;background:linear-gradient(#12161B,#12161B) padding-box,linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C) border-box}
+.btn.go{border-color:rgba(61,214,140,.7);color:#3DD68C}
+.fade.ai{height:2px;background:linear-gradient(90deg,#FF8A3D,#E2418A,#B692F6,#5AA9FF,#3DD68C);opacity:.85;-webkit-mask-image:linear-gradient(90deg,#000 55%,transparent);mask-image:linear-gradient(90deg,#000 55%,transparent)}
+.sw{display:inline-block;width:3px;height:16px;margin-right:9px;vertical-align:-3px}
+.pri{height:34px;padding:0 18px;border-radius:999px;background:#E9ECF0;color:#0B0D10;border:0;font:600 13.5px Geist,sans-serif;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;border:1px solid currentColor;font:600 11.5px Geist,sans-serif;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:0;border:1px solid rgba(120,130,144,.42);font:500 10.5px 'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#C9D0D9;white-space:nowrap}
+.lnk{color:#AFC0FF;font-weight:500;font-size:13px;white-space:nowrap}
+.nav{width:232px;flex:none;border-right:1px solid rgba(120,130,144,.20);display:flex;flex-direction:column;height:100%}
+.ws{display:flex;align-items:center;gap:10px;padding:14px 22px 12px;min-height:56px}
+.av{width:24px;height:24px;border-radius:7px;background:#E2418A;color:#0B0D10;font:600 13px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.ni{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 22px;color:#A8B2C0;font-size:14px}
+.ni.on{color:#E9ECF0;font-weight:500;box-shadow:inset 2px 0 0 #E2418A;background:linear-gradient(90deg,rgba(226,65,138,.12),rgba(226,65,138,0) 60%)}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #E2418A}
+.sf{display:flex;align-items:center;gap:10px;width:440px;height:38px;padding:0 12px;border:1px solid rgba(120,130,144,.42);border-radius:8px;color:#A8B2C0;font-size:13.5px}
+.kbd{font:500 10.5px 'Geist Mono',monospace;border:1px solid rgba(120,130,144,.42);border-radius:5px;padding:0 4px;color:#A8B2C0}
+.ua{width:32px;height:32px;border-radius:999px;background:#3DD68C;color:#0B0D10;font:600 12px Geist,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+.x{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#A8B2C0;border:1px solid rgba(120,130,144,.42)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px}
+.sec h3{margin:0;font:600 15px Geist,sans-serif}
+.mk{font:600 10px 'Geist Mono',monospace;color:#0B0D10;background:#AFC0FF;border-radius:999px;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.leg{padding:28px 32px 36px;border-top:1px solid rgba(120,130,144,.42);background:#0B0D10;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;font-size:13px;color:#C9D0D9}
+.leg h4{margin:0 0 6px;font:500 11px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.leg p{margin:0 0 5px;line-height:1.45}
+.code{font:600 11px 'Geist Mono',monospace;color:#E9ECF0;border:1px solid rgba(120,130,144,.42);padding:0 5px}
+.ok{color:#3DD68C}.gap{color:#F2B544}.bad{color:#FF6B6B}.run{color:#8FA8FF}.nc{color:#A8B2C0}
+.paid{display:inline-block;width:6px;height:6px;border-radius:999px;background:#FF8A3D;margin-left:2px}
+.sv{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,138,61,.75);color:#FFB27A;font:500 13px Geist,sans-serif;white-space:nowrap}
+.dim{opacity:.30}
+.modal{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mh{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 18px}
+.mh h2{margin:0;font:600 17px Geist,sans-serif;flex:1}
+.fld{display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid rgba(120,130,144,.42);border-radius:8px;background:#0B0D10;color:#E9ECF0;padding:9px 12px;font:14px Geist,sans-serif;min-height:38px}
+.guard{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:rgba(242,181,68,.07);font-size:14px;color:#C9D0D9}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.pop{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px;z-index:6}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;height:32px;padding:0 10px;border-radius:6px;font-size:13.5px;color:#E9ECF0;white-space:nowrap}
+.mi span{color:#A8B2C0;font-size:12px}
+.mi.on{background:#2E3540}
+/* the window */
+.win{position:absolute;background:#12161B;border:1px solid rgba(120,130,144,.42);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.wh{display:flex;align-items:center;gap:10px;padding:16px 22px 12px;flex-wrap:wrap}
+.wh h2{margin:0;font:600 24px Geist,sans-serif;letter-spacing:-.02em}
+.act{display:flex;align-items:center;gap:8px;padding:0 22px 14px;flex-wrap:wrap}
+.facts{display:grid;border-top:1px solid rgba(120,130,144,.20);border-bottom:1px solid rgba(120,130,144,.20)}
+.f{padding:10px 14px 10px 0;border-right:1px solid rgba(120,130,144,.20);min-width:0}
+.f:first-child{padding-left:22px}.f:last-child{border-right:0}
+.f .v{font-size:14px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .s{font-size:11.5px;color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f+.f{padding-left:14px}
+.jr{display:flex;align-items:flex-start;padding:14px 22px 12px;gap:0}
+.jn{flex:1;position:relative;text-align:center;font-size:12px;color:#A8B2C0}
+.jn::before{content:"";position:absolute;left:-50%;right:50%;top:7px;height:2px;background:rgba(120,130,144,.42)}
+.jn:first-child::before{display:none}
+.jn i{position:relative;display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid rgba(120,130,144,.6);background:#12161B}
+.jn.done i{background:#3DD68C;border-color:#3DD68C}.jn.done::before{background:#3DD68C}
+.jn.cur i{border-color:#E9ECF0;background:#E9ECF0;box-shadow:0 0 0 4px rgba(233,236,240,.15)}.jn.cur::before{background:#3DD68C}
+.jn.cur b{color:#E9ECF0}
+.jn.next i{border-color:#AFC0FF;border-style:dashed}
+.jn b{display:block;font-weight:500;margin-top:4px}
+.jn small{display:block;font:11px 'Geist Mono',monospace;color:#6B7480}
+.dr{display:grid;grid-template-columns:150px 36px 1fr auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px}
+.dr .p{color:#A8B2C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:5px 10px;font-size:13px;line-height:1.4}
+
+.chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px 0 7px;border-radius:8px;border:1px solid rgba(120,130,144,.42);background:#12161B;font:500 13px Geist,sans-serif;white-space:nowrap}
+.chip .g{color:#6B7480;font-size:11px;letter-spacing:-2px}
+.chip.sup{border-style:dashed;color:#C9D0D9}
+.chip.lift{border-color:#8FA8FF;box-shadow:0 14px 30px rgba(0,0,0,.6);transform:rotate(-2deg)}
+.chip.ghost{opacity:.35;border-style:dotted}
+.col{flex:1;min-width:0;padding:0 16px;border-left:1px solid rgba(120,130,144,.20)}
+.col:first-child{border-left:0;padding-left:0}
+.drop{border:1px dashed #8FA8FF;border-radius:8px;height:30px;display:flex;align-items:center;padding:0 10px;color:#AFC0FF;font-size:12.5px;background:rgba(143,168,255,.07)}
+.tr{display:grid;align-items:center;min-height:42px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px;gap:0 14px}
+.th{font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0;min-height:30px;border-top:0}
+.k4{border-radius:16px;background:linear-gradient(135deg,#1E242C,#171C22);border:1px solid rgba(120,130,144,.20)}
+.st b{display:block;font:600 26px Geist,sans-serif;letter-spacing:-.02em}
+.seg{display:inline-flex;border:1px solid rgba(120,130,144,.42);border-radius:8px;overflow:hidden}
+.seg span{padding:6px 11px;font-size:13px;color:#A8B2C0;border-left:1px solid rgba(120,130,144,.42)}.seg span:first-child{border-left:0}.seg .on{background:#2E3540;color:#E9ECF0}
+
+.tabs{display:flex;gap:22px;border-bottom:1px solid rgba(120,130,144,.20);margin-bottom:20px}.tabs span{padding:0 0 10px;color:#A8B2C0;font-size:14.5px}.tabs .on{color:#E9ECF0;font-weight:500;box-shadow:inset 0 -2px 0 #E2418A}
+.mc{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(120,130,144,.42);font-size:13px;color:#C9D0D9;white-space:nowrap}
+.mc.on{border-color:#E9ECF0;color:#E9ECF0;background:#1E242C}
+.ly{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:1px solid rgba(120,130,144,.42);border-radius:2px;font:500 11px 'Geist Mono',monospace;letter-spacing:.04em;text-transform:uppercase;color:#A8B2C0;white-space:nowrap}
+.ly.on{color:#E9ECF0;border-color:#A8B2C0}.ly.off{opacity:.45;border-style:dashed}
+.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+.gl{font:500 10.5px 'Geist Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#A8B2C0}
+.pt{display:grid;align-items:center;min-height:38px;border-top:1px solid rgba(120,130,144,.20);font-size:13.5px;gap:0 12px}
+</style>
+</helmet>
+<div style="width:390px;display:flex;flex-direction:column;background:#0B0D10;color:#E9ECF0;font-family:Geist,system-ui,sans-serif;font-size:14px">
+<div style="width:390px;background:#0B0D10"><div class="hdr" style="padding:0 16px"><span class="av">H</span><span style="flex:1;font-weight:600">Home</span></div>
+<div style="padding:16px"><div class="sec"><h3>Explorer</h3><span class="mono">Sent · 9 weeks</span></div><div class="fade"></div>
+<div class="ctl"><span class="seg" style="flex:1"><span style="flex:1;text-align:center;padding:11px 0">Team</span><span class="on" style="flex:1;text-align:center;padding:11px 0">Members</span></span><button class="btn" style="height:44px">View ▾</button></div>
+<div class="ctl" style="flex-wrap:nowrap;overflow:hidden;gap:6px"><span class="mc" style="height:40px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span></span><span class="mc on" style="height:40px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span></span><span class="mc" style="height:40px"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#4FD1C5;display:inline-block"></i>Seif</span></span><button class="btn" style="height:40px">Sent ▾</button></div>
+<svg viewBox="0 0 358 230" width="358" height="230" style="display:block" role="img"><rect x="318.625" y="12" width="19.375" height="194" fill="rgba(120,130,144,.07)"/><line x1="28" x2="338" y1="206.0" y2="206.0" stroke="rgba(120,130,144,0.42)"/><text x="20" y="209.5" text-anchor="end" font-size="10.5" font-family="Geist Mono" fill="#6B7480">0</text><line x1="28" x2="338" y1="109.0" y2="109.0" stroke="rgba(120,130,144,0.16)"/><text x="20" y="112.5" text-anchor="end" font-size="10.5" font-family="Geist Mono" fill="#6B7480">[n]</text><line x1="28" x2="338" y1="12.0" y2="12.0" stroke="rgba(120,130,144,0.16)"/><text x="20" y="15.5" text-anchor="end" font-size="10.5" font-family="Geist Mono" fill="#6B7480">[n]</text><text x="28.0" y="224" text-anchor="middle" font-size="10.5" font-family="Geist Mono" fill="#6B7480">Oct 12</text><text x="105.5" y="224" text-anchor="middle" font-size="10.5" font-family="Geist Mono" fill="#6B7480">Oct 26</text><text x="183.0" y="224" text-anchor="middle" font-size="10.5" font-family="Geist Mono" fill="#6B7480">Nov 9</text><text x="260.5" y="224" text-anchor="middle" font-size="10.5" font-family="Geist Mono" fill="#6B7480">Nov 23</text><text x="338.0" y="224" text-anchor="middle" font-size="10.5" font-family="Geist Mono" fill="#A8B2C0">Dec 7</text><path d="M28.0 105.1 L66.8 93.5 L105.5 110.9 L144.2 78.0 L183.0 68.3 L221.8 81.8 L260.5 54.7 L299.2 45.0 L338.0 89.6" fill="none" stroke="#A8B2C0" stroke-width="1.5" stroke-dasharray='5 5' stroke-linejoin="round"/><path d="M28.0 147.8 L66.8 145.9 L105.5 153.6 L144.2 136.2 L183.0 132.3 L221.8 142.0 L260.5 126.5 L299.2 120.6 L338.0 142.0" fill="none" stroke="#6B7480" stroke-width="1.5"  stroke-linejoin="round"/><path d="M28.0 194.4 L66.8 192.4 L105.5 192.4 L144.2 190.5 L183.0 190.5 L221.8 190.5 L260.5 188.5 L299.2 188.5 L338.0 194.4" fill="none" stroke="#6B7480" stroke-width="1.5"  stroke-linejoin="round"/><path d="M28.0 175.0 L66.8 167.2 L105.5 176.9 L144.2 163.3 L183.0 157.5 L221.8 161.4 L260.5 151.7 L299.2 147.8 L338.0 165.3" fill="none" stroke="#E9ECF0" stroke-width="2.5"  stroke-linejoin="round"/><circle cx="28.0" cy="174.96" r="2.6" fill="#E9ECF0"/><circle cx="66.75" cy="167.2" r="2.6" fill="#E9ECF0"/><circle cx="105.5" cy="176.9" r="2.6" fill="#E9ECF0"/><circle cx="144.25" cy="163.32" r="2.6" fill="#E9ECF0"/><circle cx="183.0" cy="157.5" r="2.6" fill="#E9ECF0"/><circle cx="221.75" cy="161.38" r="2.6" fill="#E9ECF0"/><circle cx="260.5" cy="151.68" r="2.6" fill="#E9ECF0"/><circle cx="299.25" cy="147.8" r="2.6" fill="#E9ECF0"/><circle cx="338.0" cy="165.26" r="3.6" fill="#0B0D10" stroke="#E9ECF0" stroke-width="2"/></svg>
+<div class="pt" style="grid-template-columns:1fr auto;color:#A8B2C0;min-height:44px"><span>Team <span class="mono">dashed</span></span><b class="num" style="color:#E9ECF0">[n]</b></div><div class="pt" style="grid-template-columns:1fr auto;min-height:44px"><b><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#C97626;display:inline-block"></i>Cyrus</span></b><b class="num">[n]</b></div><div class="pt" style="grid-template-columns:1fr auto;min-height:44px;color:#A8B2C0"><span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#6F8CF0;display:inline-block"></i>Jack</span> · you</span><span class="num">[n]</span></div><div class="pt" style="grid-template-columns:1fr auto;min-height:44px;color:#A8B2C0"><span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:999px;background:#4FD1C5;display:inline-block"></i>Seif</span></span><span class="num">[n]</span></div></div></div><div class="leg" style="grid-template-columns:1fr;width:390px"><div><h4>Phone</h4><p>Members opens “Over the team” only; Alone is desktop. No end labels: the rows under the chart carry the dot, the name and this week’s value, and tapping a row picks that member.</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

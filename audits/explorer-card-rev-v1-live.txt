@@ -1,0 +1,118 @@
+explorer-card-rev-v1 - live on localhost as Jack, READ-ONLY, real HomeLover data - 2026-12-11
+Script: scripts/verify/explorer-card-rev-v1.mjs [--before]. PNGs: .screenshots/explorer-card-rev-v1/ (sidebyside-team-1440, -members-1440, -states-1440, -phone-390).
+
+== BEFORE (the old bundle, HEAD 882890f) ==
+Home › Overview 1440: 22 data requests · explorer reads 1
+Home › Email 1440: 21 data requests · explorer reads 1
+
+== AFTER (this build) ==
+mode: read-only · saved views 2 bytes
+[15s] PASS overview 1440: opens on Who › Team - lines|week|team|standard · sent, human_open_rate, reply_rate, visitors · "8 weeks + this week · Team"
+[15s] PASS overview 1440: one explorer read on load (split team) - team · 22 data requests on load
+[15s] PASS overview 1440: two control rows, nine measure tags, no card (a faded line under the title) - 2 rows · bg rgba(0, 0, 0, 0) · border 0px
+[15s] PASS overview 1440: "Visiting companies", never "visitors" / "visits"
+    Home › overview 1440 data requests on load: before 22 → after 22
+[15s] PASS overview 1440: request count unchanged or lower - 22 → 22
+[15s] PASS overview 1440 Team: axe 0 · N2 0 px - 0 px
+[17s] PASS overview 1440: one chip per member in the body, none for Unassigned, "· you" on the viewer's - Jack · you | Cyrus | Seif | Marina
+[17s] PASS overview 1440: Members read ONE measure (sent, split person) - team, member, member
+[17s] PASS overview 1440: Alone = one panel per member (Unassigned none), heads = the body's total and share - Jack: you · 1,262 sent · 51 % of the team | Cyrus: 1,225 sent · 49 % of the team | Seif: no sends in these 9 weeks | Marina: no sends in these 9 weeks
+[17s] PASS overview 1440: Alone = the same y-axis in every panel, the member solid in the text ink, the team dashed - axis 0 250 500
+[17s] PASS overview 1440: Alone prints Unassigned's total under the panels when there is one - Solid = the member. Dashed = the team, on the same axis in every panel.
+[17s] PASS overview 1440: Alone - a member's colour is on dots only - 8 elements, all dots
+[17s] PASS overview 1440 Members › Alone: axe 0 · N2 0 px - 0 px
+[17s] PASS overview 1440: a chip leaves that panel alone at full width
+[17s] PASS overview 1440: Over the team = one chart, exactly one chip on, it opens on the viewer - Jack (the viewer)
+[17s] PASS overview 1440: the picked line 2.5 px text ink with points, the others 1.5 px grey without, the team dashed grey - #E9ECF0 2.5 · #6B7480 1.5 0 | #6B7480 1.5 0 | #6B7480 1.5 0 · team #A8B2C0 5 5
+[17s] PASS overview 1440: each line ends in its dot · name · last value - Team 224 | Cyrus 134 | Jack 90 | Seif 0 | Marina 0
+[17s] PASS overview 1440: Over the team - a member's colour is on dots only - 8 elements, all dots
+[17s] PASS overview 1440 Members › Over the team: axe 0 · N2 0 px - 0 px
+[17s] PASS overview 1440: a chip picks Cyrus, with no new read
+[18s] PASS overview 1440: hover card = bucket · measure, Team, the picked member, the others, Unassigned - Week of Nov 16 · SentTeam167Cyrus0Jack167Seif0Marina0
+[18s] PASS overview 1440: Measure ▾ = nine, one picked, Visiting companies listed "team only" - Visiting companiesteam only|true|false
+[18s] PASS overview 1440 Measure ▾: axe 0 · N2 0 px - 0 px
+[18s] PASS overview 1440: View ▾ = Show · By · Height · Break down the team by (three tables) · Save this view… · Download, as a popover - Show · By · Height · Break down the team by · Mailboxtable ▸ · Sequencetable ▸ · Cohorttable ▸ · Save this view… · Download
+[18s] PASS overview 1440 View ▾: axe 0 · N2 0 px - 0 px
+[18s] PASS overview 1440: Show › Table = Week of · Team · one column per member · Unassigned, the body's digits - Week of · Team · Jack · Cyrus · Seif · Marina · Unassigned → Dec 7 · this week · 224 · 90 · 134 · 0 · 0 · 0
+[18s] PASS overview 1440 Members table: axe 0 · N2 0 px - 0 px
+[20s] PASS overview 1440: Break down the team by Mailbox = Team + a table, no lines, no address - 8 weeks + this week · Team by mailbox · 13 columns
+[20s] PASS overview 1440 Team by mailbox: axe 0 · N2 0 px - 0 px
+[20s] PASS overview 1440: Back to the chart returns the Team chart
+[31s] PASS overview 390: opens on Who › Team - lines|week|team|standard · sent, human_open_rate, reply_rate, visitors · "8 weeks + this week · Team · cached"
+[31s] PASS overview 390: one explorer read on load (split team) - team · 22 data requests on load
+[31s] PASS overview 390: two control rows, nine measure tags, no card (a faded line under the title) - 2 rows · bg rgba(0, 0, 0, 0) · border 0px
+[31s] PASS overview 390: "Visiting companies", never "visitors" / "visits"
+[31s] PASS overview 390 Team: axe 0 · N2 0 px - 0 px
+[33s] PASS overview 390: one chip per member in the body, none for Unassigned, "· you" on the viewer's - Jack · you | Cyrus | Seif | Marina
+[33s] PASS overview 390: Members read ONE measure (sent, split person) - team, member, member
+[33s] PASS overview 390: a phone gets Over the team only (no Alone switch)
+[33s] PASS overview 390: Over the team = one chart, exactly one chip on, it opens on the viewer - Jack (the viewer)
+[33s] PASS overview 390: the picked line 2.5 px text ink with points, the others 1.5 px grey without, the team dashed grey - #E9ECF0 2.5 · #6B7480 1.5 0 | #6B7480 1.5 0 | #6B7480 1.5 0 · team #A8B2C0 5 5
+[33s] PASS overview 390: no end labels; rows under the chart carry dot · name · this week's value - Jack · you90 | Cyrus134 | Seif0 | Marina0
+[33s] PASS overview 390: Over the team - a member's colour is on dots only - 8 elements, all dots
+[33s] PASS overview 390 Members › Over the team: axe 0 · N2 0 px - 0 px
+[33s] PASS overview 390: tapping a row picks Cyrus, with no new read
+[33s] PASS overview 390: View ▾ = Show · By · Height · Break down the team by (three tables) · Save this view… · Download, as a bottom sheet - Show · By · Height · Break down the team by · Mailboxtable ▸ · Sequencetable ▸ · Cohorttable ▸ · Save this view… · Download
+[33s] PASS overview 390 View ▾: axe 0 · N2 0 px - 0 px
+[33s] PASS overview 390: Show › Table = Week of · Team · one column per member · Unassigned, the body's digits - Week of · Team · Jack · Cyrus · Seif · Marina · Unassigned → Dec 7 · this week · 224 · 90 · 134 · 0 · 0 · 0
+[33s] PASS overview 390 Members table: axe 0 · N2 0 px - 0 px
+[35s] PASS overview 390: Break down the team by Mailbox = Team + a table, no lines, no address - 8 weeks + this week · Team by mailbox · cached · 13 columns
+[35s] PASS overview 390 Team by mailbox: axe 0 · N2 0 px - 0 px
+[37s] PASS overview 390: Back to the chart returns the Team chart
+[53s] PASS email 1440: opens on Who › Team, Tall, its six email measures - lines|week|team|tall · sent, delivered_rate, human_open_rate, reply_rate, hard_bounce_rate, spam_rate · "8 weeks + this week · Team"
+[53s] PASS email 1440: one explorer read on load (split team) - team · 21 data requests on load
+[53s] PASS email 1440: two control rows, nine measure tags, no card (a faded line under the title) - 2 rows · bg rgba(0, 0, 0, 0) · border 0px
+[53s] PASS email 1440: "Visiting companies", never "visitors" / "visits"
+    Home › email 1440 data requests on load: before 21 → after 21
+[53s] PASS email 1440: request count unchanged or lower - 21 → 21
+[54s] PASS email 1440 Team: axe 0 · N2 0 px - 0 px
+[55s] PASS email 1440: one chip per member in the body, none for Unassigned, "· you" on the viewer's - Jack · you | Cyrus | Seif | Marina
+[55s] PASS email 1440: Members read ONE measure (sent, split person) - team, member, member
+[55s] PASS email 1440: Alone = one panel per member (Unassigned none), heads = the body's total and share - Jack: you · 1,262 sent · 51 % of the team | Cyrus: 1,225 sent · 49 % of the team | Seif: no sends in these 9 weeks | Marina: no sends in these 9 weeks
+[55s] PASS email 1440: Alone = the same y-axis in every panel, the member solid in the text ink, the team dashed - axis 0 250 500
+[55s] PASS email 1440: Alone prints Unassigned's total under the panels when there is one - Solid = the member. Dashed = the team, on the same axis in every panel.
+[55s] PASS email 1440: Alone - a member's colour is on dots only - 8 elements, all dots
+[55s] PASS email 1440 Members › Alone: axe 0 · N2 0 px - 0 px
+[55s] PASS email 1440: a chip leaves that panel alone at full width
+[55s] PASS email 1440: Over the team = one chart, exactly one chip on, it opens on the viewer - Jack (the viewer)
+[55s] PASS email 1440: the picked line 2.5 px text ink with points, the others 1.5 px grey without, the team dashed grey - #E9ECF0 2.5 · #6B7480 1.5 0 | #6B7480 1.5 0 | #6B7480 1.5 0 · team #A8B2C0 5 5
+[55s] PASS email 1440: each line ends in its dot · name · last value - Team 224 | Cyrus 134 | Jack 90 | Seif 0 | Marina 0
+[55s] PASS email 1440: Over the team - a member's colour is on dots only - 8 elements, all dots
+[55s] PASS email 1440 Members › Over the team: axe 0 · N2 0 px - 0 px
+[55s] PASS email 1440: a chip picks Cyrus, with no new read
+[69s] PASS email 390: opens on Who › Team, Tall, its six email measures - lines|week|team|tall · sent, delivered_rate, human_open_rate, reply_rate, hard_bounce_rate, spam_rate · "8 weeks + this week · Team · cached"
+[69s] PASS email 390: one explorer read on load (split team) - team · 21 data requests on load
+[69s] PASS email 390: two control rows, nine measure tags, no card (a faded line under the title) - 2 rows · bg rgba(0, 0, 0, 0) · border 0px
+[69s] PASS email 390: "Visiting companies", never "visitors" / "visits"
+[69s] PASS email 390 Team: axe 0 · N2 0 px - 0 px
+[70s] PASS email 390: one chip per member in the body, none for Unassigned, "· you" on the viewer's - Jack · you | Cyrus | Seif | Marina
+[70s] PASS email 390: Members read ONE measure (sent, split person) - team, member, member
+[70s] PASS email 390: a phone gets Over the team only (no Alone switch)
+[70s] PASS email 390: Over the team = one chart, exactly one chip on, it opens on the viewer - Jack (the viewer)
+[70s] PASS email 390: the picked line 2.5 px text ink with points, the others 1.5 px grey without, the team dashed grey - #E9ECF0 2.5 · #6B7480 1.5 0 | #6B7480 1.5 0 | #6B7480 1.5 0 · team #A8B2C0 5 5
+[70s] PASS email 390: no end labels; rows under the chart carry dot · name · this week's value - Jack · you90 | Cyrus134 | Seif0 | Marina0
+[70s] PASS email 390: Over the team - a member's colour is on dots only - 8 elements, all dots
+[70s] PASS email 390 Members › Over the team: axe 0 · N2 0 px - 0 px
+[71s] PASS email 390: tapping a row picks Cyrus, with no new read
+[71s] PASS Members' sent totals 2026-10-12 – 2026-12-11 = the email rows in the DB (453 rows), team, each member, Unassigned - team 2,487 vs 2,487 · Jack 1,262 vs 1,262 · Cyrus 1,225 vs 1,225 · Seif 0 vs 0 · Marina 0 vs 0 · unassigned 0 vs 0
+[73s] PASS side by side: sidebyside-team-1440.png
+[75s] PASS side by side: sidebyside-members-1440.png
+[77s] PASS side by side: sidebyside-states-1440.png
+[79s] PASS side by side: sidebyside-phone-390.png
+[79s] PASS no write was tried
+[80s] PASS nothing was written: the saved views are byte for byte as they were
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+92/92 checks · ran 80 s · data requests 94 (declared about 230) · writes 0 · Claude 0 · Apollo 0 · sends 0
+restored: yes (nothing changed)
+
+== X7 PALETTE VALIDATOR (the dataviz kit's validate_palette.js; reported, nothing changed) ==
+node scripts/validate_palette.js "#8FA8FF,#3DD68C,#AFC0FF,#B39DDB,#FF7878,#F2B544,#FF9F57,#F2C94C,#A8D04A" --mode dark --surface "#0B0D10"
+(order: Sent, Delivered %, Human opens %, Replies %, Hard bounce %, Spam %, Visiting companies, Meetings, First-touched)
+Palette (dark, surface #0B0D10, categorical): 9 slots
+  [FAIL] Lightness band         outside band 0.48-0.70: all nine (#8FA8FF 0.748, #3DD68C 0.779, #AFC0FF 0.817, #B39DDB 0.737, #FF7878 0.731, #F2B544 0.81, #FF9F57 0.787, #F2C94C 0.85, #A8D04A 0.803)
+  [FAIL] Chroma floor           below 0.10 (reads gray): #AFC0FF 0.091 (Human opens %), #B39DDB 0.091 (Replies %)
+  [FAIL] CVD separation         worst adjacent #A8D04A <-> #F2C94C (First-touched / Meetings) dE 1.0 (protan) · tritan 5.4
+  [FAIL] Normal-vision floor    worst adjacent #FF9F57 <-> #F2B544 (Visiting companies / Spam %) dE 6.3 - below 15
+  [PASS] Contrast vs surface    all 9 >= 3:1
+  -> FAILED 4 of 5. The kit's method also caps a categorical set at 8 hues; this one has 9.

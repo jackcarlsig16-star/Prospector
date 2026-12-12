@@ -11,6 +11,8 @@ import { LAYERS, LAYER_IDS, BAND, HOME_LAYERS, SPLITS as SPLIT_LIST, BY as BY_LI
 // rule); visitors = companies seen by the daily pulls (a bucket without a pull is null, never 0; no split - team-wide);
 // meetings = Outlook events with ≥ 1 external domain by the day they were booked (A5; one per iCalUId per calendar);
 // first-touched = people whose first touch falls in the bucket (partnerMetrics' merge). A rate with no denominator = null.
+// explorer-card-rev-v1: split person = the Members view - per layer the team's series, then one per member keyed by
+// user id, then Unassigned; body.members lists who they are (first name, K24 color for the dot, has_mailbox).
 export { LAYERS, LAYER_IDS, BAND, HOME_LAYERS };
 export const SPLITS = SPLIT_LIST.map(([id]) => id);
 export const BY = BY_LIST.map(([id]) => id);
@@ -36,13 +38,13 @@ export function bucketsOf(by, from, to) {
 const bucketOf = (by, day) => (by === 'day' ? day : laMonday(day));
 const rate = (n, d) => (d ? n / d : null);
 
-// Which split applies to a layer: email layers split every way; meetings and first-touched by person; visitors never.
+// Which split applies to a layer: email layers split every way; meetings and first-touched by person; a teamOnly
+// layer (visiting companies) never.
 const splitFor = (layer, split) => {
-  const g = LAYERS[layer].group;
-  if (split === 'team') return 'team';
-  if (g === 'email') return split;
-  if (split === 'person' && (g === 'calendar' || g === 'partners')) return 'person';
-  return 'team';
+  const L = LAYERS[layer];
+  if (split === 'team' || L.teamOnly) return 'team';
+  if (L.group === 'email') return split;
+  return split === 'person' ? 'person' : 'team';
 };
 
 function sum(map, key, by, day, field, n) {
@@ -53,14 +55,16 @@ function sum(map, key, by, day, field, n) {
   m.get(b)[field] = (m.get(b)[field] || 0) + n;
 }
 
-// entities(ctx): the ordered list of split keys for a given split, with label + color.
+// entities(ctx): the ordered list of split keys for a given split, with label + color. Person = the team first, then
+// each member, then Unassigned, with NO color: a member's color is a dot beside the name (body.members), never a line.
 function entityList(split, ctx) {
-  if (split === 'person') return [...ctx.members.map(m => ({ key: m.user_id, label: m.first, color: m.color })), { key: 'unassigned', label: 'Unassigned', color: '#6B7480' }];
+  if (split === 'person') return [TEAM, ...ctx.members.map(m => ({ key: m.user_id, label: m.first })), { key: 'unassigned', label: 'Unassigned' }];
   if (split === 'mailbox') return ctx.mailboxes.map(m => ({ key: m.email, exposed: `mailbox:${m.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label: m.label, color: stableColor(m.email) }));
   if (split === 'sequence') return ctx.sequences.map(s => ({ key: s.id, label: s.name, color: stableColor(s.id) }));
   if (split === 'cohort') return ctx.cohorts.map(c => ({ key: c, label: c, color: COHORT_COLORS[c] || COHORT_COLORS.Other }));
-  return [{ key: 'team', label: 'Team', color: null }];
+  return [TEAM];
 }
+const TEAM = { key: 'team', label: 'Team', color: null };
 
 export function buildExplorer({ layers, by = 'week', split = 'team', from, to, today, counts = [], opens = [], deliveredAt = new Map(), events = [], visits = [], people = [], members = [], mailboxOwner = new Map(), mailboxes = [], sequences = [], firstPull = null }) {
   const buckets = bucketsOf(by, from, to);
@@ -76,7 +80,7 @@ export function buildExplorer({ layers, by = 'week', split = 'team', from, to, t
 
   // Email totals per (split key, bucket) - once per distinct split in use.
   const emailTotals = new Map(); // sp -> Map(key -> Map(bucket -> totals))
-  const emailSplits = [...new Set(layers.filter(l => LAYERS[l].group === 'email').map(l => splitFor(l, split)))];
+  const emailSplits = [...new Set(layers.filter(l => LAYERS[l].group === 'email').flatMap(l => [splitFor(l, split), ...(split === 'person' ? ['team'] : [])]))];
   for (const sp of emailSplits) {
     const map = new Map();
     for (const r of counts) {
@@ -116,10 +120,8 @@ export function buildExplorer({ layers, by = 'week', split = 'team', from, to, t
   };
 
   // Meetings: booked day = created_at_graph else start_at; team = one per iCalUId across calendars; person = per calendar.
-  const meetingMap = new Map();
-  if (layers.includes('meetings')) {
-    const sp = splitFor('meetings', split);
-    const seen = new Set();
+  const meetingsBy = sp => {
+    const map = new Map(), seen = new Set();
     for (const e of [...events].sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))) {
       if (e.is_cancelled || !(e.external_domains || []).length) continue;
       const d = laDayOf(e.created_at_graph || e.start_at);
@@ -128,18 +130,21 @@ export function buildExplorer({ layers, by = 'week', split = 'team', from, to, t
       const dedupe = `${key}|${e.ical_uid || e.graph_id}`;
       if (seen.has(dedupe)) continue;
       seen.add(dedupe);
-      sum(meetingMap, key, by, d, 'n', 1);
+      sum(map, key, by, d, 'n', 1);
     }
-  }
-  const touchMap = new Map();
-  if (layers.includes('first_touched')) {
-    const sp = splitFor('first_touched', split);
+    return map;
+  };
+  const touchesBy = sp => {
+    const map = new Map();
     for (const p of people) {
       const d = laDayOf(p.first_touch_at);
       if (!inRange(d)) continue;
-      sum(touchMap, sp === 'person' ? p.owner_user_id || 'unassigned' : 'team', by, d, 'n', 1);
+      sum(map, sp === 'person' ? p.owner_user_id || 'unassigned' : 'team', by, d, 'n', 1);
     }
-  }
+    return map;
+  };
+  const countMaps = { meetings: {}, first_touched: {} };
+  const countMap = (layer, sp) => (countMaps[layer][sp] ||= (layer === 'meetings' ? meetingsBy : touchesBy)(sp));
   // Visitors: unique companies per bucket over the pulls in it; no pull = null.
   const visitBuckets = new Map();
   if (layers.includes('visitors')) {
@@ -156,18 +161,28 @@ export function buildExplorer({ layers, by = 'week', split = 'team', from, to, t
     const L = LAYERS[layer];
     const sp = splitFor(layer, split);
     const teamWide = split !== 'team' && sp === 'team';
-    const ents = entityList(sp, ctx);
-    for (const ent of ents) {
+    for (const ent of entityList(sp, ctx)) {
+      const own = ent.key === 'team' ? 'team' : sp;
       let values;
-      if (L.group === 'email') { const m = emailTotals.get(sp)?.get(ent.key); if (!m && ent.key !== 'team') continue; values = buckets.map(b => (m?.get(b) ? emailValue(layer, m.get(b)) : (L.kind === 'count' ? 0 : null))); }
-      else if (layer === 'meetings') { const m = meetingMap.get(ent.key); if (!m && ent.key !== 'team' && ent.key !== 'unassigned') continue; values = buckets.map(b => m?.get(b)?.n || 0); if (ent.key === 'unassigned' && !m) continue; }
-      else if (layer === 'first_touched') { const m = touchMap.get(ent.key); if (!m && ent.key !== 'team') continue; values = buckets.map(b => m?.get(b)?.n || 0); }
+      if (L.group === 'email') { const m = emailTotals.get(own)?.get(ent.key); if (!m && ent.key !== 'team') continue; values = buckets.map(b => (m?.get(b) ? emailValue(layer, m.get(b)) : (L.kind === 'count' ? 0 : null))); }
+      else if (layer === 'meetings' || layer === 'first_touched') { const m = countMap(layer, own).get(ent.key); if (!m && ent.key !== 'team') continue; values = buckets.map(b => m?.get(b)?.n || 0); }
       else values = buckets.map(b => (visitBuckets.has(b) ? visitBuckets.get(b).size : null));
       series.push({
         layer, split_key: ent.exposed || ent.key, kind: L.kind,
         label: ent.key === 'team' ? (teamWide ? `${L.label} · team-wide` : L.label) : `${ent.label} · ${L.label}`,
-        color: ent.color || L.color, values,
+        ...(sp === 'person' ? null : { color: ent.color || L.color }), values,
       });
+    }
+  }
+  // Members: a count carries its total over the range and its share of the team's (meetings: the team counts a shared
+  // meeting once, so the shares can pass 100 %).
+  if (split === 'person') {
+    const totalOf = s => s.values.reduce((t, v) => t + (v || 0), 0);
+    for (const s of series) {
+      if (s.kind !== 'count') continue;
+      s.total = totalOf(s);
+      const team = series.find(t => t.layer === s.layer && t.split_key === 'team');
+      if (s.split_key !== 'team' && team) s.share = totalOf(team) ? s.total / totalOf(team) : null;
     }
   }
   const notes = {};
@@ -179,6 +194,7 @@ export function buildExplorer({ layers, by = 'week', split = 'team', from, to, t
     from, to, by, split, today, layers,
     labels: buckets.map(b => ({ key: b, label: shortDate(b), current: b === curKey })),
     series, notes, band: BAND,
+    ...(split === 'person' ? { members: members.map(m => ({ key: m.user_id, label: m.first, color: m.color, has_mailbox: [...mailboxOwner.values()].includes(m.user_id) })) } : null),
   };
 }
 const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });

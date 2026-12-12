@@ -20,14 +20,14 @@ import { flashTo, ErrorNote, Btn } from './goals/goalsUi';
 // Sync now (Members; the existing Apollo sync) · Export (Print · every CSV on the page). Title "Email · <from> – <to> vs
 // <prev> · Apollo sequences, opens, replies · synced n h ago". PULSE (email) over GET goals/pulse?scope=email: Sent ·
 // Delivered · Hard bounce (down = good) · Spam blocks (down = good) · Human opens · Replies · Meetings. EXPLORER with
-// the email defaults (six delivery layers, 9 weeks, split Mailbox, tall; the band draws because hard bounce / spam are
-// on). WHY (1.6fr) = every live insight as a compact row + Dismissed ▾; MAILBOXES (1fr) = the pulse's tiles; SEQUENCES =
+// the email defaults (six delivery measures, 9 weeks, Who › Team, tall; the band draws because hard bounce / spam are
+// on; the Mailbox breakdown is one View ▾ pick away). WHY (1.6fr) = every live insight as a compact row + Dismissed ▾; MAILBOXES (1fr) = the pulse's tiles; SEQUENCES =
 // the DataTable with per-step rows. Stage 5 dropped the widget registry: HomeLover is the only Sales workspace.
 // email-by-member-v1 M3: WHO (Team · each member with a mapped mailbox) above the strip - Team keeps the pulse tiles and
 // the period; a member's strip is that member's registry rows (GET goals/weekly?member=all), always this week to date -
 // and the By member table under it.
 const EMAIL_LAYERS = ['sent', 'delivered_rate', 'hard_bounce_rate', 'spam_rate', 'human_open_rate', 'reply_rate'];
-const EXPLORER_DEFAULTS = { layers: EMAIL_LAYERS, show: 'lines', by: 'week', split: 'mailbox', height: 'tall' };
+const EXPLORER_DEFAULTS = { layers: EMAIL_LAYERS, show: 'lines', by: 'week', split: 'team', height: 'tall' };
 const fmt = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 const pts = r => (r == null ? '—' : `${(r * 100).toFixed(1)}%`);
 export const EMAIL_TILES = [
@@ -146,7 +146,7 @@ export default function AnalyticsView({ businessId, canEdit }) {
       <ByMemberTable all={byMember} error={byMemberError} selected={picked ? member : 'team'} onSelect={setMember} />
       <div id="sales-analytics-print-area" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
         <div className="print-only" style={{ fontSize: 14, fontWeight: 600, color: SA.text }}>HomeLover · Email · {title}</div>
-        <ExplorerView businessId={businessId} canEdit={canEdit} context="email" defaults={EXPLORER_DEFAULTS} sub="email delivery efficiency and engagement on one chart · 9 weeks" />
+        <ExplorerView businessId={businessId} canEdit={canEdit} context="email" defaults={EXPLORER_DEFAULTS} />
         <div data-why-mailboxes style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'minmax(0, 1.6fr) minmax(0, 1fr)', gap: 16, minWidth: 0 }}>
           <div id="sa-widget-email_insights" style={{ ...card }}><InsightsPanel businessId={businessId} insights={insights} canEdit={canEdit} onInsightsChanged={reloadInsights} onOpenExplorer={() => flashTo('h-explorer')} /></div>
           <div id="sa-widget-mailbox_health" style={{ ...card }}><MailboxHealth tiles={pulse?.mailboxes || null} periodLabel={periodLabel.toLowerCase()} /></div>

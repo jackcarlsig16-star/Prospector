@@ -201,12 +201,13 @@ export function gaugeFigure(g) {
   if (g.target == null) return `${shown(g.actual)} · ${NO_TARGET}`;
   return `${shown(g.actual)} / ${shown(g.target)}${g.pct == null ? '' : ` · ${g.pct} %`}`;
 }
-export function gaugeBase(g) {
+// capSaid: the Emails tile already printed the week's capacity on its own line, so the cap is not said again.
+export function gaugeBase(g, capSaid = false) {
   const d = g.detail || {}, from = FROM_WORD[g.from] || null;
   const own = {
     G1: () => (from ? null : `calendar held ${shown(d.calendar_held ?? 0)}, ${shown(d.calendar_unmatched ?? 0)} unmatched`),
     G2: () => (from ? null : `${shown(d.companies ?? 0)} ${d.companies === 1 ? 'company' : 'companies'} · ${shown(d.headcount_unknown ?? 0)} unknown headcount`),
-    G3: () => [`of ${shown(g.cap)} cap`, g.above_cap ? 'target above cap' : null, from ? null : `${shown(d.hard_bounced ?? 0)} bounced · ${shown(d.spam_blocked ?? 0)} spam`].filter(Boolean).join(' · '),
+    G3: () => [capSaid ? null : `of ${shown(g.cap)} cap`, g.above_cap ? 'target above cap' : null, from ? null : `${shown(d.hard_bounced ?? 0)} bounced · ${shown(d.spam_blocked ?? 0)} spam`].filter(Boolean).join(' · '),
     G4: () => (g.to_date == null ? null : `${shown(g.to_date)} of ${shown(g.to_date_target)} to date`),
     G5: () => 'strategic partners at Live',
     G6: () => `direct ${shown(d.direct ?? 0)} · strategic ${shown(d.strategic ?? 0)}`,

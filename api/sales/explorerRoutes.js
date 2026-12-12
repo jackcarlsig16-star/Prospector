@@ -70,7 +70,7 @@ export async function loadExplorer(supabase, businessId, p, now = new Date()) {
     layers.includes('visitors') ? selectAllPages(() => supabase.from('web_visits').select('id, pulled_on, company_key').eq('business_id', businessId).gte('pulled_on', from).lte('pulled_on', to).order('id')) : [],
     layers.includes('first_touched') ? loadPartnerData(supabase, businessId) : null,
     membersOf(supabase, businessId),
-    email ? must(await supabase.from('sales_mailbox_owners').select('mailbox_email, user_id').eq('business_id', businessId)) : [],
+    email || split === 'person' ? must(await supabase.from('sales_mailbox_owners').select('mailbox_email, user_id').eq('business_id', businessId)) : [],
     email ? supabase.from('sales_raw_snapshots').select('payload').eq('business_id', businessId).eq('entity', 'sequences').order('captured_at', { ascending: false }).limit(1).maybeSingle().then(must) : null,
     layers.includes('visitors') ? supabase.from('web_visits').select('pulled_on').eq('business_id', businessId).order('pulled_on').limit(1).then(must) : [],
   ]);
@@ -91,22 +91,26 @@ export async function explorerRoute(req, res) {
   if (p.error) return res.status(400).json({ error: p.error });
   const key = `${req.params.businessId}|${p.layers.join(',')}|${p.by}|${p.split}|${p.from}|${p.to}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return res.json({ ...hit.body, cached_at: new Date(hit.at).toISOString() });
+  // The cache is per workspace; who is reading rides outside it.
+  const viewer = req.auth?.user?.id || null;
+  if (hit && Date.now() - hit.at < CACHE_MS) return res.json({ ...hit.body, viewer, cached_at: new Date(hit.at).toISOString() });
   try {
     const body = await loadExplorer(getSupabase(), req.params.businessId, p);
     cache.set(key, { at: Date.now(), body });
-    res.json({ ...body, cached_at: null });
+    res.json({ ...body, viewer, cached_at: null });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 }
 export const clearExplorerCache = () => cache.clear();
 
-// Saved views: { id, kind: 'explorer', name, state: { layers, show, by, split, height }, created_by, created_at }.
-const SHOWS = ['lines', 'columns', 'table'], HEIGHTS = ['compact', 'standard', 'tall'];
+// Saved views: { id, kind: 'explorer', name, state: { layers, show, by, split, height, mode? }, created_by, created_at }.
+// mode (alone | over) is the Members position; a view saved before it existed has none and opens Over the team.
+const SHOWS = ['lines', 'columns', 'table'], HEIGHTS = ['compact', 'standard', 'tall'], MODES = ['alone', 'over'];
 export function cleanState(s = {}) {
   const layers = (Array.isArray(s.layers) ? s.layers : []).map(String).filter(l => LAYER_IDS.includes(l));
   return {
     layers: layers.length ? [...new Set(layers)] : HOME_LAYERS,
     show: SHOWS.includes(s.show) ? s.show : 'lines', by: BY.includes(s.by) ? s.by : 'week', split: SPLITS.includes(s.split) ? s.split : 'team', height: HEIGHTS.includes(s.height) ? s.height : 'standard',
+    ...(MODES.includes(s.mode) ? { mode: s.mode } : null),
   };
 }
 export async function listExplorerViewsRoute(req, res) {

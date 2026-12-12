@@ -116,6 +116,7 @@ test('3b Emails with no target fills against the week\'s capacity in the accent,
   const line = "222 of 300 · week's capacity (30 a day × 2 senders × 5)";
   expect(track('G3').getAttribute('aria-label')).toBe(line);
   expect([part('G3', 'capacity'), part('G3', 'target')]).toEqual([line, 'no target set']);
+  expect(part('G3', 'base')).toBe('2 bounced · 0 spam');
   expect(cell('G3').textContent).not.toMatch(/daily cap/);
   expect(capacityLine({ actual: 700, cap: 600 }, SETTINGS)).toBe("700 of 600 · week's capacity (60 a day × 2 senders × 5)");
   expect(trackOf({ key: 'G3', actual: 700, cap: 600, target: null }, SETTINGS).fill).toBe(100);

@@ -9,12 +9,11 @@ import { gaugeNumber, gaugeFigure, gaugeBase, colourWord, qualifiedLine, NO_TARG
 // file only formats. Colours keep K21's meanings (green good · amber gap · red miss) and always stand beside their word.
 const MONO = "'Geist Mono', ui-monospace, monospace";
 export const GAUGE_INK = { green: KIT2.good, amber: KIT2.gap, red: KIT2.bad, grey: KIT2.muted, none: KIT2.muted };
-const TRACK_EDGE = 'rgba(120,130,144,.28)';
 const ALSO = ['replies', 'accounts_touched', 'linkedin_tasks', 'lives_signed'];
 const CSS = `
 .tg-strip{display:grid;border:1px solid ${KIT2.line};border-radius:${KIT2.radius.box}px;overflow:hidden;color:${KIT2.text};margin-top:14px}
 .tg-cell{padding:16px 18px;min-width:0;box-sizing:border-box}
-.tg-trk{position:relative;height:6px;border-radius:2px;background:${KIT2.ground};box-shadow:inset 0 0 0 1px ${TRACK_EDGE};margin-bottom:14px}
+.tg-trk{position:relative;height:6px;border-radius:2px;background:${KIT2.ground};box-shadow:inset 0 0 0 1px ${KIT2.trackEdge};margin-bottom:14px}
 .tg-fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
 .tg-mark{position:absolute;top:-3px;bottom:-3px;width:1px;background:${KIT2.muted}}
 .tg-rule{height:1px;margin:2px 0 17px;background:repeating-linear-gradient(90deg,${KIT2.line} 0 4px,transparent 4px 8px)}
@@ -50,7 +49,8 @@ export function trackOf(g, s) {
 
 function Cell({ g, last, settings }) {
   const words = g.actual == null;
-  const base = gaugeBase(g), under = g.key === 'G2' ? qualifiedLine(g) : null, against = againstTarget(g), track = trackOf(g, settings);
+  const track = trackOf(g, settings), capacity = track && g.target == null;
+  const base = gaugeBase(g, capacity), under = g.key === 'G2' ? qualifiedLine(g) : null, against = againstTarget(g);
   return (
     <div className="tg-cell" role="listitem" data-gauge={g.key} data-colour={g.colour} title={g.source}>
       {track ? (
@@ -61,7 +61,7 @@ function Cell({ g, last, settings }) {
       ) : <div className="tg-rule" data-gauge-rule aria-hidden="true" />}
       <div className={words ? 'tg-n tg-n--words' : 'tg-n'} style={words && g.text && g.text !== NO_TARGET ? { color: KIT2.gap } : undefined} data-gauge-actual>{words ? (g.text && g.text !== NO_TARGET ? g.text : '—') : gaugeNumber(g.actual)}</div>
       <div className="tg-l">{g.label}</div>
-      {track && g.target == null && <div className="tg-s" data-gauge-capacity>{track.label}</div>}
+      {capacity && <div className="tg-s" data-gauge-capacity>{track.label}</div>}
       {against && <div className="tg-s" style={g.target == null ? undefined : { color: GAUGE_INK[g.colour] }} data-gauge-target>{against}</div>}
       {base && <div className="tg-s" data-gauge-base>{base}</div>}
       {under && <div className="tg-s" data-gauge-under>{under}</div>}

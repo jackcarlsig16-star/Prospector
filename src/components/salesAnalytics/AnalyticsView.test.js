@@ -60,7 +60,7 @@ test('Member: tools, title line, seven tiles = the route\'s digits with bounce d
   expect(tile('reply_rate')).toHaveTextContent('0 of 229');
   const explorer = screen.getByRole('region', { name: 'Explorer' });
   expect(explorer).toHaveAttribute('data-explorer', 'email');
-  expect(JSON.parse(explorer.dataset.defaults)).toEqual({ layers: ['sent', 'delivered_rate', 'hard_bounce_rate', 'spam_rate', 'human_open_rate', 'reply_rate'], show: 'lines', by: 'week', split: 'mailbox', height: 'tall' });
+  expect(JSON.parse(explorer.dataset.defaults)).toEqual({ layers: ['sent', 'delivered_rate', 'hard_bounce_rate', 'spam_rate', 'human_open_rate', 'reply_rate'], show: 'lines', by: 'week', split: 'team', height: 'tall' });
   await screen.findByText('Sends may have stalled');
   expect(screen.getByRole('region', { name: 'Mailboxes' })).toHaveTextContent('Jack');
   await screen.findByRole('region', { name: 'Sequences' });

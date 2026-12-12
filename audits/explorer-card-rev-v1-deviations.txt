@@ -1,0 +1,41 @@
+explorer-card-rev-v1 - numbered deviations from the four boards (specs/design/explorer-rev/) - 2026-12-11
+Compared on .screenshots/explorer-card-rev-v1/sidebyside-{team-1440,members-1440,states-1440,phone-390}.png (real data, localhost).
+
+FROM THE RULINGS (the board is older than the ruling)
+ 1. The measure reads "Visiting companies" everywhere; the boards still print "Visitors" (ruling Q3).
+
+DATA THE BOARD DID NOT HAVE
+ 2. Four members, not three: the workspace has Jack, Cyrus, Seif, Marina. Alone lays panels three to a row, so the fourth
+    sits alone on a second row at one-third width (same axis). Five or six members would fill that row.
+ 3. The dot colours are the ones on file for this workspace (memberColors: Jack green, Cyrus amber, Seif violet, Marina
+    blue), not the board's #6F8CF0 / #C97626 / #4FD1C5. Nothing was changed; the card draws what the route returns.
+ 4. No Unassigned mailbox exists today, so the hover card has no Unassigned row and the Alone footer does not print a
+    total; the table keeps its Unassigned column (all 0). Jest covers the case with one.
+
+CHART GEOMETRY ("chart marks as built")
+ 5. Points sit at the centre of each week's slot (the built geometry, which the hover hit-test uses); the boards put the
+    first and last points on the plot's edges. The shaded current week is therefore a full slot, not a half one.
+ 6. Every week is labelled on the full-width charts (9 labels); the boards label every other week. Small panels and the
+    phone label every other week, as drawn.
+ 7. End labels that would overlap are nudged 15 px apart (two members at 0 this week); the boards show none colliding.
+ 8. Team chart: no "Sent n" label over the last column, and the right (rate) axis is drawn. Both are the built chart.
+ 9. Chart height in Members › Over the team follows View › Height (Standard 300 px); the board draws 330 px.
+
+CONTROLS
+10. The Height pick is three words (Compact · Standard · Tall) as on the states board; the built three icons are gone.
+11. Members with Show › Columns draws lines (Members has no column form); Lines and Table are the two that differ.
+12. A breakdown (Mailbox · Sequence · Cohort) is not drawn on any board. Built: Who stays on Team, the scope reads
+    "Team by mailbox", one line over the table says so with "Back to the chart"; the View row reads "on · back to the
+    chart" and pressing it again, or Who › Team, returns. The table has one column per mailbox per measure on.
+13. Saved views and Save this view… open in place inside View ▾ (a list / a one-line form), not a second popover.
+    "Saved views" is not listed when there are none (today: none).
+14. Alone, with one chip on: the hint reads "click it again to show everyone" (the board has no words for that state).
+15. Phone: the member chips and "Sent ▾" wrap to a second line with four members (the board fits three on one).
+16. Phone: the rows under the chart end with one line of help ("This week's value. Tap a row to pick that member.").
+17. Footers are the built sentence reworded for Measures; the Members footers are the boards' notes 3 and 5 shortened.
+18. The scope beside the title keeps the built "· cached" when the read came from the 5-minute cache.
+
+PANEL HEADS
+19. A rate's head reads "4.5% this week · team 3.0%" (the newest bucket): a rate has no 9-week total the route returns.
+20. A member with nothing reads "no sends in these 9 weeks" for the email measures, "no meetings…" / "no first
+    touches…" for the other two, and "…these n days" under By › Day.

@@ -82,14 +82,24 @@ test('by day: the same rows per LA day; a day without a pull is null; a count da
   assert.equal(r.labels[r.labels.length - 1].current, true);
 });
 
-test('splits: person = member colors (mailbox owner / calendar / partner owner), mailbox = owner first name never the address, sequence by name, cohort by palette; visitors stay one team-wide series; colors stable across reads', () => {
-  const person = buildExplorer({ ...base, layers: ['sent', 'meetings', 'first_touched', 'visitors'], split: 'person' });
+test('splits: person = the team, then each member keyed by user id with NO color (the dot colors ride body.members), totals and shares on counts; mailbox = owner first name never the address, sequence by name, cohort by palette; visiting companies stay one team-wide series; colors stable across reads', () => {
+  const person = buildExplorer({ ...base, layers: ['sent', 'reply_rate', 'meetings', 'first_touched', 'visitors'], split: 'person' });
   const p = Object.fromEntries(person.series.map(s => [`${s.layer}:${s.split_key}`, s]));
-  assert.deepEqual(p['sent:jack'].values, [125, 62]); assert.equal(p['sent:jack'].color, '#6F8CF0'); assert.equal(p['sent:jack'].label, 'Jack · Sent');
-  assert.deepEqual(p['sent:cyrus'].values, [50, 40]); assert.equal(p['sent:cyrus'].color, '#C97626');
+  assert.deepEqual(person.series.filter(s => s.layer === 'sent').map(s => s.split_key), ['team', 'jack', 'cyrus']);
+  assert.deepEqual(p['sent:team'].values, [175, 102]); assert.equal(p['sent:team'].label, 'Sent'); assert.equal(p['sent:team'].total, 277);
+  assert.deepEqual(p['sent:jack'].values, [125, 62]); assert.equal(p['sent:jack'].label, 'Jack · Sent');
+  assert.deepEqual([p['sent:jack'].total, Math.round(p['sent:jack'].share * 1000)], [187, 675]);
+  assert.deepEqual(p['sent:cyrus'].values, [50, 40]);
+  assert.ok(person.series.every(s => s.layer === 'visitors' || !('color' in s)));
+  assert.deepEqual(person.members, [{ key: 'jack', label: 'Jack', color: '#6F8CF0', has_mailbox: true }, { key: 'cyrus', label: 'Cyrus', color: '#C97626', has_mailbox: true }]);
+  assert.deepEqual(pct(p['reply_rate:team'].values), [0.012, 0]); assert.deepEqual(pct(p['reply_rate:jack'].values), [0.017, 0]); assert.equal('total' in p['reply_rate:jack'], false);
   assert.deepEqual(p['meetings:jack'].values, [2, 2]); assert.deepEqual(p['meetings:cyrus'].values, [0, 1]);
-  assert.deepEqual(p['first_touched:jack'].values, [0, 1]); assert.deepEqual(p['first_touched:cyrus'].values, [1, 0]);
-  assert.equal(p['visitors:team'].label, 'Visitors · team-wide'); assert.deepEqual(p['visitors:team'].values, [2, 2]);
+  assert.deepEqual(p['meetings:team'].values, [2, 2]); assert.equal(p['meetings:cyrus'].share, 0.25);
+  assert.deepEqual(p['first_touched:jack'].values, [0, 1]); assert.deepEqual(p['first_touched:cyrus'].values, [1, 0]); assert.deepEqual(p['first_touched:team'].values, [1, 1]);
+  assert.equal(p['visitors:team'].label, 'Visiting companies · team-wide'); assert.deepEqual(p['visitors:team'].values, [2, 2]);
+  assert.equal(buildExplorer({ ...base, layers: ['sent'], split: 'person', mailboxOwner: new Map([['a@x', 'jack']]) }).members[1].has_mailbox, false);
+  assert.equal(buildExplorer({ ...base, layers: ['sent'], split: 'person', mailboxOwner: new Map([['a@x', 'jack']]) }).series.find(s => s.split_key === 'unassigned').total, 90);
+  assert.equal('members' in buildExplorer({ ...base, layers: ['sent'] }), false);
   const mailbox = buildExplorer({ ...base, layers: ['sent'], split: 'mailbox' });
   assert.deepEqual(mailbox.series.map(s => s.label), ['Jack · Sent', 'Cyrus · Sent']);
   assert.ok(mailbox.series.every(s => !/@/.test(s.label)));
@@ -114,4 +124,5 @@ test('parseExplorerQuery: defaults (Home layers, 8 weeks + this week), validatio
   assert.equal(parseExplorerQuery({ from: '2025-01-01' }, TODAY).error, 'at most 400 days');
   assert.deepEqual(cleanState({ layers: ['visitors', 'x'], show: 'table', by: 'day', split: 'cohort', height: 'tall' }), { layers: ['visitors'], show: 'table', by: 'day', split: 'cohort', height: 'tall' });
   assert.deepEqual(cleanState({}).layers, ['sent', 'human_open_rate', 'visitors', 'reply_rate']);
+  assert.equal(cleanState({ split: 'person', mode: 'alone' }).mode, 'alone'); assert.equal('mode' in cleanState({ split: 'person', mode: 'x' }), false);
 });
