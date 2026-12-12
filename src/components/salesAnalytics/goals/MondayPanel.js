@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { KIT2 } from '../../../ui/tokens';
 import { SectionHead, K2Button } from '../../../ui/kit2';
 import { say } from '../../../ui/overlay/Toast';
@@ -11,7 +11,7 @@ import { engineFigure, NO_BOTTLENECK, NO_BOTTLENECK_NO_TARGET, NO_DECISION } fro
 // scorecard-2027-v1 Stage 3 (S5) - Home › Overview's "This week vs target" panel, under the 2027 targets strip: the
 // closed week's gauges in one line, meetings by engine against the engine-target rows, the bottleneck, the one
 // decision (the owner types it; Undo on the toast) and the gauges red weeks running. Every figure is GET
-// goals/weekly-targets/monday's - one read; this file only formats.
+// goals/weekly-targets/monday's - the read HomeView shares with the 2027 targets strip; this file only formats.
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const DECISION_MAX = 500;
 const CSS = `
@@ -36,22 +36,21 @@ if (typeof document !== 'undefined' && !document.getElementById('monday-panel-cs
 }
 const weekWord = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export default function MondayPanel({ businessId }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+export default function MondayPanel({ businessId, monday: data, error: readError, reload: load }) {
+  const [saveError, setSaveError] = useState('');
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => goalsApi.mondayReport(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
-  useEffect(() => { setData(null); setDraft(null); load(); }, [load]);
+  useEffect(() => { setDraft(null); setSaveError(''); }, [businessId]);
+  const error = saveError || readError;
 
   const save = async () => {
-    setBusy(true); setError('');
+    setBusy(true); setSaveError('');
     try {
       const r = await goalsApi.saveDecision(businessId, { week: data.week_start, text: draft });
       setDraft(null);
       await load();
       if (r.applied) say({ text: r.decision.decision_text ? 'Decision saved' : 'Decision cleared', undo: async () => { await goalsApi.undoWeeklyImport(businessId, r.event.id); await load(); } });
-    } catch (e) { setError(e.message); }
+    } catch (e) { setSaveError(e.message); }
     finally { setBusy(false); }
   };
 

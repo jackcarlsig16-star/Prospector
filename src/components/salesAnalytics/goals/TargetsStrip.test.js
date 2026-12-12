@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react';
-import TargetsStrip, { againstTarget } from './TargetsStrip';
-import { goalsApi } from './goalsApi';
+import TargetsStrip, { againstTarget, trackOf, capacityLine } from './TargetsStrip';
+import { KIT2 } from '../../../ui/tokens';
 
-// scorecard-2027-v1 Stage 2 - the "2027 targets" strip: six cells from ONE read of goals/weekly-targets/gauges; each
-// prints its actual, "/ target · n % · word", its base and the closed week under it; "No list yet", "Not typed" and a
-// week with no target row are states, never a 0 or a blank; the thresholds in the footnote are the settings rows'.
-const SETTINGS = { green_pct: 90, amber_pct: 50, red_weeks: 2 };
+// scorecard-2027-v1 Stage 2 + 3b - the "2027 targets" strip: six cells from the Monday read HomeView hands it (this
+// week under this_week, the closed week as the body); each prints its actual, "/ target · n % · word", its base and
+// the closed week under it; "No list yet", "Not typed" and a week with no target row are states, never a 0 or a blank;
+// the thresholds in the footnote are the settings rows'. Stage 3b: the gauge track over each tile.
+const SETTINGS = { green_pct: 90, amber_pct: 50, red_weeks: 2, people_sending: 2 };
 const gauge = (key, label, actual, target, pct, colour, extra = {}) => ({ key, label, actual, target, pct, colour, text: null, from: 'live', source: `${label} source.`, detail: {}, ...extra });
 const GAUGES = [
   gauge('G1', 'First meetings a week', 0, 2, 0, 'red', { detail: { calendar_held: 4, calendar_unmatched: 4, apollo_deals: 'Apollo deals not read' } }),
@@ -21,16 +22,13 @@ const BODY = {
   week_start: '2026-12-07', closed: false, today: '2026-12-10', target: { label: 'Actual', quarter: 'History', phase: null }, gauges: GAUGES, measures: MEASURES, settings: SETTINGS,
   last: { week_start: '2026-11-30', closed: true, target: { label: 'Actual' }, measures: MEASURES, gauges: GAUGES.map(g => (g.key === 'G3' ? { ...g, actual: 110, target: 150, pct: 73, colour: 'amber' } : g)) },
 };
-afterEach(() => jest.restoreAllMocks());
+const monday = (over = {}, lastOver = {}) => { const { last, settings, ...week } = { ...BODY, ...over }; return { ...last, ...lastOver, settings, this_week: week }; };
 const cell = key => document.querySelector(`[data-gauge="${key}"]`);
 const part = (key, name) => cell(key).querySelector(`[data-gauge-${name}]`)?.textContent ?? null;
 
-test('six gauges from one read: actual, target and word, the base, the closed week under each', async () => {
-  const read = jest.spyOn(goalsApi, 'weeklyGauges').mockResolvedValue(BODY);
-  render(<TargetsStrip businessId="b1" />);
+test('six gauges from the Monday read: actual, target and word, the base, the closed week under each', async () => {
+  render(<TargetsStrip monday={monday()} />);
   await waitFor(() => expect(cell('G1')).toBeTruthy());
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(read).toHaveBeenCalledWith('b1');
   expect(screen.getByRole('heading', { name: '2027 targets' })).toBeTruthy();
   expect(screen.getByText('week of Dec 7 · to date · targets: Actual')).toBeTruthy();
   expect(screen.getAllByRole('listitem').map(c => c.getAttribute('data-gauge'))).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6']);
@@ -46,8 +44,7 @@ test('six gauges from one read: actual, target and word, the base, the closed we
 });
 
 test('"No list yet" and "Not typed" are states, never a 0', async () => {
-  jest.spyOn(goalsApi, 'weeklyGauges').mockResolvedValue(BODY);
-  render(<TargetsStrip businessId="b1" />);
+  render(<TargetsStrip monday={monday()} />);
   await waitFor(() => expect(cell('G4')).toBeTruthy());
   expect([part('G4', 'actual'), part('G4', 'target'), part('G4', 'base')]).toEqual(['No list yet', '/ 25', null]);
   expect(cell('G4').getAttribute('data-colour')).toBe('none');
@@ -57,8 +54,7 @@ test('"No list yet" and "Not typed" are states, never a 0', async () => {
 
 test('empty tables: each gauge prints its count beside "no target set", with no colour, and the strip says where targets come in', async () => {
   const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
-  jest.spyOn(goalsApi, 'weeklyGauges').mockResolvedValue({ ...BODY, target: null, gauges: GAUGES.map(none), last: { ...BODY.last, target: null, gauges: GAUGES.map(none) } });
-  render(<TargetsStrip businessId="b1" />);
+  render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none) }, { target: null, gauges: GAUGES.map(none) })} />);
   await waitFor(() => expect(cell('G3')).toBeTruthy());
   expect(screen.getByText('week of Dec 7 · to date · no target set')).toBeTruthy();
   expect([part('G3', 'actual'), part('G3', 'target'), part('G3', 'last')]).toEqual(['143', 'no target set', 'last week 143 · no target set']);
@@ -68,11 +64,73 @@ test('empty tables: each gauge prints its count beside "no target set", with no 
 });
 
 test('a failed read says so; againstTarget never prints a share with no target', async () => {
-  jest.spyOn(goalsApi, 'weeklyGauges').mockRejectedValue(new Error('Run the migration first'));
-  render(<TargetsStrip businessId="b1" />);
+  render(<TargetsStrip monday={null} error="Run the migration first" />);
   await waitFor(() => expect(screen.getByText('Run the migration first')).toBeTruthy());
   expect(document.querySelector('[data-gauge]')).toBeNull();
   expect(againstTarget({ actual: 5, target: null })).toBe('no target set');
   expect(againstTarget({ actual: null, target: null })).toBeNull();
   expect(againstTarget({ actual: 5, target: 10, pct: 50, colour: 'amber' })).toBe('/ 10 · 50 % · gap');
+});
+
+const track = key => cell(key).querySelector('[data-gauge-track]');
+const fill = key => track(key).querySelector('.tg-fill');
+const mark = key => track(key).querySelector('.tg-mark');
+
+test('3b the fill is actual ÷ target in the gauge\'s colour, capped at the end of the track; role=img carries the line', () => {
+  render(<TargetsStrip monday={monday()} />);
+  expect([fill('G3').style.width, track('G3').getAttribute('data-fill')]).toEqual([`${(143 / 300) * 100}%`, '48']);
+  expect(fill('G3')).toHaveStyle({ background: KIT2.bad });
+  expect(fill('G6')).toHaveStyle({ width: '60%', background: KIT2.gap });
+  expect(fill('G2')).toHaveStyle({ width: '100%', background: KIT2.good });
+  expect(part('G2', 'target')).toBe('/ 143,220 · 164 % · on target');
+  expect(screen.getByRole('img', { name: '/ 300 · 48 % · miss' })).toBe(track('G3'));
+  expect(screen.getAllByRole('img')).toHaveLength(5);
+  expect(trackOf({ key: 'G1', actual: -3, target: 2, colour: 'red' }, SETTINGS).fill).toBe(0);
+  expect(trackOf({ key: 'G1', actual: 9, target: 2, colour: 'green' }, SETTINGS).fill).toBe(100);
+});
+
+test('3b the mark sits at the settings row\'s green share, on every track with a target and never for amber', () => {
+  const { unmount } = render(<TargetsStrip monday={monday()} />);
+  expect(['G1', 'G2', 'G3', 'G5', 'G6'].map(k => [mark(k).style.left, track(k).getAttribute('data-mark')])).toEqual(Array(5).fill(['90%', '90']));
+  expect(cell('G3').querySelectorAll('.tg-mark')).toHaveLength(1);
+  unmount();
+  render(<TargetsStrip monday={monday({ settings: { ...SETTINGS, green_pct: 75 } })} />);
+  expect(mark('G6').style.left).toBe('75%');
+  expect(trackOf(GAUGES[5], { ...SETTINGS, green_pct: 120 }).mark).toBe(100);
+});
+
+test('3b grey = a target exists and nothing is counted: an empty track with its mark', () => {
+  const waiting = GAUGES.map(g => (g.key === 'G1' ? { ...g, actual: null, pct: null, colour: 'grey' } : g));
+  render(<TargetsStrip monday={monday({ gauges: waiting })} />);
+  expect([fill('G1').style.width, fill('G5').style.width]).toEqual(['0%', '0%']);
+  expect([mark('G1').style.left, mark('G5').style.left]).toEqual(['90%', '90%']);
+  expect(track('G5').getAttribute('aria-label')).toBe('/ 0 · not started');
+});
+
+test('3b Emails with no target fills against the week\'s capacity in the accent, with no mark and the capacity line', () => {
+  const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
+  render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none).map(g => (g.key === 'G3' ? { ...g, actual: 222 } : g)) })} />);
+  expect(fill('G3')).toHaveStyle({ width: '74%', background: KIT2.accent });
+  expect(mark('G3')).toBeNull();
+  expect(track('G3').getAttribute('data-mark')).toBe('none');
+  const line = "222 of 300 · week's capacity (30 a day × 2 senders × 5)";
+  expect(track('G3').getAttribute('aria-label')).toBe(line);
+  expect([part('G3', 'capacity'), part('G3', 'target')]).toEqual([line, 'no target set']);
+  expect(cell('G3').textContent).not.toMatch(/daily cap/);
+  expect(capacityLine({ actual: 700, cap: 600 }, SETTINGS)).toBe("700 of 600 · week's capacity (60 a day × 2 senders × 5)");
+  expect(trackOf({ key: 'G3', actual: 700, cap: 600, target: null }, SETTINGS).fill).toBe(100);
+});
+
+test('3b no target or no source elsewhere: the dotted rule, no track', () => {
+  const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
+  const { unmount } = render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none) })} />);
+  expect(['G1', 'G2', 'G4', 'G5', 'G6'].every(k => cell(k).querySelector('[data-gauge-rule]') && !track(k))).toBe(true);
+  expect(screen.getAllByRole('img')).toHaveLength(1);
+  expect(document.querySelectorAll('[data-gauge-capacity]')).toHaveLength(1);
+  unmount();
+  render(<TargetsStrip monday={monday()} />);
+  expect(cell('G4').querySelector('[data-gauge-rule]')).toBeTruthy();
+  expect(track('G4')).toBeNull();
+  expect(document.querySelector('[data-gauge-capacity]')).toBeNull();
+  expect(trackOf({ key: 'G3', actual: null, cap: 300, target: null }, SETTINGS)).toBeNull();
 });

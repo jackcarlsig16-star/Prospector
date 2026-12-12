@@ -16,7 +16,7 @@ export const NO_BOTTLENECK = 'No gauge is below amber';
 export const NO_BOTTLENECK_NO_TARGET = 'No target is set for the week, so no gauge can be read against one';
 
 const COUNT_WORD = { 1: 'one week', 2: 'two weeks', 3: 'three weeks', 4: 'four weeks' };
-export const weeksWord = n => COUNT_WORD[n] || `${n} weeks`;
+export const weeksWord = n => COUNT_WORD[n] || `${n} weeks`;export const writerGapLine = weekStart => `Monday writer did not run for the week of ${new Date(`${weekStart}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
 // weeks = newest first, each { week_start, gauges }. Fewer than n weeks on hand = nothing is said.
 export function redRuns(weeks, n) {
   const run = (weeks || []).slice(0, n);

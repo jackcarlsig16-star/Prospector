@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { SA } from '../theme';
 import { ROLE } from '../../../ui/tokens';
 import { goalsApi } from './goalsApi';
@@ -87,6 +87,11 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
     goalsApi.funnel(businessId, { windows: '30d', days: 30 }).then(f => { if (live) setEmailSite(emailSiteMetric(f)); }).catch(() => {});
     return () => { live = false; };
   }, [businessId]);
+  // The 2027 targets strip and the Monday panel are one read.
+  const [monday, setMonday] = useState(null);
+  const [mondayError, setMondayError] = useState('');
+  const loadMonday = useCallback(() => goalsApi.mondayReport(businessId).then(d => { setMonday(d); setMondayError(''); }).catch(e => setMondayError(e.message)), [businessId]);
+  useEffect(() => { setMonday(null); setMondayError(''); loadMonday(); }, [loadMonday]);
   useEffect(() => {
     let live = true;
     fetchInsights(businessId).then(d => { if (live) setInsights(d); }).catch(e => { if (live) setInsightsError(e.message); });
@@ -103,8 +108,8 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
         <span data-home-meta style={{ color: SA.muted, ...numStyle }}>{meta || (error ? '' : 'Loading…')}</span>
       </div>
       {error && <ErrorNote message={error} />}
-      <TargetsStrip businessId={businessId} />
-      <MondayPanel businessId={businessId} />
+      <TargetsStrip monday={monday} error={mondayError} />
+      <MondayPanel businessId={businessId} monday={monday} error={mondayError} reload={loadMonday} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
       {pulse && (
         <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />

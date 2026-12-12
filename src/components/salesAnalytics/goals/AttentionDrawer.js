@@ -121,10 +121,11 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
   const lastOk = okFeeds.map(s => s.last_at).filter(Boolean).sort().pop() || null;
   const needs = data && !viewer ? NEEDS.filter(([k]) => (data.counts[k] || 0) > 0) : [];
   const red = data && !viewer ? data.scorecard_red || [] : [];
+  const writerGap = data && !viewer ? data.writer_gap || null : null;
   const nameFix = item => { setOpen(false); window.dispatchEvent(new CustomEvent(SCOUT_CAPTURE, { detail: { businessId, origin: 'card', text: item.task } })); };
   const fixes = data?.fixes?.items || [];
   const stale = sources.filter(s => s.status === 'stale').length, failed = sources.filter(s => s.status === 'failed').length;
-  const clear = !!data && !needs.length && !red.length && !shown.length && data.fixes && !fixes.length;
+  const clear = !!data && !needs.length && !red.length && !writerGap && !shown.length && data.fixes && !fixes.length;
   const plan = data?.sync_all;
   const hc = sources.find(s => s.id === 'headcount');
   const okLine = `${compact ? `${okFeeds.length} more feed${okFeeds.length === 1 ? '' : 's'}` : okFeeds.map(s => s.label).join(' · ')} — OK · last sync ${timeWords(lastOk)}`;
@@ -148,7 +149,7 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
         <span className="na-mono" data-attention-summary style={{ marginTop: -6 }}>
           {viewer ? 'View only · the buttons are your team’s' : `Yours ${data.mine} · team clean-up ${fixes.length} kind${fixes.length === 1 ? '' : 's'} · feeds ${stale} stale, ${failed} failed`}
         </span>
-        {needs.length + red.length > 0 && (
+        {(needs.length + red.length > 0 || writerGap) && (
           <section className="na-sec" aria-label="Needs you" data-attention-needs>
             <SectionHead title="Needs you" scope="only what isn't zero" />
             {needs.map(([key, scope, words, target]) => (
@@ -165,6 +166,12 @@ export default function AttentionDrawer({ businessId, canEdit, isAdmin = false, 
                 {canEdit && <button type="button" className="na-link" onClick={() => nameFix(item)}>Name a fix ▸</button>}
               </div>
             ))}
+            {writerGap && (
+              <div className="na-row" data-writer-gap={writerGap.week_start}>
+                <K2Tag>Team</K2Tag>
+                <span className="na-rt">{writerGap.line}</span>
+              </div>
+            )}
           </section>
         )}
         <section className="na-sec" aria-label="Feeds" data-attention-feeds>

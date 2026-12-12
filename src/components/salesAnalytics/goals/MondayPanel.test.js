@@ -1,9 +1,11 @@
+import { useState, useEffect, useCallback } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import MondayPanel from './MondayPanel';
 import { goalsApi } from './goalsApi';
 import { TOAST } from '../../../ui/overlay/Toast';
 
-// scorecard-2027-v1 Stage 3 - Home › Overview's "This week vs target": one read of goals/weekly-targets/monday; the
+// scorecard-2027-v1 Stage 3 - Home › Overview's "This week vs target": the read of goals/weekly-targets/monday HomeView
+// shares with the strip (Owner below stands in for it); the
 // gauges line, meetings by engine against the engine rows, the bottleneck, red weeks running and the decision line
 // (the owner types it; the toast carries Undo). Made-up data.
 const gauge = (key, label, actual, target, pct, colour) => ({ key, label, actual, target, pct, colour, text: null });
@@ -18,11 +20,18 @@ const BODY = {
   decision: { text: null, by: null, at: null, has_row: true, undo_event: null },
 };
 afterEach(() => jest.restoreAllMocks());
+function Owner() {
+  const [monday, setMonday] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => goalsApi.mondayReport('b1').then(setMonday).catch(e => setError(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  return <MondayPanel businessId="b1" monday={monday} error={error} reload={load} />;
+}
 const q = sel => document.querySelector(sel);
 
 test('one read: the gauges line, meetings by engine with targets, the bottleneck, the red run and "none typed"', async () => {
   const read = jest.spyOn(goalsApi, 'mondayReport').mockResolvedValue(BODY);
-  render(<MondayPanel businessId="b1" />);
+  render(<Owner />);
   await waitFor(() => expect(q('[data-monday-panel="2026-11-30"]')).toBeTruthy());
   expect(read).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('heading', { name: 'This week vs target' })).toBeTruthy();
@@ -44,7 +53,7 @@ test('the owner types the decision: one save for the week, the toast carries Und
   const toasts = [];
   const hear = e => toasts.push(e.detail);
   window.addEventListener(TOAST, hear);
-  render(<MondayPanel businessId="b1" />);
+  render(<Owner />);
   fireEvent.click(await screen.findByRole('button', { name: 'Type the decision' }));
   const box = screen.getByLabelText('The one decision for the week of Nov 30');
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -63,7 +72,7 @@ test('the owner types the decision: one save for the week, the toast carries Und
 
 test('a member reads the decision and gets no button; no target set and no row say so in words', async () => {
   jest.spyOn(goalsApi, 'mondayReport').mockResolvedValue({ ...BODY, can_decide: false, has_target: false, target: null, bottleneck: null, red: [], decision: { ...BODY.decision, has_row: false } });
-  render(<MondayPanel businessId="b1" />);
+  render(<Owner />);
   await waitFor(() => expect(q('[data-monday-panel="2026-11-30"]')).toBeTruthy());
   expect(screen.queryByRole('button', { name: /decision|Change/ })).toBeNull();
   expect(q('[data-monday-gauges]')).toHaveTextContent('No target is set for this week');
@@ -74,6 +83,6 @@ test('a member reads the decision and gets no button; no target set and no row s
 
 test('a failed read says so', async () => {
   jest.spyOn(goalsApi, 'mondayReport').mockRejectedValue(new Error('boom'));
-  render(<MondayPanel businessId="b1" />);
+  render(<Owner />);
   expect(await screen.findByText(/boom/)).toBeTruthy();
 });

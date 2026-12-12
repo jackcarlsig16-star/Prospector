@@ -5,12 +5,14 @@ import { touchIndex } from './touches.js';
 import { isSigned } from './accountFunnel.js';
 import { laDateString } from './laDate.js';
 import { loadMembers } from './teamEmails/send.js';
+import { laClock } from './teamEmails/scheduler.js';
 import { weeklyReads, weekBody, firstMeetings, buildGauges, toDateReads, WEEKLY_PENDING_ERROR } from './weeklyTargets.js';
 import { SCORECARD_SETTING_KEYS, scorecardSettings, mondayOf, closedWeekStart, addDays, inWeek } from '../../src/utils/weeklyTargets.js';
-import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf } from '../../src/utils/mondayReport.js';
+import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf, writerGapLine } from '../../src/utils/mondayReport.js';
 
 // scorecard-2027-v1 Stage 3 (S5) - the Monday report: one body for the email and the Home › Overview panel.
 //   GET goals/weekly-targets/monday?week=YYYY-MM-DD (Viewer)   default: the week that closed last Sunday
+// this_week = the running week to date (the gauges route's body for it), so Home › Overview's strip and panel are one read.
 // The six gauges and the nine measures are the gauges route's own (weekBody: a closed week as written). Meetings by
 // engine are read now: a company whose first dated meeting falls in the week counts once, under that meeting's typed
 // source, else the company's engine; sent / replied are the companies of each engine. Red runs are over closed weeks
@@ -41,12 +43,12 @@ export function meetingsByEngine(inputs, weekStart, typed = new Map()) {
 }
 
 export async function loadMondayReport(supabase, businessId, { week = null, now = Date.now() } = {}) {
-  const today = laDateString(new Date(now)), closed = closedWeekStart(today), weekStart = week || closed;
+  const today = laDateString(new Date(now)), current = mondayOf(today), closed = closedWeekStart(today), weekStart = week || closed;
   if (typeof weekStart !== 'string' || mondayOf(weekStart) !== weekStart) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
-  if (weekStart > mondayOf(today)) return reply(400, { error: `The week of ${weekStart} has not started` });
+  if (weekStart > current) return reply(400, { error: `The week of ${weekStart} has not started` });
   const inputs = await weeklyReads.inputs(supabase, businessId);
   const n = inputs.settings.red_weeks, newest = weekStart < closed ? weekStart : closed;
-  const redWeeks = Array.from({ length: n }, (_, i) => addDays(newest, -7 * i)), weeks = [...new Set([weekStart, ...redWeeks])];
+  const redWeeks = Array.from({ length: n }, (_, i) => addDays(newest, -7 * i)), weeks = [...new Set([weekStart, current, ...redWeeks])];
   const [targets, actuals, sources, members, events] = await Promise.all([
     supabase.from('sales_weekly_targets').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
     supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
@@ -60,7 +62,7 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
   const engines = engineRows(meetingsByEngine(inputs, weekStart, typed), inputs.settings);
   const set = hasTargetSet(report.gauges), last = events[0] || null;
   return reply(200, {
-    ...report, today, has_target: set, settings: inputs.settings,
+    ...report, today, has_target: set, settings: inputs.settings, this_week: body(current),
     engines, meetings: engines.reduce((t, e) => t + e.meetings, 0),
     bottleneck: set ? bottleneckOf(report.gauges) : null,
     decision: {
@@ -90,6 +92,16 @@ export async function redGaugeItems(supabase, businessId, { now = Date.now() } =
     week_start: w,
     gauges: buildGauges({ weekStart: w, target: targets.find(t => day(t.week_start) === w) || null, measures: {}, toDate: toDateReads(lite, w), stored: actuals.filter(a => day(a.week_start) === w), settings, closed: true }),
   })), n);
+}
+
+// The writer's gap (rulings Dec 11 4:00 PM, 7): the newest closed week holds no row the Monday writer wrote - one
+// small read. On the Monday itself nothing is said until the 06:30 slot has had its half hour.
+const WRITER_DUE_MIN = 7 * 60;
+export async function writerGapItem(supabase, businessId, { now = Date.now() } = {}) {
+  const clock = laClock(now), week = closedWeekStart(clock.date);
+  if (clock.date === mondayOf(clock.date) && clock.minutes < WRITER_DUE_MIN) return null;
+  const written = must(await supabase.from('sales_weekly_actuals').select('measure').eq('business_id', businessId).eq('week_start', week).eq('source', 'read').limit(1));
+  return written.length ? null : { week_start: week, line: writerGapLine(week) };
 }
 
 export async function mondayRoute(req, res) {

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { loadGauges, weekMeasures, writeWeekActuals, setDecision, undoEvent, weeklyReads } from './weeklyTargets.js';
-import { loadMondayReport, redGaugeItems, meetingsByEngine } from './mondayReport.js';
+import { loadMondayReport, redGaugeItems, writerGapItem, meetingsByEngine } from './mondayReport.js';
 import { scorecardRow, scorecardSection, scorecardLines } from './teamEmails/scorecardBlock.js';
 import { buildMondayEmail } from './teamEmails/mondayEmail.js';
 import { mondayEmailJob, mondayEmailDaysFor, hlJobs, MONDAY_EMAIL_JOB, MONDAY } from './teamEmails/jobs.js';
@@ -182,6 +182,10 @@ test('the report: a company once at its first dated meeting, the typed source ov
   assert.deepEqual(b.red.map(x => x.line), ['G3 red two weeks: name a fix']);
   assert.deepEqual([b.decision.text, b.decision.by, b.decision.has_row, b.decision.undo_event], ['Move Seif to outbound', 'Jack', true, null]);
   assert.equal(b.measures.length, 9);
+  const gauges = (await withInputs(() => loadGauges(sb, B, { now: NOW }))).body;
+  assert.deepEqual([b.this_week.week_start, b.this_week.closed], [THIS, false], '3b: the running week rides in the same body');
+  assert.deepEqual(b.this_week, { week_start: gauges.week_start, closed: gauges.closed, target: gauges.target, gauges: gauges.gauges, measures: gauges.measures }, '3b: this_week is the gauges route\'s week, digit for digit');
+  assert.deepEqual([gauges.last.gauges, gauges.settings], [b.gauges, b.settings], '3b: and the report is its last week');
 
   const open = (await withInputs(() => loadMondayReport(sb, B, { week: THIS, now: NOW }))).body;
   assert.deepEqual([open.week_start, open.closed, open.has_target, open.bottleneck, open.decision.has_row, open.red_through], [THIS, false, false, null, false, LAST], 'an open week reads live; red runs stay on closed weeks');
@@ -239,4 +243,15 @@ test('the Monday email job: ships OFF and sends nothing; a test goes to the send
   assert.deepEqual([job.at, job.days, job.days_label, job.scope], ['07:10', [1], 'Mon (by its switch)', 'team']);
   const names = hlJobs({}).map(j => j.name);
   assert.ok(names.indexOf('weekly-actuals') < names.indexOf(MONDAY_EMAIL_JOB), 'after the 06:30 writer');
+});
+
+test('3b the writer\'s gap: the newest closed week with no row the writer wrote is one line; a typed or imported row is not the writer; Monday before 07:00 says nothing', async () => {
+  const at = iso => ({ now: Date.parse(iso) });
+  assert.deepEqual(await writerGapItem(db(), B, { now: NOW }), { week_start: LAST, line: 'Monday writer did not run for the week of Nov 30' });
+  assert.equal(await writerGapItem(db({ sales_weekly_actuals: [actual(LAST, 'emails_delivered', 110)] }), B, { now: NOW }), null);
+  assert.equal((await writerGapItem(db({ sales_weekly_actuals: [actual(LAST, 'linkedin_tasks', 40, 'typed'), actual(LAST, 'replies', 2, 'imported'), actual(PRIOR, 'emails_delivered', 90)] }), B, { now: NOW })).week_start, LAST);
+  assert.equal((await writerGapItem(db({ sales_weekly_actuals: [actual(LAST, 'emails_delivered', 110)] }), 'b2', { now: NOW })).week_start, LAST, 'another workspace\'s rows do not count');
+  assert.equal(await writerGapItem(db(), B, at('2026-12-14T14:59:00Z')), null, 'Monday 06:59 LA: the 06:30 slot is still running');
+  assert.deepEqual(await writerGapItem(db(), B, at('2026-12-14T15:00:00Z')), { week_start: THIS, line: 'Monday writer did not run for the week of Dec 7' });
+  assert.equal((await writerGapItem(db(), B, at('2026-12-14T07:59:00Z'))).week_start, LAST, 'Sunday 23:59 LA still reads the week before');
 });

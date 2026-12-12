@@ -224,3 +224,18 @@ test('scorecard-2027 S5: a Viewer is shown no red row', async () => {
   const { d } = await openDrawer({ canEdit: false });
   expect(d.querySelector('[data-scorecard-red]')).toBeNull();
 });
+
+test('scorecard-2027 3b: the writer\'s gap is one team line and keeps the drawer from reading all clear', async () => {
+  const GAP = { week_start: '2026-12-07', line: 'Monday writer did not run for the week of Dec 7' };
+  answer({ writer_gap: GAP, n: 0, mine: 0, counts: Object.fromEntries(Object.keys(COUNTS).map(k => [k, 0])), sources: SOURCES.map(s => ({ ...s, status: 'ok' })), fixes: { n: 0, items: [] } });
+  const { d } = await openDrawer();
+  expect(d.querySelector('[data-writer-gap="2026-12-07"]')).toHaveTextContent('TeamMonday writer did not run for the week of Dec 7');
+  expect(d.querySelectorAll('[data-writer-gap]')).toHaveLength(1);
+  expect(d).not.toHaveTextContent('Nothing needs you');
+});
+
+test('scorecard-2027 3b: a Viewer is shown no writer line', async () => {
+  answer({ role: 'viewer', writer_gap: { week_start: '2026-12-07', line: 'Monday writer did not run for the week of Dec 7' } });
+  const { d } = await openDrawer({ canEdit: false });
+  expect(d.querySelector('[data-writer-gap]')).toBeNull();
+});
