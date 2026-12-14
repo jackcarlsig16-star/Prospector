@@ -5,11 +5,11 @@ import { say } from '../../../ui/overlay/Toast';
 import { goalsApi } from './goalsApi';
 import { ErrorNote } from './goalsUi';
 import { GAUGE_INK } from './Dial';
-import { gaugeFigure, gaugeNumber, colourWord, COLOUR_WORD } from '../../../utils/weeklyTargets';
+import { gaugeNumber, COLOUR_WORD } from '../../../utils/weeklyTargets';
 import { engineFigure, NO_BOTTLENECK, NO_BOTTLENECK_NO_TARGET, NO_DECISION } from '../../../utils/mondayReport';
 
 // scorecard-2027-v1 Stage 3 (S5) + dashboard-rev-v1 D5 - Home › Overview's "This week vs target" panel, under the
-// 2027 targets: the closed week's gauges in one line, meetings by engine against the engine-target rows, the
+// 2027 targets: meetings by engine against the engine-target rows, the
 // bottleneck with the gauges red weeks running, and at the foot the one decision - a single button until the owner
 // types it (Undo on the toast), then the line. Every figure is GET
 // goals/weekly-targets/monday's - the read HomeView shares with the 2027 targets strip; this file only formats.
@@ -65,11 +65,6 @@ export default function MondayPanel({ businessId, monday: data, error: readError
       {error && <ErrorNote message={error} />}
       {data && (
         <>
-          {data.has_target && (
-            <p className="mp-s" data-monday-gauges>
-              {data.gauges.map((g, i) => <span key={g.key}>{i > 0 && ' · '}<span style={{ color: KIT2.text }}>{g.key}</span> <span style={{ color: g.target == null ? KIT2.muted : GAUGE_INK[g.colour] }}>{gaugeFigure(g)}{colourWord(g) ? ` (${colourWord(g)})` : ''}</span></span>)}
-            </p>
-          )}
           <div className="mp-grid">
             <div className="mp-cell" data-monday-engines>
               <h3 className="mp-h">Meetings by engine</h3>

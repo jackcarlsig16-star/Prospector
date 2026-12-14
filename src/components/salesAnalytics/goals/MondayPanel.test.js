@@ -6,7 +6,7 @@ import { TOAST } from '../../../ui/overlay/Toast';
 
 // scorecard-2027-v1 Stage 3 - Home › Overview's "This week vs target": the read of goals/weekly-targets/monday HomeView
 // shares with the strip (Owner below stands in for it); the
-// gauges line, meetings by engine against the engine rows, the bottleneck, red weeks running and the decision line
+// meetings by engine against the engine rows, the bottleneck, red weeks running and the decision line
 // (the owner types it; the toast carries Undo). dashboard-rev-v1 D5: the decision is one button at the panel's foot
 // until it is typed, then the line with Edit; "No target is set" is said once, in the bottleneck. Made-up data.
 const gauge = (key, label, actual, target, pct, colour) => ({ key, label, actual, target, pct, colour, text: null });
@@ -30,14 +30,15 @@ function Owner() {
 }
 const q = sel => document.querySelector(sel);
 
-test('one read: the gauges line, meetings by engine with targets, the bottleneck, the red run; the decision is one button until typed', async () => {
+test('one read: no gauges summary line (each dial\'s info mark carries last week), meetings by engine with targets, the bottleneck, the red run; the decision is one button until typed', async () => {
   const read = jest.spyOn(goalsApi, 'mondayReport').mockResolvedValue(BODY);
   render(<Owner />);
   await waitFor(() => expect(q('[data-monday-panel="2026-11-30"]')).toBeTruthy());
   expect(read).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('heading', { name: 'This week vs target' })).toBeTruthy();
   expect(screen.getByText('week of Nov 30 · closed · targets: W1')).toBeTruthy();
-  expect(q('[data-monday-gauges]')).toHaveTextContent('G1 2 / 2 · 100 % (on target) · G3 110 / 300 · 37 % (miss)');
+  expect(q('[data-monday-gauges]')).toBeNull();
+  expect(q('[data-monday-panel]').textContent).not.toMatch(/G1 2 \/ 2/);
   expect([...document.querySelectorAll('[data-engine]')].map(r => [r.getAttribute('data-engine'), r.getAttribute('data-colour')])).toEqual([['visitor', 'red'], ['outbound', 'amber'], ['partner', 'red'], ['warm', 'none']]);
   expect(q('[data-engine="outbound"]')).toHaveTextContent('OutboundAcme1 / 1.5 gap · 110 sent · 1 replied');
   expect(q('[data-engine="warm"]')).toHaveTextContent('WarmBrokerly1 · 0 sent · 0 replied');

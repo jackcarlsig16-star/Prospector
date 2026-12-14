@@ -2,6 +2,7 @@
 // is saved (and the browser refuses every non-GET anyway). 0 Claude, 0 Apollo, 0 sends.
 //   --before   run on the build of the commit before this one: Home › Overview's data requests on load and the strip's
 //              visible word count, kept in audits/dashboard-rev-v1-before.json
+//   --words    one load at 1440: the strip's and the panel's visible word counts (about 25 data requests, 20 s)
 //   (plain)    the built page against the Monday read and the tables (the year row and the visiting companies
 //              recomputed here from the rows), the dials, the info marks, Show all, Diagnostics, the decision button,
 //              the order, axe, N2, whole-page PNGs - then the two counts beside the kept ones. Last, the same page
@@ -35,15 +36,15 @@ const day = v => String(v || '').slice(0, 10);
 const RANK = { A: 0, B: 1, C: 2, NQ: 3 }, rank = t => RANK[t] ?? 4;
 
 // Every visible text node under the strip, as words (a token with a letter or a digit in it).
-const stripWords = page => page.evaluate(() => {
-  const root = document.querySelector('[data-targets-strip]'), walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), words = [];
+const stripWords = (page, sel = '[data-targets-strip]') => page.evaluate(sel => {
+  const root = document.querySelector(sel), walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), words = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
     if (!el || el.closest('.k2-sr, style') || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     words.push(...n.textContent.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)));
   }
   return words;
-});
+}, sel);
 // The app scrolls inside its own pane, so a "full page" shot is the viewport stretched to that pane's content.
 async function wholePage(page, file) {
   const size = page.viewportSize();
@@ -132,7 +133,12 @@ function fixture(body) {
 }
 
 try {
-  if (BEFORE) {
+  if (process.argv.includes('--words')) {
+    // One load: the two word counts alone (the strip, and the "This week vs target" panel).
+    const { ctx, page, seen } = await load(1440);
+    console.log(`1440: ${seen.data} data requests · ${seen.heavy} heavy · strip ${(await stripWords(page)).length} words · panel ${(await stripWords(page, '[data-monday-panel]')).length} words · gauges line ${await page.locator('[data-monday-gauges]').count()}`);
+    await ctx.close();
+  } else if (BEFORE) {
     const kept = {};
     for (const width of [1440, 390]) {
       const { ctx, page, seen } = await load(width);
