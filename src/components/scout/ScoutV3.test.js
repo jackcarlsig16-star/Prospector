@@ -214,17 +214,18 @@ test('can\'t-do: the reason, the WHAT I CAN DO pills, one nearest action that re
   await waitFor(() => expect(container.querySelector('[data-scout-cant]').textContent).toContain('view access'));
 });
 
-test('nothing to resolve: a command with no answer on screen -> "Ask for a list first" in its own panel; a line that is not a command is asked instead', async () => {
+test('scout-bar B4, no answer on screen: a refusal word is planned (refused free) in its own panel; a write-word sentence without a row is asked, never planned', async () => {
   const { container, input } = mount();
-  replies.plan = () => json(200, { cant: { reason: 'Ask for a list first, then tell me what to do with it.', pills: PILLS, nearest: null } });
-  enter(input, 'assign those to Bo');
+  replies.plan = () => json(200, { cant: { reason: "I can't send email. Scout never sends, deletes, or moves a stage.", pills: PILLS, nearest: null } });
+  enter(input, 'send those an email');
   await waitFor(() => expect(container.querySelector('[data-scout-actpanel] [data-scout-cant]')).toBeTruthy());
   expect(calls('/api/scout/plan')[0].rows).toEqual([]);
   expect(calls('/api/scout/ask')).toHaveLength(0);
-  replies.plan = () => json(200, { command: false });
-  enter(input, 'make sense of our week for me');
+  enter(input, 'write a follow-up to the Cloudflare person who clicked twice');
   await waitFor(() => expect(container.querySelector('[data-scout-answer]')).toBeTruthy());
   expect(calls('/api/scout/ask')).toHaveLength(1);
+  expect(calls('/api/scout/ask')[0].q).toBe('write a follow-up to the Cloudflare person who clicked twice');
+  expect(calls('/api/scout/plan')).toHaveLength(1);
 });
 
 test('an open card is cancelled by a new ask; a plan that expired says so; Undo expires after 10 s', async () => {
@@ -319,8 +320,11 @@ test('a Viewer sees the rows and Open but no ⋯; the 390 sheet stacks cards (3 
 });
 
 test('model: what reads as a command, the rows /plan gets, the card titles, the menus, in-place results', () => {
-  for (const t of ['assign those to Bo', 'Please mark Dana contacted', 'snooze row 2', 'add a task to call MetLife', 'copy this for Claude', 'pull everything on Northrop for Claude', 'send them an email', 'delete those']) expect(looksLikeCommand(t)).toBe(true);
-  for (const t of ['who visited yesterday', 'show me my open tasks', 'give me the top 5 targets', 'hot targets Brad referred']) expect(looksLikeCommand(t)).toBe(false);
+  for (const t of ['assign those to Bo', 'Please mark Dana contacted', 'snooze row 2', 'add a task to call MetLife', 'copy this for Claude', 'pull everything on Northrop for Claude', 'send them an email', 'delete those']) expect(looksLikeCommand(t, planRows(ANSWER))).toBe(true);
+  for (const t of ['who visited yesterday', 'show me my open tasks', 'give me the top 5 targets', 'hot targets Brad referred', 'write a follow-up to the Cloudflare person who clicked twice']) expect(looksLikeCommand(t, planRows(ANSWER))).toBe(false);
+  // FIX scout-bar-v1 B4: with no row on screen only what Scout refuses is a command
+  for (const t of ['send them an email', 'delete those', 'move Hilton to the proposal stage', 'please sync Apollo']) expect(looksLikeCommand(t)).toBe(true);
+  for (const t of ['assign those to Bo', 'add a task to call MetLife', 'draft an email to Dana', 'email open rate this month']) expect(looksLikeCommand(t)).toBe(false);
   expect(planRows(ANSWER)).toHaveLength(10);
   expect(planRows({ items: [PEOPLE[0]] })).toEqual([{ entity: 'people', id: 'prospect:p1', title: 'Dana Mayer', company: { type: 'employer', id: 'e1', name: 'Cloudflare' } }]);
   expect(cardTitle({ ...CARD, verb: 'contacted', rows: [{ kind: 'person' }, { kind: 'person' }] })).toBe('Mark 2 people contacted');

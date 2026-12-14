@@ -141,9 +141,10 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
   }, [onOpen, onDone]);
   openRef.current = openItem;
 
-  // One input: a line that opens with a verb is a command (the server decides; not a command -> it is asked).
+  // One input: a verb's shape with the answer's rows on screen is a command (the server decides; anything else is asked).
+  const curRows = useMemo(() => (current && current.scope === scope ? planRows(current) : []), [current, scope]);
   const submit = async () => {
-    if (!looksLikeCommand(text)) return ask();
+    if (!looksLikeCommand(text, curRows)) return ask();
     setOpen(true); setEdge(null); setMenu(null);
     if (view !== 'answer' || !current) setView('act');
     if (await actions.command(text) === 'ask') return ask();
@@ -167,7 +168,7 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
   }, [seed, text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Typing a command over an answer keeps the answer (its rows are what "those" means); anything else searches.
-  const onChange = e => { const v = e.target.value; setQ(v); if (thread) return; setOpen(true); setEdge(null); const keep = current && looksLikeCommand(v); if (keep) setView('answer'); else if (view !== 'search' && v.trim()) setView('search'); };
+  const onChange = e => { const v = e.target.value; setQ(v); if (thread) return; setOpen(true); setEdge(null); const keep = current && looksLikeCommand(v, curRows); if (keep) setView('answer'); else if (view !== 'search' && v.trim()) setView('search'); };
   const onKeyDown = e => {
     const n = flat.length;
     if (e.key === 'ArrowDown' && groups) { e.preventDefault(); setActive(a => (a >= n ? 0 : a + 1)); }
@@ -176,7 +177,7 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
       e.preventDefault();
       if (empty) return;
       if (actions.act?.kind === 'card' && !text) actions.confirm();
-      else if (groups && active < n && !looksLikeCommand(text)) openItem(flat[active]);
+      else if (groups && active < n && !looksLikeCommand(text, curRows)) openItem(flat[active]);
       else submit();
     } else if (e.key === 'Escape') {
       e.preventDefault();

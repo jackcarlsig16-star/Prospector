@@ -11,7 +11,7 @@ import AttentionDrawer from './salesAnalytics/goals/AttentionDrawer';
 import { goalsApi, TODOS_CHANGED, PAGE_LOAD_FAILURES } from './salesAnalytics/goals/goalsApi';
 import { laDateString } from './salesAnalytics/periods';
 import { scoutApi } from './scout/scoutApi';
-import { SCOUT_CAPTURE, looksLikeCommand } from './scout/scoutActions';
+import { SCOUT_CAPTURE, looksLikeCommand, planRows } from './scout/scoutActions';
 import { readThread, saveThread, threadMessages, THREAD_MAX, entityLabel } from './scout/scoutModel';
 import { signOut } from '../utils/authSession';
 
@@ -42,6 +42,7 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
   const [members, setMembers] = useState([]);
   const [failures, setFailures] = useState({});
   const [pageSeed, setPageSeed] = useState(null);
+  const [pills, setPills] = useState([]);
   const [scoutWin, setScoutWin] = useState({ open: false, seed: null }); // seed stays once set: the window is mounted from its first open
   const openRef = useRef(openScoutItem);
   openRef.current = openScoutItem;
@@ -113,6 +114,14 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
   const onScoutPage = !!entry && page === 'business-detail' && businessPage === 'scout';
   useEffect(() => { setScoutWin({ open: false, seed: null }); setPageSeed(null); }, [businessId]);
   useEffect(() => { if (onScoutPage) setScoutWin(w => (w.open ? { ...w, open: false } : w)); else setPageSeed(null); }, [onScoutPage]);
+  const canSearch = !!entry?.search && !!businessId;
+  useEffect(() => {
+    setPills([]);
+    if (!canSearch) return undefined;
+    let live = true;
+    scoutApi.pills(businessId).then(r => { if (live) setPills(r.pills || []); }).catch(() => {});
+    return () => { live = false; };
+  }, [canSearch, businessId]);
   const onSearch = useCallback((q, signal) => scoutApi.quick(q, businessId, { signal }).then(r => r.groups || []), [businessId]);
   const openScout = useCallback(seed => { const s = { ...seed, at: Date.now() }; if (onScoutPage) setPageSeed(s); else setScoutWin({ open: true, seed: s }); }, [onScoutPage]);
   const closeScout = useCallback(refocus => {
@@ -121,8 +130,9 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
     if (refocus) setTimeout(() => { const centre = document.querySelector('[data-shell-centre]'); if (centre) centre.focus(); else window.dispatchEvent(new Event(FOCUS_FIELD)); }, 0);
   }, []);
   const onAsk = useCallback(async q => {
-    if (onScoutPage || looksLikeCommand(q)) { openScout({ q }); return { page: true }; }
     const at = Date.now(), turns = readThread(meId);
+    // a command needs the rows it points at: the answer the open Scout window is showing
+    if (onScoutPage || looksLikeCommand(q, scoutWin.open ? planRows(turns[turns.length - 1]) : [])) { openScout({ q }); return { page: true }; }
     const r = await scoutApi.ask({ q, scope: businessId, thread: threadMessages(turns) });
     if (r.withheld) return { summary: 'Answer withheld: it held an address or a phone number.' };
     if (r.cant) return { summary: r.cant.reason };
@@ -132,12 +142,12 @@ export function useWorkspaceShell({ me, activeUser, page, setPage, businessPage,
     const row = r.sections?.[0]?.rows?.[0] || (r.items?.length === 1 ? r.items[0] : null);
     const reads = Object.keys(r.context_stats?.rows_by_entity || {}).map(e => entityLabel(e).toLowerCase()).join(' · ');
     return { summary: r.summary || r.answer_md, row: row?.open ? row : null, reads: reads || null, cap: r.cap };
-  }, [businessId, meId, openScout, onScoutPage]);
+  }, [businessId, meId, openScout, onScoutPage, scoutWin.open]);
   const onOpen = useCallback(row => openRef.current({ ...row, workspace_id: businessId }), [businessId]);
   const colorOf = useCallback(id => members.find(m => m.user_id === id)?.color || null, [members]);
   const mayAdd = !!entry && canAdd({ role: memberRole, isPlatformOwner });
-  const search = entry?.search && businessId
-    ? opts => <ShellSearch userId={meId} onSearch={onSearch} onAsk={onAsk} onOpen={onOpen} onOpenScout={() => openScout({ openLast: true })} tryAsking={entry.tryAsking || []} colorOf={colorOf} today={laDateString()} {...opts} />
+  const search = canSearch
+    ? opts => <ShellSearch userId={meId} onSearch={onSearch} onAsk={onAsk} onOpen={onOpen} onOpenScout={() => openScout({ openLast: true })} pills={pills} colorOf={colorOf} today={laDateString()} {...opts} />
     : null;
   const attention = entry && businessId && me
     ? opts => <AttentionDrawer key={businessId} businessId={businessId} canEdit={mayAdd} isAdmin={isPlatformOwner || ['owner', 'admin'].includes(memberRole)} compact={compact} pageLoadFailures={failures}

@@ -8,6 +8,7 @@ import { companyRowFor } from './peopleModel';
 // the Pipeline row behind the person's company (the linked opportunity, else
 // the record with that name). The board loads on first open and reloads after
 // every write, like Pipeline > Companies. No row = a toast, nothing to show.
+// onOpenFull (a scanned list's quick window, e.g. Home's Visiting companies): the window carries "Open full ▸".
 export default function PeopleCompanyPanel({ businessId, person, canEdit, members, meId, onToast, onClose, onOpenFull }) {
   const [rows, setRows] = useState(null);
   const [key, setKey] = useState(null);
@@ -37,6 +38,6 @@ export default function PeopleCompanyPanel({ businessId, person, canEdit, member
   return (
     <CompanyPanel businessId={businessId} row={row} canEdit={canEdit} members={members} meId={meId}
       onStar={star} onPatch={patch => setRows(rs => rs.map(x => (`${x.type}-${x.id}` === key ? { ...x, ...patch } : x)))} onChanged={reload}
-      onConvert={async created => { await reload(); setKey(`${created.type}-${created.id}`); }} onClose={onClose} />
+      onConvert={async created => { await reload(); setKey(`${created.type}-${created.id}`); }} onClose={onClose} onOpenFull={onOpenFull} />
   );
 }

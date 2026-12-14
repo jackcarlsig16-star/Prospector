@@ -3,10 +3,11 @@ import Icon from './icons';
 import { isQuestion } from './askRules';
 
 // app-shell-v2 S2 / S3 - the header's ONE field: it searches companies, people and to-dos and asks Scout.
-//   focused, nothing typed  Recent (records opened and questions asked from here, per viewer) + three "Try asking" chips
-//   a search                grouped rows (<= 3 a group, the group's count beside its name), Ask Scout last (Cmd/Ctrl+Enter)
-//   a question (Q6)         Ask Scout is the first, selected row, so Enter asks; the records it mentions sit under it
-//   no match                one line, then Ask Scout as the only row
+//   focused, nothing typed  Recent (records opened and questions asked from here, per viewer) + up to four "Try asking"
+//                           pills (the server's, from the tools); a pill click IS the ask - no fill, no search
+//   a search (1-2 words)    grouped rows (<= 3 a group, the group's count beside its name); Cmd/Ctrl+Enter asks
+//   a question (Q6)         Enter asks; no Ask Scout row, no "no match" line - the records it mentions sit under it
+//   no match (1-2 words)    one line, then Ask Scout as the only row
 //   the answer (Q7)         a short answer stays in this panel; anything longer opens the Scout window (the caller decides)
 // The star at the field's left is a button: it opens the Scout window on the day's thread.
 // Keys (D24): "/" and Cmd/Ctrl+K focus the field from anywhere; Up / Down move; Tab / Shift+Tab jump to the next /
@@ -37,7 +38,7 @@ const dueWord = (due, today) => (!due ? null : due === today ? 'Today' : due < t
 
 export function Pill({ pill }) { return pill ? <span className="sh-pill" style={{ color: PILL[pill.label] || '#A8B2C0', borderColor: PILL[pill.label] || '#A8B2C0' }}>{pill.label}{pill.value != null && <small className="sh-num">{pill.value}</small>}</span> : null; }
 
-export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenScout, tryAsking = [], colorOf = () => null, today, fullScreen = false, onClose, canAsk = true }) {
+export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenScout, pills = [], colorOf = () => null, today, fullScreen = false, onClose, canAsk = true }) {
   const listId = useId();
   const inputRef = useRef(null), rootRef = useRef(null), backRef = useRef(null), seq = useRef(0);
   const [q, setQ] = useState('');
@@ -50,7 +51,7 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
   const [recent, setRecent] = useState(() => readRecent(userId));
   const [answer, setAnswer] = useState(null); // { q, working } | { q, summary, row, reads } | { q, error }
   const text = q.trim();
-  const question = isQuestion(text);
+  const question = canAsk && isQuestion(text);
 
   useEffect(() => { setRecent(readRecent(userId)); }, [userId]);
   useEffect(() => { if (fullScreen) inputRef.current?.focus(); }, [fullScreen]);
@@ -100,13 +101,14 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
   // The rows on screen, in order: what Up / Down walk and what aria-activedescendant names.
   const shown = useMemo(() => {
     if (answer) return [];
-    const ask = canAsk && text.length >= MIN_CHARS ? [{ kind: 'ask', id: 'ask', group: 'ask' }] : [];
     if (!text) return recent.map((r, i) => ({ ...r, id: `recent-${i}`, group: 'recent', recent: true }));
-    if (found !== text || !groups) return ask;
+    if (found !== text || !groups) return [];
     const rows = groups.filter(g => g.items.length).flatMap(g => g.items.map(i => ({ ...i, kind: g.key, group: g.key })));
-    return question ? [...ask, ...rows] : [...rows, ...ask];
+    return rows.length || question || !canAsk ? rows : [{ kind: 'ask', id: 'ask', group: 'ask' }];
   }, [answer, text, recent, found, groups, question, canAsk]);
-  useEffect(() => { setActive(0); }, [text, found, question]);
+  // a question selects no row: Enter asks, Down steps into the records it mentions
+  const none = question ? -1 : 0;
+  useEffect(() => { setActive(none); }, [text, found, none]);
 
   const ask = useCallback(async (question_ = text) => {
     if (!canAsk || question_.length < MIN_CHARS) return;
@@ -135,10 +137,10 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
   };
   const onKeyDown = e => {
     if (e.key === 'Escape') { e.preventDefault(); if (answer) { setAnswer(null); return; } if (q && !fullScreen) { setQ(''); return; } close(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); if (shown.length) setActive(a => (a + 1) % shown.length); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) setActive(a => (a - 1 + shown.length) % shown.length); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); if (shown.length) setActive(a => (a + 1 >= shown.length ? none : a + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) setActive(a => (a - 1 < none ? shown.length - 1 : a - 1)); }
     else if (e.key === 'Tab' && open && shown.length > 1 && !answer) { e.preventDefault(); jumpGroup(e.shiftKey ? -1 : 1); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (answer) return; if (e.metaKey || e.ctrlKey) ask(); else openRow(shown[active]); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (answer) return; if (e.metaKey || e.ctrlKey || (question && active < 0)) ask(); else openRow(shown[active]); }
   };
 
   const optId = i => `${listId}-o${i}`;
@@ -149,7 +151,7 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
         <span className="sh-ico"><Icon name="star" size={13} /></span>
         <span className="sh-ttl">{row.recent ? row.q : <>Ask Scout <span className="sh-ask-q">“{text}”</span></>}</span>
         <span className="sh-sub">{row.recent ? 'asked' : ''}</span>
-        {!fullScreen && !row.recent && <span className="sh-r">{question || !shown.some(r => r.kind !== 'ask') ? <span className="sh-kbd">↵</span> : <><span className="sh-kbd">⌘</span><span className="sh-kbd">↵</span></>}</span>}
+        {!fullScreen && !row.recent && <span className="sh-r"><span className="sh-kbd">↵</span></span>}
       </button>
     );
     const owner = row.owner ? <span className="sh-ow"><i style={{ background: colorOf(row.owner.id) || '#6B7480' }} />{row.owner.name}</span> : null;
@@ -188,25 +190,23 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
   } else if (!text) {
     body = <>
       {Group('recent', 'Recent', shown)}
-      {canAsk && tryAsking.length > 0 && <div role="group" aria-label="Try asking">
+      {canAsk && pills.length > 0 && <div role="group" aria-label="Try asking">
         <div className="sh-rg"><span className="sh-lbl">Try asking</span></div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '4px 14px 12px' }}>{tryAsking.map(t => <button key={t} type="button" className="sh-chip" tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => { setQ(t); inputRef.current?.focus(); }}>{t}</button>)}</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '4px 14px 12px' }}>{pills.map(t => <button key={t} type="button" className="sh-chip" tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => ask(t)} data-shell-pill>{t}</button>)}</div>
       </div>}
-      {!shown.length && !(canAsk && tryAsking.length) && <div style={{ padding: 16 }} className="sh-note">Type to search companies, people and to-dos.</div>}
+      {!shown.length && !(canAsk && pills.length) && <div style={{ padding: 16 }} className="sh-note">Type to search companies, people and to-dos.</div>}
     </>;
   } else if (text.length < MIN_CHARS) {
     body = <div style={{ padding: 16 }} className="sh-note">Keep typing…</div>;
+  } else if (question) {
+    body = ready && recordRows.length ? <>{(groups || []).filter(g => g.items.length).map(g => Group(g.key, 'Mentioned', shown.filter(r => r.group === g.key), null))}<div style={{ height: 6 }} /></> : fullScreen ? <div style={{ padding: 16 }} className="sh-note">Enter asks Scout.</div> : null;
+    hint = <><span><span className="sh-kbd">↵</span>ask Scout</span><span style={{ marginLeft: 'auto' }}><span className="sh-kbd">Esc</span>close</span></>;
   } else if (ready && !recordRows.length) {
     body = <><div style={{ padding: 16, color: 'var(--sh-mut)', fontSize: 13.5 }} data-no-match>No company, person or to-do matches “{text}”.</div>{askRow && Row(askRow)}<div style={{ height: 8 }} /></>;
     hint = askRow ? <><span><span className="sh-kbd">↵</span>ask Scout</span><span style={{ marginLeft: 'auto' }}><span className="sh-kbd">Esc</span>close</span></> : null;
   } else {
-    const byGroup = (groups || []).filter(g => g.items.length).map(g => Group(g.key, question ? 'Mentioned' : g.label, shown.filter(r => r.group === g.key), question ? null : g.count));
-    body = question
-      ? <>{askRow && Row(askRow)}{ready ? byGroup : null}<div style={{ height: 6 }} /></>
-      : <>{ready ? byGroup : <div style={{ padding: 16 }} className="sh-note">Searching…</div>}{askRow && <><div className="sh-sep" />{Row(askRow)}</>}<div style={{ height: 6 }} /></>;
-    hint = question
-      ? <><span><span className="sh-kbd">↵</span>ask Scout</span><span style={{ marginLeft: 'auto' }}><span className="sh-kbd">Esc</span>close</span></>
-      : <><span><span className="sh-kbd">↑</span><span className="sh-kbd">↓</span>move</span><span><span className="sh-kbd">↵</span>open</span>{canAsk && <span><span className="sh-kbd">⌘</span><span className="sh-kbd">↵</span>ask Scout</span>}<span><span className="sh-kbd">Tab</span>next group</span><span style={{ marginLeft: 'auto' }}><span className="sh-kbd">Esc</span>close</span></>;
+    body = <>{ready ? (groups || []).filter(g => g.items.length).map(g => Group(g.key, g.label, shown.filter(r => r.group === g.key), g.count)) : <div style={{ padding: 16 }} className="sh-note">Searching…</div>}<div style={{ height: 6 }} /></>;
+    hint = <><span><span className="sh-kbd">↑</span><span className="sh-kbd">↓</span>move</span><span><span className="sh-kbd">↵</span>open</span>{canAsk && <span><span className="sh-kbd">⌘</span><span className="sh-kbd">↵</span>ask Scout</span>}<span><span className="sh-kbd">Tab</span>next group</span><span style={{ marginLeft: 'auto' }}><span className="sh-kbd">Esc</span>close</span></>;
   }
   const listed = open && !answer && shown.length > 0;
 
@@ -218,10 +218,10 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
           : <span className="sh-sfglyph"><Icon name="star" size={15} /></span>}
         <input ref={inputRef} value={q} onChange={e => { setQ(e.target.value); setOpen(true); setAnswer(null); }} onKeyDown={onKeyDown} onFocus={() => { setFocused(true); if (!quiet.current) setOpen(true); }} onBlur={() => setFocused(false)} onMouseDown={() => setOpen(true)}
           role="combobox" aria-label="Search or ask Scout" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={listed} aria-controls={listed ? listId : undefined}
-          aria-activedescendant={listed ? optId(active) : undefined} placeholder={canAsk ? 'Search companies, people and to-dos, or ask Scout' : 'Search companies, people and to-dos'} autoComplete="off" spellCheck={false} enterKeyHint="search" />
+          aria-activedescendant={listed && active >= 0 ? optId(active) : undefined} placeholder={canAsk ? 'Search, or ask Scout anything' : 'Search companies, people and to-dos'} autoComplete="off" spellCheck={false} enterKeyHint={question ? 'send' : 'search'} />
         {!fullScreen && <span className="sh-kbd" aria-hidden="true">{open ? 'Esc' : '⌘K'}</span>}
       </div>
-      <span className="sh-sr" role="status" aria-live="polite" data-shell-count>{open && !answer && ready ? (recordRows.length ? `${recordRows.length} result${recordRows.length === 1 ? '' : 's'}` : 'No results') : ''}</span>
+      <span className="sh-sr" role="status" aria-live="polite" data-shell-count>{open && !answer && ready ? (recordRows.length ? `${recordRows.length} result${recordRows.length === 1 ? '' : 's'}` : question ? '' : 'No results') : ''}</span>
       {open && !fullScreen && <div className="sh-scrim" aria-hidden="true" />}
       {open && (
         <div className="sh-pan" data-shell-panel>

@@ -10,7 +10,7 @@ import { fakeSupabase } from './sales/testing/fakeSupabase.mjs';
 import { createRegistry } from './scout/registry.js';
 import { search, MIN_CHARS } from './search.js';
 import { quickSearch, PER_GROUP } from './sales/quickSearch.js';
-import { isQuestion, staysInPanel, QUESTION_WORDS, SCOUT_VERBS } from '../src/shell/askRules.js';
+import { isQuestion, staysInPanel, QUESTION_WORDS } from '../src/shell/askRules.js';
 import { createShellRegistry, validateEntry, settingsFor, canAdd } from '../src/shell/shellRegistry.js';
 import { SALES_SHELL } from '../src/components/salesAnalytics/shellEntry.js';
 
@@ -125,15 +125,17 @@ test('search: a Viewer reads (200); a member of one workspace never gets another
 
 test('Q6: the question test on 12 inputs', () => {
   const cases = [
-    ['met', false], ['MetLife', false], ['dana mayer', false], ['northrop grumman corporation', false],
+    ['met', false], ['MetLife', false], ['dana mayer', false], ['northrop grumman corporation', true],
     ['who owns metlife', true], ['my overdue to-dos?', true], ['assign metlife to Cyrus', true], ['What’s due this week', true],
     ['draft a note', true], ['is hilton hot', true], ['companies that visited the site yesterday', true], ['  ', false],
   ];
   assert.equal(cases.length, 12);
   for (const [input, want] of cases) assert.equal(isQuestion(input), want, JSON.stringify(input));
-  assert.equal(QUESTION_WORDS.length, 15);
-  assert.equal(SCOUT_VERBS.length, 12);
-  for (const w of [...QUESTION_WORDS, ...SCOUT_VERBS]) assert.equal(isQuestion(`${w} x`), true, w);
+  assert.equal(QUESTION_WORDS.length, 20);
+  for (const w of QUESTION_WORDS) assert.equal(isQuestion(`${w} x`), true, w);
+  // FIX scout-bar-v1 B2 / B3: three words ask, two that open with no question word search
+  assert.equal(isQuestion('who visited this week'), true);
+  assert.equal(isQuestion('draft email'), false);
   assert.equal(isQuestion('showroom'), false);
 });
 

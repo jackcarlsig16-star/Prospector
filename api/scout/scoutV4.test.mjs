@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fakeSupabase } from '../sales/testing/fakeSupabase.mjs';
 import { fakeModel } from './testing/fakeModel.mjs';
 import { createRegistry } from './registry.js';
-import { cleanArgs, runTool, readWithin, toolsInScope, toolDefs, tryChips, publicRead, toolDeps, SEARCH_TOOL, TOOL_LINES, LINE_MAX, READ_TIMEOUT_MS, TOOL_TIMEOUT_MS } from './tools.js';
+import { cleanArgs, runTool, readWithin, toolsInScope, toolDefs, tryChips, emptyPills, publicRead, toolDeps, SEARCH_TOOL, TOOL_LINES, LINE_MAX, READ_TIMEOUT_MS, TOOL_TIMEOUT_MS } from './tools.js';
 import { planAndRun, planSystem, planMessage, PLAN_SYSTEM, PLAN_CALL_TYPE, PLAN_MAX_TOKENS, PLAN_TOOLS_MAX } from './plan.js';
 import * as retrieve from './retrieve.js';
 import { ask, askDeps, resolveRefs, sectioned, readLine, SYSTEM, CALL_TYPE, DAILY_CAP } from './ask.js';
@@ -374,4 +374,19 @@ test('S4 the gate is retired: parseAsk returns hints only (names from the index,
     const src = fs.readFileSync(f, 'utf8');
     for (const gone of ['salesIntents', 'salesStanding', 'splitAsk', 'nearExamples', 'stemHits', 'PARTS_RULE', 'ask.flags', 'flags.', '.match(ask)', 'intents:', 'No specific read matched']) assert.ok(!src.includes(gone), `${path.basename(f)} still holds "${gone}"`);
   }
+});
+
+test('FIX scout-bar-v1 B5: the empty-state pills come from the tools in scope, by rank, four at most; no tool = no pill; the route checks membership', async () => {
+  const { salesTools } = await import('../sales/scoutTools.js');
+  const { pills } = await import('./pills.js');
+  const per = tools => [{ b: { id: 'b1', name: 'B' }, m: { entities: [], tools } }];
+  assert.deepEqual(emptyPills(toolsInScope(per(salesTools))), ['who visited this week', 'what should I do today', 'which pins went quiet', 'who are my top targets']);
+  assert.deepEqual(emptyPills(toolsInScope(per(salesTools.filter(t => t.name !== 'visitors')))), ['what should I do today', 'which pins went quiet', 'who are my top targets']);
+  const five = [...salesTools, { name: 'x', description: 'x', input_schema: {}, pill: { rank: 0, text: 'what should my targets be' } }];
+  assert.deepEqual(emptyPills(toolsInScope(per(five))), ['what should my targets be', 'who visited this week', 'what should I do today', 'which pins went quiet']);
+  assert.deepEqual(emptyPills(toolsInScope(per([]))), []);
+  const sb = { from: () => { const q = { select: () => q, order: () => q, eq: () => q, in: () => q, then: (ok, no) => Promise.resolve({ data: [{ id: 'b1', name: 'B', features: { goals_sales: true } }], error: null }).then(ok, no) }; return q; } };
+  const registry = { modulesFor: b => (b.features.goals_sales ? [{ entities: [], tools: salesTools }] : []) };
+  assert.equal((await pills(sb, registry, { auth: { isPlatformOwner: false, roles: new Map([['b1', 'viewer']]) }, scope: 'b1' })).pills.length, 4);
+  await assert.rejects(() => pills(sb, registry, { auth: { isPlatformOwner: false, roles: new Map() }, scope: 'b1' }), e => e.status === 403);
 });

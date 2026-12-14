@@ -32,11 +32,11 @@ export async function searchRecords(supabase, ctx, a) {
 }
 export const SEARCH_TOOL = { name: 'search_records', title: 'Search', description: "Text search by name or words across this workspace's records.", input_schema: { type: 'object', properties: { q: { type: 'string', description: 'The words to find.' } }, required: ['q'], additionalProperties: false }, run: searchRecords };
 
-// per = [{ b: business, m: module }] -> Map(name -> { name, title, example, rule, description, input_schema, runners: [{ b, m, tool }] })
+// per = [{ b: business, m: module }] -> Map(name -> { name, title, example, pill, rule, description, input_schema, runners: [{ b, m, tool }] })
 export function toolsInScope(per) {
   const out = new Map();
   for (const { b, m } of per) for (const tool of m.tools?.length ? m.tools : m.entities?.length ? [SEARCH_TOOL] : []) {
-    if (!out.has(tool.name)) out.set(tool.name, { name: tool.name, title: tool.title || null, example: tool.example || null, rule: tool.rule || null, description: tool.description, input_schema: tool.input_schema, runners: [] });
+    if (!out.has(tool.name)) out.set(tool.name, { name: tool.name, title: tool.title || null, example: tool.example || null, pill: tool.pill || null, rule: tool.rule || null, description: tool.description, input_schema: tool.input_schema, runners: [] });
     out.get(tool.name).runners.push({ b, m, tool });
   }
   return out;
@@ -99,3 +99,7 @@ export function tryChips(q, tools, picked = [], n = 3) {
     .map((t, at) => { const own = wordsOf(`${t.example} ${t.title || ''} ${t.description}`); return { example: t.example, at, hits: [...asked].filter(w => [...own].some(o => o === w || (w.length > 4 && o.startsWith(w.slice(0, 5))))).length }; })
     .filter(x => x.hits > 0).sort((a, b) => b.hits - a.hits || a.at - b.at).slice(0, n).map(x => x.example);
 }
+
+// FIX scout-bar-v1 B5: the bar's empty-state pills = the asks of the tools in scope that declare one (tool.pill =
+// { rank, text }), lowest rank first. A workspace without the tool has no pill for it. Pure.
+export const emptyPills = (tools, n = 4) => [...tools.values()].filter(t => t.pill?.text).sort((a, b) => a.pill.rank - b.pill.rank).slice(0, n).map(t => t.pill.text);

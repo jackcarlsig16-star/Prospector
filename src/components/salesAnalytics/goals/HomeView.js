@@ -91,7 +91,7 @@ function Diagnostics({ meId, count, children }) {
   );
 }
 
-export default function HomeView({ businessId, period, owner, canEdit, lookup, meId, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan, onOpenTargets }) {
+export default function HomeView({ businessId, period, owner, canEdit, lookup, members, meId, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan, onOpenTargets }) {
   const [pulse, setPulse] = useState(null);
   const [error, setError] = useState('');
   const [emailSite, setEmailSite] = useState(null);
@@ -134,7 +134,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, m
       <TargetsStrip monday={monday} error={mondayError} onType={onOpenTargets} />
       <MondayPanel businessId={businessId} monday={monday} error={mondayError} reload={loadMonday} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
-      <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} onOpenMap={onOpenMap} />
+      <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} members={members} meId={meId} onOpenMap={onOpenMap} />
       <Insights data={insights} error={insightsError} syncedAgo={synced} onOpenEmail={onOpenEmail} />
       <Diagnostics key={meId} meId={meId} count={HOME_TILES.length + (emailSite === false ? 0 : 1)}>
         {pulse && <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />}

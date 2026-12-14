@@ -3,6 +3,8 @@ import TopVisiting, { touchesWord, activeOf, footLine, VISITING_SHOWN } from './
 import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
 import { visitingWhy, headcountBandWord } from '../../../utils/visitorMetrics';
 
+jest.mock('../PeopleCompanyPanel', () => ({ __esModule: true, default: ({ person, members, meId, onClose, onOpenFull }) => <div role="dialog" aria-label={person.company} data-quick-window={`${person.link.type}-${person.link.id}`} data-members={members.length} data-me={meId}><button type="button" onClick={onOpenFull}>Open full ▸</button><button type="button" onClick={onClose}>Close</button></div> }));
+
 // home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - "Visiting companies this week · n" over an invented Monday
 // read: every visiting company, the first 15 rows and "Show all n" (one click, no paging); the six
 // columns, a row with a record as one link to its account card, a company with no record not a link and offering
@@ -57,18 +59,30 @@ test('the table: the title line with the Map link, the six heads, each row\'s ce
   expect(section.textContent).not.toMatch(/\bvisits\b|\bvisitors\b/i);
 });
 
-test('a row with a record is one link to the account card and holds no button; amber is spent only on "untouched"', () => {
-  mount();
+test('a row with a record is one link and holds no button; a click opens the company window over the list (FIX scout-bar-v1), "Open full ▸" inside goes to Pipeline; amber is spent only on "untouched"', () => {
+  mount({ members: [{ user_id: 'jack' }, { user_id: 'cyrus' }], meId: 'jack' });
   const opened = [];
   const on = e => opened.push(e.detail);
   window.addEventListener(OPEN_PIPELINE_RECORD, on);
   const link = within(row('hilton')).getByRole('link');
   expect(link.getAttribute('href')).toMatch(new RegExp(`tab=pipeline&view=companies&open=employer-${O1}$`));
   expect(row('hilton').querySelector('button')).toBeNull();
-  fireEvent.click(link);
-  expect(opened).toEqual([{ key: `employer-${O1}` }]);
+  const quick = () => document.querySelector('[data-quick-window]');
+  expect(quick()).toBeNull();
   fireEvent.click(link, { metaKey: true });
-  expect(opened.length).toBe(1);
+  expect(quick()).toBeNull();
+  fireEvent.click(link);
+  expect([quick().getAttribute('data-quick-window'), quick().getAttribute('aria-label'), quick().getAttribute('data-members'), quick().getAttribute('data-me')]).toEqual([`employer-${O1}`, 'Hilton', '2', 'jack']);
+  expect(opened).toEqual([]);
+  expect(document.querySelector('[data-top-visiting]')).toBeTruthy();
+  fireEvent.click(within(quick()).getByRole('button', { name: 'Close' }));
+  expect(quick()).toBeNull();
+  expect(opened).toEqual([]);
+  fireEvent.click(within(row('quiet')).getByRole('link'));
+  expect(quick().getAttribute('data-quick-window')).toBe(`target-${T1}`);
+  fireEvent.click(within(quick()).getByRole('button', { name: 'Open full ▸' }));
+  expect(opened).toEqual([{ key: `target-${T1}` }]);
+  expect(quick()).toBeNull();
   window.removeEventListener(OPEN_PIPELINE_RECORD, on);
   const amber = [...document.querySelectorAll('[data-top-visiting] *')].filter(n => n.style.color === 'rgb(242, 181, 68)');
   expect(amber.map(n => n.textContent)).toEqual(['untouched']);

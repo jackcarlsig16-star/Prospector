@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { KIT2 } from '../../../ui/tokens';
 import { SectionHead, K2Button } from '../../../ui/kit2';
 import { toast } from '../../../ui/overlay/Toast';
@@ -10,12 +10,15 @@ import { ErrorNote } from './goalsUi';
 import TierChip from './topTargets/TierChip';
 import VisitorMetricsNote from './VisitorMetricsNote';
 import AddFlows from './AddFlows';
+import PeopleCompanyPanel from '../PeopleCompanyPanel';
 
 // home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - Home › Overview's "Visiting companies this week · n": a
 // table with no card (K16), every visiting company of the running week whatever the Period switch says - the first 15
 // rows, then "Show all n" (one click; no paging, no scroll box). data = the Monday read's top_visiting
-// (api/sales/topVisiting.js); this file only formats. A row with a record is one link to its account card; a company with no record is not a
-// link and offers Add target with its name filled in. Amber is spent once: "untouched".
+// (api/sales/topVisiting.js); this file only formats. A row with a record opens its company window over this list
+// (FIX scout-bar-v1: the list is scanned, so the window opens in place; "Open full ▸" inside goes to Pipeline ›
+// Companies); a company with no record is not a link and offers Add target with its name filled in. Amber is spent
+// once: "untouched".
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const COLS = 'minmax(0,1.5fr) 110px 200px 130px 200px 100px 20px';
 const CSS = `
@@ -70,7 +73,7 @@ function Touches({ row }) {
   return <span className="tv-mono" data-tv-touches="0" style={{ color: KIT2.gap }}>untouched</span>;
 }
 
-function Row({ row, stacked, lookup, canEdit, onAdd }) {
+function Row({ row, stacked, lookup, canEdit, onAdd, onOpen }) {
   const [views, ...unit] = pageViews(row.page_views).split(' ');
   const qual = row.tier ? { tier: row.tier, why: row.why } : null;
   const inner = stacked ? (
@@ -94,16 +97,20 @@ function Row({ row, stacked, lookup, canEdit, onAdd }) {
   return (
     <li data-tv-row={row.company_key} data-tv-tier={row.tier} data-tv-record={row.record ? `${row.record.type}-${row.record.id}` : 'none'}>
       {row.record
-        ? <a className={cls} href={companyWindowUrl(row.record)} onClick={e => { if (plainClick(e)) { e.preventDefault(); openRecord(row.record); } }}>{inner}</a>
+        ? <a className={cls} href={companyWindowUrl(row.record)} onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen(row); } }}>{inner}</a>
         : <div className={cls}>{inner}</div>}
     </li>
   );
 }
 
-export default function TopVisiting({ businessId, data, error, lookup, canEdit, onOpenMap }) {
+export default function TopVisiting({ businessId, data, error, lookup, canEdit, members = [], meId = null, onOpenMap }) {
   const stacked = useMediaQuery('(max-width: 1099px)');
   const [adding, setAdding] = useState(null);
   const [all, setAll] = useState(false);
+  const [win, setWin] = useState(null); // { company, link } - the row whose window is open
+  const openWin = useCallback(row => setWin({ company: row.name, link: row.record }), []);
+  const closeWin = useCallback(() => setWin(null), []);
+  const winToast = useCallback(t => toast(t.text), []);
   const ready = data && !data.error;
   const rows = ready ? (all ? data.rows : data.rows.slice(0, VISITING_SHOWN)) : [];
   const n = ready ? Number(data.n).toLocaleString('en-US') : null;
@@ -122,7 +129,7 @@ export default function TopVisiting({ businessId, data, error, lookup, canEdit, 
             </div>
           )}
           <ul className="tv-list" aria-label="This week's visiting companies">
-            {rows.map(r => <Row key={r.company_key} row={r} stacked={stacked} lookup={lookup} canEdit={canEdit} onAdd={setAdding} />)}
+            {rows.map(r => <Row key={r.company_key} row={r} stacked={stacked} lookup={lookup} canEdit={canEdit} onAdd={setAdding} onOpen={openWin} />)}
           </ul>
           {!all && data.rows.length > VISITING_SHOWN && (
             <div style={{ padding: '10px 0', borderTop: `1px solid ${KIT2.hairline}` }}><K2Button data-tv-all onClick={() => setAll(true)}>Show all {n}</K2Button></div>
@@ -140,6 +147,7 @@ export default function TopVisiting({ businessId, data, error, lookup, canEdit, 
         <AddFlows businessId={businessId} adding={adding ? 'target' : null} prefill={adding ? { name: adding.name } : null} onClose={() => setAdding(null)}
           onAdded={(record, { text = null } = {}) => { setAdding(null); if (text) toast(text); if (record?.id) openRecord(record); }} />
       )}
+      {win && <PeopleCompanyPanel businessId={businessId} person={win} canEdit={canEdit} members={members} meId={meId} onToast={winToast} onClose={closeWin} onOpenFull={() => { setWin(null); openRecord(win.link); }} />}
     </section>
   );
 }

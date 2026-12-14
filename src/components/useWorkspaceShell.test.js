@@ -9,7 +9,7 @@ import { FOCUS_FIELD } from '../shell/ShellSearch';
 // app-shell-v2 Stage 3 (W1 / W2) - where an ask from the header's one field goes: a short answer stays in the panel, a
 // list or a command opens the Scout WINDOW over the page (no navigation), and on the Scout page every ask is that
 // page's own (the field is its composer). Invented names; 0 server.
-jest.mock('./scout/scoutApi', () => ({ scoutApi: { quick: jest.fn(), ask: jest.fn() } }));
+jest.mock('./scout/scoutApi', () => ({ scoutApi: { quick: jest.fn(), ask: jest.fn(), pills: jest.fn() } }));
 jest.mock('./salesAnalytics/goals/goalsApi', () => ({ TODOS_CHANGED: 'test:todos', PAGE_LOAD_FAILURES: 'test:failures', goalsApi: { today: jest.fn(), members: jest.fn(), pageOpen: jest.fn() } }));
 jest.mock('./salesAnalytics/goals/AttentionDrawer', () => () => null);
 jest.mock('../utils/authSession', () => ({ signOut: jest.fn() }));
@@ -25,11 +25,15 @@ const mount = (over = {}) => {
   const field = () => hook.result.current.shell.search({}).props;
   return { ...hook, props, nav, field };
 };
-beforeEach(() => { localStorage.clear(); scoutApi.ask.mockReset(); goalsApi.pageOpen.mockReset().mockResolvedValue({ ok: true }); goalsApi.members.mockReset().mockResolvedValue([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }]); goalsApi.today.mockReset().mockResolvedValue({ badge: 3 }); });
+beforeEach(() => { localStorage.clear(); scoutApi.ask.mockReset(); scoutApi.pills.mockReset().mockResolvedValue({ pills: ['who visited this week', 'what should I do today'] }); goalsApi.pageOpen.mockReset().mockResolvedValue({ ok: true }); goalsApi.members.mockReset().mockResolvedValue([{ user_id: 'u1', name: 'Ana Member', color: '#6F8CF0' }]); goalsApi.today.mockReset().mockResolvedValue({ badge: 3 }); });
 
-test('a short answer stays in the panel; a list opens the Scout window on the thread; a command is planned in the window - none of them changes the page', async () => {
+test('a short answer stays in the panel; a list opens the Scout window on the thread; a command is planned in the window only with rows on screen (B4) - none of them changes the page', async () => {
   const h = mount();
   await act(async () => {});
+  // B5: the empty field's pills are the server's, read once for the workspace
+  expect(scoutApi.pills).toHaveBeenCalledTimes(1);
+  expect(scoutApi.pills).toHaveBeenCalledWith('b1');
+  expect(h.field().pills).toEqual(['who visited this week', 'what should I do today']);
   expect(h.result.current.scout).toEqual(expect.objectContaining({ open: false, seed: null, pageSeed: null }));
   scoutApi.ask.mockResolvedValueOnce(reply([row(1)]));
   let out;
@@ -52,9 +56,19 @@ test('a short answer stays in the panel; a list opens the Scout window on the th
   act(() => { h.result.current.scout.close(false); });
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener(FOCUS_FIELD, heard);
+  // B4: the window is shut, so no row is on screen - a verb line is an ask; a refusal word still goes to the window
+  scoutApi.ask.mockResolvedValueOnce(reply([row(1)]));
+  await act(async () => { out = await h.field().onAsk('write a follow-up to the Cloudflare person who clicked twice'); });
+  expect(out).toEqual(expect.objectContaining({ summary: 'Said.' }));
+  expect(scoutApi.ask).toHaveBeenCalledTimes(3);
+  expect(h.result.current.scout.open).toBe(false);
+  await act(async () => { out = await h.field().onAsk('send them an email'); });
+  expect(out).toEqual({ page: true });
+  expect(h.result.current.scout).toEqual(expect.objectContaining({ open: true, seed: expect.objectContaining({ q: 'send them an email' }) }));
+  // the window is open on an answer with a row: a verb's shape is a command
   await act(async () => { out = await h.field().onAsk('assign metro life to ana'); });
   expect(out).toEqual({ page: true });
-  expect(scoutApi.ask).toHaveBeenCalledTimes(2);
+  expect(scoutApi.ask).toHaveBeenCalledTimes(3);
   expect(h.result.current.scout).toEqual(expect.objectContaining({ open: true, seed: expect.objectContaining({ q: 'assign metro life to ana' }) }));
   act(() => { h.field().onOpenScout(); });
   expect(h.result.current.scout.seed).toEqual(expect.objectContaining({ openLast: true }));

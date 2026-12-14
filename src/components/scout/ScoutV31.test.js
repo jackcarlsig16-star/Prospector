@@ -81,7 +81,7 @@ test('the model: card titles for the task verbs, the fill pill, the task menu, t
   expect(draftText(DRAFT.draft)).toBe(`Subject: A housing benefit for the People team\n\n${BODY}\n`);
   expect(draftCost(DRAFT.draft)).toBe('$0.018 · Write email 4 of 30 today');
   expect(focusLabel([{ title: 'Meagan Earl' }])).toBe('about Meagan Earl'); expect(focusLabel([{}, {}])).toBe('about 2 records');
-  for (const t of ['mark the first task done', 'drop the last task', 'reschedule the second task to Friday', 'complete the first task', 'write an email to the second one']) expect(looksLikeCommand(t)).toBe(true);
+  for (const t of ['mark the first task done', 'drop the last task', 'reschedule the second task to Friday', 'complete the first task', 'write an email to the second one']) expect([looksLikeCommand(t, [{ entity: 'todos', id: 't1' }]), looksLikeCommand(t)]).toEqual([true, false]);
   expect(looksLikeCommand('what is due this week')).toBe(false);
 });
 

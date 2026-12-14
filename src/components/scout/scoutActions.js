@@ -8,9 +8,19 @@ export const SCOUT_CAPTURE = 'prospector:scout-capture';
 export const UNDO_SECONDS = 10;
 export const PHONE_SHOWN = { people: 3, todos: 2 };
 
-// The first word decides (the server's parseCommand has the final say: { command: false } falls back to an ask).
-const COMMAND = /^(?:(?:please|scout|hey scout|ok|okay|can you|could you|go ahead and|now)[,\s]+)*(?:(?:re)?assign|unassign|mark|not a fit|deprioriti[sz]e|log|draft|write|snooze|add|create|make|new|\+ ?task|copy|send|email|reply|forward|delete|remove|erase|archive|move|advance|push|promote|change|put|enrol|enroll|sync|refresh|complete|finish|check off|close out|done with|drop|cancel|due|reschedule|set|what should i do next|what'?s next|what next|next steps?|prep(?:are)?(?: me)?)\b|\bfor claude\b/i;
-export const looksLikeCommand = t => COMMAND.test(String(t || '').trim());
+// FIX scout-bar-v1 B4 - a typed line is a COMMAND (sent to /plan) only when it has a verb's plain shape AND an
+// answer's rows are on screen for it to point at: it opens with a verb and holds no clause to read ("who", "which",
+// "where" ...). What Scout never does (api/scout/actions.js REFUSED, the same four shapes) goes to /plan with or
+// without rows, to be refused free. Everything else is an ask. The server's parseCommand has the final say.
+const LEAD_IN = /^(?:(?:please|scout|hey scout|ok|okay|can you|could you|go ahead and|now)[,\s]+)+/i;
+const VERB = /^(?:(?:re)?assign|unassign|mark|not a fit|deprioriti[sz]e|log|draft|write|snooze|add|create|make|new|\+ ?task|copy|remove|complete|finish|check off|close out|done with|drop|cancel|due|reschedule|set|what should i do next|what'?s next|what next|next steps?|prep(?:are)?(?: me)?)\b|\bfor claude\b/i;
+const CLAUSE = /\b(?:who|whom|whose|which|where|when|why|how|because|if)\b/i;
+const REFUSED = [/^(send|reply|forward)\b|^email\s+(?!open|click|repl|rate|funnel|to site|stats|performance|sequence)/i, /^(delete|remove|erase|archive)\b/i, /^(move|advance|push|promote|change)\b.*\b(stage|stages|pipeline|contacted|meeting|proposal|client|signed|won|lost)\b|^(mark|make|set)\b.*\b(client|signed|launched|won|lost)\b/i, /^(add|put|enrol|enroll)\b.*\b(sequence|apollo|cadence)\b|^(sync|refresh)\b/i];
+export function looksLikeCommand(text, rows = []) {
+  const t = String(text || '').trim().replace(LEAD_IN, '');
+  if (REFUSED.some(re => re.test(t))) return true;
+  return rows.length > 0 && VERB.test(t) && !CLAUSE.test(t);
+}
 
 const COMPANY = ['partners', 'employers', 'targets'];
 const KIND_WORD = { partner: 'Partner', employer: 'Employer', target: 'Target', person: 'Person' };

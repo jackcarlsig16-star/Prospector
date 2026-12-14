@@ -50,7 +50,7 @@ const TYPE_WORD = { partner: 'Partner', employer: 'Employer', target: 'Target', 
 const DAY = 864e5;
 const todayLA = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
-export default function CompanyPanel({ businessId, row, canEdit, members, meId, onStar, onPatch, onChanged, onConvert, onClose, initialSection = null, embedded = false }) {
+export default function CompanyPanel({ businessId, row, canEdit, members, meId, onStar, onPatch, onChanged, onConvert, onClose, onOpenFull = null, initialSection = null, embedded = false }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -165,6 +165,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {!canEdit && row.top && <span className="cw-flag">★ Pinned</span>}
       {!canEdit && row.pin_expired && <span className="cw-flag" data-pin-expired title={EXPIRED_TITLE}>☆ {EXPIRED_TITLE}</span>}
       {site?.domain && <a className="cw-lnk" href={`https://${site.domain}`} target="_blank" rel="noreferrer">{site.domain} ↗</a>}
+      {onOpenFull && <button type="button" className="cw-lnk" data-open-full onClick={onOpenFull}>Open full ▸</button>}
       {!phone && closeBtn}
     </div>
   );

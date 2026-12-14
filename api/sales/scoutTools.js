@@ -408,6 +408,8 @@ const NO_NEXT = bool('Only companies with no next step set.');
 const SOURCE = str('Lead source word, e.g. "upside", "website", "referral", or a rep\'s first name.');
 const tool = (name, title, example, description, properties, required, run, rule = null) => ({ name, title, example, rule, description, input_schema: { type: 'object', properties, required, additionalProperties: false }, run });
 
+// FIX scout-bar-v1 B5: the asks the bar's empty state offers, by rank (the first four in scope show).
+const PILLS = { visitors: { rank: 1, text: 'who visited this week' }, agenda: { rank: 2, text: 'what should I do today' }, pins_gone_quiet: { rank: 3, text: 'which pins went quiet' }, top_targets: { rank: 4, text: 'who are my top targets' } };
 export const salesTools = [
   tool('agenda', 'Agenda', "what's on the agenda for next week", 'The standing plan for a member or the team: open to-dos due in a window (overdue and undated ones listed, not just counted), this week\'s five, pinned and P1 companies with their next step, typed weekly goals, calls waiting for review, replies owed. Use for today / this week / next week / a weekday / "what should I do".', { owner: OWNER, from: str('First day, YYYY-MM-DD. Default today.'), to: str('Last day, YYYY-MM-DD. Default 6 days after from.') }, [],
     async (sb, ctx, a) => {
@@ -691,4 +693,4 @@ export const salesTools = [
       const head = { quiet: true, entity: 'campaign', id: 'campaigns:results', title: 'Campaign results', text: [`campaign results as of ${r.body.today}`, `${all.length} campaigns that have sent`, `ranked by ${by[0]}, a count`, angled ? `an angle is on file for ${angled} of ${all.length} campaigns` : `no angle is on file for any of the ${all.length} campaigns, so a result can be read by campaign and not by angle`, `${all.filter(c => c.partial).length} with partial history print no rate`].join(' · ') };
       return { read: `campaign results by ${by[0]} · ${all.length} campaigns · ${Math.min(limit, rows.length)} shown`, total: rows.length, items: [head, ...rows.slice(0, limit).map((c, i) => campaignItem(c, `result #${i + 1} by ${by[0]}`))] };
     }, CAMPAIGN_RULE),
-];
+].map(t => ({ ...t, pill: PILLS[t.name] || null }));

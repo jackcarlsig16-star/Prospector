@@ -25,8 +25,9 @@ const field = () => screen.getByRole('combobox', { name: 'Search or ask Scout' }
 const options = () => screen.queryAllByRole('option');
 const selected = () => options().find(o => o.getAttribute('aria-selected') === 'true');
 const type = async v => { fireEvent.change(field(), { target: { value: v } }); await act(async () => { jest.advanceTimersByTime(200); }); await act(async () => {}); };
+const PILLS = ['who visited this week', 'what should I do today', 'which pins went quiet', 'who are my top targets'];
 function search(props = {}) {
-  const p = { userId: 'u1', onSearch: jest.fn(async q => (q.startsWith('zz') ? [] : GROUPS)), onAsk: jest.fn(async () => ({ summary: 'Metro Life is Ana’s.', row: GROUPS[0].items[0], reads: 'companies · to-dos' })), onOpen: jest.fn(), onOpenScout: jest.fn(), tryAsking: ['who visited this week', 'my overdue to-dos', 'my top targets'], today: '2026-11-19', ...props };
+  const p = { userId: 'u1', onSearch: jest.fn(async q => (q.startsWith('zz') ? [] : GROUPS)), onAsk: jest.fn(async () => ({ summary: 'Metro Life is Ana’s.', row: GROUPS[0].items[0], reads: 'companies · to-dos' })), onOpen: jest.fn(), onOpenScout: jest.fn(), pills: PILLS, today: '2026-11-19', ...props };
   render(<><button type="button">elsewhere</button><ShellSearch {...p} /></>);
   return p;
 }
@@ -135,7 +136,7 @@ test('Settings is one list: WORKSPACE (Plan and Connections in it - facade-v1 N9
   expect([canAdd({ role: 'viewer' }), canAdd({ role: 'member' })]).toEqual([false, true]);
 });
 
-test('field: combobox ARIA; focused and empty shows Recent and three Try asking chips; "/" and Ctrl+K focus it; Esc returns focus', async () => {
+test('field: combobox ARIA; focused and empty shows Recent and the four Try asking pills from the server; "/" and Ctrl+K focus it; Esc returns focus', async () => {
   const p = search();
   const input = field();
   expect(input.getAttribute('aria-expanded')).toBe('false');
@@ -146,7 +147,8 @@ test('field: combobox ARIA; focused and empty shows Recent and three Try asking 
   fireEvent.keyDown(elsewhere, { key: '/' });
   expect(document.activeElement).toBe(input);
   expect(screen.getByText('Try asking')).toBeTruthy();
-  expect(['who visited this week', 'my overdue to-dos', 'my top targets'].every(t => screen.getByRole('button', { name: t }))).toBe(true);
+  expect([...document.querySelectorAll('[data-shell-pill]')].map(b => b.textContent)).toEqual(PILLS);
+  expect(input.getAttribute('placeholder')).toBe('Search, or ask Scout anything');
   fireEvent.keyDown(input, { key: 'Escape' });
   expect(document.querySelector('[data-shell-panel]')).toBeNull();
   expect(document.activeElement).toBe(elsewhere);
@@ -161,7 +163,7 @@ test('field: combobox ARIA; focused and empty shows Recent and three Try asking 
   expect(p.onSearch).not.toHaveBeenCalled();
 });
 
-test('field: a search - groups with their counts, the match marked, pills and owner, Ask Scout last; arrows move, Tab jumps a group, Enter opens and the row lands in Recent', async () => {
+test('field: a search - groups with their counts, the match marked, pills and owner, no Ask Scout row; arrows move, Tab jumps a group, Enter opens and the row lands in Recent', async () => {
   const p = search();
   fireEvent.focus(field());
   await type('met');
@@ -172,7 +174,7 @@ test('field: a search - groups with their counts, the match marked, pills and ow
   expect(input.getAttribute('aria-controls')).toBe(list.id);
   expect(within(list).getAllByRole('group').map(g => document.getElementById(g.getAttribute('aria-labelledby')).textContent)).toEqual(['Companies', 'People', 'To-dos']);
   expect(within(list).getAllByRole('group')[0].textContent).toContain('5');
-  expect(options().map(o => o.querySelector('.sh-ttl').textContent)).toEqual(['Metro Life', 'Metric Labs', 'Dana Mayer', 'Reply to the intro thread', 'Ask Scout “met”']);
+  expect(options().map(o => o.querySelector('.sh-ttl').textContent)).toEqual(['Metro Life', 'Metric Labs', 'Dana Mayer', 'Reply to the intro thread']);
   expect(options()[0].querySelector('mark').textContent).toBe('Met');
   expect(options()[0].textContent).toContain('P168');
   expect(options()[0].textContent).toContain('Ana');
@@ -188,7 +190,7 @@ test('field: a search - groups with their counts, the match marked, pills and ow
   fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
   expect(selected()).toBe(options()[2]);
   fireEvent.keyDown(input, { key: 'ArrowUp' }); fireEvent.keyDown(input, { key: 'ArrowUp' }); fireEvent.keyDown(input, { key: 'ArrowUp' });
-  expect(selected()).toBe(options()[4]);
+  expect(selected()).toBe(options()[3]);
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(p.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'partner-1', open: { page: 'sales', params: { open: 'partner-1' } } }));
@@ -201,12 +203,13 @@ test('field: a search - groups with their counts, the match marked, pills and ow
   expect(markOf('MetLife', 'met')).toEqual(['', 'Met', 'Life']);
 });
 
-test('field: a question puts Ask Scout first so Enter asks; a short answer stays in the panel with Open and Keep asking; Ctrl+Enter asks from a search', async () => {
+test('field: a question has no Ask Scout row and no row selected, so Enter asks; a short answer stays in the panel with Open and Keep asking; Ctrl+Enter asks from a search', async () => {
   const p = search();
   fireEvent.focus(field());
   await type('who owns metro life');
-  expect(options()[0].hasAttribute('data-ask-row')).toBe(true);
-  expect(selected()).toBe(options()[0]);
+  expect(document.querySelector('[data-ask-row]')).toBeNull();
+  expect(selected()).toBeUndefined();
+  expect(field().hasAttribute('aria-activedescendant')).toBe(false);
   expect(screen.getAllByText('Mentioned').length).toBe(3);
   await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
   expect(p.onAsk).toHaveBeenCalledWith('who owns metro life');
@@ -317,4 +320,64 @@ test('Marketing: the centred card', () => {
   render(<ComingSoon title="Marketing" note="Coming soon. Campaigns, content and site work for Northwind will live here." />);
   expect(screen.getByRole('heading', { name: 'Marketing' })).toBeTruthy();
   expect(document.querySelector('[data-shell-soon]').textContent).toContain('Coming soon.');
+});
+
+// FIX scout-bar-v1 - the bar's paths (B1-B3; the command paths B4 are in components/scout/ScoutBar.test.js)
+test('scout-bar B1: a pill click is one ask - no fill, no search, no option row; the answer lands in the panel', async () => {
+  const p = search();
+  fireEvent.focus(field());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'who visited this week' })); });
+  await act(async () => { jest.advanceTimersByTime(400); });
+  expect(p.onAsk).toHaveBeenCalledTimes(1);
+  expect(p.onAsk).toHaveBeenCalledWith('who visited this week');
+  expect(p.onSearch).not.toHaveBeenCalled();
+  expect(field().value).toBe('');
+  expect(options()).toHaveLength(0);
+  expect(document.querySelector('[data-no-match]')).toBeNull();
+  expect(document.querySelector('[data-shell-answer]').textContent).toContain('Metro Life is Ana’s.');
+  expect(readRecent('u1')[0]).toEqual(expect.objectContaining({ kind: 'ask', q: 'who visited this week' }));
+});
+
+test('scout-bar B2: question-shaped text (3+ words, or a question word) that matches nothing prints no "no match" line and no Ask Scout row; Enter asks; Down steps into a match', async () => {
+  const p = search();
+  fireEvent.focus(field());
+  for (const q of ['zz visited this week', 'zz who?']) {
+    await type(q);
+    expect(p.onSearch).toHaveBeenLastCalledWith(q, expect.anything());
+    expect(document.querySelector('[data-no-match]')).toBeNull();
+    expect(document.querySelector('[data-ask-row]')).toBeNull();
+    expect(options()).toHaveLength(0);
+    expect(document.querySelector('[data-shell-count]').textContent).toBe('');
+  }
+  await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
+  expect(p.onAsk).toHaveBeenCalledTimes(1);
+  expect(p.onAsk).toHaveBeenCalledWith('zz who?');
+  await type('list metro life people');
+  expect(options()).toHaveLength(4);
+  expect(selected()).toBeUndefined();
+  fireEvent.keyDown(field(), { key: 'ArrowDown' });
+  expect(selected()).toBe(options()[0]);
+  fireEvent.keyDown(field(), { key: 'ArrowUp' });
+  expect(selected()).toBeUndefined();
+  fireEvent.keyDown(field(), { key: 'ArrowDown' });
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(p.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'partner-1' }));
+  expect(p.onAsk).toHaveBeenCalledTimes(1);
+});
+
+test('scout-bar B3: one or two words search as before - Enter opens the match and asks nothing; no match keeps the line and the Ask Scout row', async () => {
+  const p = search();
+  fireEvent.focus(field());
+  await type('metro life');
+  expect(document.querySelector('[data-ask-row]')).toBeNull();
+  expect(selected()).toBe(options()[0]);
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(p.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'partner-1' }));
+  expect(p.onAsk).not.toHaveBeenCalled();
+  fireEvent.focus(field());
+  await type('zz top');
+  expect(document.querySelector('[data-no-match]').textContent).toBe('No company, person or to-do matches “zz top”.');
+  expect(options()).toHaveLength(1);
+  await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
+  expect(p.onAsk).toHaveBeenCalledWith('zz top');
 });

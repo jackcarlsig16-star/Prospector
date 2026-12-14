@@ -73,6 +73,7 @@ test('an employer: head = name · type tag · tier chip + the always-on flag · 
   expect(head.querySelector('[data-window-pin]')).not.toBeNull();
   expect(within(head).getByRole('link', { name: /acmehealth\.example/ })).toHaveAttribute('target', '_blank');
   expect(within(win()).getAllByRole('button', { name: /^Close/ })).toHaveLength(1);
+  expect(head.querySelector('[data-open-full]')).toBeNull();
   expect(win().textContent).not.toMatch(/Esc closes|Open full card|Everything else|generated/);
   // the order of the blocks
   const order = [...head.querySelectorAll('.cw-head, [data-actions-row], [data-facts-row], [data-journey], [data-not-set]')].map(el => (el.className.includes('cw-head') ? 'head' : el.dataset.actionsRow ? 'actions' : el.dataset.factsRow ? 'facts' : el.dataset.journey ? 'journey' : 'not-set'));
@@ -285,4 +286,14 @@ test('colour: a company with no record copies a prompt - no AI runs, so no rainb
   await waitFor(() => expect(act('draft')).not.toBeNull());
   expect(act('draft').textContent).toContain('Copy email prompt');
   expect(act('draft').classList.contains('k2-ai')).toBe(false);
+});
+
+test('FIX scout-bar-v1: opened over a scanned list (onOpenFull) the head carries "Open full ▸" beside the one ✕; the Pipeline window has none', async () => {
+  const onOpenFull = jest.fn();
+  await open(EMP, { onOpenFull });
+  const link = document.querySelector('[data-window-head] [data-open-full]');
+  expect([link.tagName, link.textContent]).toEqual(['BUTTON', 'Open full ▸']);
+  fireEvent.click(link);
+  expect(onOpenFull).toHaveBeenCalledTimes(1);
+  expect(within(win()).getAllByRole('button', { name: /^Close/ })).toHaveLength(1);
 });
