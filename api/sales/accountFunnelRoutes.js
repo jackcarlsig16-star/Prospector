@@ -40,7 +40,7 @@ export async function loadAccountFunnelRows(supabase, businessId) {
     all('sales_opportunities', 'id, organization, apollo_account_id, domain, stage, client_status, signed_date, employees, employees_source, archived_at, cohort, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_targets', 'id, name, apollo_account_id, employer_id, domain, source_note_id, employees, employees_source, status, suggested_category, kind, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via'),
     all('sales_goals', 'id, name, last_touch_at, company_domain, employees, employees_source, reach_employees, category, vertical, apollo_firmographics, source_kind, engine, engine_typed, vertical_via', q => q.eq('goal_type', 'partnership')),
-    all('web_visits', 'id, company_key, company_name, domain, naics_codes, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, last_visit, visits_7d, ' + PAGE_VIEWS_TOTAL_COL),
+    all('web_visits', 'id, company_key, company_name, domain, naics_codes, noise_reason, pulled_on, seen_from, seen_to, matched_type, matched_id, first_visit, last_visit, visits_7d, ' + PAGE_VIEWS_TOTAL_COL),
     all('visit_pull_runs', 'id, la_date, kind, status, window_start, window_end', q => q.eq('kind', 'backfill')),
     all('sales_people', 'id, company_name, opportunity_id, target_id, created_at', q => q.eq('source_kind', 'web_visit').is('archived_at', null)),
     all('microsoft_events', 'id, graph_id, ical_uid, external_domains, start_at, is_cancelled'),
@@ -82,7 +82,7 @@ export function audienceEstimate(companies, rule) {
 
 export const loadTiers = async (supabase, businessId) => must(await supabase.from('sales_funnel_tiers').select(TIER_COLS).eq('business_id', businessId).order('sort').order('tier'));
 
-const ruleGaps = rows => { const u = planFills({ rows, visits: rows.visits, sequenced: rows.sequenced, campaigns: [] }).vertical.unmapped; return [{ key: 'cohort', n: u.cohort, text: `cohort text with no vertical rule · ${u.cohort.toLocaleString('en-US')}` }, { key: 'naics', n: u.naics, text: `NAICS sector with no rule · ${u.naics.toLocaleString('en-US')}` }]; };
+export const ruleGaps = rows => { const u = planFills({ rows, visits: rows.visits, sequenced: rows.sequenced, campaigns: [] }).vertical.unmapped; return [{ key: 'cohort', n: u.cohort, text: `cohort text with no vertical rule · ${u.cohort.toLocaleString('en-US')}` }, { key: 'naics', n: u.naics, text: `NAICS sector with no rule · ${u.naics.toLocaleString('en-US')}` }]; };
 export const COHORT_ERROR = 'cohort must be all, YYYY, YYYY-MM, or <from>_<to> as YYYY-MM-DD';
 // engine= (campaign-tracking-v1 K3): one of the six engines, or 'none' for the companies no rule gives one.
 export const ENGINE_FILTERS = [...ENGINES, 'none'];

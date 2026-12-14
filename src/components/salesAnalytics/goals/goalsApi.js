@@ -81,6 +81,8 @@ export const goalsApi = {
   // fathom-notes-v1 REV 2 - the Calls log, and the one record a call is about (record = { type, id } or null).
   // audience-funnel-v1 - the account funnel (one read: per-company rows, the roll-up, tiers, gaps), the owner's tier
   // writes, and the email as it would be sent (nothing is sent).
+  // funnel-in-out-v1 - Home › Funnel's one read (window 7w | week | pace; who = a member's user id).
+  funnelInOut: (id, { window, who } = {}) => call(id, `/funnel-in-out?${q({ window, who })}`),
   accountFunnel: (id, cohort, vertical) => call(id, `/account-funnel?${q({ cohort, vertical })}`),
   // company-plan-v1 - the plan: its lines with their to-date, pace and status (read on the server, never typed here),
   // the writes of a line, the to-dos that move it, the owner's tolerance and a record's typed vertical.

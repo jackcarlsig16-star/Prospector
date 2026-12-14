@@ -96,10 +96,10 @@ function fortune500Reached(inputs, test) {
 }
 
 // The companies whose FIRST dated meeting (calendar, logged, or the day the stage reached Meeting) falls in the week, each
-// with that meeting's ref. A member's "not a meeting" check takes a company out (counted, not listed).
-export function firstMeetings(inputs, weekStart) {
+// with that meeting's ref. A member's "not a meeting" check takes a company out (counted, not listed). here = the same
+// rule over another span of days (Home › Funnel's window).
+export function firstMeetings(inputs, weekStart, here = d => inWeek(d, weekStart)) {
   const { companies = [], stageLog = [] } = inputs;
-  const here = d => inWeek(d, weekStart);
   const stageDay = new Map();
   for (const e of liveStageEvents(stageLog)) {
     if (e.event_type !== 'stage_change' || !['same', 'forward'].includes(compareStages('meeting', e.to_stage))) continue;

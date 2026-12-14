@@ -2,18 +2,17 @@ import { companyJoin, liveVisitRows, visitKeys, FUNNEL_SINCE } from './funnelMat
 import { laMonday } from './goalsShared.js';
 import { companyFold } from './touches.js';
 
-// audience-funnel-v1 T9 - where the account funnel's own inputs are missing, as five lists, pure over the rows the
+// audience-funnel-v1 T9 - where the account funnel's own inputs are missing, as four lists, pure over the rows the
 // funnel route loaded and the companies accountFunnel made of them (never a second funnel computation).
 //   audience_unknown   approached companies with no headcount (partners: no reach) - Fill / Type it
 //   touch_unknown      approached companies tied to their touches by name only, + the email rows that land on no record
 //   visited_untouched  companies on the site since FUNNEL_SINCE that no approached company answers to - Draft / Add to-do
 //   people_no_company  approached companies that are a name only: their emailed people have no record to sit on - Link
-//   inconsistent       companies holding a visit row that stores more visitors than visits - read-only
-// The first, second, fourth and fifth follow the cohort; visited_untouched is the whole workspace (it has no first touch).
-export const GAP_KINDS = ['audience_unknown', 'touch_unknown', 'visited_untouched', 'people_no_company', 'inconsistent'];
+// The first, second and fourth follow the cohort; visited_untouched is the whole workspace (it has no first touch).
+export const GAP_KINDS = ['audience_unknown', 'touch_unknown', 'visited_untouched', 'people_no_company'];
 export const GAP_WORD = {
   audience_unknown: 'Audience unknown', touch_unknown: 'Touch unknown', visited_untouched: 'Visited, never touched',
-  people_no_company: 'People without a company', inconsistent: 'Inconsistent visits',
+  people_no_company: 'People without a company',
 };
 const row = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, first_touch: c.first_touch, people_emailed: c.people_emailed });
 
@@ -45,7 +44,6 @@ export function funnelGaps(rows, companies, everyone = companies) {
     touch_unknown: companies.filter(c => !c.touch_by_id).map(row),
     visited_untouched: untouched,
     people_no_company: companies.filter(c => c.type === 'name').map(row).sort((a, b) => b.people_emailed - a.people_emailed || a.name.localeCompare(b.name)),
-    inconsistent: companies.filter(c => c.inconsistent).map(c => ({ ...row(c), visit_weeks: c.visit_weeks, last_visit: c.last_visit })),
   };
   const counts = Object.fromEntries(GAP_KINDS.map(k => [k, lists[k].length]));
   return {

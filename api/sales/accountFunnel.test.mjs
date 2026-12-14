@@ -319,7 +319,7 @@ import { briefLines } from './companyBrief.js';
 import { ORIGIN } from './teamEmails/format.js';
 import { audienceWords } from '../../src/constants/funnelWords.js';
 
-test('T9: the five gap lists come off the one funnel - unknown audience, name-only touch, visited never touched, people with no record, inconsistent visits', async () => {
+test('T9: the four gap lists come off the one funnel - unknown audience, name-only touch, visited never touched, people with no record', async () => {
   const sb = fakeSupabase(seed());
   const rows = await loadAccountFunnelRows(sb, B);
   const everyone = accountFunnel(rows);
@@ -329,7 +329,7 @@ test('T9: the five gap lists come off the one funnel - unknown audience, name-on
   assert.deepEqual(g.lists.people_no_company.map(c => [c.name, c.type, c.id]), [['Zeta Corp', 'name', null]]);
   assert.ok(g.lists.touch_unknown.some(c => c.name === 'Zeta Corp'));
   assert.deepEqual(g.lists.visited_untouched.map(c => [c.name, c.type, c.id, c.visit_weeks, c.noise]), [['delta', 'employer', O2, 1, false]], 'Delta was on the site and never approached; Acme and Beta were approached');
-  assert.deepEqual(g.lists.inconsistent.map(c => c.name), ['Acme']);
+  assert.ok(!('inconsistent' in g.lists), 'funnel-in-out-v1: the inconsistent-visits list is gone');
   assert.equal(g.email_rows_no_record, 2, 'the two Zeta emails land on no record');
   assert.equal(g.total, GAP_KINDS.reduce((n, k) => n + g.lists[k].length, 0));
   // a cohort narrows the approached lists, never the visited-never-touched one

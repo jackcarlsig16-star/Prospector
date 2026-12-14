@@ -71,7 +71,6 @@ export const GAP_CSV = {
   touch_unknown: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: 'First touch', value: c => c.first_touch }],
   visited_untouched: [{ label: 'Company', value: c => c.name }, { label: 'Record', value: c => (c.id ? TYPE_WORD[c.type] : 'No record') }, { label: 'Last visit', value: c => c.last_visit || '' }, { label: ACTIVE_WEEKS_HEAD, value: c => c.visit_weeks }, { label: 'Marked noise', value: c => yes(c.noise) }],
   people_no_company: [{ label: 'Company name', value: c => c.name }, { label: 'People emailed', value: c => c.people_emailed }, { label: 'First touch', value: c => c.first_touch }],
-  inconsistent: [{ label: 'Company', value: c => c.name }, { label: 'Type', value: c => TYPE_WORD[c.type] }, { label: ACTIVE_WEEKS_HEAD, value: c => c.visit_weeks }, { label: 'Last visit', value: c => c.last_visit || '' }],
 };
 
 // The page as text for a Claude chat: numbers, company names and the method - never a person, an address or a phone.

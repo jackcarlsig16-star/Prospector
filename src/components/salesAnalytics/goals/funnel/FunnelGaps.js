@@ -17,15 +17,13 @@ import { num, md, plural, TYPE_WORD, GAP_CSV } from './funnelText';
 //   Touch unknown           Open the record
 //   Visited, never touched  Add to-do · Draft email (one Claude call, in the Write email panel) · Add record first
 //   People without a company  Link = the name becomes a target, so its people and headcount have a row to land on
-//   Inconsistent visits     read-only
 // A Viewer reads the lists and gets no button. Every list has a count and a CSV.
-const KINDS = ['audience_unknown', 'touch_unknown', 'visited_untouched', 'people_no_company', 'inconsistent'];
+const KINDS = ['audience_unknown', 'touch_unknown', 'visited_untouched', 'people_no_company'];
 const HELP = {
   audience_unknown: 'Approached companies with no headcount. They are left out of every audience sum until one is typed or found.',
   touch_unknown: 'Approached companies tied to their touches by name only, with no record id behind the match.',
   visited_untouched: 'Companies on the site that we have never emailed, called, met or messaged.',
   people_no_company: 'Emailed people whose company matched no record. Link turns the name into a target.',
-  inconsistent: 'Companies with a visit row that stores more visitors than visits. Listed only; the visitor counts are under review.',
 };
 // D24: the roll-up number each kind of gap changes.
 const AFFECTS = {
@@ -33,7 +31,6 @@ const AFFECTS = {
   touch_unknown: R => `Companies approached · ${num(R.approached)}`,
   visited_untouched: R => `Companies approached · ${num(R.approached)} (these are not in it yet)`,
   people_no_company: R => `People emailed · ${num(R.people_emailed)}`,
-  inconsistent: R => `Visited after we reached out · ${num(R.steps.find(x => x.key === 'visited').n)}`,
 };
 const SHOWN = 50;
 const th = { ...labelStyle, textAlign: 'left', padding: '8px 10px', whiteSpace: 'nowrap' };
@@ -90,7 +87,6 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
   };
   const facts = r => {
     if (kind === 'visited_untouched') return [r.id ? TYPE_WORD[r.type] : 'No record', `last visit ${md(r.last_visit)}`, activeWeeksWord(r.visit_weeks)];
-    if (kind === 'inconsistent') return [TYPE_WORD[r.type], activeWeeksWord(r.visit_weeks), `last visit ${md(r.last_visit)}`];
     if (kind === 'people_no_company') return [plural(r.people_emailed, 'person emailed', 'people emailed'), `first touch ${md(r.first_touch)}`];
     return [TYPE_WORD[r.type], `first touch ${md(r.first_touch)}`, plural(r.people_emailed, 'person emailed', 'people emailed')];
   };
@@ -102,7 +98,7 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
         <h3 style={h3Style}>Gaps</h3>
         <span data-funnel-gaps-count style={{ fontSize: 13, color: SA.soft, ...numStyle }}>{plural(g.total, 'gap')} in the funnel’s inputs</span>
       </div>
-      {/* D23 / D24: five rows, one per kind - its count, its name, one sentence, the roll-up number it changes, a CSV and the one way in. */}
+      {/* D23 / D24: four rows, one per kind - its count, its name, one sentence, the roll-up number it changes, a CSV and the one way in. */}
       <ul data-funnel-gap-kinds style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
         {KINDS.map(k => (
           <li key={k} data-gap-kind={k} style={{ display: 'flex', gap: '6px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
@@ -141,13 +137,13 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th scope="col" style={th}>Company</th><th scope="col" style={th}>What we know</th>{canEdit && kind !== 'inconsistent' && <th scope="col" style={th}>Action</th>}</tr></thead>
+            <thead><tr><th scope="col" style={th}>Company</th><th scope="col" style={th}>What we know</th>{canEdit && <th scope="col" style={th}>Action</th>}</tr></thead>
             <tbody>
               {rows.map(r => (
                 <tr key={rowKey(r)} data-gap-row>
                   <td style={{ ...td, fontWeight: 600, minWidth: 180, overflowWrap: 'anywhere' }}><span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{r.name}{r.noise && <StatusPill status="off">Noise</StatusPill>}</span></td>
                   <td style={{ ...td, color: SA.soft }}>{facts(r).join(' · ')}</td>
-                  {canEdit && kind !== 'inconsistent' && <td style={{ ...td, whiteSpace: 'nowrap' }}>{actions(r)}</td>}
+                  {canEdit && <td style={{ ...td, whiteSpace: 'nowrap' }}>{actions(r)}</td>}
                 </tr>
               ))}
             </tbody>

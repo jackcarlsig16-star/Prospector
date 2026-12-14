@@ -19,6 +19,7 @@ import CampaignList from './campaigns/CampaignList';
 import SourcesView from './SourcesView';
 import CallsView from './CallsView';
 import FunnelView from './funnel/FunnelView';
+import { WINDOW_ITEMS } from './funnel/funnelInOutText';
 import PlanView from './plan/PlanView';
 import PlanSettings from './plan/PlanSettings';
 import WeeklyTargetsRows from './plan/WeeklyTargetsRows';
@@ -84,6 +85,9 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   // null until the first choice: actions-v2 REV2 A1 defaults it to the signed-in Member (Team for a Viewer).
   const [ownerSlug, setOwnerSlug] = useState(() => new URLSearchParams(window.location.search).get('owner') || readStored(OWNER_KEY) || null);
   const [funnelYear, setFunnelYear] = useState(null);
+  const [funnelWindow, setFunnelWindow] = useState('7w');
+  // Home › Funnel is the team's view: its Who starts on Team whoever the remembered person is, and is not remembered.
+  const [funnelWho, setFunnelWho] = useState('team');
   const me = useShellMe();
   const [todos, setTodos] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -203,8 +207,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
 
   // Design C - what the frame row carries per screen (sales-ia-v2 N2: one
   // fixed-height row, portaled into SalesAnalyticsTab's #sales-frame-tools).
+  const overview = section === 'dashboard' && view === 'overview', funnel = section === 'dashboard' && view === 'funnel';
   const showPeople = ['partners', 'overview'].includes(view);
-  const overview = section === 'dashboard' && view === 'overview';
   const exportRect = exportOpen && document.getElementById('sales-export-btn')?.getBoundingClientRect();
   const tools = (
     <>
@@ -214,6 +218,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
           View only
         </Chip>
       )}
+      {funnel && <Segmented label="Window" items={WINDOW_ITEMS} value={funnelWindow} onChange={setFunnelWindow} />}
+      {funnel && <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8 }}><span className="ui-group-label" aria-hidden="true">Who</span><Segmented label="Filter by person" items={people} value={funnelWho} onChange={setFunnelWho} /></div>}
       {overview && <Segmented label="Period" items={PERIODS.map(([id, label]) => ({ id, label }))} value={period} onChange={setPeriod} />}
       {showPeople && <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>{!overview && <span className="ui-group-label" aria-hidden="true">Who</span>}<Segmented label="Filter by person" items={people} value={ownerSlug} onChange={setOwnerSlug} /></div>}
       {section === 'dashboard' && view === 'overview' && <Btn primary id="sales-export-btn" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen(o => !o)}>Export</Btn>}
@@ -249,7 +255,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}
-        {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} initialYear={funnelYear} onLeave={() => setFunnelYear(null)} />}
+        {section === 'dashboard' && view === 'funnel' && me && <FunnelView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} isOwner={isOwner} meId={meId} window={funnelWindow} who={members.find(m => slugOf(m.name) === funnelWho)?.user_id || null} initialYear={funnelYear} onLeave={() => setFunnelYear(null)} />}
         {section === 'dashboard' && view === 'plan' && me && <PlanView businessId={businessId} canEdit={canEdit} isOwner={isOwner} meId={meId} members={members} lookup={lookup} onNav={onNav} onOpenFunnel={year => { setFunnelYear(year); onNav('dashboard', 'funnel'); }} />}
         {section === 'settings' && view === 'plan' && me && <PlanSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'plan' && me && <WeeklyTargetsRows businessId={businessId} isOwner={isOwner} canWrite={canEdit} />}

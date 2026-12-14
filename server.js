@@ -876,6 +876,8 @@ app.post('/api/sales/:businessId/goals/plan/:id/confirm', salesModuleRoute('./ap
 app.post('/api/sales/:businessId/goals/plan/:id/done', salesModuleRoute('./api/sales/planRoutes.js', 'markDoneRoute', 'goals/plan/:id/done POST'));
 app.get('/api/sales/:businessId/goals/plan/:id/events', salesModuleRoute('./api/sales/planRoutes.js', 'listEventsRoute', 'goals/plan/:id/events'));
 app.get('/api/sales/:businessId/goals/plan/:id/todos', salesModuleRoute('./api/sales/planRoutes.js', 'goalTodosRoute', 'goals/plan/:id/todos'));
+// funnel-in-out-v1 - Home › Funnel in one read (boxes, rates, the lives table, inputs / outputs, the gaps).
+app.get('/api/sales/:businessId/goals/funnel-in-out', salesModuleRoute('./api/sales/funnelInOut.js', 'funnelInOutRoute', 'goals/funnel-in-out'));
 app.get('/api/sales/:businessId/goals/account-funnel', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'accountFunnelRoute', 'goals/account-funnel'));
 app.post('/api/sales/:businessId/goals/account-funnel/check', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveCheckRoute', 'goals/account-funnel/check POST'));
 app.patch('/api/sales/:businessId/goals/account-funnel/settings', salesModuleRoute('./api/sales/accountFunnelRoutes.js', 'saveModelSettingsRoute', 'goals/account-funnel/settings PATCH'));
