@@ -203,8 +203,8 @@ test('each of the eight measures on the fixture week of Nov 30', () => {
   assert.deepEqual(m.accounts_touched.detail, { contacts: 4, emails_with_no_account: 1 });
   assert.equal(m.replies.value, 2);
   assert.equal(m.replies.detail.any_class, 4);
-  assert.equal(m.high_intent_lives.value, 1000);
-  assert.deepEqual(m.high_intent_lives.detail, { companies: 2, headcount_unknown: 1, visiting_companies: 4, qualified_lives_visiting: 1300, qualified_companies: 3, qualified_headcount_unknown: 1, tiers_as_of: '2026-12-10' });
+  assert.equal(m.high_intent_lives.value, 6000, 'k4 has one pull in the week: its first, which adds its total');
+  assert.deepEqual(m.high_intent_lives.detail, { companies: 3, headcount_unknown: 1, visiting_companies: 5, qualified_lives_visiting: 6300, qualified_companies: 4, qualified_headcount_unknown: 1, tiers_as_of: '2026-12-10' });
   assert.equal('fortune500_reached' in m, false, 'no list imported = no measure, never 0');
   assert.equal('linkedin_tasks' in m, false, 'typed only');
 });
@@ -222,12 +222,12 @@ test('the gauges: this week against this week\'s target row, the colour rule, th
   const inputs = fixture(), measures = weekMeasures(inputs, WEEK, { now: NOW }), toDate = toDateReads(inputs, WEEK);
   assert.deepEqual(toDate.strategic_partners.value, 1);
   assert.deepEqual(toDate.covered_lives.detail, { direct: 1700, strategic: 150000, clients: 3, headcount_unknown: 1 });
-  const target = { first_meetings: 2, high_intent_lives: 2000, emails_delivered: 400, fortune500_reached: 25, fortune500_to_date: 78, strategic_partners_to_date: 0, lives_to_date: 200000 };
+  const target = { first_meetings: 2, high_intent_lives: 12000, emails_delivered: 400, fortune500_reached: 25, fortune500_to_date: 78, strategic_partners_to_date: 0, lives_to_date: 200000 };
   const g = Object.fromEntries(buildGauges({ weekStart: WEEK, target, measures, toDate, settings: inputs.settings }).map(x => [x.key, x]));
   assert.deepEqual([g.G1.actual, g.G1.target, g.G1.pct, g.G1.colour], [2, 2, 100, 'green']);
   // G2 basis state: until the basis row is typed the target is printed and read against nothing.
-  assert.deepEqual([g.G2.actual, g.G2.target, g.G2.pct, g.G2.colour, g.G2.basis_unmatched, g.G2.under.value], [1000, 2000, null, 'none', true, 1300]);
-  assert.equal(gaugeFigure(g.G2), '1,000 · target 2,000 · basis differs — not read against');
+  assert.deepEqual([g.G2.actual, g.G2.target, g.G2.pct, g.G2.colour, g.G2.basis_unmatched, g.G2.under.value], [6000, 12000, null, 'none', true, 6300]);
+  assert.equal(gaugeFigure(g.G2), '6,000 · target 12,000 · basis differs — not read against');
   assert.ok(Object.values(g).every(x => x.key === 'G2' || !x.basis_unmatched));
   for (const basis of ['prospector', 'file']) {
     const read = buildGauges({ weekStart: WEEK, target, measures, toDate, settings: { ...inputs.settings, g2_basis: basis } })[1];
@@ -290,11 +290,11 @@ test('the writer: a closed week only, asks before replacing by hand, never over 
 
     const done = await writeWeekActuals(sb, { businessId: B, weekStart: WEEK, userId: U, origin: 'manual', confirm: true, now: NOW });
     assert.equal(done.status, 200);
-    assert.deepEqual(done.body.written.map(r => [r.measure, r.value]), [['first_meetings', 2], ['lives_signed', 1200], ['high_intent_lives', 1000], ['replies', 2], ['accounts_touched', 2], ['new_employers_reached', 0]]);
+    assert.deepEqual(done.body.written.map(r => [r.measure, r.value]), [['first_meetings', 2], ['lives_signed', 1200], ['high_intent_lives', 6000], ['replies', 2], ['accounts_touched', 2], ['new_employers_reached', 0]]);
     assert.deepEqual(done.body.kept_typed, ['emails_delivered']);
     assert.deepEqual(done.body.not_written, { linkedin_tasks: 'typed only', fortune500_reached: 'no Fortune 500 list imported' });
     const rows = async () => Object.fromEntries((await sb.from('sales_weekly_actuals').select('*')).data.map(r => [r.measure, [Number(r.value), r.source]]));
-    assert.deepEqual(await rows(), { emails_delivered: [999, 'typed'], replies: [2, 'read'], linkedin_tasks: [150, 'imported'], first_meetings: [2, 'read'], lives_signed: [1200, 'read'], high_intent_lives: [1000, 'read'], accounts_touched: [2, 'read'], new_employers_reached: [0, 'read'] });
+    assert.deepEqual(await rows(), { emails_delivered: [999, 'typed'], replies: [2, 'read'], linkedin_tasks: [150, 'imported'], first_meetings: [2, 'read'], lives_signed: [1200, 'read'], high_intent_lives: [6000, 'read'], accounts_touched: [2, 'read'], new_employers_reached: [0, 'read'] });
 
     const again = await writeWeekActuals(sb, { businessId: B, origin: 'system', now: Date.parse('2026-12-07T14:30:00Z') });
     assert.equal(again.status, 200, 'the scheduled run never asks');

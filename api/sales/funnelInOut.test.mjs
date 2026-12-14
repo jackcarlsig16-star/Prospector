@@ -67,8 +67,8 @@ test('the window: 7w and pace are the seven closed Mon-Sun weeks, week is this w
 
 test('where the two meet: four buckets, one company in exactly one, summing to the visiting count', async () => {
   const d = await read();
-  assert.equal(d.boxes.visiting.n, 4, 'Alpha, Bravo, Charlie added page views; Delta was first seen; Echo is outside the US; Fresh came after the window');
-  assert.equal(d.boxes.visiting.added_views, 3);
+  assert.equal(d.boxes.visiting.n, 4, 'Alpha, Bravo, Charlie stepped up; Delta’s one pull is its first, which adds its total; Echo is outside the US; Fresh came after the window');
+  assert.equal(d.boxes.visiting.added_views, undefined, 'one test, no second count beside it');
   assert.deepEqual(d.boxes.meet.buckets.map(x => x.key), MEET_KEYS);
   assert.deepEqual(d.boxes.meet.buckets.map(x => x.companies), [1, 1, 1, 1]);
   assert.equal(d.boxes.meet.buckets.reduce((n, x) => n + x.companies, 0), d.boxes.visiting.n);

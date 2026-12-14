@@ -83,12 +83,12 @@ try {
       const q = qual.get(key);
       if (notCountedReason(q?.reason || null, { company_key: key, domain: list.find(r => r.domain)?.domain || null }, inputs.visitorSettings)) continue;
       const asc = [...list].sort((a, b) => String(a.pulled_on).localeCompare(String(b.pulled_on)) || String(a.seen_to || '').localeCompare(String(b.seen_to || '')));
-      let views = 0;
+      let views = asc.length && inW(asc[0].pulled_on) ? Number(asc[0].unique_visitors_7d) || Number(asc[0].visits_7d) || 0 : 0;
       for (let i = 1; i < asc.length; i++) if (inW(asc[i].pulled_on)) views += Math.max(0, Number(asc[i].unique_visitors_7d || 0) - Number(asc[i - 1].unique_visitors_7d || 0));
       const first = list.map(r => day(r.first_visit)).filter(Boolean).sort()[0] || list.map(r => day(r.pulled_on)).filter(Boolean).sort()[0] || null;
       counted.push({ key, tier: q?.tier || null, employees: Number(q?.employees) || 0, views, first });
     }
-    const visiting = counted.filter(c => c.views > 0 || inW(c.first));
+    const visiting = counted.filter(c => c.views > 0);
     const lives = list => list.reduce((s, c) => s + c.employees, 0);
     const abc = visiting.filter(c => ['A', 'B', 'C'].includes(c.tier)), ab = visiting.filter(c => c.tier === 'A' || c.tier === 'B');
     const col = (a, b) => { const rows = targets.filter(t => Number(t[b]) > 0); const den = rows.reduce((s, t) => s + Number(t[b]), 0); return den ? rows.reduce((s, t) => s + (Number(t[a]) || 0), 0) / den : null; };
@@ -104,7 +104,7 @@ try {
     const stage = k => d.lives.rows.find(r => r.key === k), out = k => d.outputs.find(r => r.key === k);
     const all = [
       row('Emails delivered', T.num(x.emails.n), 'sales_email_delivered count, delivered_day in the window', `${emailCount} rows`, x.emails.n === emailCount),
-      row('Visiting companies', T.num(x.visiting.n), 'web_visits by company: page views added on a pull, or first visit, in the window; partner track, non-US, exclusions out', `${inputs.rows.visits.length} visit rows · ${byKey.size} companies · ${counted.length} counted`, x.visiting.n === visiting.length && x.visiting.added_views === counted.filter(c => c.views > 0).length),
+      row('Visiting companies', T.num(x.visiting.n), 'web_visits by company: page views added on a pull in the window (a first pull adds its total); partner track, non-US, exclusions out', `${inputs.rows.visits.length} visit rows · ${byKey.size} companies · ${counted.length} counted`, x.visiting.n === visiting.length),
       row('Qualified', `${T.num(x.visiting.qualified.companies)} · ${T.lives(x.visiting.qualified.lives)} lives`, 'loadQualItems tiers A, B, C of the visiting companies; lives = stored headcount', `${inputs.qualItems.length} tier rows`, x.visiting.qualified.companies === abc.length && x.visiting.qualified.lives === lives(abc)),
       row('High intent', `${T.num(x.visiting.high_intent.companies)} · ${T.lives(x.visiting.high_intent.lives)} lives`, 'loadQualItems tiers A, B', `${ab.length} companies`, x.visiting.high_intent.companies === ab.length && x.visiting.high_intent.lives === lives(ab)),
       row('New a week', T.perWeek(x.visiting.fresh.a_week), 'web_visits.first_visit (else first pull) in the window ÷ weeks', `${counted.filter(c => inW(c.first)).length} companies ÷ ${w.weeks}`, x.visiting.fresh.companies === counted.filter(c => inW(c.first)).length),

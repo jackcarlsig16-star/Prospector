@@ -149,9 +149,11 @@ export function pullPageViews(rows) {
   });
 }
 // The page views a company added inside a week (inWeek = a test on a pull's day): the steps of the pulls dated in it.
-// A company's first pull carries no step, so it adds none. Above 0 = a visiting company that week - the ONE test the
-// High-intent lives gauge and Home's Visiting companies share.
-export const pageViewsInWeek = (rows, inWeek) => pullPageViews(rows).reduce((n, p) => n + (inWeek(p.row.pulled_on) && p.span !== 'week' && p.views > 0 ? p.views : 0), 0);
+// rows = EVERY pull of the company: its first pull steps from nothing, so it adds its whole stored total (its 7-day
+// figure when the row carries no total). Above 0 = a visiting company that week - the ONE test the High-intent lives
+// gauge, Home's Visiting companies and the Funnel share.
+const firstPullViews = row => pageViewsSinceStart(row) || Number(row.visits_7d) || 0;
+export const pageViewsInWeek = (rows, inWeek) => pullPageViews(rows).reduce((n, p) => n + (inWeek(p.row.pulled_on) ? (p.span === 'week' ? firstPullViews(p.row) : p.views) : 0), 0);
 export const pullPageViewsWord = p => (p.span === 'day' ? pageViews(p.views) : p.span === 'days' ? `${pageViews(p.views)} since ${mdWord(p.since)}` : `${pageViews(p.views)} in the 7 days before`);
 // People heat's company line: the week's page views beside the people identified there in the same window.
 export const pageViewsAndIdentified = (views, people) => `page views ${num(views)} · identified people ${num(people)}`;

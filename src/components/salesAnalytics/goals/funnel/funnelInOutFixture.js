@@ -8,7 +8,7 @@ export const funnelInOutBody = (over = {}) => ({
   members: [{ id: 'u1', name: 'Jack' }],
   boxes: {
     emails: { n: 1400, from: '2026-10-19', to: '2026-12-06', this_week: { n: 40, cap: 300 }, next_target: { from: '2027-01-18', value: 600 }, target_now: 300, per_meeting: 700 },
-    visiting: { n: 40, from: '2026-10-19', to: '2026-12-06', added_views: 25, first_seen_only: 15, qualified: L(12, 240000, 2), high_intent: L(5, 120000), fresh: { companies: 28, a_week: 4 }, tiers_as_of: '2026-12-09' },
+    visiting: { n: 40, from: '2026-10-19', to: '2026-12-06', qualified: L(12, 240000, 2), high_intent: L(5, 120000), fresh: { companies: 28, a_week: 4 }, tiers_as_of: '2026-12-09' },
     meet: { of: 40, buckets: [{ key: 'emailed_then_visited', label: 'emailed, then visited', ...L(3, 9000) }, { key: 'visited_then_followed', label: 'visited, then we followed up', ...L(6, 80000) }, { key: 'outlook', label: 'emailed from Outlook', ...L(4, 30000) }, { key: 'not_emailed', label: 'not emailed', ...L(27, 150000, 9) }], email_to_site: { emailed: 300, visited: 11 } },
     meetings: { n: 2, taken_out: 0, to_date: 6, a_week: 2 / 7, apollo: 'Apollo deals not read', last: '2026-11-19', target_now: 2, peak: { value: 14.5, label: 'W14', week_start: '2027-04-05' } },
     deals: { n: 0, lives: 0, headcount_unknown: 0, stalled: 0, undated: 0, stall_days: 30, from_meetings: { n: 0, d: 6 } },

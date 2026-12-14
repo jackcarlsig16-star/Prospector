@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   GLOSSARY, DEFAULTS, mergeSettings, fridayOf, fridayWeekOf, weeklyByFriday, trackingStart, companyFigures, notCountedReason, notCountedLine,
-  figuresLine, footnote, pageViews, pageViewsThisWeek, activeWeeks, activeWeeksWord, identifiedPeople, pageViewsSinceStart, pageViewsIn7d, pageViewsAndIdentified, PAGE_VIEWS_TOTAL_COL, briefLine, BRIEF_LINE, ALWAYS_ON_TAG,
+  figuresLine, footnote, pageViews, pageViewsThisWeek, activeWeeks, activeWeeksWord, identifiedPeople, pageViewsSinceStart, pageViewsIn7d, pageViewsAndIdentified, pageViewsInWeek, PAGE_VIEWS_TOTAL_COL, briefLine, BRIEF_LINE, ALWAYS_ON_TAG,
 } from '../../src/utils/visitorMetrics.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
@@ -65,6 +65,19 @@ test('activeWeeks: the one count - Friday weeks since the start with a page view
   assert.equal(activeWeeks(rows), 3);
   assert.equal(activeWeeks([], '2026-10-16'), 0);
   assert.equal(companyFigures(rows, { start: '2026-10-16' }).active_weeks, activeWeeks(rows, '2026-10-16'));
+});
+
+test('pageViewsInWeek: the one visiting-company test - a first pull adds its whole total, a later pull its step', () => {
+  const row = (pulled_on, total, visits_7d = 1) => ({ pulled_on, [PAGE_VIEWS_TOTAL_COL]: total, visits_7d });
+  const week = from => d => d >= from && d < new Date(Date.parse(`${from}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+  const rows = [row('2026-11-10', 5), row('2026-11-12', 9), row('2026-11-19', 9), row('2026-11-24', 12)];
+  assert.equal(pageViewsInWeek(rows, week('2026-11-09')), 9, 'the first pull steps from nothing (5), the second adds 4');
+  assert.equal(pageViewsInWeek(rows, week('2026-11-16')), 0, 'a pull that added nothing: not a visiting company that week');
+  assert.equal(pageViewsInWeek(rows, week('2026-11-23')), 3);
+  assert.equal(pageViewsInWeek([row('2026-11-12', 2)], week('2026-11-09')), 2, 'seen once: a visiting company in the week of its one pull');
+  assert.equal(pageViewsInWeek([row('2026-11-12', 2)], week('2026-11-16')), 0);
+  assert.equal(pageViewsInWeek([row('2026-11-12', null, 4)], week('2026-11-09')), 4, 'a first pull with no stored total adds its 7-day figure');
+  assert.equal(pageViewsInWeek([], week('2026-11-09')), 0);
 });
 
 test('settings (R9) and exclusions (R10): code defaults when the row is absent, one key overrides one thing', () => {

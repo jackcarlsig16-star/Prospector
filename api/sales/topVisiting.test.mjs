@@ -32,9 +32,9 @@ test('order: A, B, C, NQ, then the untiered, each by page views - every visiting
   ];
   const quals = [q('b-small', 'B'), q('a-small', 'A'), q('a-big', 'A'), q('b-big', 'B'), q('c-big', 'C'), q('c-small', 'C'), q('nq', 'NQ'), q('partner', 'NQ', { reason: 'partner_kind' }), q('abroad', 'NQ', { reason: 'non_us' }), q('quiet', 'A'), q('first-pull', 'A')];
   const i = inputs(visits, quals), r = rankVisiting(i, THIS);
-  assert.deepEqual(r.picked.map(p => [p.name, p.tier, p.page_views]), [['A Big', 'A', 40], ['A Small', 'A', 2], ['B Big', 'B', 90], ['B Small', 'B', 3], ['C Big', 'C', 500], ['C Small', 'C', 1], ['Not Qualified', 'NQ', 900], ['No Tier', null, 900]]);
+  assert.deepEqual(r.picked.map(p => [p.name, p.tier, p.page_views]), [['First Pull', 'A', 70], ['A Big', 'A', 40], ['A Small', 'A', 2], ['B Big', 'B', 90], ['B Small', 'B', 3], ['C Big', 'C', 500], ['C Small', 'C', 1], ['Not Qualified', 'NQ', 900], ['No Tier', null, 900]]);
   assert.equal(r.picked.length, r.n, 'every visiting company is a row');
-  assert.equal(r.n, 8, 'six tiered, the NQ and the untiered one - partner track, outside the US, a week with no page view and a first pull are not visiting');
+  assert.equal(r.n, 9, 'seven tiered (a first pull adds its total), the NQ and the untiered one - partner track, outside the US and a week with no page view are not visiting');
   assert.equal(r.n, weekMeasures(i, THIS, { now: NOW }).high_intent_lives.detail.visiting_companies, 'the gauge\'s own count');
   assert.equal(r.last_pull, '2026-12-09');
   assert.deepEqual(r.picked[0].size, { points: 1, employees: 1000, band: null });

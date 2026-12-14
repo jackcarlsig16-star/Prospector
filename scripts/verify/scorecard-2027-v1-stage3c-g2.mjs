@@ -1,6 +1,6 @@
 // scorecard-2027-v1 Stage 3c - the G2 basis print (rulings Dec 12 12:40 AM, 1). READ-ONLY: 0 rows written, no server,
 // no browser, 0 Claude, 0 Apollo. Per week, Oct 19 -> Dec 7: A+B lives and A+B+C lives of visiting companies, counted
-// (a) today's way - page views added in the week - and (b) by the company's FIRST visit falling in the week, beside
+// (a) today's way - page views added in the week (visitorMetrics.pageViewsInWeek; a first pull adds its total) - and (b) by the company's FIRST visit falling in the week, beside
 // the weekly targets table's W1 figures. No definition changes: (a) is checked against weekMeasures digit for digit.
 // DECLARED: 1 funnel read set (loadWeekInputs, about 50 SELECTs) + 1 paged web_visits read + 1 targets row; est. 30 s;
 // cap 120 s; warn at 3x.   Usage: node scripts/verify/scorecard-2027-v1-stage3c-g2.mjs
@@ -12,7 +12,7 @@ require('dotenv').config({ path: ROOT + '/.env' });
 const { createClient } = require('@supabase/supabase-js');
 const { loadWeekInputs, weekMeasures } = await import(ROOT + '/api/sales/weeklyTargets.js');
 const { selectAllPages } = await import(ROOT + '/api/lib/selectAllPages.js');
-const { notCountedReason, pullPageViews } = await import(ROOT + '/src/utils/visitorMetrics.js');
+const { notCountedReason, pageViewsInWeek } = await import(ROOT + '/src/utils/visitorMetrics.js');
 const { inWeek, addDays } = await import(ROOT + '/src/utils/weeklyTargets.js');
 
 const EST_MS = 30000, T0 = Date.now();
@@ -35,13 +35,13 @@ const qual = new Map(inputs.qualItems.map(i => [i.key, i]));
 const byKey = new Map();
 for (const r of inputs.rows.visits || []) { if (!byKey.has(r.company_key)) byKey.set(r.company_key, []); byKey.get(r.company_key).push(r); }
 const counted = [...byKey].filter(([key, list]) => !notCountedReason(qual.get(key)?.reason || null, { company_key: key, domain: list.find(r => r.domain)?.domain || null }, inputs.visitorSettings))
-  .map(([key, list]) => ({ key, pulls: pullPageViews(list), tier: qual.get(key)?.tier || null, employees: Number(qual.get(key)?.employees) || 0, first: firstVisit.get(key) || firstPull.get(key) || null, dated: firstVisit.has(key) }));
+  .map(([key, list]) => ({ key, list, tier: qual.get(key)?.tier || null, employees: Number(qual.get(key)?.employees) || 0, first: firstVisit.get(key) || firstPull.get(key) || null, dated: firstVisit.has(key) }));
 
 const lives = list => list.reduce((s, c) => s + c.employees, 0);
 const AB = c => c.tier === 'A' || c.tier === 'B', ABC = c => ['A', 'B', 'C'].includes(c.tier);
 const WEEKS = []; for (let w = '2026-10-19'; w <= '2026-12-07'; w = addDays(w, 7)) WEEKS.push(w);
 const out = WEEKS.map(w => {
-  const added = counted.filter(c => c.pulls.some(p => inWeek(p.row.pulled_on, w) && p.span !== 'week' && p.views > 0));
+  const added = counted.filter(c => pageViewsInWeek(c.list, d => inWeek(d, w)) > 0);
   const fresh = counted.filter(c => c.first && inWeek(c.first, w));
   const built = weekMeasures(inputs, w).high_intent_lives;
   const row = { week: w, a: lives(added.filter(AB)), a_n: added.filter(AB).length, b: lives(fresh.filter(AB)), b_n: fresh.filter(AB).length, ca: lives(added.filter(ABC)), ca_n: added.filter(ABC).length, cb: lives(fresh.filter(ABC)), cb_n: fresh.filter(ABC).length };

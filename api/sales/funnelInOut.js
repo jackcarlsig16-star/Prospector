@@ -17,7 +17,7 @@ import { mondayOf, addDays, emailCapacity, NOT_TYPED, NO_LIST } from '../../src/
 // Every figure is read here from Prospector's own rows through the functions the other surfaces use - never typed:
 //   emails            sales_email_delivered (touches' read set), the week's count and cap = the gauges' body (weekBody)
 //   visiting          a counted company (visitorMetrics.notCountedReason) that added page views on a pull in the window
-//                     (the gauge's test, pageViewsInWeek) or was first seen in it; each company once. Tiers as stored:
+//                     (the gauge's test, pageViewsInWeek; a first pull adds its total); each company once. Tiers as stored:
 //                     qualified = A, B, C · high intent = A, B; lives = the qualifier's stored headcount
 //   new               a company whose FIRST visit (web_visits.first_visit, else its first pull) falls in the window
 //   where they meet   each visiting company against the account funnel's company (touches.js's per-company fold):
@@ -128,10 +128,7 @@ export function buildFunnelInOut({ inputs, gapInputs = inputs, targets = [], act
   const measure = m => week.measures.find(x => x.measure === m) || {};
 
   const counted = visitors(inputs);
-  // A company in the window = it added page views on a pull in it (the gauge's test) or was first seen in it: a
-  // company's first pull carries no step, so the gauge's test alone leaves out every company seen once.
-  const added = counted.filter(v => pageViewsInWeek(v.list, inW) > 0);
-  const visiting = counted.filter(v => added.includes(v) || inW(v.first));
+  const visiting = counted.filter(v => pageViewsInWeek(v.list, inW) > 0);
   const qualified = visiting.filter(ABC), high = visiting.filter(AB);
   const fresh = counted.filter(v => inW(v.first));
   const freshWeek = counted.filter(v => within(current, today)(v.first));
@@ -204,7 +201,7 @@ export function buildFunnelInOut({ inputs, gapInputs = inputs, targets = [], act
         per_meeting: met.firsts.length ? delivered.length / met.firsts.length : null,
       },
       visiting: {
-        n: visiting.length, from: w.from, to: w.to, added_views: added.length, first_seen_only: visiting.length - added.length, qualified: qualifiedLives, high_intent: highLives,
+        n: visiting.length, from: w.from, to: w.to, qualified: qualifiedLives, high_intent: highLives,
         fresh: { companies: fresh.length, a_week: fresh.length / w.weeks },
         tiers_as_of: day(inputs.qualItems.map(i => i.computed_at).filter(Boolean).sort().pop()) || null,
       },

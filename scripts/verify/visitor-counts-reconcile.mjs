@@ -8,6 +8,9 @@
 // visitorMetrics shows it beside the stored Apollo fields, one line per figure, then the email-scanner check.
 // Adds: one more paged read of web_visits (~1,800 rows) + the qualification rows + delivered emails for the named
 // companies' people (bounded by 100 ids per read). Still 0 writes, 0 Claude.
+// R15 (FIX visitor-first-seen-v1): the counts each surface prints - the daily email's header, Home's Visiting companies
+// and the gauge for this week and last, the Funnel's box for 7 weeks and this week. Adds ONE loadWeekInputs read set
+// (about 55 SELECTs, paged), the targets and actuals rows, and the email's window reads (about 10). Est. 60 s in all.
 // --apollo (off by default): DECLARED 3 Apollo calls, hard cap 4, 0 credits expected - balance, ONE website-visitor
 // company search scoped to the named companies' domains, balance - and prints Apollo's own fields beside the stored ones.
 import { createRequire } from 'module';
@@ -209,6 +212,32 @@ for (const c of named) {
   console.log(`    active weeks           shown ${f.active_weeks} of ${f.weeks_total} · newest pull's buckets with a count since ${metrics.start}: ${(r.weekly || []).filter(w => w.count > 0).length} · stored qualification weeks ${q?.parts?.repeat?.weeks ?? '-'}`);
   console.log(`    identified people      shown ${f.identified} · stored qual_parts.people.count ${q?.parts?.people?.count ?? '-'} · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)`);
   console.log(`    always-on              shown ${f.always_on} · stored qual_always_on ${q?.always_on ?? '-'} · tier ${q?.tier ?? '-'} · gate reason ${q?.reason ?? 'none'}`);
+}
+
+// --- R15: the counts each surface prints, from the functions the surfaces call ------------------------------------------
+{
+  const { loadWeekInputs, weekMeasures, targetRows, actualRows } = await import('../../api/sales/weeklyTargets.js');
+  const { loadTiers } = await import('../../api/sales/accountFunnelRoutes.js');
+  const { buildFunnelInOut } = await import('../../api/sales/funnelInOut.js');
+  const { rankVisiting } = await import('../../api/sales/topVisiting.js');
+  const { loadVisitorData, dayWindowFor, buildVisitorEmail } = await import('../../api/sales/teamEmails/visitorEmail.js');
+  const { loadMembers } = await import('../../api/sales/teamEmails/send.js');
+  const { mondayOf, addDays } = await import('../../src/utils/weeklyTargets.js');
+  const today = laDateString(new Date()), current = mondayOf(today), last = addDays(current, -7);
+  const [inputs, targets, actuals, tiers, members] = await Promise.all([loadWeekInputs(svc, HL), targetRows(svc, HL), actualRows(svc, HL), loadTiers(svc, HL), loadMembers(svc, HL)]);
+  const w = dayWindowFor(today);
+  const mail = buildVisitorEmail(await loadVisitorData(svc, HL, { window: w, members, metrics }), { date: today, window: w, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
+  const n = v => Number(v).toLocaleString('en-US');
+  console.log(`\nR15 the counts each surface prints (today ${today}, this week from ${current})`);
+  console.log(`  daily email header (window ${w.first}..${w.last}): ${mail.visited} visited · ${mail.new} new · ${mail.returning} returning · ${mail.qualified} worth a look · ${mail.not_counted} not counted`);
+  for (const [word, ws] of [['this week', current], ['last week', last]]) {
+    const g = weekMeasures(inputs, ws).high_intent_lives;
+    console.log(`  Home, ${word} (${ws}): Visiting companies ${rankVisiting(inputs, ws).n} · the gauge's visiting_companies ${g.detail.visiting_companies} · A+B ${g.detail.companies} companies, ${n(g.value)} lives · A+B+C ${g.detail.qualified_companies} companies, ${n(g.detail.qualified_lives_visiting)} lives`);
+  }
+  for (const key of ['7w', 'week']) {
+    const v = buildFunnelInOut({ inputs, targets, actuals, tiers, window: key, today }).boxes.visiting;
+    console.log(`  Funnel, ${key} (${v.from}..${v.to}): visiting ${v.n} · qualified ${v.qualified.companies} companies, ${n(v.qualified.lives)} lives · high intent ${v.high_intent.companies} companies, ${n(v.high_intent.lives)} lives · new ${v.fresh.companies}`);
+  }
 }
 
 // --- R14: could email-security scanners be part of it? ------------------------------------------------------------------

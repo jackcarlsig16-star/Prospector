@@ -81,7 +81,7 @@ async function expected() {
   const [targets, actuals, visits, scores, siblings, settings] = await Promise.all([
     pages(() => h.svc.from('sales_weekly_targets').select('*').eq('business_id', B).order('week_start')),
     pages(() => h.svc.from('sales_weekly_actuals').select('week_start, measure, value, source').eq('business_id', B).order('week_start').order('measure')),
-    pages(() => h.svc.from('web_visits').select('id, company_key, company_name, domain, pulled_on, seen_to, unique_visitors_7d, matched_type, matched_id').eq('business_id', B).order('id')),
+    pages(() => h.svc.from('web_visits').select('id, company_key, company_name, domain, pulled_on, seen_to, visits_7d, unique_visitors_7d, matched_type, matched_id').eq('business_id', B).order('id')),
     pages(() => h.svc.from('sales_company_scores').select('company_type, company_id, duplicate_of, qual_tier, qual_reason, qual_parts').eq('business_id', B).not('qual_tier', 'is', null).order('company_id')),
     pages(() => h.svc.from('sales_visit_qualifications').select('company_key, qual_tier, qual_reason, qual_parts').eq('business_id', B).is('archived_at', null).order('company_key')),
     one(h.svc.from('sales_settings').select('visitor_filters, scorecard_g2_basis, scorecard_green_pct, scorecard_amber_pct').eq('business_id', B).maybeSingle()),
@@ -98,7 +98,7 @@ async function expected() {
     if (['non_us', 'partner_kind'].includes(q?.qual_reason)) continue;
     if (excluded.some(x => (x.company_key && x.company_key === key) || (x.domain && list.some(r => r.domain === x.domain)))) continue;
     const asc = [...list].sort((a, b) => String(a.pulled_on).localeCompare(String(b.pulled_on)) || String(a.seen_to || '').localeCompare(String(b.seen_to || '')));
-    let views = 0;
+    let views = asc[0].pulled_on >= monday && asc[0].pulled_on <= sunday ? Number(asc[0].unique_visitors_7d) || Number(asc[0].visits_7d) || 0 : 0;
     for (let i = 1; i < asc.length; i++) if (asc[i].pulled_on >= monday && asc[i].pulled_on <= sunday) views += Math.max(0, Number(asc[i].unique_visitors_7d || 0) - Number(asc[i - 1].unique_visitors_7d || 0));
     if (views) visiting.push({ key, name: asc[asc.length - 1].company_name, tier: q?.qual_tier || null, views });
   }
