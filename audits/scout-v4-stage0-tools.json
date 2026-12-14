@@ -1,0 +1,798 @@
+[
+ {
+  "name": "agenda",
+  "description": "The standing plan for a member or the team: open to-dos due in a window (overdue and undated ones listed, not just counted), this week's five, pinned and P1 companies with their next step, typed weekly goals, calls waiting for review, replies owed. Use for today / this week / next week / a weekday / \"what should I do\".",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "from": {
+     "type": "string",
+     "description": "First day, YYYY-MM-DD. Default today."
+    },
+    "to": {
+     "type": "string",
+     "description": "Last day, YYYY-MM-DD. Default 6 days after from."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "top_targets",
+  "description": "The one ranking of open companies: pinned first, then intent score, each with why, its five bars, pin days left and next step.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    },
+    "pinned_only": {
+     "type": "boolean",
+     "description": "Only pinned companies."
+    },
+    "no_next_step": {
+     "type": "boolean",
+     "description": "Only companies with no next step set."
+    },
+    "not_touched_since": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Only companies with no touch of ours in this many days (never touched counts)."
+    },
+    "company": {
+     "type": "string",
+     "description": "One company's row, wherever it ranks."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "find_company",
+  "description": "Resolve a company name to its record (partner, employer or target). Returns the record or says none exists; call company_brief next for its detail.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The company name as typed."
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "company_brief",
+  "description": "Everything on file for one company: stage, owner, score, page views, identified people, touches (ours), open to-dos listed apart from finished ones, call notes, next step and its 8 latest Outlook subjects. Also the record for a partner the question calls a \"deal\".",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The company name."
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "person",
+  "description": "One person by name: title, company, heat, email counts, last email, their timeline and notes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The person's full name."
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "people",
+  "description": "People ranked by heat with email engagement (sent, opened, clicked, replied) and their company's page views. Use for who to email, who opened or replied, hottest people, people at companies on the site.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "window": {
+     "type": "string",
+     "enum": [
+      "7",
+      "30",
+      "90",
+      "all"
+     ],
+     "description": "Activity window in days. Default all."
+    },
+    "heat": {
+     "type": "string",
+     "enum": [
+      "hot",
+      "warm",
+      "cold"
+     ],
+     "description": "Heat band."
+    },
+    "engaged": {
+     "type": "string",
+     "enum": [
+      "opened",
+      "clicked",
+      "replied"
+     ],
+     "description": "Only people who did this."
+    },
+    "visiting_only": {
+     "type": "boolean",
+     "description": "Only people whose company was on the site, or who were identified there, in the window."
+    },
+    "company": {
+     "type": "string",
+     "description": "Only people at this company."
+    },
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "open_todos",
+  "description": "Open to-dos, overdue first, then due soonest, then undated; each with its owner and company.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "due": {
+     "type": "string",
+     "enum": [
+      "overdue",
+      "today",
+      "this_week",
+      "undated",
+      "any"
+     ],
+     "description": "Default any."
+    },
+    "company": {
+     "type": "string",
+     "description": "Only this company's to-dos."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "visitors",
+  "description": "Companies on the website in a window: page views, pages, identified titles, new or returning, their Prospector record, owner and our touches.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "window_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Look back this many days. Default 7."
+    },
+    "band": {
+     "type": "string",
+     "enum": [
+      "P1",
+      "P2",
+      "P3",
+      "P4"
+     ],
+     "description": "Intent band: P1 hot, P2 warm, P3 cool, P4 cold."
+    },
+    "in_prospector": {
+     "type": "boolean",
+     "description": "true = only companies with a record; false = only those without."
+    },
+    "never_emailed": {
+     "type": "boolean",
+     "description": "Only companies we have never emailed."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    },
+    "sort": {
+     "type": "string",
+     "enum": [
+      "score",
+      "page_views",
+      "newest"
+     ],
+     "description": "Default score."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "scores",
+  "description": "Every scored company (partners, employers, targets) with score, band, rank, source, stage, owner, touches and last touch. The general company list: filter and sort it.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "segment": {
+     "type": "string",
+     "enum": [
+      "all",
+      "partners",
+      "employers",
+      "targets"
+     ],
+     "description": "Default all."
+    },
+    "band": {
+     "type": "string",
+     "enum": [
+      "P1",
+      "P2",
+      "P3",
+      "P4"
+     ],
+     "description": "Intent band: P1 hot, P2 warm, P3 cool, P4 cold."
+    },
+    "source": {
+     "type": "string",
+     "description": "Lead source word, e.g. \"upside\", \"website\", \"referral\", or a rep's first name."
+    },
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "partner_category": {
+     "type": "string",
+     "description": "Partner category words, e.g. \"benefits brokers\", \"PEOs\"."
+    },
+    "not_touched_since": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Only companies with no touch of ours in this many days (never touched counts)."
+    },
+    "never_emailed": {
+     "type": "boolean",
+     "description": "Only companies we have never emailed."
+    },
+    "no_next_step": {
+     "type": "boolean",
+     "description": "Only companies with no next step set."
+    },
+    "touched_since": {
+     "type": "string",
+     "description": "Only companies touched on or after this day, YYYY-MM-DD."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    },
+    "sort": {
+     "type": "string",
+     "enum": [
+      "rank",
+      "newest",
+      "longest_untouched"
+     ],
+     "description": "Default rank."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "weekly_funnel",
+  "description": "The weekly funnel: each metric this week to date against the same point last week, pace, the typed goal and 12 weeks behind. With a member, that member's email numbers; with member \"all\", members side by side.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "metric": {
+     "type": "string",
+     "description": "One metric by name, e.g. \"open rate\". Default: all with a number."
+    },
+    "member": {
+     "type": "string",
+     "description": "A member's first name, \"me\", or \"all\"."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "targets_gauges",
+  "description": "The six 2027 target gauges this week: actual, target, colour, last week.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "red_only": {
+     "type": "boolean",
+     "description": "Only red gauges."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "plan",
+  "description": "The company plan: goal lines with to-date, target, on-pace figure, status and owner.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "year": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 2100,
+     "description": "Plan year. Default this year."
+    },
+    "show": {
+     "type": "string",
+     "enum": [
+      "all",
+      "behind",
+      "member"
+     ],
+     "description": "Default all."
+    },
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "email_to_site",
+  "description": "Email to site rates for yesterday, 7 and 30 days: companies and people emailed who then visited, with opens, clicks, replies and meetings.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "email_pulse",
+  "description": "Email totals for a period: sent, delivered, opens, clicks, replies.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "period": {
+     "type": "string",
+     "enum": [
+      "week",
+      "month"
+     ],
+     "description": "Default month."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "campaigns",
+  "description": "The campaign list (Apollo sequences we sent): status, vertical, owner, send dates, companies, people, delivered, human opens, replies, visits after, meetings, verdict, steps.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Campaign name words."
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "live",
+      "paused",
+      "done",
+      "draft"
+     ],
+     "description": "Default: every sent campaign."
+    },
+    "sort": {
+     "type": "string",
+     "enum": [
+      "replies",
+      "human_opens",
+      "visited",
+      "meetings",
+      "delivered",
+      "newest"
+     ],
+     "description": "Default newest."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "account_funnel",
+  "description": "Companies we approached (email, call, meeting or LinkedIn): the roll-up, and per company first touch, visits after touch, returned, people identified, reply, meeting.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "engine": {
+     "type": "string",
+     "enum": [
+      "outbound",
+      "partner",
+      "visitor",
+      "referral",
+      "network",
+      "friends_family"
+     ],
+     "description": "One engine."
+    },
+    "company": {
+     "type": "string",
+     "description": "One company's funnel row."
+    },
+    "returned_only": {
+     "type": "boolean",
+     "description": "Only companies that came back to the site in two or more weeks."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "sources_funnel",
+  "description": "The referral and source funnel: totals, by rep and by partner.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "attention",
+  "description": "What needs attention for the caller: each source, its status and counts.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "clients",
+  "description": "Signed clients: status, covered lives, launch date, who referred them, owner.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "calls_log",
+  "description": "The calls log: title, date, company, reviewed or unreviewed, who recorded it, attendees, length. Titles and status only; use call_notes for what was said.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "unreviewed_only": {
+     "type": "boolean",
+     "description": "Only calls nobody has reviewed."
+    },
+    "since": {
+     "type": "string",
+     "description": "YYYY-MM-DD."
+    },
+    "until": {
+     "type": "string",
+     "description": "YYYY-MM-DD."
+    },
+    "company": {
+     "type": "string",
+     "description": "Calls about this company."
+    },
+    "text": {
+     "type": "string",
+     "description": "Words in the title."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "call_notes",
+  "description": "What was said on calls: the stored notes with the decisions, what they owe us and ideas extracted from each. Use for \"what did we agree\", \"review the X call\", \"ideas from calls\". Matches a company, a person or any word in the title or text.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "term": {
+     "type": "string",
+     "description": "A company, a person's name, or a word to match."
+    },
+    "since": {
+     "type": "string",
+     "description": "YYYY-MM-DD."
+    },
+    "until": {
+     "type": "string",
+     "description": "YYYY-MM-DD."
+    },
+    "part": {
+     "type": "string",
+     "enum": [
+      "all",
+      "decisions",
+      "waiting_on",
+      "ideas"
+     ],
+     "description": "Default all."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10,
+     "description": "How many notes, at most 10. Default 3."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "company_context",
+  "description": "What we say about ourselves: accepted proof points, voice rules, angles, objections and answers, what we never say.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "proof_point",
+      "objection",
+      "voice",
+      "never",
+      "angle",
+      "about"
+     ],
+     "description": "One kind."
+    },
+    "segment": {
+     "type": "string",
+     "description": "Audience words, e.g. \"brokers\"."
+    },
+    "topic": {
+     "type": "string",
+     "description": "A word the row must hold, e.g. \"cost\"."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "search_records",
+  "description": "Text search by name or words across partners, employers, targets, clients, people, to-dos, call notes, insights, intel, accounts and Outlook subjects. Use when no other tool fits or a name is uncertain.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "q": {
+     "type": "string",
+     "description": "The words to find."
+    },
+    "entity": {
+     "type": "string",
+     "enum": [
+      "partners",
+      "employers",
+      "targets",
+      "clients",
+      "people",
+      "todos",
+      "call_notes",
+      "insights",
+      "intel",
+      "accounts",
+      "emails"
+     ],
+     "description": "One table. Default all."
+    }
+   },
+   "required": [
+    "q"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "visitors_not_emailed",
+  "description": "Companies on the site in a window that we have NEVER emailed, called, met or messaged, hottest first, with their page views and record. Joined on the server from the visitor rows and the one touch reader.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "window_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Look back this many days. Default 7."
+    },
+    "band": {
+     "type": "string",
+     "enum": [
+      "P1",
+      "P2",
+      "P3",
+      "P4"
+     ],
+     "description": "Intent band: P1 hot, P2 warm, P3 cool, P4 cold."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "pins_gone_quiet",
+  "description": "A member's pinned companies ordered by how long since our last touch, never touched first, each with days quiet, last touch kind, pin days left and next step.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "owner": {
+     "type": "string",
+     "description": "\"me\", \"team\", or a member's first name. Default: team."
+    },
+    "quiet_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Only pins with no touch in this many days. Default 7."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "partners_by_category_untouched",
+  "description": "Partners in a category (e.g. benefits brokers, PEOs, perk marketplaces) that we have not touched, never touched first. No city or location is on file for any company.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "category": {
+     "type": "string",
+     "description": "Category words."
+    },
+    "not_touched_since": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 365,
+     "description": "Only companies with no touch of ours in this many days (never touched counts)."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [
+    "category"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "campaign_results",
+  "description": "Campaigns ranked by result: replies, human opens and the verdict per campaign. Answers \"best performing email / angle\" by campaign; says when no angle is on file.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "by": {
+     "type": "string",
+     "enum": [
+      "replies",
+      "human_opens",
+      "visited",
+      "meetings"
+     ],
+     "description": "Default replies."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "description": "How many rows, at most 40. Default 10."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ }
+]

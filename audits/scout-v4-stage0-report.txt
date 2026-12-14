@@ -1,0 +1,321 @@
+Spec: 2026-12-12-0010-scout-v4.txt · HEAD 207b46c (remote matches)
+Claude asks: 0. Dollars: $0. count_tokens: 5 requests (no generation, no usage row). Apollo 0. Writes 0.
+scout-v4 STAGE 0, run Dec 12, 2026 PT, read-only on the real HomeLover rows. No code changed. Two new untracked
+files: scripts/verify/scout-v4-stage0.mjs and audits/scout-v4-stage0-tools.json (the drafted tool list).
+
+THE SHORT VERSION
+ 1. "Touched" already has one definition. listScores and the visitor read both come from touches.js and agree with
+    it on all 22 companies checked. The account funnel also reads touches.js but counts per COMPANY: it folds a
+    target into the employer it was promoted to, and merges records with the same name. touches.js counts per
+    RECORD. That grain, not a second definition, is the whole Flowserve disagreement (and 3 more like it).
+ 2. loadVisitorData.last_touch is 0 of 84 because the field no longer exists. FIX touch-truth (9b558c6, Nov 20)
+    renamed it to `touches`; Scout's visitors line still reads the old name.
+ 3. The drafted tool list is 27 tools and 5,425 tokens on MODELS.FAST, not the ≈3,100 the spec carries. A lean
+    variant (no parameter descriptions) is 3,758. A plan call is about $0.008, not $0.006.
+ 4. Stage 1's declared cap of $0.60 holds at typical sizes ($0.52) and is passed at the worst case ($0.91).
+ 5. Three things the spec assumes are not in the code: a settings-driven retention sweep (there is one delete-on-
+    write for page events), a "Daily caps" settings group with a 40-a-day row (the cap is a constant), and cache
+    prices on file (estimateCostUsd would under-log a cached call).
+
+WHAT DIFFERS FROM THE GO
+ - "The audit's 16 named companies" is not a list in the audit; it says "16 names checked" once. I took the 16 it
+   names where it speaks of touches (asks #3 #5 #8 #10 #11 #15) and ran 6 more it names elsewhere. All 22 are below.
+ - 5 count_tokens requests, not 2: the list on FAST and on STANDARD, each with and without tools, plus the lean list.
+ - The migration adds one column the spec does not list (tokens_cached). See choice 4.
+ - Not committed. The spec says STOP at the migration; see choice 8.
+
+======================================================================================================================
+(a) THE "TOUCHED" RECONCILE
+======================================================================================================================
+Method: one run, 5 reads once each (touch read set 2.4 MB, listScores 2.4 MB, account funnel 0.9 MB, top targets,
+this week's visitor rows 59k), 11 s, plus one more touch read for the four that disagreed. Six watched tables
+unchanged. Scores were computed today (2026-12-12 15:00 UTC, not stale).
+Columns: touches.js = ours / of which outreach (email, call, meeting, LinkedIn) · last. listScores = touches · last.
+Funnel = outreach touches · first · last. Visitor = this week's row: its `touches` cell, or "off" = not on the site.
+
+ company (record)                     touches.js        listScores        account funnel              visitor  agree?
+ Cloudflare (employer)                7/7   Dec 9 email 7   Dec 9 email   30 · Sep 25 email · Dec 9   cell 7   NO  funnel 30
+ Flowserve Corporation (employer)     0/0   never       0   never         21 · Oct 27 email · Nov 24  cell 0   NO  funnel 21
+ Macy's (employer)                    0/0   never       0   never         not approached              off      yes
+ Brown & Brown (partner)              10/4  Nov 2 note  10  Nov 2 note    4 · Oct 13 call · Oct 16    off      yes
+ BenefitHub (partner)                 18/7  Nov 25 note 18  Nov 25 note   7 · Oct 7 email · Nov 9     off      yes
+ PerkSpot (partner)                   7/3   Nov 25 call 7   Nov 25 call   3 · Oct 12 call · Nov 25    off      yes
+ Bass Pro Shops (employer)            21/21 Dec 3 email 21  Dec 3 email   21 · Sep 11 email · Dec 3   off      yes
+ Snap-on (employer)                   1/0   Dec 10 todo 1   Dec 10 to-do  1 · Nov 19 email · Nov 19   off      NO  funnel 1 email
+ Hilton (employer)                    42/41 Dec 4 email 42  Dec 4 email   41 · Oct 21 call · Dec 4    cell 42  yes
+ Toshiba Global Commerce (target)     2/2   Dec 10 email 2  Dec 10 email  2 · Dec 2 email · Dec 10    cell 2   yes
+ Goldman Sachs (target)               2/2   Dec 11 email 2  Dec 11 email  2 · Dec 2 email · Dec 11    no cell  yes
+ UFP Industries (target)              1/1   Nov 5 email 1   Nov 5 email   1 · Nov 4 email · Nov 4     cell 1   yes*
+ Upside (partner, live)               34/13 Dec 10 note not in rows       13 · Oct 5 call · Dec 8     off      yes
+ GreyOrange (target)                  0/0   never       0   never         not approached              cell 0   yes
+ Chicago Tribune (target)             0/0   never       0   never         not approached              no cell  yes
+ CaptivateIQ (no record, visitor)     0     never       no row            not approached              cell 0   yes
+ -- 6 more --
+ Justworks (partner)                  30/24 Dec 11 email 30 Dec 11 email  25 · Oct 7 email · Dec 11   off      yes**
+ Corestream (partner)                 20/15 Dec 8 email 20  Dec 8 email   15 · Oct 7 email · Dec 8    off      yes
+ MetLife (partner)                    8/5   Nov 10 note 8   Nov 10 note   8 · Nov 9 email · Nov 10    off      NO  funnel 8
+ Gallagher (partner)                  9/6   Dec 9 note  9   Dec 9 note    6 · Oct 30 email · Nov 17   off      yes
+ The Peninsula Hotels (employer)      0/0   never       0   never         not approached              off      yes
+ ADP TotalSource (partner)            12/10 Dec 8 note  12  Dec 8 note    10 · Oct 30 email · Dec 7   off      yes
+ *  touches.js Nov 5 (UTC stamp), funnel Nov 4 (LA day): the same email, two day rules.
+ ** funnel 25 against 24: one calendar meeting from the meeting reader (accountFunnel.js:95).
+
+What the table says
+ - touches.js = listScores on 20 of 20 records with a score row. listScores is the stored recompute of touches.js
+   (scoresRoutes.js:88-89), so it cannot disagree except by age; today it is hours old.
+ - The funnel counts outreach only (accountFunnel.js:15-17, OUTREACH_KINDS touches.js:24): notes and done to-dos are
+   out, which is why Brown & Brown reads 10 against 4. That is the spec's own rule, not a disagreement.
+ - The 4 real disagreements are one cause. Which record holds the touches (read-only, touches.js itself):
+     Flowserve   employer 0            + its child target 21 (Outlook, last Nov 24)   funnel folds both: 21
+     Cloudflare  employer 7 (Apollo)   + its child target 23 (Outlook, last Nov 4)    funnel: 30
+     Snap-on     employer 1 (to-do)    + its child target 1 email (Outlook, Nov 19)   funnel: 1 email
+     MetLife     partner 8 (5 outreach) + a same-name target 3 emails                 funnel: 8
+   The funnel's fold: a target with employer_id counts under that employer (canon, accountFunnel.js:70) and records
+   with one normalised name are one company (:99-106). touchIndex has neither (touches.js:109-182); its Outlook
+   rule gives a domain to the employer first and to a target only when no employer holds it (:134-135), and these
+   employers have no domain while their old target rows do.
+ - So for Q1 there is nothing to "wire to touches.js": all three reads already call it. What is missing is ONE
+   per-company roll-up inside touches.js that every reader shares. Without it a Scout tool that says "never touched"
+   would call Flowserve never touched (21 emails) and Cloudflare 7 touches (30). See choice 1.
+ - The same gap is on screen outside Scout: the Map and Top targets print the per-record number, so Flowserve
+   shows as never touched there today. Not in this spec; noted for the planner.
+ - Upside is not in listScores.rows: a live partner goes to the read's separate `live` list (scoresRoutes.js:139,
+   :141). A scores tool has to read both or it cannot see a current partner.
+
+======================================================================================================================
+(b) WHY loadVisitorData.last_touch IS 0 OF 84
+======================================================================================================================
+The field was renamed and its one Scout reader was not.
+ - Before Nov 20 the loader set c.last_touch = { at, by, what } on its rows (lastTouchFor).
+ - FIX touch-truth (9b558c6) replaced it with c.touches = { count, at, what, by } from touchesFor
+   (api/sales/teamEmails/visitorEmail.js:54, :166-167) and removed last_touch from the loader.
+ - Scout's visitors line still prints `c.last_touch ? ...` (api/sales/scoutIntents.js:521, the last term). The key
+   is on 0 of this week's 92 rows, so the line never says anything about touches.
+ - Second gap, by design for the email: the cell is set only on the rows the email shows, the top 10 new and the
+   top 10 qualified (visitorEmail.js:164-167). This week: 20 of 92 rows carry a cell, 6 of them over 0. A visitors
+   tool that wants "never emailed" for every row must run the touch read over all of them, not reuse the cell.
+Never wired, then: not broken data. Stage 1 fix = the visitors tools call the touch reader for every row.
+
+======================================================================================================================
+(c) PER A4 READ: THE TRIM RULE AND MAX LINES TODAY
+======================================================================================================================
+Every line, whatever the read: cleanText to 700 chars (api/scout/retrieve.js:320), dropped whole if hasPii (:321),
+the pack capped at 12,000 chars and split evenly across parts (:10, :241, :327). File:line = api/sales/scoutIntents.js.
+
+ read                     fields -> one line                                                       max lines today
+ topTargets               name · type · top target #rank · score band · why · five bars ·           the ask's limit
+                          pin (days left) · owner                                    (:182-186)     (10; 3 named)
+ companyBrief             head: name · type · intent · next step; then one line per brief line      no cap: 29 seen,
+                          "name · kind: text" (company, visit, touch, person, task, call…) (:478-479) x 2 companies
+ microsoft_messages       subject · sent or received · date · domain                 (:481-482)     8 per company
+ findCompany              no line: a resolver (exact name, else first ILIKE)         (:102)         -
+ findPerson + personDetail person line (below) + timeline "name · kind step · date · subject"       1 + 8 + 1 note
+                          + a note line                                              (:457-462)
+ peopleActivity           name · title · company (stage) · source · sent/opened/clicked/replied ·   40 (people)
+                          heat band · last email · company visits 7 d · identified · buyer (:175)   25 (on the site)
+ openTodosFor             text (200) · open to-do · due (overdue) · mine/another/unassigned ·       40
+                          steps done                                                 (:508-510)
+ loadToday (in agendaRead) head line · Due · this week's five · Pinned and P1 (top-target line +     1 + 40 + five +
+   + topTargets + loadWeekly next step) · Goals · Calls to review · Replies owed     (:256-293)     10 + goals + 10 + 10
+ salesStanding            the agenda at caps 20 / 5 / 5 / 5 + 5 notes (14 d) + 10 touched (:712-729) 49 seen
+ loadVisitorMetrics       no line: the footnote in the read line, the figures inside the visitor line -
+ loadVisitorData          company · band score · figures · pages (2 paths) · titles · new/returning  40
+                          · record type · stage · owner · [last touch: dead, see b]  (:521)
+ listScores               name · type · score band · rank · source · stage · owner · last touch     40
+                          d ago or never touched · visits 7 d · due                  (:542)
+ loadWeekly               one metric a line: this week to date · same point last week · direction · no cap: 20
+                          pace · goal · last week · 12 weeks behind                  (:207-219)     metrics + 1;
+                                                                                                    member=all: x 3
+ loadGauges               head · one line a gauge · "also this week"                 (:406-410)     8
+ loadPlan                 head · plan line (name · measure · owner · period · to date · goal ·      1 + 40
+                          on pace for · status)                                      (:313-315)
+ loadFunnel               one line a window (yesterday, 7 d, 30 d) + how             (:583-587)     4
+ loadPulse                one line per leaf number "pulse period · path = value"     (:627-629)     80
+ listCampaigns            head · campaign line (name · status · vertical · owner · sends ·          1 + 40 + 1
+                          companies · people · delivered · opens · replies · visited · meetings ·
+                          verdict · steps · angle) · how; or drafts                  (:329-332)
+ loadAccountFunnel        roll-up · "returned" company lines · how; or the named rows (:304, :436)  1 + 25 + 1
+ sourcesFunnel            totals · one line per rep / partner group                  (:635-636)     1 + 30
+ attention                one line a source + counts                                 (:642-643)     10
+ listClients              name · status · covered lives · launch · referred by · owner (:649)       40
+ listCalls                title · date · company · reviewed / unreviewed · recorded by · invited ·  25 (1 for
+                          minutes · source                                           (:81-83)       "last call")
+ recordCallIds            no line: note ids for a company                            (:667)         -
+ sales_call_notes review  per note: the note (600 chars) + decision / waiting-on lines (:85-93)     3 notes x 13
+ sales_call_notes ideas   one line an idea, from up to 50 notes                      (:681-683)     no cap
+ sales_call_notes notes   title · date · unreviewed · text (600 chars to 10 notes, 300 past) (:55)  25
+ listContext              head · kind · segment · text (400) · confidence · source   (:371-373)     1 + 40
+ entity search x 11       title · subtitle · date, or the row's text                 (retrieve :281) 25 a table
+ nameIndex · glossary     not lines: the name hints and the prompt's vocabulary                      -
+ copyPack / dossier       not a Scout read: the Copy for Claude verb's own (scoutVerbs.js:633)      left out
+
+Against S1's rule (40 lines of ≤ 700 chars a tool):
+ - Five reads pass 40 today and need a cap written in Stage 1: the brief (37 a company), the agenda (up to 82),
+   loadWeekly (21, 61 for member=all), loadPulse (80), call ideas (no cap).
+ - 40 lines x 700 chars is 28,000 chars; PACK_MAX is 12,000. With three tools a full tool gets 4,000 chars, about
+   6 full lines or 25 typical ones (the audit's lines average 190 to 260 chars). The pack, not the 40, is the limit
+   that bites. See choice 3.
+
+======================================================================================================================
+(d) THE S1 TOOL LIST, DRAFTED AND TOKEN-COUNTED
+======================================================================================================================
+audits/scout-v4-stage0-tools.json: 27 tools, each a name, one or two sentences, an input schema.
+ 23 reads:    agenda · top_targets · find_company · company_brief · person · people · open_todos · visitors · scores ·
+              weekly_funnel · targets_gauges · plan · email_to_site · email_pulse · campaigns · account_funnel ·
+              sources_funnel · attention · clients · calls_log · call_notes · company_context · search_records
+ 4 composed:  visitors_not_emailed · pins_gone_quiet · partners_by_category_untouched · campaign_results
+ Filters, on the tools: owner (8 tools) · window · limit · pinned_only · never_emailed · not_touched_since ·
+              no_next_step · partner_category · band · source · sort. All eleven of S1's are placed.
+How A4's 34 rows became 23: companyBrief + microsoft_messages = company_brief; findPerson + personDetail = person;
+loadToday + agendaRead + salesStanding = agenda; loadVisitorMetrics rides inside visitors; recordCallIds and the
+three sales_call_notes queries = call_notes; the 11 entity searches = search_records. nameIndex and glossary stay
+hints, copyPack stays a verb's read. No read is lost.
+
+Measured with count_tokens, tool_choice any, one 1-char message:
+ list                                    chars     MODELS.FAST   MODELS.STANDARD
+ 27 tools as drafted                     15,858    5,425         5,426
+ the same, no parameter descriptions     10,136    3,758         -
+ the audit's 23 tools (A6)                8,235    -             ≈3,100
+The draft is 1.75x the spec's figure: 4 more tools, the eleven filters described on each tool that takes them,
+additionalProperties false on every schema. Tool descriptions are 4,074 of the chars; the schemas are the rest.
+What that does to a plan call (Haiku $1 / $5): tools 5,425 + system and glossary about 1,800 + question and hints
+= about 7,300 in, 150 out (assumed, as in A6) = $0.008. With the lean list about $0.0064. The spec carries $0.006.
+A typical ask is then $0.0178 + $0.008 = $0.026 (1.45x today), $0.037 with a full pack.
+Stage 1's cap: 20 answers + 20 plans at typical sizes = $0.52; 20 full-pack answers + 40 plans = $0.91. The
+declared $0.60 is not safe at the worst case. See choice 5.
+Prompt caching (Q9): the smallest prefix Haiku 4.5 caches is 4,096 tokens (Sonnet 4.6: 1,024). The drafted tools
+alone clear it; the lean list does not until the system prompt and glossary are added. A cache write costs 1.25x
+and a read 0.1x, kept 5 minutes. The battery, asked back to back, reads the cache. At the real pace (7 asks in 14
+days) almost every ask is a write: about $0.0014 MORE an ask, not less. Caching pays only inside a session.
+
+======================================================================================================================
+(e) MODELS.FAST
+======================================================================================================================
+src/config/models.js:13   FAST: 'claude-haiku-4-5-20251001'
+src/config/models.js:20   $1 input / $5 output per million tokens ("checked 2026-10-07", :15)
+STANDARD is claude-sonnet-4-6 at $3 / $15 (:10, :19).
+Gaps for Q9, both in shared code every AI call uses:
+ - PRICES holds no cache rates and estimateCostUsd reads input_tokens and output_tokens only (models.js:24-28). With
+   caching on, input_tokens no longer includes cached tokens, so cost_usd would be logged low.
+ - callAnthropic takes no tool_choice and no cache_control (api/businesses/shared.js:56, :82), and drops thinking
+   for FAST (:78). S2's "tool_choice any" and Q9's cached prefix both need a parameter added there.
+
+======================================================================================================================
+(f) THE USAGE ROW AND THE RETENTION SWEEP
+======================================================================================================================
+business_anthropic_usage, live columns (9): id · business_id · call_type · input_tokens · output_tokens · model ·
+created_at · user_id · cost_usd. Written in one place, non-fatal on error (api/businesses/shared.js:91-99). RLS on,
+no policy: server-only (20261007_call_notes_to_tasks_v1_lock_usage_log.sql). Scout writes call_type 'scout_ask'
+with business_id null when the scope is "all" (api/scout/ask.js:243); the daily cap counts those rows (:226-227).
+No column for the question, the intent, the plan or cached tokens.
+The insert is inside callAnthropic, so plan_json / tools_run cannot be set there without passing them through every
+caller. Stage 1 either adds an optional `usage_extra` to callAnthropic or updates the row after. See choice 6.
+
+"The existing retention sweep" is not a sweep. There are two deletes:
+ - api/sales/settingsEvents.js:56-58: on every page-open write, read sales_settings.page_events_retention_days
+   (default 90, :13), delete that workspace's sales_page_events rows older than that. No job, no schedule.
+ - api/sales/sync.js:365-374: cleanupOldSnapshots, a fixed 180 days on sales_raw_snapshots, called by the sync cron.
+Neither is generic. Stage 1's shape for asks = the first one: on each stored ask, read scout_asks_retention_days and
+delete that workspace's older asks. An ask with scope "all" has no workspace: it is kept 90 days by the default.
+sales_settings: 1 row, 56 columns. sales_scout_asks does not exist yet.
+Not in the code: no file under src/ names a "Daily caps" group, page_events_retention_days or a 40-a-day row. The
+ask cap is the constant DAILY_CAP = 40 (api/scout/ask.js:15). S6's "the existing 40-a-day ask cap row beside it"
+has nothing to sit beside. Stage 2's question; see choice 7.
+
+======================================================================================================================
+(g) THE BAR'S VERB ROUTING (F5) AND THE 20 VERBS
+======================================================================================================================
+Where a typed line is routed:
+ 1. src/components/ScoutCommandBar.js:146   submit: `if (!looksLikeCommand(text)) return ask()`
+ 2. src/components/scout/scoutActions.js:12 COMMAND: one regex on the FIRST word after "please / scout / can you…",
+    48 lead words (assign, mark, log, draft, write, snooze, add, create, make, new, copy, send, email, reply,
+    forward, delete, remove, move, push, change, put, set, sync, complete, finish, drop, cancel, due, reschedule,
+    what's next, prep…) or "for claude" anywhere. No record is looked at.
+ 3. src/components/scout/useScoutActions.js:77  POST /api/scout/plan with rows of the answer on screen, inline: true
+ 4. api/scout/actions.js:63   parseCommand: the first verb whose `lead` matches; else REFUSED (:25-30); else null
+    -> { command: false } -> the bar asks after all (ScoutCommandBar.js:149).
+ Also :170 and :179 use looksLikeCommand to keep an answer open while typing and to stop Enter opening a search hit.
+#7 "write a follow-up to the Cloudflare person who clicked twice": "write" passes step 2, draft's lead /^(?:draft|
+write)\b/ wins at step 4, the verb takes the company and, with inline: true, pays a composeEmail call
+(api/sales/scoutVerbs.js:326-339).
+
+The 20 verbs, in match order (api/sales/scoutVerbs.js:644). accepts = the rows it can act on; free = needs no row.
+ verb          lead (the line must OPEN with)                              accepts              needs    line
+ add_context   add [a|our|the] proof point|voice rule|objection|angle|     free                 text     :408
+               never say
+ assign_owner  assign … company owner(s)                                   to-dos                        :515
+ assign        assign | reassign | unassign                                people, to-dos, cos  member   :132
+ not_fit       mark … not a fit | not a fit | deprioritize                 people, companies             :239
+ contacted     mark … contacted | log a touch|email                        people, companies             :198
+ task_finish   finish                                                      to-dos                        :463
+ task_done     mark … done|complete|finished | complete|finish|check off|  to-dos                        :443
+               close out … task | done with
+ task_due      move|push|change|set|reschedule … due|date|task (no stage   to-dos               date     :446
+               word) | due | reschedule
+ task_drop     drop | cancel … task                                        to-dos                        :444
+ work          what should I do next | what's next | next steps | prep     to-dos, free                  :452
+ draft         draft | write                                               people, to-dos, cos           :326
+ bundle        copy [the|a] draft bundle                                   people, companies             :353
+ snooze        snooze                                                      people, to-dos, cos  date     :276
+ five_add      add … week's five                                           to-dos                        :561
+ five_remove   remove|take … week's five                                   to-dos                        :585
+ plan_count    count(s) … toward                                           to-dos                        :603
+ reply_todos   add … to-do(s) … repl                                       people                        :496
+ add_task      add|create|make|new … task|to-do | + task                   free                 text     :368
+ link_named    link                                                        to-dos                        :537
+ copy          copy | "for claude" anywhere                                any record, free              :633
+For F5's narrowing ("a known verb + a record on screen"): 16 verbs need a row and can be gated on one; 4 are free
+(add_context, add_task, work, copy) and need their own exact shape. draft and assign are the two whose lead is a
+single common word. 14 of the bar's 48 lead words belong to no verb: they exist so the server can refuse (send,
+email, reply, forward, delete, erase, archive, advance, promote, put, enrol, enroll, sync, refresh). Dropping them from
+the bar would turn "delete the Hilton task" into a paid ask instead of a refusal. See choice 9.
+
+======================================================================================================================
+SIZE OF STAGE 1, FROM THE REAL COUNT
+======================================================================================================================
+27 tools to write and test (23 wrap an existing read, 4 join two), each with its trim and filters on fixtures.
+Retired: 24 match() functions, 15 flags, suggest / nearExamples / splitAsk (scoutIntents.js is 730 lines,
+retrieve.js 350). Shared code touched outside Scout: callAnthropic (2 parameters), models.js (cache prices),
+touches.js (the roll-up, if choice 1 is yes). One migration. The audit's "about 2,200 lines touched" still reads
+right; the tool tests are the larger half.
+
+CHOICES TO CONFIRM
+ 1. "Touched" for a Scout tool = touches.js rolled up per company: a promoted target's touches count under its
+    employer and same-name records count once, the rule the account funnel already uses, moved into touches.js as
+    one exported function both call. Without it Flowserve reads "never touched". OK to build that in Stage 1?
+ 2. "Never emailed" in the composed tools = no OUTREACH touch (email, call, meeting, LinkedIn), the funnel's
+    "approached". A company with only a note or a done to-do still counts as never emailed. OK?
+ 3. Each tool trims to 40 lines, and the pack stays at 12,000 chars split across the tools picked, so three tools
+    get about 4,000 chars each. Keep PACK_MAX at 12,000 (spec: "PACK_MAX kept"), or raise it for a 3-tool ask?
+ 4. The migration adds tokens_cached to sales_scout_asks (the spec lists tokens_in / out only), so Stage 3 can
+    read back what caching did without a second migration. Drop it if you want the spec's columns exactly.
+ 5. The tool list: as drafted (5,425 tokens, $0.008 a plan) or lean (3,758, $0.0064, the planner model sees
+    parameter names without their one-line meaning)? And Stage 1's cap: keep $0.60 and stop if the run reaches it,
+    or declare $0.95?
+ 6. plan_json / tools_run on the usage row: pass them into callAnthropic as an optional extra (one insert), or
+    update the row after the call (a second write)? I'd pass them in.
+ 7. Prompt caching on the plan call costs slightly more at today's pace and less inside a session. Build it as Q9
+    says and let Stage 3's numbers decide?
+ 8. No commit yet: the report, the migration file and the Stage 0 script go into Stage 1's commit, as earlier
+    migrations did. Say so if you want a Stage 0 commit now (it means the full suite first, for no code).
+ 9. F5: keep the refusal words (send, delete, move…) routed to /plan so they are refused for free, and gate only
+    the 20 verbs on their exact shape + a row. OK for Stage 2?
+10. The 16: my reading of "the audit's 16 named companies" is in the table; 6 more ran beside them.
+
+NOTED, NOT BUILT
+ - The Map and Top targets show the per-record touch count, so a promoted employer whose mail sits on its old
+   target reads "never touched" there (Flowserve today). Outside this spec.
+ - S6's settings row has no existing group to join (f). Stage 2 needs a place named.
+ - Anthropic's current price list has a newer Haiku at a tenth of this one's price. MODELS.FAST is shared by other
+   callers, so it is the planner's call, not this spec's.
+
+NOT PROVEN BY THIS STAGE
+ - No model was called: the plan call's output size (150 tokens) and the system prompt's size are estimates.
+ - The tool descriptions are a draft; whether the planner model picks the right tool from them is Stage 1's battery.
+ - The reconcile is 22 companies, one run. The fold was checked on the 4 that disagreed, not on the whole book.
+ - The migration has not run.
+
+restored: yes. Nothing was written: no record, no usage row, no sign-in (in process, service key). Six watched
+tables unchanged. Claude asks 0 · count_tokens 5 · Apollo 0.
+Working files (untracked): scripts/verify/scout-v4-stage0.mjs · audits/scout-v4-stage0-tools.json ·
+.screenshots/scout-v4-stage0/ (reconcile.json, tokens.json).
