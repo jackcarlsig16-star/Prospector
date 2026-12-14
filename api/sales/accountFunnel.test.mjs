@@ -4,7 +4,7 @@
 // with more visitors than visits is flagged and never summed, the audience leaves unknown headcounts out and says how
 // many, partners are a separate reach line, one name on two records is one company, the meeting reader's three
 // sources, typed / observed / model never share a label, no constant percentage in the code, no address in any output;
-// the Q3 planner; the route, the tier writes, the snapshot and its job; Scout's intent. Invented companies, ids only.
+// the Q3 planner; the route, the tier writes, the snapshot and its job; Scout's tool. Invented companies, ids only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,7 +15,7 @@ import { loadAccountFunnelRows, loadAccountFunnel, saveTier, deleteTier, writeFu
 import { meetingIndex, OUTREACH_KINDS } from './touches.js';
 import { planOutreachRecords } from './outreachRecords.js';
 import { hlJobs, schedulerLine, firstOfMonthDays, FUNNEL_SNAPSHOT_JOB } from './teamEmails/jobs.js';
-import { salesIntents, salesReads, isAccountFunnel } from './scoutIntents.js';
+import { salesTools, salesReads } from './scoutTools.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1';
 const NOW = Date.parse('2026-11-20T18:00:00Z');
@@ -286,24 +286,24 @@ test('Q3: one target per emailed Apollo account with no record; two accounts wit
   assert.deepEqual([bare.create.length, bare.no_account], [0, 1], 'a company known only from a contact has no Apollo account to carry');
 });
 
-test('T7: Scout reads the account funnel for its four asks and names one company when asked', async () => {
-  for (const q of ['how many accounts have we approached', 'what audience have we reached', 'which accounts returned to the site after we emailed them', "Hilton's funnel"]) assert.equal(isAccountFunnel({ q }), true, q);
-  for (const q of ['show me the referral funnel', 'how are our emails doing this month', 'who visited yesterday', 'my top targets']) assert.equal(isAccountFunnel({ q }), false, q);
-  const intent = salesIntents.find(i => i.id === 'account_funnel');
+test('T7: Scout\'s account_funnel tool reads the roll-up with the companies that returned, and one company\'s row when it is named', async () => {
+  const tool = salesTools.find(t => t.name === 'account_funnel');
+  const ctx = { businessId: B, business: null, auth: { user: { id: 'u1' } }, today: new Date(NOW).toISOString().slice(0, 10), now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
   const sb = fakeSupabase(seed());
   const real = salesReads.loadAccountFunnel;
   let calls = 0;
   salesReads.loadAccountFunnel = async (...a) => { calls++; return loadAccountFunnel(...a); };
   try {
-    const all = await intent.run(sb, { businessId: B, now: NOW, ask: { q: 'what audience have we reached', company: [] } });
-    assert.equal(all.read, 'goals/account-funnel?cohort=all');
+    const all = await tool.run(sb, ctx, {});
+    assert.deepEqual([all.read, all.total, all.items.map(i => i.title)], ['account funnel · 6 approached · 1 returned', 1, ['Account funnel', 'Acme', 'How the account funnel is computed']]);
+    assert.deepEqual((await tool.run(sb, ctx, { returned_only: true })).items.map(i => i.title), ['Acme', 'How the account funnel is computed'], 'returned only: the companies without the roll-up');
     assert.match(all.items[0].text, /companies approached 6 · employer audience 47,900 employees over 4 companies \(1 with unknown headcount left out\) · partner reach \(channel, kept apart\) 5,000/);
     assert.ok(all.items.some(i => i.title === 'Acme' && /returned to the site/.test(i.text)));
     assert.match(all.items[all.items.length - 1].text, /No likelihood is shown until an owner types the tiers/);
-    const one = await intent.run(sb, { businessId: B, now: NOW, ask: { q: "Acme's funnel", company: ['acme'] } });
+    const one = await tool.run(sb, ctx, { company: 'Acme' });
     assert.equal(one.items.length, 1);
     assert.match(one.items[0].text, /Acme · approached 2026-11-02 \(email\) · 1 touch · employees 1,000 · visited after touch on 2 days in 2 active weeks · returned · on the site before we reached out/);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.equal(/@/.test(JSON.stringify([all, one])), false);
   } finally { salesReads.loadAccountFunnel = real; }
 });

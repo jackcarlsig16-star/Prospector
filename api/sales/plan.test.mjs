@@ -2,7 +2,7 @@
 // company-plan-v1 Stage 1: a line's "to date" is read from its source and never from the lines under it; the
 // children-add-to line; the On-pace tolerance at its edges; a month's split writes each Scorecard week goal once and a
 // funnel measure stops at the month; who may write (ruling 6); the investor strip; nothing seeded; no address in any
-// output; the to-do rule; the plan_goal link; the typed vertical; the snapshot join; Scout's intent. Invented rows only.
+// output; the to-do rule; the plan_goal link; the typed vertical; the snapshot join; Scout's tool. Invented rows only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { childPeriods, splitEven, statusOf, paceOf, allocation, buildPlan, funnelToDate, scorecardToDate, outcomeToDate, investorPlan, todosForGoal, classifyRecords, verticalCard, measureOf, DEFAULT_TOLERANCE_PCT, WEEK_FUNNEL_NOTE } from './planMath.js';
 import { loadPlan, createGoal, updateGoal, archiveGoal, splitGoal, confirmGoal, markDone, undoEvent, listEvents, goalTodos, saveSettings, setVertical, planSnapshot, loadTolerance, planReads, TOLERANCE_PENDING_ERROR } from './planRoutes.js';
 import { checkLink, LINK_TYPES } from './goalsRoutes.js';
-import { salesIntents, planAsk } from './scoutIntents.js';
+import { salesTools } from './scoutTools.js';
 import { salesVerbs } from './scoutVerbs.js';
 import { FLOW_KINDS } from './flowEvents.js';
 
@@ -362,19 +362,17 @@ test('C5 + C6: the snapshot keeps the plan as the page reads it (nothing when th
   const sb = db({ sales_plan_goals: [g(1, { target: 100, owner_user_id: CY }), g(2, { parent_id: id(1), vertical: 'hospitality', owner_user_id: CY, target: 1 }), g(3, { year: 2028, period_start: '2028-01-01', period_end: '2028-12-31' })] });
   const snap = await planSnapshot(sb, B, { now: FEB19 });
   assert.deepEqual(snap.years.map(y => [y.year, y.goals.map(r => [r.name, r.to_date, r.status]), y.tolerance_pct]), [[2027, [['Goal 1', 4, 'behind'], ['Goal 2', 2, 'done']], DEFAULT_TOLERANCE_PCT], [2028, [['Goal 3', 0, 'not_started']], DEFAULT_TOLERANCE_PCT]]);
-  const ask = (q, over = {}) => ({ q, company: [], flags: {}, member: null, mine: false, ...over });
-  assert.deepEqual([planAsk(ask('how are we doing against the plan')), planAsk(ask("what's behind")), planAsk(ask("Cyrus's goals", { member: { id: CY, name: 'Cyrus' } })), planAsk(ask('my goals', { mine: true })), planAsk(ask('show me the 2027 plan')), planAsk(ask("this week's goals", { mine: true })), planAsk(ask('who visited the site'))],
-    ['all', 'behind', 'member', 'member', 'all', null, null]);
-  const intent = salesIntents.find(i => i.id === 'plan');
-  assert.ok(intent.match(ask('how are we doing against the plan')) && !intent.match(ask('who visited the site')) && !intent.match(ask("what's behind", { company: ['Hilton'] })));
-  const run = (q, over) => intent.run(sb, { businessId: B, auth: { user: { id: JACK } }, ask: ask(q, over), now: FEB19, today: '2027-02-19' });
-  const all = await run('how are we doing against the plan');
+  const tool = salesTools.find(t => t.name === 'plan');
+  const ctx = (now, today) => ({ businessId: B, business: null, auth: { user: { id: JACK } }, today, now, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] });
+  const run = args => tool.run(sb, ctx(FEB19, '2027-02-19'), args);
+  const all = await run({});
+  assert.equal(all.read, 'plan 2027 · 2 lines · 2 shown (all)');
   assert.match(all.items[0].text, /^2027 plan as of 2027-02-19 · no vision line yet · 1 goal lines · 1 behind · 0 with no target · 14 of 15 verticals have no owner · on pace = within 10 % \(tolerance\)$/);
   assert.deepEqual(all.items.slice(1).map(i => i.text), [
     'Goal 1 · Funnel · approached · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 4 · goal 100 · on pace for ~29 · Behind · children add to 1 of 100 · unallocated 99',
     '› Goal 2 · Funnel · approached · Hospitality · owner Cyrus · 2027-01-01 to 2027-12-31 · to date 2 · goal 1 · on pace for ~15 · Done']);
-  assert.deepEqual([(await run("what's behind")).items.slice(1).map(i => i.title), (await run("Cyrus's goals", { member: { id: CY, name: 'Cyrus' } })).items.length - 1, (await run('my goals', { mine: true })).items.length - 1], [['Goal 1'], 2, 0]);
-  assert.equal((await intent.run(sb, { businessId: B, auth: { user: { id: JACK } }, ask: ask('how are we doing against the plan'), now: NOV30, today: '2026-11-30' })).items[0].title, '2027 plan', 'before the year opens, the plan that has lines');
+  assert.deepEqual([(await run({ show: 'behind' })).items.slice(1).map(i => i.title), (await run({ owner: 'Cyrus' })).items.length - 1, (await run({ show: 'member', owner: 'me' })).items.length - 1], [['Goal 1'], 2, 0]);
+  assert.equal((await tool.run(sb, ctx(NOV30, '2026-11-30'), {})).items[0].title, '2027 plan', 'before the year opens, the plan that has lines');
   assert.ok(!/@/.test(JSON.stringify([all, snap])));
 });
 

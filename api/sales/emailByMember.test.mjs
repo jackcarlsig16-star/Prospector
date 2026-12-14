@@ -1,7 +1,7 @@
 // node --test api/sales/emailByMember.test.mjs
 // email-by-member-v1 Stage 1: the member dimension of the weekly registry (a row filter over the same functions - the
 // member rows and the unassigned mailboxes add up to the team row), the mailbox map routes on sales_mailbox_owners
-// (domain + first seen + count, never an address; the owner alone writes), and the Scout intent. Invented people and
+// (domain + first seen + count, never an address; the owner alone writes), and the Scout tool. Invented people and
 // mailboxes; no address in any response.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,9 +14,7 @@ import { buildWeeklyEmail, MEMBER_COLS } from './teamEmails/weeklyEmail.js';
 import { GROUPS, METRICS } from './weeklyMetrics.js';
 import { windowValues } from './pulseMath.js';
 import { listMailboxes, saveMailbox, mailboxKey } from './mailboxMap.js';
-import { parseAsk, mergeVocab } from '../scout/retrieve.js';
-import { VOCABULARY } from './scoutEntities.js';
-import { salesIntents } from './scoutIntents.js';
+import { salesTools } from './scoutTools.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1';
 const u = n => `${n}0000000-0000-4000-8000-000000000000`;
@@ -164,34 +162,28 @@ test('M1: the list is domain + first seen + delivered, keyed opaquely; only the 
   assert.equal((await weekly(sb, 'all')).body.unassigned_mailboxes, 1);
 });
 
-test('M6: the three asks route to the member intent alone; the lines carry the member, the numbers and the direction, no goal and no address', async () => {
-  const vocab = mergeVocab([VOCABULARY, { members: [{ id: u('a'), name: 'Ana Owner' }, { id: u('c'), name: 'Cy Member' }] }]);
-  const ids = q => salesIntents.filter(i => i.match(parseAsk(q, vocab, { today: TODAY }))).map(i => i.id);
-  for (const q of ["how is Cy's open rate trending", 'who sent the most this week', 'my emails this week']) assert.deepEqual(ids(q), ['member_emails'], q);
-  for (const q of ['how are we pacing this week', "what's our open rate trend", "did we hit last week's goals"]) assert.deepEqual(ids(q), ['weekly'], q);
-  assert.deepEqual(ids('how are our emails doing this month'), ['emails']);
-  assert.deepEqual(ids('show me my open tasks'), ['todos']);
-  assert.ok(!ids("Cy's tasks").includes('member_emails') && !ids('who visited yesterday').includes('member_emails') && !ids('who opened our emails').includes('member_emails'));
-  const sb = seed();
-  const intent = salesIntents.find(i => i.id === 'member_emails');
-  const run = (q, user = u('a')) => intent.run(sb, { businessId: B, ask: parseAsk(q, vocab, { today: TODAY }), now: NOW, auth: { user: { id: user } }, today: TODAY });
-  const cy = await run("how is Cy's open rate trending");
-  assert.equal(cy.read, 'goals/weekly?member=Cy · week of 2026-11-16 · day 4 of 7');
+test('M6: the weekly_funnel tool with a member - a first name, "all" or "me"; the lines carry the member, the numbers and the direction, no goal and no address', async () => {
+  // a first name is resolved through business_members (name, or the joined profile's display name)
+  const sb = seed({ business_members: [['a', 'owner', 'Ana Owner'], ['c', 'member', 'Cy Member'], ['d', 'member', 'Dee Member'], ['e', 'viewer', 'Eve Viewer']].map(([n, role, name], i) => ({ business_id: B, user_id: u(n), role, name, created_at: `2026-09-0${i + 1}T00:00:00Z` })) });
+  const tool = salesTools.find(t => t.name === 'weekly_funnel');
+  const run = (args, user = u('a')) => tool.run(sb, { businessId: B, business: null, auth: { user: { id: user } }, today: TODAY, now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] }, args);
+  const cy = await run({ metric: 'open rate', member: 'Cy' });
+  assert.equal(cy.read, 'weekly funnel for Cy · week of 2026-11-16 · day 4 of 7');
   assert.deepEqual(cy.items.map(x => x.id), [`${u('c')}:human_open_rate`, 'member:how']);
   assert.match(cy.items[0].text, /^Cy · Human open rate \(Outbound\) · this week to date \(Nov 16–22\): \d+\.\d % · same point last week: \d+\.\d % · /);
   // E-5: every week carries its dates, newest first; a week with no delivered email says so (never a bare, undated list)
   assert.match(cy.items[0].text, / · last week \(Nov 9–15\): \d+\.\d % · earlier weeks, newest first: Nov 2–8: no emails delivered, Oct 26–Nov 1: no emails delivered, /);
   assert.ok(!/oldest first/.test(cy.items[0].text));
   assert.ok(!/goal|on pace/.test(cy.items[0].text));
-  const most = await run('who sent the most this week');
-  assert.match(most.read, /^goals\/weekly\?member=all · week of 2026-11-16 · day 4 of 7 · 3 member rows \+ the team$/);
+  const most = await run({ member: 'all' });
+  assert.match(most.read, /^weekly funnel by member · week of 2026-11-16 · day 4 of 7 · 3 member rows \+ the team$/);
   const sent = most.items.filter(x => x.id.endsWith(':delivered'));
   assert.deepEqual(sent.map(x => x.title), ['Ana · Delivered', 'Cy · Delivered', `${UNASSIGNED.name} · Delivered`, 'Team · Delivered']);
   assert.match(sent[0].text, /^Ana · Delivered \(Outbound\) · this week to date \(Nov 16–22\): 70 · same point last week: 70 · flat against the same point last week · on pace for about 123 by Sunday · last week \(Nov 9–15\): 70 · /);
-  const mine = await run('my emails this week', u('c'));
-  assert.equal(mine.read, 'goals/weekly?member=Cy · week of 2026-11-16 · day 4 of 7');
+  const mine = await run({ member: 'me' }, u('c'));
+  assert.equal(mine.read, 'weekly funnel for Cy · week of 2026-11-16 · day 4 of 7');
   assert.equal(mine.items.length, MEMBER_KEYS.length + 1);
-  const dee = await run('my emails this week', u('d'));
+  const dee = await run({ member: 'me' }, u('d'));
   assert.match(dee.items[0].text, /^Dee has no sending mailbox mapped/);
   assert.equal(mine.items[mine.items.length - 1].text, `${WORDING.member} ${WORDING.week} ${WORDING.pace}`);
   for (const it of [...cy.items, ...most.items, ...mine.items, ...dee.items]) { assert.ok(!hasPii(it.text), it.text); assert.ok(!it.text.includes(AT)); }

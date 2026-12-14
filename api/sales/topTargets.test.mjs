@@ -14,7 +14,7 @@ import { applyPartnerSignal, undoPartnerSignal } from './partnerSignals.js';
 import { scoreCompany, groupScore, GROUP_ORDER, DEFAULT_WEIGHTS, COMPONENTS } from './intentScore.js';
 import { topTargets, whyLine, sizeWord, sourceWord, pinFirst, parseTopQuery } from './topTargets.js';
 import { pinnedKeys } from './scoresRoutes.js';
-import { salesIntents, isTopTargets, TOP_TARGETS_RULE } from './scoutIntents.js';
+import { salesTools, TOP_TARGETS_RULE } from './scoutTools.js';
 
 const NOW = Date.parse('2026-11-13T20:00:00Z');
 const DAY = 864e5;
@@ -193,27 +193,26 @@ test('GET goals/top-targets: the P1 pins first (newest pin first), then score; a
   assert.ok(!/@/.test(JSON.stringify(all.body)));
 });
 
-test('Scout: "my top targets" / "<member>\'s top n" / "why is X a top target" route to the top-targets intent and read the same route; the ranked intent keeps "hot targets"', async () => {
-  const ask = (q, extra = {}) => ({ q, mine: /\bmy\b/.test(q), company: [], limit: null, flags: {}, entity: null, band: null, source: null, ...extra });
-  assert.deepEqual(['my top targets', "what are Cyrus's top targets", "cyrus's top 5", 'top 3 targets', 'why is Zz Acme Health a top target', 'hot targets Brad referred', 'who are our top partners'].map(q => isTopTargets(ask(q))), [true, true, true, true, true, false, false]);
-  const intent = salesIntents[0];
-  assert.deepEqual([intent.id, intent.rule, salesIntents.findIndex(i => i.id === 'top_targets') < salesIntents.findIndex(i => i.id === 'brief')], ['top_targets', TOP_TARGETS_RULE, true], 'it sits before the brief, so a named company in "why is X a top target" is answered from the ranking');
+test('Scout: the top_targets tool reads the same route - mine, a member\'s top n, the team\'s, one company\'s row wherever it ranks', async () => {
+  const tool = salesTools.find(t => t.name === 'top_targets');
+  assert.equal(tool.rule, TOP_TARGETS_RULE);
   const score = (type, id, name, s, band, meta = {}) => ({ business_id: B, company_type: type, company_id: id, score: s, band, components: { ...Object.fromEntries(COMPONENTS.map(k => [k, { points: 0, inputs: {} }])), meta: { name, stage: 'contacted', owner_user_id: null, ...meta } }, source_kind: 'unknown', source_label: 'other', source_partner_id: null, closed: false, flagged_out: false, duplicate_of: null, override: null, computed_at: new Date(NOW).toISOString() });
   const data = seed();
   data.business_members = [{ business_id: B, user_id: JACK, name: 'Jack Example', role: 'owner', profile: { display_name: 'Jack Example' } }, { business_id: B, user_id: CYRUS, name: 'Cyrus Example', role: 'member', profile: { display_name: 'Cyrus Example' } }];
   data.sales_targets[0] = { ...data.sales_targets[0], pinned_until: pgStamp(NOW + 29 * DAY), pinned_at: pgStamp(NOW - DAY), pinned_by: JACK, pin_reason: 'big logo' };
   data.sales_company_scores = [score('employer', E.acme, 'Zz Acme Health', 70, 'P1', { owner_user_id: JACK, employees: 6000 }), score('target', T.quarry, 'Zz Quarry Labs', 60, 'P1', { owner_user_id: CYRUS }), score('employer', E.asis, 'Zz Held College', 39, 'P3', { owner_user_id: CYRUS }), score('partner', P.harbor, 'Zz Harbor Lane', 45, 'P2')];
   const sb = fakeSupabase(data);
-  const ctx = { businessId: B, auth: { user: { id: JACK } }, now: NOW };
-  const mine = await intent.run(sb, { ...ctx, ask: ask('my top targets') });
+  const ctx = { businessId: B, business: null, auth: { user: { id: JACK } }, today: '2026-11-13', now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
+  const mine = await tool.run(sb, ctx, { owner: 'me' });
   assert.deepEqual(mine.items.map(i => i.title), ['Zz Acme Health']);
-  assert.match(mine.read, /goals\/top-targets \{"owner":"[0-9a-f-]+","limit":10\} · 1 of 1 · 0 pinned/);
-  const cyrus = await intent.run(sb, { ...ctx, ask: ask("what are Cyrus's top 1 targets", { company: ['cyrus'] }) });
+  assert.equal(mine.read, 'top targets (mine) · 1 of 1 · 0 pinned');
+  const cyrus = await tool.run(sb, ctx, { owner: 'Cyrus', limit: 1 });
+  assert.equal(cyrus.read, "top targets (Cyrus's) · 1 of 2 · 2 pinned");
   assert.deepEqual(cyrus.items.map(i => [i.title, i.row.type, i.score]), [['Zz Quarry Labs', 'target', 60]], 'the member is named: his list, the pin first, cut to the number asked');
-  assert.match(cyrus.items[0].text, /^Zz Quarry Labs · target · top target #1 · score 60 P1 · why: contacted · pinned: big logo · bars: heat 0 · fit 0 · impact 0 · recency 0 · pin 60 · pinned · 29 d left · unassigned$/);
-  const team = await intent.run(sb, { ...ctx, ask: ask('top 3 targets', { limit: 3 }) });
+  assert.match(cyrus.items[0].text, /^Zz Quarry Labs · target · top target #1 · score 60 P1 · why: contacted · pinned: big logo · bars: heat 0 · fit 0 · impact 0 · recency 0 · pin 60 · pinned · 29 d left · unassigned · no next step set · never touched$/);
+  const team = await tool.run(sb, ctx, { limit: 3 });
   assert.deepEqual(team.items.map(i => i.title), ['Zz Quarry Labs', 'Zz Acme Health', 'Zz Harbor Lane']);
-  const why = await intent.run(sb, { ...ctx, ask: ask('why is Zz Acme Health a top target', { company: ['Zz Acme Health'] }) });
+  const why = await tool.run(sb, ctx, { company: 'Zz Acme Health' });
   assert.deepEqual([why.items.length, why.items[0].title], [1, 'Zz Acme Health']);
   assert.match(why.items[0].text, /top target #2 · score 70 P1 · why: 5,000\+ employees · contacted/);
   assert.ok(!/@/.test(JSON.stringify([mine, cyrus, team, why])));

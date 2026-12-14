@@ -2,14 +2,14 @@
 // scorecard-2027-v1 Stage 2: the gauges body (this week to date + the closed week, one read set; the closed week as
 // written; a typed row over a read; "Not typed" / "No list yet"; empty tables), the words every surface prints, the
 // email row / section / snapshot lines, the typed save with its event and Undo, the writer's replaced-value detail,
-// the Fortune 500 list (domain, exact name, no match; diff first; one event; Undo) and Scout's targets intent.
+// the Fortune 500 list (domain, exact name, no match; diff first; one event; Undo) and Scout's targets_gauges tool.
 // In-memory Supabase. 0 network, 0 Claude, 0 Apollo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { loadGauges, gaugesForEmail, typeActuals, undoEvent, importFortune500, writeWeekActuals, weeklyState, weekMeasures, weeklyReads } from './weeklyTargets.js';
 import { scorecardRow, scorecardSection, scorecardLines } from './teamEmails/scorecardBlock.js';
-import { salesIntents, salesReads, isTargetsAsk, isWeekly } from './scoutIntents.js';
+import { salesTools, salesReads } from './scoutTools.js';
 import { mergeSettings } from '../../src/utils/visitorMetrics.js';
 import { SCORECARD_DEFAULTS, gaugeFigure, gaugeBase, gaugeLine, readFortune500Csv, matchFortune500, bareDomain, toCsv } from '../../src/utils/weeklyTargets.js';
 
@@ -234,31 +234,26 @@ test('a list with nobody on it yet reads 0, not "No list yet"', () => {
   assert.deepEqual(m.fortune500_reached, { value: 0, detail: { to_date: 0, on_list: 500, flagged: 0 } });
 });
 
-test('Scout: "are we on pace", "how are we doing this week" and "what\'s red" read the gauges; the plan and the weekly funnel keep their asks', async () => {
-  const ask = q => ({ q, flags: { weekly: /\bpac(e|ing)\b|\bon (track|pace)\b/.test(q) }, company: [], member: null, mine: false });
-  assert.deepEqual(['are we on pace', 'how are we doing this week', "what's red", 'show me the six gauges'].map(q => isTargetsAsk(ask(q))), [true, true, true, true]);
-  assert.deepEqual(['how are we doing against the plan', 'how are we pacing this week', 'what are we on pace for in replies', 'how are our emails doing'].map(q => isTargetsAsk(ask(q))), [false, false, false, false]);
-  assert.equal(isWeekly(ask('are we on pace')), false, 'one read, not two');
-  assert.equal(isWeekly(ask('how are we pacing this week')), true);
-  assert.equal(isTargetsAsk({ ...ask('are we on pace'), company: ['Hilton'] }), false);
-
+test('Scout: the targets_gauges tool reads the gauges once - all six with the week line, or the red ones only', async () => {
   const sb = db({ sales_weekly_targets: [target(LAST, 'Actual'), target(THIS, 'W1', { phase: 'Warm-up' })] });
   const body = (await withInputs(inputs(), () => loadGauges(sb, B, { now: NOW }))).body;
   const was = salesReads.loadGauges; let calls = 0;
   salesReads.loadGauges = async () => { calls += 1; return { status: 200, body }; };
   try {
-    const intent = salesIntents.find(i => i.id === 'targets');
-    const all = await intent.run(null, { businessId: B, ask: ask('are we on pace'), now: NOW });
+    const tool = salesTools.find(t => t.name === 'targets_gauges');
+    const ctx = { businessId: B, business: null, auth: { user: { id: U } }, today: '2026-12-10', now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
+    const all = await tool.run(null, ctx, {});
     assert.equal(calls, 1);
-    assert.equal(all.read, 'goals/weekly-targets/gauges · week of 2026-12-07 · 6 of 6 gauges');
+    assert.equal(all.read, '2027 targets · week of 2026-12-07 · 6 of 6 gauges');
     assert.deepEqual(all.items.map(i => i.id), ['targets:week', 'targets:G1', 'targets:G2', 'targets:G3', 'targets:G4', 'targets:G5', 'targets:G6', 'targets:also']);
     assert.equal(all.items[0].text, '2027 targets · week of 2026-12-07, to date 2026-12-10 · targets row W1 (Warm-up) · 0 green · 2 amber · 1 red · 1 not started · 2 with no colour · green from 90 % of target, amber from 50 %');
     assert.match(all.items[3].text, /^Emails delivered this week: 3 \/ 4 · 75 % \(gap\) · of 300 cap · 0 bounced · 0 spam · last week \(2026-11-30\): 2 \/ 4 · 50 % \(gap\) · Apollo emails delivered in the week/);
     assert.match(all.items[7].text, /LinkedIn tasks Not typed/);
-    const red = await intent.run(null, { businessId: B, ask: ask("what's red"), now: NOW });
+    const red = await tool.run(null, ctx, { red_only: true });
+    assert.equal(red.read, '2027 targets · week of 2026-12-07 · 1 of 6 gauges (red)');
     assert.deepEqual(red.items.map(i => i.id), ['targets:week', 'targets:G1'], 'G2 has no colour until its basis is typed');
     assert.ok(all.items.every(i => i.entity === 'targets' && !/@/.test(i.text)));
     salesReads.loadGauges = async () => ({ status: 500, body: { error: 'x' } });
-    assert.deepEqual(await intent.run(null, { businessId: B, ask: ask('are we on pace'), now: NOW }), { read: 'goals/weekly-targets/gauges (500)', items: [] });
+    assert.deepEqual(await tool.run(null, ctx, {}), { read: '2027 targets (500)', items: [] });
   } finally { salesReads.loadGauges = was; }
 });

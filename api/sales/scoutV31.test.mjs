@@ -1,17 +1,21 @@
-// scout-v3.1 Stage 1 - the follow-up resolver, asks that point back at the last answer, the inline draft addressed to
-// the person, count-fill, the task verbs through a fake applyTodo (expect, batch id, 409, event undo), member
-// possessives, a cited name once and read lines with no record id. fakeSupabase + the real sales module; reads through
-// salesReads, writes through salesWrites. 0 Claude (a mock model), 0 Apollo. Names, titles, companies only - no '@'.
+// scout-v3.1 Stage 1, on scout-v4's planned tools - the follow-up resolver, asks that point back at the last answer
+// (the resolved rows reach the planner as a hint and the answer call as its scope), the inline draft addressed to the
+// person, count-fill for people, the task verbs through a fake applyTodo (expect, batch id, 409, event undo), a
+// member's first name as a hint and as a tool's owner, a cited name once and read lines with no record id.
+// fakeSupabase + the real sales module; reads through salesReads, writes through salesWrites. 0 Claude (a fake model
+// that says which tools the planner picks), 0 Apollo. Names, titles, companies only - no '@'.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { createRegistry } from '../scout/registry.js';
-import { parseAsk, mergeVocab, buildContext, publicRead } from '../scout/retrieve.js';
+import { parseAsk, mergeVocab } from '../scout/retrieve.js';
+import { publicRead } from '../scout/tools.js';
+import { fakeModel } from '../scout/testing/fakeModel.mjs';
 import { ask, askDeps, resolveRefs, onceEach, onceText, withoutRowLines, followUpOf, SYSTEM } from '../scout/ask.js';
 import { plan, act, undo, actDeps, resolveTargets } from '../scout/actions.js';
 import { resolveFollowUp, resolvedLine } from '../scout/followUp.js';
-import { VOCABULARY, register } from './scoutEntities.js';
-import { salesReads, salesIntents, fillWords, fillPeople } from './scoutIntents.js';
+import { VOCABULARY, ENTITIES, register } from './scoutEntities.js';
+import { salesReads, salesTools, fillWords, fillPeople } from './scoutTools.js';
 import { salesWrites } from './scoutVerbs.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -36,7 +40,10 @@ const p = (i, name, co, coId = `e${i}`) => ({ key: `people:prospect:p${i}`, enti
 const task = (i, title) => ({ key: `todos:${u(String(i))}`, entity: 'todos', id: u(String(i)), title, company: null });
 const ROWS = [p(1, 'Dana Mayer', 'Cloudflare', u('3')), p(2, 'Meagan Earl', 'Cloudflare', u('3')), p(3, 'Danilea Cruz', 'Northrop Grumman', u('4')), p(4, 'Lee Stone', 'MetLife'), p(5, 'Rae North', 'Hilton'), task(6, 'Call MetLife benefits lead'), task(7, 'Send Hilton the one-pager'), task(8, 'Follow up with Northrop')];
 const person = (key, name, co, heat, band, extra = {}) => ({ key, name, title: 'VP People', company: co ? { type: 'employer', id: u('3'), name: co, stage: 'contacted' } : null, source: 'Apollo sequence', emails: { sent: 2, opened: 1, clicked: 0, replied: 0 }, last_email: { at: '2026-11-08T10:00:00Z', what: 'opened' }, heat, heat_band: band, visits: { visits_7d: 3, last_visit: '2026-11-09', seen_to: '2026-11-09' }, identified_at: null, status: 'new', snooze_until: null, ...extra });
-const model = text => { const calls = []; askDeps.now = () => NOW; askDeps.callAnthropic = async a => { calls.push(a); return { content: [{ type: 'text', text }], usage: { input_tokens: 800, output_tokens: 50 } }; }; return calls; };
+const model = (plan, answer) => { askDeps.now = () => NOW; return askDeps.callAnthropic = fakeModel({ plan, answer }); };
+const tool = name => salesTools.find(t => t.name === name);
+const toolCtx = () => ({ businessId: A, business: { id: A, name: 'Alpha' }, auth: ana, today: TODAY, now: NOW, shared: {}, names: null, vocab, entities: ENTITIES });
+const listed = r => r.items.filter(i => !i.quiet);
 actDeps.now = () => NOW;
 const titles = r => r.rows.map(x => x.title);
 const REAL_WRITES = { ...salesWrites };
@@ -81,51 +88,55 @@ test('C1 resolver: the ten Stage 0 phrasings resolve against the last answer\'s 
   assert.equal(followUpOf('top 5 hot people', ROWS), null);
 });
 
-test('C1 on asks: the rows ride with the ask, the resolved record becomes the filter, the summary and the model\'s turn say what was resolved; nothing to resolve -> said plainly with no model call', async () => {
+test('C1 on asks: the rows ride with the ask, the resolved records reach the planner as a hint and the answer call as its scope, the summary says what was resolved; nothing to resolve -> said plainly with no model call', async () => {
   const sb = seed(), registry = await reg();
   const people = [person('prospect:p1', 'Dana Mayer', 'Cloudflare', 90, 'hot'), person('prospect:p2', 'Meagan Earl', 'Cloudflare', 70, 'warm', { emails: { sent: 3, opened: 2, clicked: 0, replied: 1 } }), person('prospect:p9', 'Other Person', 'Cloudflare', 60, 'warm', { emails: { sent: 3, opened: 2, clicked: 0, replied: 1 } })];
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: people } });
   salesReads.personDetail = async () => ({ status: 200, body: { timeline: [{ kind: 'reply', at: '2026-11-08T10:00:00Z', subject: 'Re: housing', reply_class: 'follow_up_question' }], notes: 'Met at the expo' } });
   const rows = ROWS.slice(0, 2);
-  let calls = model('She replied with a question on Nov 8. [r1]');
+  const planned = f => f.plans[0].messages.at(-1).content, answered = f => f.answers[0].messages.at(-1).content;
+  let fake = model([{ name: 'person', input: { name: 'Meagan Earl' } }], 'She replied with a question on Nov 8. [r1]');
   const r = await ask(sb, registry, { auth: ana, body: { q: 'what do we know about the second one', scope: A, rows } });
-  assert.equal(r.status, 200); assert.equal(calls.length, 1);
+  assert.equal(r.status, 200); assert.equal(fake.plans.length, 1); assert.equal(fake.answers.length, 1);
   assert.deepEqual(r.body.resolved, { phrase: 'the second one', line: 'the second one → Meagan Earl, Cloudflare', rows: [{ entity: 'people', id: 'prospect:p2', title: 'Meagan Earl' }] });
   assert.ok(r.body.summary.startsWith('the second one → Meagan Earl, Cloudflare. '));
-  assert.match(calls[0].messages.at(-1).content, /This is a follow-up on the last answer: the second one → Meagan Earl, Cloudflare\. Answer about that record only\./);
-  assert.equal(r.body.context_stats.intent, 'brief');
+  assert.ok(planned(fake).includes('This is a follow-up on the last answer, about: Meagan Earl (people, Cloudflare).'), planned(fake));
+  assert.match(answered(fake), /This is a follow-up on the last answer: the second one → Meagan Earl, Cloudflare\. Answer about that record only\./);
+  assert.equal(r.body.context_stats.tools, 'person');
   // C7: the person brief's grid - Company is a field; a field with nothing on file is "—"
-  assert.deepEqual(r.body.sections[0].brief, { entity: 'people', id: 'prospect:p2', grid: [{ label: 'Record', value: 'Person · VP People' }, { label: 'Owner', value: 'Unassigned' }, { label: 'Company', value: 'Cloudflare · contacted' }, { label: 'Visits', value: 'last visit 2026-11-09' }, { label: 'Last email', value: '2026-11-08 · opened' }, { label: 'Notes', value: 'Met at the expo' }] });
-  assert.ok(r.body.sections[0].read.includes('goals/people/activity/person') && !r.body.sections[0].read.includes('prospect:'), r.body.sections[0].read);
-  // "their tasks": the people's COMPANY is the to-do filter
+  assert.deepEqual(r.body.sections[0].brief, { entity: 'people', id: 'prospect:p2', grid: [{ label: 'Record', value: 'Person · VP People' }, { label: 'Owner', value: 'Unassigned' }, { label: 'Company', value: 'Cloudflare · contacted' }, { label: 'Page views', value: 'last on the site 2026-11-09' }, { label: 'Last email', value: '2026-11-08 · opened' }, { label: 'Notes', value: 'Met at the expo' }] });
+  assert.equal(r.body.sections[0].read, 'person');
+  assert.ok(r.body.context_stats.reads.every(x => !x.includes('prospect:')));
+  // "their tasks": the planner is told who "their" is; open_todos { company } reads that company's to-dos only
   const linked = { id: u('6'), text: 'Send Cloudflare the agreement', due_date: '2026-11-12', owner_user_id: u('a'), created_at: '2026-11-01T00:00:00Z', link_type: 'employer', link_id: u('3'), steps: [] };
-  const seen = [];
-  salesReads.openTodosFor = async (_sb, _b, who) => { seen.push(who); return { rows: [linked, { ...linked, id: u('7'), text: 'Call another account', link_id: u('4') }], total: 2 }; };
-  salesReads.companyBrief = async () => ({ status: 200, body: { company: { type: 'employer', id: u('3'), name: 'Cloudflare' }, score: null, next_step: null, lines: [] } });
-  calls = model('One open task. [r1]');
+  salesReads.openTodosFor = async () => ({ rows: [linked, { ...linked, id: u('7'), text: 'Call another account', link_id: u('4') }], total: 2 });
+  fake = model([{ name: 'open_todos', input: { company: 'Cloudflare' } }], 'One open task. [r2]');
   const t = await ask(sb, registry, { auth: ana, body: { q: 'show me their tasks', scope: A, rows } });
-  assert.deepEqual(t.body.ask.company, ['Cloudflare']);
-  assert.ok(t.body.context_stats.intent.includes('todos'));
-  const packed = calls[0].messages.at(-1).content;
-  assert.ok(packed.includes('Send Cloudflare the agreement') && !packed.includes('Call another account'), 'only that company\'s to-dos reach the model');
+  assert.ok(planned(fake).includes('This is a follow-up on the last answer, about: Dana Mayer (people, Cloudflare); Meagan Earl (people, Cloudflare).'), planned(fake));
+  assert.equal(t.body.context_stats.tools, 'open_todos');
+  assert.ok(answered(fake).includes('Send Cloudflare the agreement') && !answered(fake).includes('Call another account'), 'only that company\'s to-dos reach the model');
+  assert.match(answered(fake), /Answer about those records only\./);
   assert.equal(t.body.resolved.line, 'their → Dana Mayer, Cloudflare · Meagan Earl, Cloudflare');
-  // a people question about those people reads those people, not everyone who matches
-  calls = model('One of them replied. [r1]');
+  assert.deepEqual(t.body.sections[0].rows.map(x => x.title), ['Send Cloudflare the agreement']);
+  // a people question about those people: the read is the tool's, the answer call is told to stay on those records
+  fake = model([{ name: 'people', input: { engaged: 'replied' } }], 'One of them replied: Meagan Earl [r2].');
   const who = await ask(sb, registry, { auth: ana, body: { q: 'which of those people replied', scope: A, rows } });
-  assert.equal(who.body.context_stats.intent, 'people');
-  assert.deepEqual(who.body.sections[0].rows.map(x => x.title), ['Meagan Earl'], 'Other Person replied too but was not in the last answer');
+  assert.equal(who.body.context_stats.tools, 'people');
+  assert.ok(planned(fake).includes('This is a follow-up on the last answer, about: Dana Mayer (people, Cloudflare); Meagan Earl (people, Cloudflare).'));
+  assert.match(answered(fake), /This is a follow-up on the last answer: those people → Dana Mayer, Cloudflare · Meagan Earl, Cloudflare\. Answer about those records only\./);
+  assert.deepEqual(who.body.sections[0].rows.map(x => x.title), ['Meagan Earl'], 'the section holds what the answer cited');
   // nothing to point at / more than one candidate: plain words, no model call, no ask spent
-  calls = model('unused');
+  fake = model([], 'unused');
   const none = await ask(sb, registry, { auth: ana, body: { q: 'what about the second one', scope: A } });
   assert.equal(none.status, 200); assert.match(none.body.cant.reason, /^Ask for a list first/); assert.equal(none.body.answer_md, none.body.cant.reason); assert.deepEqual(none.body.sections, []);
   const which = await ask(sb, registry, { auth: ana, body: { q: 'what do we know about her', scope: A, rows } });
   assert.match(which.body.cant.reason, /^Which one\?/);
   assert.deepEqual(which.body.cant.candidates, [{ key: 'people:prospect:p1', entity: 'people', id: 'prospect:p1', title: 'Dana Mayer', sub: 'Cloudflare' }, { key: 'people:prospect:p2', entity: 'people', id: 'prospect:p2', title: 'Meagan Earl', sub: 'Cloudflare' }], 'the picker\'s rows');
-  assert.equal(calls.length, 0); assert.equal(which.body.usage, null);
+  assert.equal(fake.calls.length, 0); assert.equal(which.body.usage, null);
   // a fresh question with rows on screen is not a follow-up
-  calls = model('Two people. [r1] [r2]');
+  fake = model([{ name: 'people', input: { engaged: 'opened' } }], 'Two people: Dana Mayer [r2] and Meagan Earl [r3].');
   const fresh = await ask(sb, registry, { auth: ana, body: { q: 'who opened our emails', scope: A, rows } });
-  assert.equal(fresh.body.resolved, undefined); assert.ok(!/follow-up/.test(calls[0].messages.at(-1).content));
+  assert.equal(fresh.body.resolved, undefined); assert.ok(!/follow-up/.test(planned(fake)) && !/follow-up/.test(answered(fake)));
   for (const b of [r, t, who, none, which, fresh]) assert.ok(!JSON.stringify(b.body).includes('@'));
 });
 
@@ -181,40 +192,36 @@ test('C2 draft: "write an email to the second one" drafts inline to THAT person 
   assert.ok(!JSON.stringify([d.body, c.body, w.body]).includes('@'));
 });
 
-test('C3 count-fill: fewer than the count asked in the band -> the next bands of the same read fill it and the pill + read say so; rows keep their real band; never padded past the read; no count or enough rows -> no fill', async () => {
+test('C3 count-fill (people): fewer than the count asked in the heat band -> the next bands of the same read fill it and the pill + read say so; rows keep their real band; never padded past the read; no count or enough rows -> no fill', async () => {
   const sb = seed(), registry = await reg();
   const mk = (n, band, heat) => Array.from({ length: n }, (_, i) => person(`prospect:${band}${i}`, `${band[0].toUpperCase()}${band.slice(1)} Person ${i}`, 'Cloudflare', heat - i, band));
+  const hotFive = { visiting_only: true, heat: 'hot', limit: 5 };
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [...mk(1, 'hot', 95), ...mk(6, 'warm', 60), ...mk(2, 'cold', 10)] } });
-  const calls = model('Five people.');
+  const fake = model([{ name: 'people', input: hotFive }], 'Five people: [r2] [r3] [r4] [r5] [r6].');
   const r = await ask(sb, registry, { auth: ana, body: { q: 'pull me 5 most important prospects who are visiting and hot', scope: A } });
   const s = r.body.sections[0];
   assert.equal(s.fill.text, '5 people · 1 hot · 4 warm to make 5');
   assert.deepEqual([s.fill.asked, s.fill.strict, s.fill.counts], [5, 1, [{ band: 'hot', n: 1 }, { band: 'warm', n: 4 }]]);
   assert.match(s.read, / · filled: 5 people · 1 hot · 4 warm to make 5$/);
-  assert.ok(calls[0].messages.at(-1).content.split('\n').filter(l => /^\[r\d+\]/.test(l)).length === 5);
-  const c = await buildContext(sb, registry, { auth: ana, scope: A, q: 'pull me 5 most important prospects who are visiting and hot', now: NOW });
-  assert.deepEqual([...c.items.values()].map(x => x.row.heat_band), ['hot', 'warm', 'warm', 'warm', 'warm'], 'each row keeps its real band');
-  assert.equal(c.parts[0].count, 5);
+  const lines = fake.answers[0].messages.at(-1).content.split('\n').filter(l => /^\[r\d+\]/.test(l));
+  assert.equal(lines.length, 6, 'the head line and the five people');
+  assert.match(lines[0], /^\[r1\] people by heat, window 7 days · .* · 9 match: 1 hot · 6 warm · 2 cold · asked for hot: 5 people · 1 hot · 4 warm to make 5$/);
+  assert.deepEqual(s.rows.map(x => x.row.heat_band), ['hot', 'warm', 'warm', 'warm', 'warm'], 'each row keeps its real band');
+  const direct = await tool('people').run(sb, toolCtx(), hotFive);
+  assert.deepEqual(listed(direct).map(x => x.row.heat_band), ['hot', 'warm', 'warm', 'warm', 'warm']);
+  assert.equal(direct.total, 5);
   // not enough on file: said, never padded
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [...mk(1, 'hot', 95), ...mk(2, 'warm', 60)] } });
-  const few = await buildContext(sb, registry, { auth: ana, scope: A, q: '5 hot prospects visiting the site', now: NOW });
-  assert.equal(few.parts[0].fill.text, '3 people · 1 hot · 2 warm to make 3 (5 asked - that is every one on file)'); assert.equal(few.items.size, 3);
+  const few = await tool('people').run(sb, toolCtx(), hotFive);
+  assert.equal(few.fill.text, '3 people · 1 hot · 2 warm to make 3 (5 asked - that is every one on file)'); assert.equal(listed(few).length, 3);
   // enough hot ones, or no count: the strict list, no fill
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [...mk(6, 'hot', 95), ...mk(3, 'warm', 60)] } });
-  assert.equal((await buildContext(sb, registry, { auth: ana, scope: A, q: '5 hot prospects visiting the site', now: NOW })).parts[0].fill, null);
+  assert.equal((await tool('people').run(sb, toolCtx(), hotFive)).fill, null);
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [...mk(1, 'hot', 95), ...mk(6, 'warm', 60)] } });
-  const strict = await buildContext(sb, registry, { auth: ana, scope: A, q: 'hot prospects visiting the site', now: NOW });
-  assert.equal(strict.parts[0].fill, null); assert.equal(strict.items.size, 1, 'never silently loosened');
-  assert.equal(fillPeople(mk(2, 'warm', 60), { band: 'P1', bandKind: 'heat', limit: 3 }).fill.text, '2 people · 0 hot · 2 warm to make 2 (3 asked - that is every one on file)');
+  const strict = await tool('people').run(sb, toolCtx(), { visiting_only: true, heat: 'hot' });
+  assert.equal(strict.fill, null); assert.equal(listed(strict).length, 1, 'never silently loosened');
+  assert.equal(fillPeople(mk(2, 'warm', 60), 'hot', 3).fill.text, '2 people · 0 hot · 2 warm to make 2 (3 asked - that is every one on file)');
   assert.equal(fillWords('companies', 5, [{ band: 'hot', n: 2 }, { band: 'warm', n: 3 }]), '5 companies · 2 hot · 3 warm to make 5');
-  // companies: P1 -> P2 -> P3 through the same scores read
-  const score = (i, band) => ({ type: 'employer', id: `${i}0000000-0000-4000-8000-0000000000ee`, name: `${band} Co ${i}`, score: 80 - i, band, rank: i, owner: null, stage: 'target', last_touch_at: null });
-  const asked = [];
-  salesReads.listScores = async (_sb, _b, query) => { asked.push(query.band); const rows = query.band === 'P1' ? [score(1, 'P1'), score(2, 'P1')] : query.band === 'P2' ? [3, 4, 5, 6].map(i => score(i, 'P2')) : []; return { status: 200, body: { rows, counts: { shown: rows.length } } }; };
-  const co = await buildContext(sb, registry, { auth: ana, scope: A, q: 'show me 5 hot employers', now: NOW });
-  assert.deepEqual(asked, ['P1', 'P2']);
-  assert.equal(co.parts[0].fill.text, '5 companies · 2 hot · 3 warm to make 5');
-  assert.deepEqual([...co.items.values()].map(x => x.row.band), ['P1', 'P1', 'P2', 'P2', 'P2']);
 });
 
 test('C4 task verbs: each a card, each through applyTodo with expect + origin scout + the card\'s batch id, each undone by its event; a changed to-do is skipped; a typed add is a card that creates one to-do', async () => {
@@ -286,59 +293,83 @@ test('C4 task verbs: each a card, each through applyTodo with expect + origin sc
   assert.equal((await plan(sb, registry, { auth: viewer, body: { scope: A, text: 'mark the first task done', rows: ROWS } })).status, 403);
 });
 
-test('C5 possessives: a member\'s first name is a member token, never a company - "<member>\'s top 5 / targets / tasks" read that member and run no brief or ranked read', async () => {
-  const intents = a => salesIntents.filter(i => i.match(a)).map(i => i.id);
-  const top = parseAsk("Cyrus's top 5", vocab, { today: TODAY });
-  assert.deepEqual([top.company, top.member, intents(top)], [[], { id: u('c'), name: 'Cyrus' }, ['top_targets']]);
-  assert.deepEqual(intents(parseAsk("Cyrus's tasks", vocab, { today: TODAY })), ['todos']);
-  assert.deepEqual(intents(parseAsk('show me Cyrus tasks', vocab, { today: TODAY })), ['todos']);
-  assert.deepEqual(intents(parseAsk("Bo's targets", vocab, { today: TODAY })), ['ranked']);
-  assert.deepEqual(intents(parseAsk('my top targets', vocab, { today: TODAY })), ['top_targets'], 'ranked stands down for the one ranking');
-  assert.deepEqual(parseAsk('what do we know about Cyrus Industries', vocab, { today: TODAY }).company, ['Industries'], 'the member word is taken out of the name; the rest still searches');
+test('C5 a member\'s first name: in the hints it is the member, never looked up as a company; as a tool\'s owner it reads that member - top_targets, open_todos and scores each call their read with that member\'s id and no brief', async () => {
+  const names = { find: t => (t.includes('cyrus') ? { name: t, type: 'employer' } : null), near: () => [] };
+  const top = parseAsk("Cyrus's top 5", vocab, { today: TODAY, names });
+  assert.deepEqual([top.company, top.member], [[], { id: u('c'), name: 'Cyrus' }]);
+  assert.deepEqual(parseAsk('show me Cyrus tasks', vocab, { today: TODAY, names }).member, { id: u('c'), name: 'Cyrus' });
+  assert.deepEqual(parseAsk("Bo's targets", vocab, { today: TODAY }).member, { id: u('b'), name: 'Bo' });
+  assert.deepEqual(parseAsk('what do we know about Cyrus Industries', vocab, { today: TODAY, names }).company, [], 'a run holding the member word is never looked up');
   assert.equal(parseAsk('what do we know about Hilton', vocab, { today: TODAY }).member, null);
-  assert.ok(!parseAsk("Cyrus's tasks", vocab, { today: TODAY }).terms.includes('cyruss'));
-  // through the real module: the glossary supplies the members
-  const sb = seed(), registry = await reg();
+  // through the real tools: the member's first name resolves in business_members
+  const sb = seed();
   const seen = [];
   salesReads.topTargets = async (_sb, _b, query) => { seen.push(['top', query]); return { status: 200, body: { rows: [], n: 0, total: 0, pinned: 0 } }; };
   salesReads.openTodosFor = async (_sb, _b, who) => { seen.push(['todos', who]); return { rows: [], total: 0 }; };
+  salesReads.loadToday = async () => ({ view: { groups: [] } });
   salesReads.listScores = async (_sb, _b, query) => { seen.push(['scores', query.owner]); return { status: 200, body: { rows: [], counts: { shown: 0 } } }; };
   salesReads.companyBrief = async () => { seen.push(['brief']); return { status: 404, body: {} }; };
-  const a = await buildContext(sb, registry, { auth: ana, scope: A, q: "Bo's top 5", now: NOW });
-  assert.equal(a.stats.intent, 'top_targets'); assert.deepEqual(seen, [['top', { owner: u('b'), limit: 5 }]]);
-  assert.ok(!UUID.test(a.parts[0].read), a.parts[0].read);
+  const a = await tool('top_targets').run(sb, toolCtx(), { owner: 'Bo', limit: 5 });
+  assert.deepEqual(seen, [['top', { owner: u('b'), limit: 1000 }]]);
+  assert.equal(a.read, "top targets (Bo's) · 0 of 0 · 0 pinned");
   seen.length = 0;
-  const b = await buildContext(sb, registry, { auth: ana, scope: A, q: "Bo's tasks", now: NOW });
-  assert.equal(b.stats.intent, 'todos'); assert.deepEqual(seen, [['todos', u('b')]]); assert.match(b.parts[0].read, /^openTodos \(0 open, Bo's\)/);
+  const b = await tool('open_todos').run(sb, toolCtx(), { owner: "Bo's" });
+  assert.deepEqual(seen, [['todos', u('b')]]); assert.match(b.read, /^open to-dos \(0 open, Bo's\)/);
   seen.length = 0;
-  await buildContext(sb, registry, { auth: ana, scope: A, q: "Bo's targets", now: NOW });
+  const mine = await tool('open_todos').run(sb, toolCtx(), { owner: 'me' });
+  assert.deepEqual(seen, [['todos', u('a')]]); assert.match(mine.read, /^open to-dos \(0 open, mine\)/);
+  seen.length = 0;
+  const c = await tool('scores').run(sb, toolCtx(), { segment: 'targets', owner: 'Bo' });
   assert.deepEqual(seen, [['scores', u('b')]]);
+  assert.ok([a, b, c].every(x => !UUID.test(x.read)), c.read);
+  // a name no member carries is said, and the read is the whole team's
+  seen.length = 0;
+  const zed = await tool('open_todos').run(sb, toolCtx(), { owner: 'Zed' });
+  assert.deepEqual(seen, [['todos', null]]); assert.match(zed.read, /the whole team \(no member is named "Zed"\)/);
 });
 
 test('C6: a cited name appears once (the prompt says so and a post-pass enforces it); a read line carries read labels and counts, never a record id', async () => {
-  assert.match(SYSTEM, /never write a record's name next to its label/);
-  const items = new Map([['r1', { entity: 'people', id: 'prospect:p1', title: 'Dana Mayer' }], ['r2', { entity: 'employers', id: u('3'), title: 'Cloudflare' }]]);
-  assert.equal(resolveRefs('- Dana Mayer [r1]: replied Nov 8\n- **Cloudflare** ([r2]) visited twice', items).answer_md, '- Dana Mayer: replied Nov 8\n- **Cloudflare** visited twice');
-  assert.equal(resolveRefs('Dana Mayer, [r1], is the hottest. [r1] replied.', items).answer_md, 'Dana Mayer, is the hottest. Dana Mayer replied.');
+  assert.match(SYSTEM, /Name each record once\./);
+  assert.match(SYSTEM, /Write a record's name in your own sentence and put its label right after the first mention/);
+  assert.match(SYSTEM, /never use one in place of a name, and cite each record once/);
+  const items = new Map([['r1', { entity: 'people', id: 'prospect:p1', title: 'Dana Mayer' }], ['r2', { entity: 'employers', id: u('3'), title: 'Cloudflare' }], ['r3', { quiet: true, entity: 'todos', id: 'todos:read', title: 'Open to-dos' }]]);
+  // F4: a label after the name it cites leaves the prose; the cited records are the rows
+  const cited = resolveRefs('- Dana Mayer [r1]: replied Nov 8\n- **Cloudflare** [r2] visited twice. [r9]', items);
+  assert.equal(cited.answer_md, '- Dana Mayer: replied Nov 8\n- **Cloudflare** visited twice.');
+  assert.deepEqual(cited.items.map(i => i.title), ['Dana Mayer', 'Cloudflare']);
+  // a label standing in for the name still prints it, once; not when the words before it already name the record
+  assert.equal(resolveRefs('[r1] and [r2] are late', items).answer_md, 'Dana Mayer and Cloudflare are late');
+  assert.equal(resolveRefs('The hottest person [r1] replied, at [r2].', items).answer_md, 'The hottest person Dana Mayer replied, at Cloudflare.');
+  assert.equal(resolveRefs('Mayer replied [r1]', items).answer_md, 'Mayer replied');
+  // a quiet row (a read's head line) is cited and never printed
+  const quiet = resolveRefs('Two are open [r3].', items);
+  assert.equal(quiet.answer_md, 'Two are open.'); assert.equal(quiet.items[0].quiet, true);
   assert.equal(onceEach('Cloudflare - Cloudflare is P1; Cloudflare again later', ['Cloudflare']), 'Cloudflare is P1; Cloudflare again later');
   assert.equal(onceEach('Dana Mayer (Dana Mayer)', ['Dana Mayer']), 'Dana Mayer');
   assert.equal(onceEach('Dana Mayer and Dana Mayers team', ['Dana Mayer']), 'Dana Mayer and Dana Mayers team');
-  assert.equal(publicRead(`goals/brief/employer/${u('3')} + goals/people/activity/prospect:abc123`), 'goals/brief/employer + goals/people/activity/person');
-  assert.equal(publicRead(`goals/top-targets {"owner":"${u('b')}","limit":5} · 5 of 49 · 2 pinned`), 'goals/top-targets {"owner":"a member","limit":5} · 5 of 49 · 2 pinned');
-  assert.equal(publicRead('openTodos (12 open, mine) · for Hilton'), 'openTodos (12 open, mine) · for Hilton');
+  assert.equal(publicRead(`brief of employer ${u('3')} + goals/people/activity/${u('4')}`), 'brief of employer + goals/people/activity');
+  assert.equal(publicRead(`goals/top-targets {"owner":"${u('b')}","limit":5} · 5 of 49 · 2 pinned`), 'goals/top-targets {"owner":"","limit":5} · 5 of 49 · 2 pinned');
+  assert.equal(publicRead("open to-dos (12 open, mine) · for Hilton"), 'open to-dos (12 open, mine) · for Hilton');
   const sb = seed(), registry = await reg();
   salesReads.companyBrief = async () => ({ status: 200, body: { company: { type: 'employer', id: u('3'), name: 'Cloudflare' }, score: { score: 70, band: 'P1' }, next_step: null, lines: [{ ref: 'B1', kind: 'visit', text: 'Visited pricing twice' }] } });
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [] } });
-  model('It is a hot employer. [r1]');
+  model([{ name: 'company_brief', input: { name: 'Cloudflare' } }], 'Cloudflare [r1] is a hot employer.');
   const r = await ask(sb, registry, { auth: ana, body: { q: 'what do we know about Cloudflare', scope: A } });
-  assert.equal(r.body.sections[0].read, 'goals/brief/employer');
-  assert.deepEqual(r.body.sections[0].brief.grid.map(g => [g.label, g.value]), [['Record', 'employer'], ['Owner', 'Unassigned'], ['Visits', 'Visited pricing twice'], ['Last touch', '—'], ['Notes', '—'], ['People', '—']]);
+  assert.equal(r.body.answer_md, `Cloudflare is a hot employer.\n\n${r.body.read_line}`);
+  assert.equal(r.body.read_line, 'Read: Brief (1 row)');
+  assert.equal(r.body.sections[0].read, 'brief of employer Cloudflare');
+  assert.deepEqual(r.body.sections[0].brief.grid.map(g => [g.label, g.value]), [['Record', 'employer'], ['Owner', 'Unassigned'], ['Page views', 'Visited pricing twice'], ['Touches', 'never touched'], ['Notes', '—'], ['People', '—']]);
   assert.ok(r.body.context_stats.reads.every(x => !UUID.test(x) && !/prospect:|person:/.test(x)), JSON.stringify(r.body.context_stats.reads));
   assert.ok(!/Records \(/.test(r.body.answer_md)); assert.ok(!JSON.stringify(r.body).includes('@'));
 });
 
+test('C6: a label written in parentheses or between commas leaves no empty "()" or doubled comma behind', () => {
+  const items = new Map([['r1', { entity: 'people', id: 'prospect:p1', title: 'Dana Mayer' }], ['r2', { entity: 'employers', id: u('3'), title: 'Cloudflare' }]]);
+  assert.deepEqual([resolveRefs('- **Cloudflare** ([r2]) visited twice', items).answer_md, resolveRefs('Dana Mayer, [r1], is the hottest.', items).answer_md], ['- **Cloudflare** visited twice', 'Dana Mayer, is the hottest.']);
+});
+
 test('W3: a to-do in an answer prints its text once - the prompt says so and the post-pass drops the echo after the label, keeping the due date', async () => {
-  assert.match(SYSTEM, /never repeat, quote or rephrase the to-do's text/);
+  assert.match(SYSTEM, /A cited to-do or call is shown to the user as a row with its full text\. In the prose refer to it in a few words and cite it; add only what its text does not already say/);
   const long = 'After Upside call Thursday, ask Brad for 15 minutes on the pilot scope';
   const rec = text => ({ entity: 'todos', id: 't1', title: text, row: { kind: 'task', text } });
   const items = new Map([['r1', rec(long)], ['r2', rec('Send Hilton the two-pager')]]);
@@ -349,12 +380,13 @@ test('W3: a to-do in an answer prints its text once - the prompt says so and the
   assert.equal(onceText(`- ${long}: Brad is out until Monday`, [rec(long)]), `- ${long}: Brad is out until Monday`);
   // a record with no text of its own (a company, a person) is never cut
   assert.equal(resolveRefs('[r1] Cloudflare visited twice', new Map([['r1', { entity: 'employers', id: 'e1', title: 'Cloudflare' }]])).answer_md, 'Cloudflare visited twice');
-  // through the ask: "my overdue to-dos" with a model that echoes
+  // through the ask: open_todos { me, overdue } with a model that echoes (r1 is the read's head line)
   const sb = seed(), registry = await reg();
+  const overdue = [{ name: 'open_todos', input: { owner: 'me', due: 'overdue' } }];
   const todo = { id: u('6'), text: long, due_date: '2026-10-08', owner_user_id: u('a'), created_at: '2026-10-01T00:00:00Z', link_type: null, link_id: null, steps: [] };
   salesReads.openTodosFor = async () => ({ rows: [todo], total: 1 });
   salesReads.loadToday = async () => ({ view: { groups: [] } });
-  model('You have one overdue to-do.\n- [r1] Ask Brad for 15 minutes on the pilot scope, due Oct 8');
+  model(overdue, 'You have one overdue to-do.\n- [r2] Ask Brad for 15 minutes on the pilot scope, due Oct 8');
   const r = await ask(sb, registry, { auth: ana, body: { q: 'my overdue to-dos', scope: A } });
   assert.equal(r.body.answer_md.split(long).length - 1, 1, r.body.answer_md);
   assert.ok(!/Ask Brad for 15 minutes on the pilot scope, due/.test(r.body.answer_md) && /due Oct 8/.test(r.body.answer_md), r.body.answer_md);
@@ -363,9 +395,10 @@ test('W3: a to-do in an answer prints its text once - the prompt says so and the
   // model wrote on the real ask, Nov 21); answer_md - the thread's memory - keeps them
   const more = [todo, { ...todo, id: u('7'), text: 'Email Steve this week', due_date: '2026-10-09' }, { ...todo, id: u('8'), text: 'Research the fitness franchise', due_date: '2026-10-18' }];
   salesReads.openTodosFor = async () => ({ rows: more, total: 3 });
-  model('Here are your overdue to-dos, oldest first:\n\n- [r1] due 2026-10-08\n- [r2] due 2026-10-09, 0/2 steps done\n\n+ 1 more (in the table): [r3]');
+  model(overdue, 'Here are your overdue to-dos, oldest first:\n\n- [r2] due 2026-10-08\n- [r3] due 2026-10-09, 0/2 steps done\n\n+ 1 more (in the table): [r4]');
   const l = await ask(sb, registry, { auth: ana, body: { q: 'my overdue to-dos', scope: A } });
-  assert.equal(l.body.summary, 'Here are your overdue to-dos, oldest first:');
+  assert.equal(l.body.read_line, 'Read: Tasks (4 rows)');
+  assert.equal(l.body.summary, `Here are your overdue to-dos, oldest first:\n\n${l.body.read_line}`);
   assert.equal(l.body.sections[0].rows.length, 3);
   assert.ok(l.body.answer_md.includes('Email Steve this week due 2026-10-09') && l.body.answer_md.includes('+ 1 more (in the table)'), l.body.answer_md);
   assert.equal(withoutRowLines('- Email Steve this week\n- Research the fitness franchise', more.slice(1).map(t => ({ title: t.text, row: { text: t.text } }))), 'Listed below.');

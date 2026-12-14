@@ -68,7 +68,12 @@ export function briefLines({ type, name, score, meta = {}, sourceRow = {}, sourc
   // audience-funnel-v1 T7: where the company stands in the account funnel, once we have reached out.
   const f = detail.funnel;
   if (f) push('funnel', `Funnel: approached ${md(f.first_touch)}${f.visited_after_touch ? ' · visited after touch' : ''}${f.returned ? ' · returned' : ''}${f.tier ? ` · tier ${f.tier}` : ''}`);
-  for (const r of (detail.recent || []).slice(0, TOUCHES_MAX)) push('touch', r.text || r.note || (r.event === 'status' ? `Stage ${r.from_status || '?'} → ${r.to_status || '?'}` : r.event === 'touch' ? `${r.touch_type || 'touch'} ${md(r.at)}` : r.event));
+  // scout-v4 F6: a finished to-do is its own kind with its day ("done Dec 3: …") - read as a touch it was taken for an
+  // open to-do and recommended as the next step.
+  for (const r of (detail.recent || []).slice(0, TOUCHES_MAX)) {
+    if (r.event === 'todo_done') push('done', `done ${md(r.at)}: ${String(r.text || '').replace(/^Done: /, '')}`);
+    else push('touch', r.text || r.note || (r.event === 'status' ? `Stage ${r.from_status || '?'} → ${r.to_status || '?'}` : r.event === 'touch' ? `${r.touch_type || 'touch'} ${md(r.at)}` : r.event));
+  }
   const next = detail.steps?.next;
   if (next) push('next', `Suggested next step: ${STEP_LABEL[next] || next}`);
   return lines;

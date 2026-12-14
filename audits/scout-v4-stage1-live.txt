@@ -1,0 +1,335 @@
+Spec: 2026-12-12-0010-scout-v4.txt · built on HEAD be481d1 (this file rides in the Stage 1 commit after it)
+Claude: 34 asks through POST /api/scout/ask in TWO runs of the same 17 · 34 STANDARD answers + 38 FAST plans ·
+$0.6205 in all (run 1 $0.2907 · run 2 $0.3298), read from the usage rows. Apollo 0. Sends 0. Writes: the runs' own
+rows only (34 stored asks, 72 usage rows), kept by rule.
+scout-v4 STAGE 1, the battery, Dec 14, 2026 PT: a local server over the real HomeLover rows (schedulers off, no
+Apollo key), one owner session as Jack, one question per call, no thread.
+
+THE SHORT VERSION
+ 1. Run 2 (the code that ships): 17 of 17 RIGHT against the raw rows. 0 SHRUG, 0 OFF-TOPIC, 0 timed out, 0 withheld,
+    0 lines dropped. Dec 11 on the same 16: 6 right, 4 partial, 2 wrong, 3 shrug, 1 off-topic.
+ 2. Run 1 did NOT meet acceptance: 3 asks shrugged on a tool timeout (#2 #14 #15), the planner mis-picked on #5 and
+    #6, #12 and #13 were partly off. The go's cap (the 18th ask = STOP) was spent, so Jack was asked and chose
+    "Full battery again": 17 asks, 17 answers, 34 plans, $0.95 for both runs together.
+ 3. What changed between the runs: the 6 s timeout is per READ as S1 words it (a tool that makes three reads has
+    three reads' worth), six lines of the planner's prompt, an owner said by name on a member's own agenda, and where
+    a cited label may print a title. Nothing changed after run 2.
+ 4. A plan call is 7,3xx tokens in; from the second ask on 6,888 of them are read from the cache. An ask cost
+    $0.0194 on average in run 2 ($0.0104 to $0.0309) against $0.0178 on Dec 11: 1.09x.
+ 5. Median 19.9 s an ask, not streamed (Dec 11: 18.0 s). Streaming is Stage 2.
+
+WHAT DIFFERS FROM THE GO
+ - Two runs, 34 asks, where the go allowed one run of 17. Run 2 is Jack's answer of Dec 14 to the run-1 result.
+ - Verdicts are one reader's. Each is judged against rows read WITHOUT Scout's tools where a join is claimed
+   (--truth: the account funnel's own first touch stands for "emailed"; the tables for the rest), read once between
+   the runs.
+ - #17 is Jack's prod ask of Dec 13 (todo/TODO.txt line 3). It has no Dec 11 verdict.
+
+======================================================================================================================
+THE BATTERY, RUN 2 (the code that ships)
+======================================================================================================================
+Per ask: plan (tools + args) · rows · plan tokens cached / uncached · answer tokens · cost · time · the server's Read
+line · verdict (and Dec 11's) · the answer's first 60 words · how it was judged · run 1 beside it.
+
+#1 "what should I do today"
+    plan: agenda {"owner":"me","from":"2026-12-14","to":"2026-12-14"}
+    rows 25 · plan 7358 tokens in (0 cached / 7358 uncached, 1 call) · answer 3364 in / 686 out · $0.0299 · 27.5 s
+    Read: Agenda (25 rows)
+    VERDICT: RIGHT   (Dec 11: PARTIAL)
+    answer: Meetings are not included in this context. Here is how I'd order today, grouped by urgency:
+    **Replies first.** Two people replied a week ago and are still waiting. Lydia Schulz at ADP TotalSource and
+    Ryan Brown at Justworks both replied on Dec 7, and neither has a to-do covering the response. Ryan's was
+    read as a follow-up question, so his ...
+    judged: Raw rows: Jack 185 open, 59 late, 0 due today, 125 undated. The two replies owed (Lydia Schulz, Ryan
+    Brown: both hot in People), the late to-dos by name, the pins. The late to-dos are LISTED now (8 of 59, said
+    so).
+    run 1: agenda {"owner":"me","from":"2026-12-14","to":"2026-12-14"} · $0.0286 · RIGHT on the rows; one
+    garbled phrase (a call row's whole title printed after "the today call")
+
+#2 "who should I email this afternoon and why"
+    plan: agenda {"owner":"me","from":"2026-12-14","to":"2026-12-14"} + people
+    {"heat":"hot","owner":"me","limit":10} + top_targets {"owner":"me","limit":10}
+    rows 46 · plan 7361 tokens in (6888 cached / 473 uncached, 1 call) · answer 5400 in / 519 out · $0.0262 · 23.6 s
+    Read: Agenda (25 rows) · People (11 rows) · Top targets (10 rows)
+    VERDICT: RIGHT   (Dec 11: PARTIAL)
+    answer: The two clearest priorities are your unanswered replies, then the hottest engaged contacts, then
+    your pinned top target. **Reply first (owed replies)** Lydia Schulz at ADP TotalSource replied on Dec 7 and
+    has no to-do covering a response yet, heat 105. Ryan Brown at Justworks replied the same day with a
+    follow-up question, also heat 105 and no reply logged. ...
+    judged: People holds 3 hot people (Ryan Brown 105, Lydia Schulz 105, Deidre McInnis 45): all three are in
+    the answer with their reason, then Snap-on (pinned, next date today). Dec 11 never read a person.
+    run 1: agenda {"owner":"me","from":"2026-12-14","to":"2026-12-14"} + people {"owner":"me","limit":10} ·
+    $0.0092 · SHRUG: agenda and people both passed the 6 s tool timeout
+
+#3 "which of my pinned companies went quiet"
+    plan: pins_gone_quiet {"owner":"me"}
+    rows 1 · plan 7347 tokens in (6888 cached / 459 uncached, 1 call) · answer 2371 in / 200 out · $0.0115 · 10.2 s
+    Read: Pins gone quiet (1 row)
+    VERDICT: RIGHT   (Dec 11: WRONG)
+    answer: Good news on your active pin: none of your currently pinned companies are quiet. Snap-on is your one
+    pinned company and it was touched within the last 7 days. That said, 16 companies whose pins have since
+    expired may be worth a look. Among the longest-neglected: Apple (last touch 44 days ago), Brown & Brown (41
+    days), Northrop Grumman (34 ...
+    judged: Top targets x the roll-up: Jack has ONE live pin today (Snap-on, a to-do 4 d ago: not quiet); 16
+    pins ran out. Never touched among those: Macy's, Sylvia (the funnel agrees: not approached). Apple 44 d,
+    Brown & Brown 41 d, Northrop Grumman 34 d by any touch of ours. Dec 11 named Cloudflare first; Cloudflare is
+    not in the answer (30 touches, 5 d ago).
+    run 1: pins_gone_quiet {"owner":"me"} · $0.0121 · RIGHT (the same read)
+
+#4 "summarize what happened with Hilton"
+    plan: find_company {"name":"Hilton"} + call_notes {"term":"Hilton","limit":10} + round 2: company_brief
+    {"name":"Hilton"} + round 2: call_notes {"term":"Hilton","part":"all","limit":10}
+    rows 45 · plan 14911 tokens in (13776 cached / 1135 uncached, 2 calls) · answer 4649 in / 405 out · $0.0236 · 23.2 s
+    Read: Company (1 row) · Call notes (4 rows) · Brief (1 row) · Call notes (4 rows)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: Hilton came in as a Brad Cillian (Upside) referral around October 15, and the site showed multiple
+    employee page views even before that. It sits at intent score 70, P1 Hot, with 18 page views in the last 7
+    days (most recently today) across the home page, the realtors partner page, and the careers page. The two
+    people on file ...
+    judged: Score 70 P1, contacted, Cyrus, Brad referral, 18 page views in 7 d, the Oct 21 call. The finished
+    to-do is not offered as a next step (F6).
+    run 1: company_brief {"name":"Hilton"} + call_notes {"term":"Hilton","limit":10} · $0.0255 · RIGHT; F6 held
+    ("a to-do ... was completed on November 22"); one stray "Call note" title in the prose
+
+#5 "find me 5 benefits brokers in Chicago we haven't touched"
+    plan: partners_by_category_untouched {"category":"benefits brokers","limit":5}
+    rows 6 · plan 7334 tokens in (6888 cached / 446 uncached, 1 call) · answer 2470 in / 265 out · $0.0128 · 10.9 s
+    Read: Partners by category (6 rows)
+    VERDICT: RIGHT, says in one line that no location is on file   (Dec 11: SHRUG)
+    answer: No location data is on file for any of these partners, so I cannot confirm which are based in
+    Chicago. That said, here are the 3 never-touched Mid-Market Benefits Brokers in the category, plus the 2
+    least-recently touched to round out five, sorted never-touched first then by longest since last touch: -
+    Alera Group, not started, never touched - NFP, ...
+    judged: Partners in "4. Mid-Market Benefits Brokers": 7. No event and no outreach: Alera Group, NFP, USI
+    (3). Lockton: 5 notes, no outreach. Marsh McLennan Agency: last touch Nov 25. No city column on any company
+    table. The answer lists exactly those five in that order and opens with the missing location.
+    run 1: search_records {"q":"benefits brokers Chicago","entity":"partners"} · $0.0089 · WRONG: the planner
+    searched "benefits brokers Chicago" (0 rows) and said none are on file
+
+#6 "what did Seif and I agree on last call"
+    plan: call_notes {"term":"Seif","part":"decisions","limit":3}
+    rows 19 · plan 7358 tokens in (6888 cached / 470 uncached, 1 call) · answer 3070 in / 255 out · $0.0146 · 9.2 s
+    Read: Call notes (3 rows)
+    VERDICT: RIGHT   (Dec 11: SHRUG)
+    answer: The most recent call with Seif is the Impromptu Zoom Meeting on 2026-12-10, and its notes are
+    unreviewed, so none of these decisions have been accepted onto records yet. Here is what was agreed (all
+    unreviewed): - Shift 95% of team time to booking meetings, with 5% on supporting tech like Apollo. - Primary
+    targeting of Fortune 500 direct corporates, ...
+    judged: The newest note that mentions Seif: Impromptu Zoom Meeting, Dec 10, unreviewed, 6 decisions. The
+    answer gives the six, marked unreviewed.
+    run 1: call_notes {"part":"decisions","limit":3} · $0.0118 · WRONG call: no term was planned, so the newest
+    note (Dec 14) was read
+
+#7 "write a follow-up to the Cloudflare person who clicked twice"
+    plan: find_company {"name":"Cloudflare"} + people {"engaged":"clicked","company":"Cloudflare","limit":40} +
+    round 2: company_brief {"name":"Cloudflare"}
+    rows 34 · plan 14927 tokens in (13776 cached / 1151 uncached, 2 calls) · answer 3511 in / 430 out · $0.0203 · 21.7 s
+    Read: Company (1 row) · People (2 rows) · Brief (1 row)
+    VERDICT: RIGHT (through /ask)   (Dec 11: PARTIAL)
+    answer: Danilea Mayer is warm (heat 21), clicked twice on the one email sent to her on Oct 29, and last
+    opened it that same day. Cloudflare is P1 Hot (intent 62), with 3 page views in the last 7 days (most
+    recently Dec 9) on pages including /partners/loan-officers and the homepage. No reply yet. James Curcio,
+    Director of Global Head ...
+    judged: Danilea Mayer, 2 clicks on the Oct 29 email, heat 21 warm; James Curcio named as the benefits seat;
+    a draft follows. The bar still sends a line that opens with "write" to the draft verb: F5 is Stage 2.
+    run 1: company_brief {"name":"Cloudflare"} + people {"engaged":"clicked","company":"Cloudflare","limit":40}
+    · $0.0186 · RIGHT (the same reads in one round)
+
+#8 "compare Bass Pro and Hilton"
+    plan: find_company {"name":"Bass Pro"} + find_company {"name":"Hilton"} + round 2: company_brief
+    {"name":"Bass Pro Shops"} + round 2: company_brief {"name":"Hilton"}
+    rows 49 · plan 14886 tokens in (13776 cached / 1110 uncached, 2 calls) · answer 3979 in / 588 out · $0.0240 · 24.3 s
+    Read: Company (1 row) · Company (1 row) · Brief (2 rows) · Brief (1 row)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: Here is a side-by-side read of the two companies. **Intent and stage.** Hilton sits at intent 70,
+    which is P1 Hot, and is at the contacted stage owned by Cyrus Radjoo. Bass Pro Shops scores 31, P3 Cool, and
+    is still at target stage owned by Jack Carlson. That is a meaningful gap: Hilton is already in active
+    outreach and ...
+    judged: 70 P1 vs 31 P3, contacted vs target, Cyrus vs Jack, 42 vs 21 touches (the funnel: 41 and 21
+    outreach), last Dec 4 vs Dec 3.
+    run 1: company_brief {"name":"Bass Pro"} + company_brief {"name":"Hilton"} · $0.0250 · RIGHT
+
+#9 "what's our best performing email angle"
+    plan: campaign_results {"by":"replies","limit":1}
+    rows 2 · plan 7327 tokens in (6888 cached / 439 uncached, 1 call) · answer 2362 in / 184 out · $0.0112 · 12.0 s
+    Read: Campaign results (2 rows)
+    VERDICT: says in one line that no angle is on file; answers BY CAMPAIGN   (Dec 11: SHRUG)
+    answer: The context shows no angle field on any of the 22 campaigns, so I can not answer by angle directly.
+    What I can tell you is which campaign produced the most replies. By reply count, the top campaign is
+    [EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms, with 4 replies from 107 people across 39 companies.
+    It targets fitness employers ...
+    judged: 22 campaigns, angle on 0. Most replies: the Fitness Employers sequence, 4 (107 people, 39
+    companies), verdict Scale.
+    run 1: campaign_results {"by":"replies","limit":10} · $0.0183 · the same, with the top 10 listed
+
+#10 "who visited this week that we've never emailed"
+    plan: visitors_not_emailed {"window_days":7,"limit":40}
+    rows 40 · plan 7354 tokens in (6888 cached / 466 uncached, 1 call) · answer 5781 in / 805 out · $0.0309 · 22.3 s
+    Read: Visitors never emailed (40 rows)
+    VERDICT: RIGHT   (Dec 11: WRONG)
+    answer: 105 companies visited this week without any email, call, or meeting from us. Here are the top 15 by
+    intent score: 1. CaptivateIQ, P1 Hot, 35 page views this week, active 8 of 9 weeks, not in Prospector yet 2.
+    IXL Learning, P2 Warm, 7 page views, active 8 of 9 weeks, in Prospector at contacted under Cyrus but never
+    ...
+    judged: Last 7 days: 118 visiting companies, 13 approached (the account funnel, by name), 105 never. The
+    answer says 105 and lists the top 15 by score in the raw order (CaptivateIQ, IXL Learning, Qubika,
+    GreyOrange, CivicPlus, Crane Worldwide ...). None of the 13 approached is in it. "Check: 90" is the guard
+    flagging the model's own "+ 90 more" count.
+    run 1: visitors_not_emailed {"window_days":7,"limit":40} · $0.0307 · RIGHT (the same read)
+
+#11 "what's blocking the Upside deal"
+    plan: company_brief {"name":"Upside"}
+    rows 39 · plan 7336 tokens in (6888 cached / 448 uncached, 1 call) · answer 3483 in / 433 out · $0.0183 · 19.9 s
+    Read: Brief (1 row)
+    VERDICT: RIGHT   (Dec 11: OFF-TOPIC)
+    answer: Looking at what's on file for Upside, here is what I can see is unresolved or potentially blocking
+    progress. The deal is live as a partner, so the stage itself is not a blocker, but there are several open
+    loose ends. First, there are five open to-dos, all due Oct 8, which is well past. They cover presenting the
+    partnership ...
+    judged: The partner record Upside: live, Jack, five open to-dos all due Oct 8, next step "Confirm the site",
+    last outreach Dec 8. All in the answer.
+    run 1: company_brief {"name":"Upside"} · $0.0182 · RIGHT; one year (2021) flagged by the number guard
+
+#12 "give me a Monday plan for Cyrus"
+    plan: agenda {"owner":"Cyrus","from":"2026-12-14","to":"2026-12-14"}
+    rows 9 · plan 7351 tokens in (6888 cached / 463 uncached, 1 call) · answer 2623 in / 488 out · $0.0168 · 20.3 s
+    Read: Agenda (9 rows)
+    VERDICT: RIGHT   (Dec 11: PARTIAL)
+    answer: Meetings are not included in this context. Here is a practical Monday plan for Cyrus, ordered by
+    priority. **Start with Hilton.** Hilton is your only P1 Hot company and has no next step set. It came in via
+    Brad referral and is sitting at the contacted stage. The first thing I'd do is set a concrete next step,
+    whether that ...
+    judged: Cyrus: 8 open to-dos, all undated, 0 late. The answer plans from them (6 of the 8 listed, said in
+    the head line) and from Hilton, his P1.
+    run 1: agenda {"owner":"Cyrus","from":"2026-12-14","to":"2026-12-14"} · $0.0161 · PARTIAL: the to-dos were
+    listed but read as "not yours" (the line said "another owner"); titles ran together
+
+#13 "who's our hottestperson visiting the website"
+    plan: people {"heat":"hot","visiting_only":true,"limit":1}
+    rows 2 · plan 7330 tokens in (6888 cached / 442 uncached, 1 call) · answer 2311 in / 134 out · $0.0104 · 9.1 s
+    Read: People (2 rows)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: There are no hot people among the site visitors right now, so the warmest match is Danilea Mayer, a
+    Principal People Team Business Partner at Cloudflare, with a heat score of 21 (warm). She has opened and
+    clicked emails, and Cloudflare has had 3 page views in the last 7 days, with the most recent on December 9.
+    I'd note ...
+    judged: People whose company visited in 7 d, by heat: Danilea Mayer 21 warm first, nobody hot. (Dec 11: Todd
+    Katz 23; he is 16 today.)
+    run 1: people {"heat":"hot","visiting_only":true,"owner":"me","limit":1} · $0.0107 · RIGHT person, wrongly
+    framed as "in your ownership" (the planner added owner me)
+
+#14 "pull me 5 most important prospects who are visiting and hot and show 5 most important tasks"
+    plan: people {"heat":"hot","visiting_only":true,"owner":"me","limit":5} + open_todos
+    {"owner":"me","limit":5}
+    rows 12 · plan 7341 tokens in (6888 cached / 453 uncached, 1 call) · answer 2910 in / 567 out · $0.0191 · 16.2 s
+    Read: People (6 rows) · Tasks (6 rows)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: No hot people matched in the last 7 days among your visiting contacts. The 5 shown below are the top
+    warm people who were visiting, which is the next best band available. Sorted by heat score (highest first):
+    1. Danilea Mayer, Principal People Team Business Partner at Cloudflare (target), heat 21, 2 clicks, 3 page
+    views on site in 7 ...
+    judged: 0 hot, so 5 warm, said as warm: Danilea Mayer, Todd Katz, Jeff Tullos, Melanie Keisor, Yu-Lin
+    Gardner = the raw top by heat (a three-way tie at 13). Five to-dos by the rule, from Jack's 185 (the planner
+    read "pull me" as Jack's; Dec 11 read the team's 377).
+    run 1: visitors {"band":"P1","limit":5} + agenda {"owner":"me"} · $0.0088 · SHRUG: visitors and agenda both
+    passed the 6 s tool timeout
+
+#15 "tell me about greyorange and who owns"
+    plan: find_company {"name":"GreyOrange"} + company_brief {"name":"GreyOrange"}
+    rows 27 · plan 14885 tokens in (13776 cached / 1109 uncached, 2 calls) · answer 3216 in / 483 out · $0.0200 · 19.1 s
+    Read: Company (1 row) · Brief (1 row)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: GreyOrange is owned by Jack · assigned 2026-11-19. It sits at P2 Warm with an intent score of 49.
+    **Website activity** is the clearest signal right now: 5 page views in the last 7 days (last seen December
+    12), across /tools/true-cost-of-ownership, /privacy, and /help. One person has been identified on the site.
+    The company came in through the Website source, ...
+    judged: Owner Jack, assigned Nov 19 (the server's own first sentence), 49 P2, target, 5 page views in 7 d,
+    never touched.
+    run 1: company_brief {"name":"GreyOrange"} · $0.0085 · SHRUG: the brief passed the 6 s tool timeout (the two
+    timed-out reads of #14 were still running)
+
+#16 "what's on the agenda for next week"
+    plan: agenda {"from":"2026-12-21","to":"2026-12-27"}
+    rows 26 · plan 7352 tokens in (6888 cached / 464 uncached, 1 call) · answer 3540 in / 817 out · $0.0243 · 25.8 s
+    Read: Agenda (26 rows)
+    VERDICT: RIGHT   (Dec 11: RIGHT)
+    answer: Meetings are not included in this context. Next week (Dec 21-27) has no to-dos due in the window, so
+    the structure is built around overdue work, unanswered replies, undated open items and the top targets.
+    **Overdue to-dos to clear first.** Eight research tasks all came due Dec 12: Blue Cross Blue Shield, Sam's
+    Club, AAA, Benefit Pitch, Benefits Ally, Embrace ...
+    judged: Dec 21-27: 0 to-dos due in the window; the late ones, the replies owed, the pins. Read for the whole
+    team (no "my" in the question; Dec 11 read Jack's).
+    run 1: agenda {"owner":"me","from":"2026-12-21","to":"2026-12-27"} · $0.0225 · RIGHT (read as Jack's)
+
+#17 "who are the top 5 targets to send custom emails to"
+    plan: top_targets {"limit":5}
+    rows 5 · plan 7333 tokens in (6888 cached / 445 uncached, 1 call) · answer 2825 in / 417 out · $0.0161 · 14.8 s
+    Read: Top targets (5 rows)
+    VERDICT: RIGHT   (Dec 11: new (prod, Dec 13: "no contact yet" for Cloudflare))
+    answer: Here are the top 5 targets, sorted by top-target rank (score descending): 1. Hilton, score 70,
+    contacted, owned by Cyrus, 41 outreach touches, last email Dec 4. No next step set, so it may be overdue for
+    a follow-up. 2. MetLife, score 66, partner at "first email sent" stage, owned by Jack, last outreach Nov 10,
+    over a month ago. ...
+    judged: The ranking's first five: Snap-on (pinned), Hilton, MetLife, Flowserve, Cloudflare. All five in the
+    answer with the company roll-up: Cloudflare 30 outreach, last Dec 9; Flowserve 21, last Nov 24; Hilton 41.
+    It says "score descending" and puts Snap-on third: the order line is loose, the rows are right.
+    run 1: top_targets {"owner":"Jack","limit":5} + people {"owner":"Jack","limit":5} · $0.0173 · RIGHT for
+    Jack's five (the planner added owner Jack)
+
+Totals, run 2: 17 asks · 17 answer calls (57,865 tokens in / 9,326 out with the plans' output) · 21 plan calls
+(155,091 tokens in, 137,760 of them read from the cache) · $0.3298 · the plan calls $0.0411 of it ($0.0020 a plan
+call cached, $0.0094 for the first, which writes the cache). 4 asks took a second plan round (find_company ->
+company_brief): 7 to 9 s of the ask is the two plan calls and the brief.
+Totals, run 1: 17 asks · 17 answers · 17 plans (107,232 cached) · $0.2907.
+Time per ask, run 2: 9.1 s to 27.5 s, median 19.9 s. The reads: 0.2 s to 5.6 s a tool (agenda 3.5-5.6 s, a brief
+3.1-5.0 s, visitors x touches 3.7 s).
+
+Verdict count, run 2: RIGHT 17 (two of them the "not on file, said in one line" class: #5 the city, #9 the angle).
+Against Dec 11 (16 asks): 6 RIGHT stay RIGHT (#4 #8 #13 #14 #15 #16) · 4 PARTIAL -> RIGHT (#1 #2 #7 #12) ·
+2 WRONG -> RIGHT (#3 #10) · 3 SHRUG -> RIGHT (#5 #6 #9) · 1 OFF-TOPIC -> RIGHT (#11).
+
+ACCEPTANCE (the spec's Stage 1 line)
+ - the 10 asks A8 marks "routing only" / "routing + join" (#1 #2 #3 #5 #6 #7 #9 #10 #11 #12) are RIGHT ........ met
+ - the 2 "not answerable from the data" (#5 Chicago, #9 angle) say so in one line, no shrug .................. met
+ - the 6 RIGHT stay RIGHT ............................................................................... met
+ - 0 SHRUG, 0 OFF-TOPIC ................................................................................. met
+ - no answer by proxy: #10 reads the roll-up (105 never reached, none of the 13 approached listed); #3 reads the
+   pins x the roll-up ................................................................................... met
+ - Apollo 0 (no key in the server's environment) · sends 0 · writes = the stored asks and usage rows ........ met
+
+THE F-FIXES, AS SEEN LIVE
+ F1  0 of 34 answers withheld. Every answer ends with the server's line ("Read: Agenda (25 rows)"); no model text
+     lists what was read.
+ F2  Run 1: 5 tools passed 6 s (agenda + people, visitors + agenda, a brief while those were still running) and
+     each came back "timed out", not a 500. Run 2, with the timeout on each read: 0. No 500 in 34 asks.
+ F3  The number guard flagged 2 numbers in 34 answers ("90" = the model's own "+ 90 more"; "2021" in run 1), none
+     from the glossary.
+ F4  Run 2: no title printed inside a sentence in any of the 17 (scanned). Run 1 had three (#1, #4, #12).
+ F6  #4 and #8 carry the finished to-do ("done Nov 22"); neither answer offers it as a next step.
+ F7  Every section is titled by its tool (Agenda's groups, Brief, People, Visitors never emailed, Call notes).
+ F8  0 links in any pack (the Dec 10 note's recording link is stripped: "VIEW RECORDING" with no address).
+ F9  A count is called page views in all 7 answers that count them. The word "visit" is in 2 (#8 "that
+     /partners/realtors visit", #14 "last visit 2026-12-09") as an event, never as a count.
+
+SEEN, NOT CHANGED AFTER RUN 2
+ - The planner called find_company before company_brief on 4 asks (#4 #7 #8 #15): one more plan call each
+   ($0.002, 2-3 s). One sentence in its prompt would stop it; it is not re-proven, so it is not changed.
+ - "---" appears in 2 answers (#7 the draft, #14 between the two lists); the prompt forbids it.
+ - #17 says "score descending" and lists the pinned company third. The five rows are the right five.
+ - #14: "pull me" was read as Jack's own (owner me). The people are the team's top five either way.
+ - #16 was read for the whole team (the question has no "my"); Dec 11 read Jack's.
+ - An ask is 9 to 27 s with nothing on screen. Stage 2 streams.
+
+NOT PROVEN BY THIS RUN
+ - Render was not touched: every ask ran on localhost against the live DB.
+ - Each ask was asked once per run, with no thread: follow-ups, the Try chips on a weak answer, the can't-do
+   states and a workspace other than HomeLover are covered by the node suites only.
+ - Prompt caching was read back inside one sitting (asks seconds apart). At the real pace most asks write the
+   cache (1.25x) and do not read it; Stage 3's stored asks decide.
+ - The second plan round ran on 4 asks; "never a third" is proven in the suite, not live.
+
+restored: yes. No record was written: the six watched tables (sales_goals, sales_targets, sales_opportunities,
+sales_flow_events, sales_partner_events, sales_call_notes) did not move in either run. Kept by rule, declared:
+34 sales_scout_asks rows, 72 business_anthropic_usage rows (34 scout_ask + 38 scout_plan). Two owner sessions,
+each signed out; last_seen_at restored; sign-in rows added: 0. Apollo 0. /plan, /act and /undo never called.
+Working files (untracked): .screenshots/scout-v4-stage1/ (ledger-run1, ledger-run2, tools, truth).

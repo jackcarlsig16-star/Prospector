@@ -138,6 +138,8 @@ const ALLOWED_LINES = [
   ['api/sales/composeRoutes.js', 'never people: write "97 page views"'],
   ['api/sales/scoutEntities.js', "People heat (email engagement + the company's website visits"],
   ['api/sales/targetsRoutes.js', 'runs, visits and people must be lists'],
+  // a campaign's columns: the people it emailed and the companies that visited after are two counts, neither a page view
+  ['api/sales/scoutTools.js', 'The campaign list (Apollo sequences we sent)'],
 ];
 const printed = line => line.replace(/\$\{[^}]*\}/g, ' ').replace(/\S*\/\S*/g, ' ').replace(/[A-Za-z_$][\w$]*(?:[._][\w$]+)+/g, ' ').replace(/identified people|people identified|not people/gi, ' ');
 test('R8 guard: the word "people" is never printed beside a page-view figure, except "identified people" and the footnote', () => {

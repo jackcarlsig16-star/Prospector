@@ -4,12 +4,12 @@ import { pathToFileURL } from 'url';
 // Scout may read there; core Scout (this folder) iterates the registry and names no workspace. server.js hands the
 // module files to ensureRegistry by path, the same way it mounts every module's routes by path.
 //
-// A module registers { appliesTo, entities, intents, standing, glossary, vocabulary }:
+// A module registers { appliesTo, entities, tools, glossary, vocabulary }:
 //   appliesTo(business)            -> bool; the module's own rule for a workspace (its feature flag), business = { id, name, features }
 //   entities: [{ entity, label, search(supabase, { businessId, q, words, limit, today }) -> [{ id, title, subtitle?, date?, text? }],
 //               open(id, row) -> { page, params?, hash?, inline? }, gate?({ words }) -> bool }]
-//   intents:  [{ id, match(ask) -> bool, run(supabase, { businessId, auth, ask, today, now }) -> { read, items: [{ entity, id, title, text, date? }] } }]
-//   standing(supabase, ctx)        -> { reads: [], items }   (what every fallback ask carries: the caller's open to-dos, recent notes ...)
+//   tools:    [{ name, title?, example?, rule?, description, input_schema, run(supabase, ctx, args) -> { read, items: [{ entity, id, title, text, date? }],
+//               total?, needs_more?: { reason, next? }, brief?, owner?, fill?, missing? } }]   (scout-v4 S1: what the plan call picks from; tools.js runs them)
 //   glossary(supabase, ctx)        -> { lines: [], vocabulary }  (D7: the house words, built from the data the screens use)
 //   verbs: [{ id, label, done, lead (RegExp on the command's start), accepts: [entity], needs?: 'member' | 'date',
 //             plan(supabase, ctx, targets, args) -> { rows: [{ key, kind, title, from, to, skipped?, blocked?, note?, exec }] } | { cant } | { open, line },
@@ -18,12 +18,12 @@ import { pathToFileURL } from 'url';
 //   nameIndex(supabase, { businessId, today, now }) -> { find(text) -> { type, entity, id, name, seen?, add? } | null, near(text) -> [entry] }   (FIX scout-company-lookup S1)
 //   quick(supabase, { businessId, q, auth, today }) -> [{ key, label, count, items }]   (app-shell-v2: the header field's search, GET /api/search)
 //   shell: the module's shell entry (src/shell/shellRegistry.js) - nav items, Settings groups, Connections feeds
-//   vocabulary: { entities: { <entity>: [words] }, bands: { word: band }, sources: { word: label } } - static words; glossary adds the dynamic ones
+//   vocabulary: { sources: { word: label }, members: [{ id, name }] } - the words a tool argument may carry; glossary adds the dynamic ones
 export function createRegistry() {
   const modules = [];
   const reg = {
     register(name, def) {
-      modules.push({ name, appliesTo: def.appliesTo || (() => true), entities: def.entities || [], openers: def.openers || {}, intents: def.intents || [], standing: def.standing || null, glossary: def.glossary || null, vocabulary: def.vocabulary || {}, verbs: def.verbs || [], members: def.members || null, pack: def.pack || null, nameIndex: def.nameIndex || null, quick: def.quick || null, shell: def.shell || null });
+      modules.push({ name, appliesTo: def.appliesTo || (() => true), entities: def.entities || [], openers: def.openers || {}, tools: def.tools || [], glossary: def.glossary || null, vocabulary: def.vocabulary || {}, verbs: def.verbs || [], members: def.members || null, pack: def.pack || null, nameIndex: def.nameIndex || null, quick: def.quick || null, shell: def.shell || null });
     },
     modulesFor(business) { return modules.filter(m => m.appliesTo(business)); },
     entitiesFor(business) { return reg.modulesFor(business).flatMap(m => m.entities.map(e => ({ ...e, module: m.name }))); },

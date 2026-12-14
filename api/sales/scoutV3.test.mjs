@@ -1,15 +1,19 @@
-// scout-v3 Stage 1 - the section planner, the sectioned answer, plan / act / undo and the Copy pack, on fakeSupabase
-// with the real sales module registered. Reads go through the salesReads seam, writes through salesWrites (a fake
-// route per verb). 0 Claude (a mock model), 0 Apollo. Names, titles and companies only - no '@' in any output.
+// Scout on fakeSupabase with the real sales module registered: an ask of two planned tools answered in two sections
+// (scout-v4: the fake model says which tools the planner picks), the brief / to-do / person reads behind it, plan /
+// act / undo with the verb matrix, can't-do, the command reader's dates and the Copy pack. Reads go through the
+// salesReads seam, writes through salesWrites (a fake route per verb). 0 Claude (a fake model), 0 Apollo. Names,
+// titles and companies only - no '@' in any output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { createRegistry } from '../scout/registry.js';
-import { parseAsk, splitAsk, mergeVocab, buildContext } from '../scout/retrieve.js';
+import { prepare, buildPack } from '../scout/retrieve.js';
+import { runTool } from '../scout/tools.js';
+import { fakeModel } from '../scout/testing/fakeModel.mjs';
 import { ask, askDeps, sectioned, validateAsk } from '../scout/ask.js';
 import { plan, act, undo, pack, parseDate, parseCommand, resolveTargets, actDeps, PLAN_TTL_MS, UNDO_MS, BATCH_MAX, openPlans } from '../scout/actions.js';
-import { VOCABULARY, register } from './scoutEntities.js';
-import { salesReads, salesIntents, rankTodos, TODO_RULE } from './scoutIntents.js';
+import { register } from './scoutEntities.js';
+import { salesReads, rankTodos, TODO_RULE } from './scoutTools.js';
 import { salesWrites, salesVerbs } from './scoutVerbs.js';
 import { copyPack, PACK_MAX, PACK_FULL_MAX } from './targetsRoutes.js';
 import { editCompanyFields } from './companyFields.js';
@@ -32,57 +36,38 @@ const seed = (extra = {}) => fakeSupabase({
   sales_week_goals: [], sales_week_goal_steps: [], sales_flow_events: [], sales_partner_events: [], partner_contacts: [], sales_call_notes: [], sales_targets_notes: [], business_anthropic_usage: [], sales_company_scores: [], ...extra,
 });
 const reg = async () => { const r = createRegistry(); await register(r); return r; };
-const vocab = mergeVocab([VOCABULARY, { sources: { brad: 'upside' } }]);
-const signature = a => { const ids = salesIntents.filter(i => i.match(a)).map(i => i.id); return ids.length ? `${ids.join('+')}|${a.entity || ''}` : ''; };
+// The planned calls as the ask runs them: each tool through core's runTool, the results as one context pack.
+async function readPack(sb, registry, calls) {
+  const pre = await prepare(sb, registry, { auth: ana, scope: A, now: NOW }), shared = {};
+  const base = { auth: ana, today: pre.today, now: NOW, names: pre.names, vocab: pre.vocab, sharedFor: () => shared };
+  const results = [];
+  for (const [name, input] of calls) results.push(await runTool(sb, pre.tools.get(name), input, base));
+  return buildPack(results, registry);
+}
 const person = (key, name, co, heat, band, extra = {}) => ({ key, name, title: 'VP People', company: co ? { type: 'employer', id: u('3'), name: co, stage: 'contacted' } : null, source: 'Apollo sequence', emails: { sent: 2, opened: 1, clicked: 0, replied: 0 }, last_email: { at: '2026-11-08T10:00:00Z', what: 'opened' }, heat, heat_band: band, visits: { visits_7d: 3, last_visit: '2026-11-09', seen_to: '2026-11-09' }, identified_at: null, status: 'new', snooze_until: null, ...extra });
 const todo = (i, due, owner = u('a'), text = `Send the deck to account ${i}`) => ({ id: u(String(i)), text, due_date: due, owner_user_id: owner, created_at: `2026-11-0${(i % 8) + 1}T00:00:00Z`, link_type: null, link_id: null, steps: [] });
 const row = (entity, id, title, company = null) => ({ entity, id, title, company });
 actDeps.now = () => NOW;
 
-test('D2: ten multi-part phrasings split into their parts, each part with its own intents; a single-part ask stays whole', () => {
-  const asks = [
-    ['pull me 5 most important prospects who are visiting and hot and show 5 most important tasks', ['people_visiting', 'todos']],
-    ["who are our hottest prospects at Cloudflare and what's due this week", ['brief+people', 'todos']],
-    ['show me hot targets and also my open tasks', ['ranked', 'todos']],
-    ['who visited yesterday; what needs attention', ['visitors', 'attention']],
-    ['1. top companies by score 2. people who opened our emails 3. tasks due this week', ['ranked', 'people', 'todos']],
-    ['list our clients then show the referral funnel', ['clients', 'ranked+funnel']],
-    ["what's our email to site rate and who replied this week", ['email_site', 'people']],
-    ['pull the intel on Northrop Grumman and show my tasks for them', ['brief', 'todos']],
-    ['which partners did we touch last week and which targets are hot', ['ranked', 'ranked']],
-    ['hottest people on the site this week and the companies they work for', ['people_visiting']],
-  ];
-  for (const [q, want] of asks) {
-    const { parts } = splitAsk(q, vocab, { today: TODAY, signature });
-    assert.deepEqual(parts.map(p => salesIntents.filter(i => i.match(parseAsk(p, vocab, { today: TODAY }))).map(i => i.id).join('+')), want, q);
-  }
-  assert.equal(splitAsk('1. a 2. b 3. c 4. d 5. e 6. f 7. g', vocab, { today: TODAY, signature }).cut, 2);
-  const a = parseAsk('pull me 5 most important prospects', vocab, { today: TODAY });
-  assert.equal(a.limit, 5); assert.equal(a.entity, 'people');
-  assert.equal(parseAsk('companies touched in the last 14 days', vocab, { today: TODAY }).limit, null);
-  assert.equal(parseAsk('tasks due Nov 12', vocab, { today: TODAY }).limit, null);
-  assert.equal(parseAsk('show me our leads', vocab, { today: TODAY }).entity, 'people');
-  assert.equal(parseAsk("who's hot", vocab, { today: TODAY }).entity, 'people');
-  assert.equal(parseAsk('who visited yesterday', vocab, { today: TODAY }).entity, null);
-});
-
-test('the exact Nov 10 ask -> ① five people ② five tasks: per-part reads, the count as a limit, tasks by the rule with no leftover-word filter, one model call, one usage row, no "@"', async () => {
+test('the Nov 10 ask, planned as people + open_todos -> five people and five tasks in two sections: each tool\'s read, the count as its limit, tasks by the rule, one plan call and one answer call, one usage row each, no "@"', async () => {
   const sb = seed(), registry = await reg();
   const people = Array.from({ length: 8 }, (_, i) => person(`prospect:p${i}`, `Person ${i}`, 'Cloudflare', 90 - i, i < 7 ? 'hot' : 'warm'));
   people.push(person('prospect:zz', 'Snoozed Sam', 'Cloudflare', 99, 'hot', { snooze_until: '2026-12-01' }));
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: people } });
   const todos = [todo(1, null, u('b')), todo(2, '2026-11-20'), todo(3, '2026-11-01'), todo(4, '2026-11-12', u('b')), { ...todo(5, '2026-10-20'), steps: [{ done: true }, { done: false }, { done: false }] }, todo(6, null), todo(7, '2026-11-12'), todo(8, '2026-11-30')];
   salesReads.openTodosFor = async () => ({ rows: todos, total: todos.length });
-  const calls = [];
   askDeps.now = () => NOW;
-  askDeps.callAnthropic = async a => { calls.push(a); return { content: [{ type: 'text', text: 'Two parts: five people on the site and five tasks.\n@@ 1\n\n@@ 2\n' }], usage: { input_tokens: 900, output_tokens: 60 } }; };
+  // each read opens with its head line, so the people are r2-r6 and the to-dos r8-r12
+  const fake = askDeps.callAnthropic = fakeModel({ plan: [{ name: 'people', input: { visiting_only: true, heat: 'hot', limit: 5 } }, { name: 'open_todos', input: { limit: 5 } }], answer: 'Five people on the site: [r2] [r3] [r4] [r5] [r6]. Five tasks: [r8] [r9] [r10] [r11] [r12].' });
   const r = await ask(sb, registry, { auth: ana, body: { q: 'pull me 5 most important prospects who are visiting and hot and show 5 most important tasks', scope: A } });
   assert.equal(r.status, 200);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].messages.at(-1).content, /PART 1 of 2[\s\S]*PART 2 of 2/);
-  assert.match(calls[0].messages.at(-1).content, /This question has 2 parts/);
+  assert.equal(fake.plans.length, 1); assert.equal(fake.answers.length, 1);
+  assert.deepEqual(sb.db.business_anthropic_usage.map(x => x.call_type), ['scout_plan', 'scout_ask']);
+  assert.match(fake.answers[0].messages.at(-1).content, /SECTION People · filters \{"heat":"hot","visiting_only":true,"limit":5\}[\s\S]*SECTION Tasks · filters \{"limit":5\}/);
+  assert.equal(r.body.context_stats.tools, 'people+open_todos');
   const [s1, s2] = r.body.sections;
   assert.equal(r.body.sections.length, 2);
+  assert.deepEqual([s1.title, s2.title], ['People', 'Tasks']);
   assert.equal(s1.rows.length, 5); assert.equal(s1.count, 5); assert.equal(s1.total, 7);
   assert.ok(s1.rows.every(x => x.entity === 'people' && x.row.kind === 'person' && x.row.company.type === 'employer'));
   assert.deepEqual(s1.rows.map(x => x.row.heat), [90, 89, 88, 87, 86]);
@@ -96,32 +81,35 @@ test('the exact Nov 10 ask -> ① five people ② five tasks: per-part reads, th
   assert.equal(s2.rule, TODO_RULE);
   // app-shell-v2 C2: a to-do's steps ride on its row (the card says "1/3 steps done"); a to-do with none carries null
   assert.deepEqual(s2.rows.map(x => x.row.steps), [{ done: 1, total: 3 }, null, null, null, null]);
-  assert.equal(r.body.summary, 'Two parts: five people on the site and five tasks.');
+  assert.equal(r.body.read_line, 'Read: People (6 rows) · Tasks (6 rows)');
+  assert.ok(r.body.summary.startsWith('Five people on the site: Person 0 Person 1 Person 2 Person 3 Person 4. Five tasks: ') && r.body.summary.endsWith(`\n\n${r.body.read_line}`), r.body.summary);
   assert.ok(!JSON.stringify(r.body).includes('@'));
   assert.ok(!/Records \(/.test(r.body.answer_md));
 });
 
-test('D2 details: a pronoun carries the part before\'s company into the to-do read; an empty part keeps its section with one line; labels of another part are dropped; D9 a named person is a brief', async () => {
+test('the reads behind a two-tool ask: company_brief is the company\'s brief and open_todos { company } its to-dos, each link with its name and opener; a tool the answer cited nothing from has no section (a brief keeps its own); an unknown label is dropped; D9 a person\'s name is their brief', async () => {
   const sb = seed(), registry = await reg();
   salesReads.companyBrief = async () => ({ status: 200, body: { company: { type: 'employer', id: u('4'), name: 'Northrop Grumman' }, score: { score: 70, band: 'P1' }, next_step: null, lines: [{ ref: 'B1', kind: 'visit', text: 'Visited pricing twice' }] } });
   const linked = { ...todo(1, '2026-11-12'), link_type: 'employer', link_id: u('4'), text: 'Send the agreement' };
   salesReads.openTodosFor = async () => ({ rows: [linked, todo(2, null), { ...todo(3, null), text: 'Prep the Northrop Grumman deck' }], total: 3 });
-  const c = await buildContext(sb, registry, { auth: ana, scope: A, q: 'pull the intel on Northrop Grumman and show my tasks for them', now: NOW });
-  assert.deepEqual(c.parts.map(p => p.intent), ['brief', 'todos']);
+  const c = await readPack(sb, registry, [['company_brief', { name: 'Northrop Grumman' }], ['open_todos', { owner: 'me', company: 'Northrop Grumman' }]]);
+  assert.deepEqual(c.parts.map(p => p.name), ['company_brief', 'open_todos']);
   assert.deepEqual({ entity: c.parts[0].brief.entity, id: c.parts[0].brief.id }, { entity: 'employers', id: u('4') });
-  assert.equal(c.parts[1].ask.carried, true);
   assert.equal(c.parts[1].count, 2);
-  assert.deepEqual(c.parts[1].labels.map(l => c.items.get(l).row.link), [{ entity: 'employers', type: 'employer', id: u('4'), name: 'Northrop Grumman', open: { page: 'sales', params: { tab: 'pipeline', view: 'companies', open: `employer-${u('4')}` } } }, null], 'K1: the link reads employer, never opportunity; it carries its name and opener');
-  const s = sectioned('Two parts.\n@@ 1\n[r1] [r3]\n@@ 2\nNothing is due.', { parts: [{ ...c.parts[0], labels: ['r1'] }, { ...c.parts[1], labels: [], count: 0 }], items: c.items });
-  assert.deepEqual(s.sections[0].rows.map(x => x.id), [u('4')]);
-  assert.equal(s.sections[1].rows.length, 0); assert.equal(s.sections[1].line, 'Nothing is due.');
+  const tasks = c.parts[1].labels.map(l => c.items.get(l)).filter(i => !i.quiet);
+  assert.deepEqual(tasks.map(i => i.row.link), [{ entity: 'employers', type: 'employer', id: u('4'), name: 'Northrop Grumman', open: { page: 'sales', params: { tab: 'pipeline', view: 'companies', open: `employer-${u('4')}` } } }, null], 'K1: the link reads employer, never opportunity; it carries its name and opener');
+  const s = sectioned('Northrop Grumman [r1] is P1 and visited pricing twice. [r99]', c);
+  assert.equal(s.answer_md, 'Northrop Grumman is P1 and visited pricing twice.');
+  assert.deepEqual(s.sections.map(x => [x.title, x.rows.map(i => i.id)]), [['Brief', [u('4')]]]);
+  const none = sectioned('Nothing is due.', c);
+  assert.deepEqual(none.sections.map(x => [x.title, x.rows.length, x.brief.id]), [['Brief', 0, u('4')]]);
   salesReads.peopleActivity = async () => ({ status: 200, body: { rows: [person('prospect:c1', 'Dana Mayer', 'Cloudflare', 68, 'hot')] } });
   salesReads.personDetail = async () => ({ status: 200, body: { timeline: [{ kind: 'reply', at: '2026-11-08T10:00:00Z', step: 2, automated: false, reply_class: 'interested' }], notes: 'Met at the conference' } });
-  const b = await buildContext(sb, registry, { auth: ana, scope: A, q: 'pull the intel on Dana Mayer', now: NOW });
-  assert.deepEqual({ entity: b.parts[0].brief.entity, id: b.parts[0].brief.id }, { entity: 'people', id: 'prospect:c1' });
-  assert.match(b.pack, /Dana Mayer · reply step 2 \(interested\) · 2026-11-08/);
-  const none = await buildContext(sb, registry, { auth: ana, scope: A, q: 'who are our hottest prospects at Cloudflare', now: NOW });
-  assert.equal(none.parts[0].brief, null, 'a brief needs a brief word');
+  for (const name of ['company_brief', 'person']) {
+    const b = await readPack(sb, registry, [[name, { name: 'Dana Mayer' }]]);
+    assert.deepEqual({ entity: b.parts[0].brief.entity, id: b.parts[0].brief.id }, { entity: 'people', id: 'prospect:c1' }, name);
+    assert.match(b.pack, /Dana Mayer · reply step 2 \(interested\) · 2026-11-08/);
+  }
   const t = validateAsk({ q: 'and now?', thread: [{ role: 'assistant', content: 'Five people.', actions: ['assigned 3 to Bo · undone'] }] });
   assert.equal(t.thread[0].content, 'Five people.\n→ assigned 3 to Bo · undone');
   assert.deepEqual(rankTodos([todo(1, null), todo(2, '2026-11-12')], TODAY, u('a')).map(r => r.due_date), ['2026-11-12', null]);

@@ -322,11 +322,9 @@ test('both sign-in gates let the tokened webhook path through by prefix - POST o
 // ---- Stage 2: the card's rows, the Today row, the paste warning, Scout's "unreviewed" ----
 const today = await import('../sales/todayRank.js');
 const { buildFixes } = await import('../sales/todayRoutes.js');
-const scout = await import('../sales/scoutIntents.js');
+const { salesTools } = await import('../sales/scoutTools.js');
 const { ENTITIES } = await import('../sales/scoutEntities.js');
 const CY = '33333333-3333-4333-8333-333333333333';
-const intent = id => scout.salesIntents.find(i => i.id === id);
-const ask = (q, over = {}) => ({ q, company: [], terms: [], flags: {}, since: null, until: null, entity: null, ...over });
 
 test('status: one row per member who connected, names only; an Owner also gets the members without one', async () => {
   const w = world();
@@ -387,39 +385,27 @@ test('paste: the same text as a Fathom note (whole, or the summary alone) is ans
   assert.equal(w.calls(), 3);
 });
 
-test('Scout: "review the <x> call" / "what did we agree with <x>" / "ideas from calls" read the note and its extract - "unreviewed" until accepted', async () => {
-  assert.deepEqual(['review the Northwind call', 'Review my last call', 'what did we agree with Northwind yesterday', 'ideas from calls this month', 'notes about Northwind', 'review my tasks'].map(q => [scout.callAsk(ask(q)), scout.callTerm(ask(q))]),
-    [['review', 'northwind'], ['review', null], ['agreed', 'northwind'], ['ideas', null], [null, null], [null, null]]);
-  const picked = q => scout.salesIntents.filter(i => i.match(ask(q, q.includes('notes') ? { entity: 'call_notes' } : {}))).map(i => i.id);
-  assert.deepEqual([picked('review the Northwind call'), picked('ideas from call notes'), picked('notes about Northwind')], [['call_review'], ['call_ideas'], ['notes']]);
-
+test('Scout: the call_notes tool reads the note and its extract (all of it, the decisions, the ideas) - "unreviewed" until accepted', async () => {
   const w = world();
   goalsDeps.supabase = w.supabase;
   await receive(hook(meeting()), res(), { supabase: w.supabase, now: NOW });
   const [note] = w.supabase.db.sales_call_notes;
   note.extract = { ...note.extract, decisions: [{ company: 'Northwind', text: 'Pilot starts in January', evidence: 'will pilot' }], waiting_on: [{ company: 'Northwind', who: 'Dana Reyes', text: 'the employer list', due_date: '2026-11-27', evidence: 'share the list' }] };
-  const ctx = q => ({ businessId: B, ask: ask(q), today: '2026-11-20' });
-  const before = await intent('call_review').run(w.supabase, ctx('review the Northwind call'));
-  assert.equal(before.read, 'call notes matching "northwind" · 1 · 1 unreviewed · 1 decisions · 1 waiting on them');
+  const callNotes = args => salesTools.find(t => t.name === 'call_notes').run(w.supabase, { businessId: B, business: null, auth: { user: { id: JACK } }, today: '2026-11-20', now: NOW.getTime(), shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] }, args);
+  const before = await callNotes({ term: 'Northwind' });
+  assert.equal(before.read, 'call notes matching "Northwind" · 1 · 1 unreviewed · 1 decisions · 1 waiting on them');
   assert.deepEqual(before.items.map(i => i.text.replace(/^Northwind weekly · 2026-11-20 · /, '').slice(0, 72)), ['unreviewed · ## Decisions - Northwind will pilot in January (watch) [lin', 'decision (unreviewed): Northwind: Pilot starts in January', 'waiting on Dana Reyes (unreviewed): the employer list · due 2026-11-27']);
   assert.ok(before.items.every(i => i.entity === 'call_notes' && i.id === note.id && i.subtitle === '2026-11-20 · unreviewed'));
-  const ideasBefore = await intent('call_ideas').run(w.supabase, ctx('ideas from calls this month'));
+  const ideasBefore = await callNotes({ part: 'ideas' });
   assert.equal(ideasBefore.read, 'ideas in call notes since 2026-10-21 · 3 in 1 of 1 notes · 1 unreviewed');
   assert.equal(ideasBefore.items[0].text, 'idea (product) (unreviewed): A pilot dashboard the employer can open · about Northwind · from Northwind weekly 2026-11-20');
   const [found] = await ENTITIES.find(e => e.entity === 'call_notes').search(w.supabase, { businessId: B, q: 'northwind', limit: 5 });
   assert.equal(found.subtitle, '2026-11-20 · unreviewed');
-  const listed = await intent('notes').run(w.supabase, { businessId: B, ask: ask('notes about Northwind', { entity: 'call_notes', company: ['Northwind'] }) });
-  assert.match(listed.read, / · 1 · 1 unreviewed$/);
-  // FIX scout-generative G2: the standing context reads Today, Top targets and goals/weekly before the notes
-  scout.salesReads.loadToday = async () => ({ view: { groups: [], strip: [], counts: { overdue: 0 } } });
-  scout.salesReads.topTargets = async () => ({ status: 200, body: { rows: [] } });
-  scout.salesReads.loadWeekly = async () => ({ status: 200, body: { week_start: '2026-11-16', metrics: [] } });
-  scout.salesReads.listScores = async () => ({ body: { rows: [] } });
-  const standing = await scout.salesStanding(w.supabase, { businessId: B, auth: { user: { id: JACK } }, today: '2026-11-20', now: NOW.getTime() });
-  assert.equal(standing.reads[6], 'notes since 2026-11-06 (1 · 1 unreviewed)');
+  const listed = await callNotes({});
+  assert.equal(listed.read, 'call notes, the newest · 1 · 1 unreviewed · 1 decisions · 1 waiting on them');
 
   note.accepted_at = NOW.toISOString();
-  const after = [await intent('call_review').run(w.supabase, ctx('what did we agree with Northwind')), await intent('call_ideas').run(w.supabase, ctx('ideas from calls')), await intent('notes').run(w.supabase, { businessId: B, ask: ask('notes', { entity: 'call_notes' }) }), await scout.salesStanding(w.supabase, { businessId: B, auth: { user: { id: JACK } }, today: '2026-11-20', now: NOW.getTime() })];
+  const after = [await callNotes({ term: 'Northwind', part: 'decisions' }), await callNotes({ part: 'ideas' }), await callNotes({})];
   assert.ok(!JSON.stringify(after).includes('unreviewed'));
   assert.equal(after[0].items[1].text, 'Northwind weekly · 2026-11-20 · decision: Northwind: Pilot starts in January');
   for (const x of [before, ideasBefore, ...after]) noAt(x, 'scout');

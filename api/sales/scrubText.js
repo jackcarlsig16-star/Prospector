@@ -26,3 +26,6 @@ export const cleanText = (v, max) => (typeof v === 'string' ? scrubPhones(v.repl
 // (Apollo writes "VP HR @Acme"), so this is not hasPii.
 export const scrubAddresses = s => scrubPhones(String(s).replace(EMAIL, '[email removed]'));
 export const hasAddress = s => new RegExp(EMAIL.source, 'i').test(String(s));
+
+// scout-v4 F8: a web link is never context for Scout (a pasted call note carries its recording's share link).
+export const stripLinks = s => String(s).replace(/\bhttps?:\/\/[^\s)>\]]+/gi, '').replace(/ {2,}/g, ' ');

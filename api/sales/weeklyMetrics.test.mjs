@@ -2,7 +2,7 @@
 // weekly-funnel-v1 Stage 1: the registry over a fixture - every row equals its source function to the digit (the
 // Scorecard's own month read, the funnel route's this / last week, pulseMath's window, the synced level), pace at three
 // points of the week, rates and levels never projected, a week goal refused once its week has ended, the typed row's
-// last write wins, pins made, and the Scout intent. Invented people and companies; no '@' anywhere in an output.
+// last write wins, pins made, and the Scout tool. Invented people and companies; no '@' anywhere in an output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
@@ -16,9 +16,8 @@ import { loadFunnel } from './funnelRoutes.js';
 import { FUNNEL_SINCE } from './funnelMath.js';
 import { windowValues } from './pulseMath.js';
 import { loadPartnerData, peopleFirstTouched } from './partnerMetrics.js';
-import { parseAsk, mergeVocab } from '../scout/retrieve.js';
-import { VOCABULARY, glossary } from './scoutEntities.js';
-import { salesIntents, salesReads, weeklyLine } from './scoutIntents.js';
+import { glossary } from './scoutEntities.js';
+import { salesTools, salesReads, weeklyLine } from './scoutTools.js';
 import { buildWeeklyEmail, rangeOf, SCORECARD_URL } from './teamEmails/weeklyEmail.js';
 import { weeklyEmailJob, weeklyDaysFor, hlJobs, schedulerLine, WEEKLY_EMAIL_JOB, FRIDAY } from './teamEmails/jobs.js';
 import { tick, dueSlots } from './teamEmails/scheduler.js';
@@ -242,24 +241,18 @@ test('W5: a typed number - last write wins with who and when, null clears, only 
   assert.equal((await save(u('c'), { metric_key: 'linkedin_posts', week_start: MON, value: 2, who: 'x' })).status, 400);
 });
 
-test('W8: the three asks route to the weekly intent alone; its lines carry the numbers and the direction; the glossary explains pace and the week', async () => {
-  const vocab = mergeVocab([VOCABULARY]);
-  const ids = q => salesIntents.filter(i => i.match(parseAsk(q, vocab, { today: TODAY }))).map(i => i.id);
-  for (const q of ['how are we pacing this week', "what's our open rate trend", "did we hit last week's goals"]) assert.deepEqual(ids(q), ['weekly'], q);
-  assert.deepEqual(ids('how are our emails doing this month'), ['emails']);
-  assert.deepEqual(ids("what's our email to site rate"), ['email_site']);
-  assert.ok(!ids('who visited yesterday').includes('weekly') && !ids('show me my open tasks').includes('weekly'));
+test('W8: the weekly_funnel tool - its lines carry the numbers and the direction, a metric named reads that row alone; the glossary explains pace and the week', async () => {
   const sb = seed();
-  const intent = salesIntents.find(i => i.id === 'weekly');
-  const run = q => intent.run(sb, { businessId: B, ask: parseAsk(q, vocab, { today: TODAY }), now: NOW, auth: { user: { id: u('a') } }, today: TODAY });
-  const all = await run('how are we pacing this week');
-  assert.equal(all.read, 'goals/weekly?weeks=12 · week of 2026-11-16 · day 4 of 7');
+  const tool = salesTools.find(t => t.name === 'weekly_funnel');
+  const run = args => tool.run(sb, { businessId: B, business: null, auth: { user: { id: u('a') } }, today: TODAY, now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] }, args);
+  const all = await run({});
+  assert.deepEqual([all.read, all.items.length], ['weekly funnel · week of 2026-11-16 · day 4 of 7 · 15 metrics', 16]);
   const d = all.items.find(x => x.id === 'delivered').text;
   assert.equal(d, 'Delivered (Outbound) · this week to date (Nov 16–22): 139 · same point last week: 149 · ▼ worse than the same point last week by 10 · on pace for about 243 by Sunday · goal 400, 35 % of it · last week (Nov 9–15): 198 against a goal of 150: hit · earlier weeks, newest first: Nov 2–8: 80, Oct 26–Nov 1: no emails delivered, Oct 19–25: 90, Oct 12–18: no emails delivered, Oct 5–11: no emails delivered, Sep 28–Oct 4: no emails delivered, Sep 21–27: no emails delivered, Sep 14–20: no emails delivered, Sep 7–13: no emails delivered, Aug 31–Sep 6: no emails delivered');
   assert.ok(!all.items.some(x => ['total_in_sequence', 'sequences_running'].includes(x.id)));
   assert.match(all.items.find(x => x.id === 'linkedin_requests').text, /last week \(Nov 9–15\): 40, no goal was set .* last week entered by Cy$/);
   assert.equal(all.items[all.items.length - 1].text, `${WORDING.week} ${WORDING.pace} ${WORDING.goals} ${WORDING.manual}`);
-  const one = await run("what's our open rate trend");
+  const one = await run({ metric: 'open rate' });
   assert.deepEqual(one.items.map(x => x.id), ['human_open_rate', 'how']);
   assert.match(one.items[0].text, /^Human open rate \(Outbound\) · this week to date \(Nov 16–22\): \d+\.\d % · same point last week: \d+\.\d % · .*goal 20\.0 %/);
   assert.ok(!/on pace/.test(one.items[0].text));

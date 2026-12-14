@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { fetchSiteContent } from '../lib/fetchSiteContent.js';
-import { MODELS, estimateCostUsd } from '../../src/config/models.js';
+import { MODELS, estimateCostUsd, inputTokens } from '../../src/config/models.js';
 
 // Same pattern as api/sfdc/sync-compliance.js
 export function getSupabase() {
@@ -53,7 +53,9 @@ export async function readMessageStream(response) {
 
 // stream: true = the reply is read as it is written. A long reply (minutes) sent whole would outlast the 300 s this
 // runtime waits for a response to begin; a streamed one begins at once.
-export async function callAnthropic({ system, messages, tools, max_tokens, supabase, businessId, userId, callType, model = MODELS.STANDARD, timeoutMs = 90000, thinking = true, stream = false }) {
+// tool_choice rides with tools. usageExtra = columns the usage row takes beyond the standard ones (a scout_ask's
+// plan_json / tools_run), written in the same insert.
+export async function callAnthropic({ system, messages, tools, tool_choice, max_tokens, supabase, businessId, userId, callType, model = MODELS.STANDARD, timeoutMs = 90000, thinking = true, stream = false, usageExtra = null }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY not configured');
 
@@ -79,6 +81,7 @@ export async function callAnthropic({ system, messages, tools, max_tokens, supab
       system,
       messages,
       ...(tools ? { tools } : {}),
+      ...(tools && tool_choice ? { tool_choice } : {}),
       ...(stream ? { stream: true } : {}),
     }),
   });
@@ -91,11 +94,12 @@ export async function callAnthropic({ system, messages, tools, max_tokens, supab
     const { error: usageError } = await supabase.from('business_anthropic_usage').insert({
       business_id: businessId || null,
       call_type: callType || 'unknown',
-      input_tokens: data.usage.input_tokens ?? null,
+      input_tokens: data.usage.input_tokens == null ? null : inputTokens(data.usage),
       output_tokens: data.usage.output_tokens ?? null,
       model,
       user_id: userId || null,
       cost_usd: estimateCostUsd(model, data.usage),
+      ...(usageExtra || {}),
     });
     if (usageError) console.warn('[businesses] usage log failed:', usageError.message);
   }

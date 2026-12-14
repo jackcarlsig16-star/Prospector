@@ -1,17 +1,22 @@
-import { MODELS, estimateCostUsd } from '../../src/config/models.js';
+import { MODELS, estimateCostUsd, inputTokens } from '../../src/config/models.js';
 import { hasPii, cleanText } from '../sales/scrubText.js';
 import { laDateString } from '../sales/laDate.js';
 import { laStartOfDayMs } from '../sales/goalsShared.js';
 import { scoutDeps, getScoutSupabase } from './registry.js';
-import { buildContext } from './retrieve.js';
+import { prepare, parseAsk, buildPack } from './retrieve.js';
+import { planAndRun, planSystem, planMessage } from './plan.js';
+import { tryChips } from './tools.js';
+import { storeAsk, textHasPii } from './asks.js';
 import { cancelPlans } from './actions.js';
 import { resolveFollowUp, resolvedLine } from './followUp.js';
 
-// scout-v2 REV2 Stage 1 (D1 POST, D4, D5) - POST /api/scout/ask { q, scope, thread?, filters? } -> { answer_md, items,
-// usage, context_stats }. The server builds everything (retrieve.js) and calls Claude once with a SERVER system prompt:
-// MODELS.STANDARD, max_tokens MAX_TOKENS, thinking off, callType 'scout_ask' -> a usage row with the observed cost. The
-// model cites records as [rN] labels; the server resolves them to items (unknown labels dropped). The answer is
-// hasPii-checked: one that trips is withheld and counted. DAILY_CAP asks per user per LA day -> 429.
+// scout-v4 Stage 1 - POST /api/scout/ask { q, scope, thread?, rows?, focus? } -> { answer_md, summary, sections, items,
+// usage, read_line, context_stats }. Two model calls: the PLAN call (plan.js, MODELS.FAST) picks 1-3 of the modules'
+// tools and the server runs them; the ANSWER call (MODELS.STANDARD, max_tokens MAX_TOKENS, thinking off, callType
+// 'scout_ask' -> the usage row with the plan beside the cost) writes from their rows under a SERVER system prompt. The
+// model cites records as [rN] labels; the server resolves them to items (unknown labels dropped) and appends the
+// "Read:" line itself. The answer is checked for an address or a phone shape: one that trips is withheld. DAILY_CAP
+// asks per user per LA day -> 429. Every planned ask is stored (asks.js).
 export const DAILY_CAP = 40; // REVISABLE (spec D4)
 export const MAX_TOKENS = 1200;
 export const LIST_MAX = 15; // records named in the prose; the rest ride in the table (Jack, Stage 3)
@@ -22,33 +27,33 @@ export const SYSTEM = [
   'You are Scout, the assistant inside Prospector, a sales workspace. You answer questions about the user\'s own records.',
   // FIX scout-generative G2: generative, grounded - the facts are the context's, the thinking is Scout's.
   'Every FACT (a record, a number, a date, a name) comes only from the CONTEXT lines in the user message and is cited; your reasoning, grouping, ordering and recommendations are yours: say them plainly, as judgement, not as fact. Each context line is one record: a label like [r1] followed by its fields.',
+  // scout-v4 S2: the context is what the planned reads returned, one SECTION per read.
+  'The context is grouped under SECTION lines, one per read. A SECTION line is not a record and has no label; the filters it names are already applied to its rows, so every row under it passed them.',
   // G3: judgement is marked
   'A recommendation line starts with "I\'d" or "Suggestion:" so the reader can tell it from a read fact. Never state a number or a date that is not written in a context line.',
-  'When the user says "show me" or asks for a list, reply with a short list, one line per record, and cite each record with its label exactly as written, like [r3]. Cite a record whenever you rely on it.',
+  'When the user says "show me" or asks for a list, reply with a short list, one line per record, each named and cited with its label. Cite a record whenever you rely on it.',
   `List at most ${LIST_MAX} records in the prose; when more match, end with one line "+ n more (in the table): " followed by the remaining labels only, like "+ 3 more (in the table): [r16] [r17] [r18]".`,
   'Sort as asked (date, score, heat) and say which sort you used. Otherwise keep the context\'s order.',
   'Never invent a record, a number, a date or a contact detail. Email addresses and phone numbers are never in the context; never guess one.',
-  'If the context does not hold what was asked, say so plainly and say what was read. Never direct the user to a screen, page, view, chip or filter: answer from the context, and when it lacks the answer, say what was read.',
-  'When the context opens with "No specific read matched", answer the question as well as the context allows: reason over it, group it, recommend. End with one line: what was read, and up to three closer phrasings.',
+  // scout-v4 Q6: never a shrug, never a guess.
+  'When the context does not hold a part of what was asked (a line says something is not on file, or a read could not be made), say that in ONE line, then answer from the rows that are there. Never answer by proxy: one field never stands in for another (a stage is not "emailed", being absent from a list is not "quiet"). Never direct the user to a screen, page, view, chip or filter.',
+  // scout-v4 S3 / F1: the read line is the server's.
+  'Do not list or summarise what was read: the server prints that line under your answer.',
   // G1: the agenda's synthesis
-  'When a context line starts with "AGENDA", answer with a synthesis: a short ordered plan by day for the days that line names (like "Monday: ...", "Tuesday: ..."), or by theme when nothing is dated; then one line on the goals; then the three things you would push first and why, each citing its rows. If that line says there is no calendar read, say once that meetings are not included. Do not list every row: the rows are shown under the answer in their sections.',
+  'When a context line starts with "AGENDA", answer with a synthesis: a short ordered plan by day for the days that line names (like "Monday: ..."), or by theme when nothing is dated; then one line on the goals; then the three things you would push first and why, each citing its rows. If that line says there is no calendar read, say once that meetings are not included. Take a weekday only from a line that writes it. Do not list every row: the rows are shown under the answer in their sections.',
   'Plain prose or bullets. No headings. No em dashes or en dashes: use a comma or a colon instead.',
   // scout-v3 S3: the rows are shown as a table under the answer, so the prose never restates them.
   'Name each record once. Never write "---". Do not add a "Records" list: the cited records are shown as rows.',
-  // scout-v3.1 C6: the label IS the name on screen.
-  'A label like [r3] is shown to the user as that record\'s name. So never write a record\'s name next to its label: write the label alone, where the name would go.',
-  // app-shell-v2 W3: a to-do's label is shown as the to-do's whole text.
-  'A to-do\'s label is shown to the user as the to-do\'s full text. After a to-do\'s label write only what that text does not already say (its due date, its owner, its steps): never repeat, quote or rephrase the to-do\'s text.',
+  // scout-v4 F4: a label is a citation, never a word.
+  'Write a record\'s name in your own sentence and put its label right after the first mention, like "Hilton [r3] is at contacted". The reader never sees a label: never use one in place of a name, and cite each record once.',
+  // app-shell-v2 W3: a cited to-do or call is shown as a row with its whole text.
+  'A cited to-do or call is shown to the user as a row with its full text. In the prose refer to it in a few words and cite it; add only what its text does not already say (its due date, its owner, its steps).',
+  // scout-v4 F6
+  'A line that says "finished to-do, done" is finished work: never an open to-do and never a next step.',
+  // scout-v4 F9 (R12)
+  'A count of page views is called page views, never visits: it does not count individuals.',
   // fathom-notes-v1 F-10: call notes no member has accepted yet are marked in the context.
-  'A context line marked "unreviewed" comes from call notes nobody has accepted yet: write "(unreviewed)" next to anything you take from it.',
-].join('\n');
-// scout-v3 D2: a multi-part ask - one summary sentence, then one "@@ n" block per part, in order, holding only that
-// part's labels (the server renders them as the section's rows with its count and rule) or one line when it has none.
-export const PARTS_RULE = n => [
-  `This question has ${n} parts; the context is grouped as PART 1 … PART ${n}.`,
-  'First write ONE sentence that names the parts and how many records each has. Do not name any record in it.',
-  `Then, for each part in order, write a line with only "@@" and the part number (like "@@ 1"), and under it that part's record labels in the order asked, like "[r1] [r4] [r2]", at most the count the part asks for (else at most ${LIST_MAX}). Use labels from that part only.`,
-  'A part with no rows gets one plain line under its "@@" line saying what was read and that nothing matched. Never answer a part from another part\'s rows.',
+  'A context line marked "unreviewed" comes from call notes nobody has accepted yet: write "(unreviewed)" next to anything you take from it. An unreviewed note is still read in full.',
 ].join('\n');
 const TOKEN = /\[(r\d+)\]/g;
 export const askDeps = { callAnthropic: null, now: () => Date.now() };
@@ -60,21 +65,38 @@ export async function asksToday(supabase, userId, now = Date.now()) {
   return count || 0;
 }
 
-// The model's text -> { answer_md, items }: known labels become the record's title, unknown ones are dropped. The
-// "+ n more (in the table): [r16] …" line keeps its words; its labels join the items (the table) but not the prose.
+// The model's text -> { answer_md, items }. scout-v4 F4: a label is a citation - it picks which records are shown as
+// rows and leaves the prose, where the model wrote the name (or its own few words for a to-do or a call). The record's
+// title is printed in a label's place only where the label is standing in for it - the title is nowhere in the answer,
+// and either the label OPENS a line, list item or clause ("- [r4]: due Friday", "Monday: [r3] is due", "[r1], [r2]
+// and [r3]"), or the record has a NAME (a company, a person - not a to-do's or a call's whole text) and the words just
+// before the label do not already name it. A sentence-like title after any words is a citation and just goes: printing
+// it there is what garbled the prose ("the six undated to-dos <six titles>"). What a dropped label leaves behind
+// ("()", a doubled comma) goes with it. Unknown labels are dropped. The "+ n more (in the table):
+// [r16] …" line keeps its words; its labels join the items (the table) but not the prose.
 const MORE = /^(\s*\+\s*\d+\s+more\s*\(in the table\))\s*:?\s*(.*)$/im;
+const CITED = '\u0001', OPENS = new RegExp(`(?:^|[.:;!?])(?:\\s|[-*•>]|\\d+[.)]|\\*\\*|__|${CITED}|[,&]|\\band\\b|\\bor\\b)*$`, 'i');
+const NAME_WORD = /[a-z0-9]{3,}/g, PLAIN = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'has', 'have', 'are', 'was', 'their']);
+const hasName = it => !it.row?.text && !String(it.title).includes(' · ') && String(it.title).trim().split(/\s+/).length <= 6;
 export function resolveRefs(text, items) {
   const used = new Map();
   const more = MORE.exec(text);
   const body = more ? text.replace(MORE, '$1') : text;
-  const answer = body.replace(TOKEN, (m, label) => {
+  const plain = body.replace(TOKEN, '').toLowerCase();
+  const answer = body.replace(TOKEN, (m, label, at) => {
     const it = items.get(label);
     if (!it) return '';
     if (!used.has(label)) used.set(label, it);
-    // FIX scout-generative: a quiet row (the agenda's window line, a goal line) is a fact to cite, not a name to say -
-    // its label leaves the prose (seen live: "51 overdue ones carrying over Agenda window").
-    return it.quiet ? '' : it.title;
-  }).replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').replace(/ +([,.;:])/g, '$1');
+    // a quiet row (the agenda's window line, a goal line, a read's head line) is a fact to cite, not a name to say
+    if (it.quiet) return '';
+    const title = String(it.title || '');
+    if (!title || plain.includes(title.toLowerCase())) return '';
+    const before = body.slice(body.lastIndexOf('\n', at - 1) + 1, at);
+    if (OPENS.test(before.replace(TOKEN, CITED))) return title;
+    if (!hasName(it)) return '';
+    const near = (before.replace(TOKEN, ' ').toLowerCase().match(NAME_WORD) || []).slice(-8), own = new Set(title.toLowerCase().match(NAME_WORD) || []);
+    return near.some(w => own.has(w) && !PLAIN.has(w)) ? '' : title;
+  }).replace(/\([ \t]*\)/g, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').replace(/ +([,.;:)])/g, '$1').replace(/\( +/g, '(').replace(/,(?:[ \t]*,)+/g, ',').replace(/,([.;:])/g, '$1');
   const once = onceEach(answer, [...used.values()].map(it => it.title));
   return { answer_md: onceText(once, [...used.values()].filter(it => it.row?.text)).trim(), items: withMore(more, items, used) };
 }
@@ -124,39 +146,28 @@ export function withoutRowLines(text, rows) {
   return out || 'Listed below.';
 }
 
-// scout-v3 D2: the model's text + the context's parts -> { summary, sections: [{ title, count, rule, read, rows, line,
-// brief }] } and the flat answer_md / items the thread keeps. One part: the answer is the summary and its cited records
-// are the one section's rows. Several: each "@@ n" block's labels are that section's rows (labels of another part are
-// dropped; a block that cites none falls back to the part's own rows); count, rule and read come from the intents.
-const BLOCK = /^[ \t]*@@[ \t]*(\d+)[ \t]*$/m;
+// The model's text + the context's parts (one per planned tool) -> { summary, sections: [{ title, count, total, rule,
+// read, rows, line, brief }] } and the flat answer_md / items the thread keeps. A tool whose rows come grouped (the
+// agenda) shows every group as its own section, cited or not (G1). Any other tool is one section holding the records
+// the answer cited from it, in the order cited (a record two tools read sits in the first); a tool the answer cited
+// nothing from has no section. F7: a section's title is its tool's own.
 export function sectioned(text, ctx) {
-  const meta = p => ({ title: p.title || cleanText(p.q, 80), count: p.count, rule: p.rule, read: p.read, brief: p.brief, ...(p.fill ? { fill: p.fill } : {}) });
-  if (ctx.parts.length < 2) {
-    const r = resolveRefs(text, ctx.items), p = ctx.parts[0];
-    // G1: an intent whose rows come grouped (the agenda) shows every group as its own section, cited or not
+  const r = resolveRefs(text, ctx.items);
+  const labelOf = new Map([...ctx.items.entries()].map(([label, it]) => [it, label]));
+  const meta = p => ({ title: p.title, count: p.count, rule: p.rule, read: p.read, brief: p.brief, ...(p.fill ? { fill: p.fill } : {}) });
+  const taken = new Set(), sections = [];
+  for (const p of ctx.parts) {
     if (p.groups) {
-      const sections = p.groups.map(g => { const rows = g.labels.map(l => ctx.items.get(l)).filter(Boolean); return { ...meta(p), title: g.title, brief: null, count: Math.min(rows.length, LIST_MAX), total: rows.length, rows: rows.slice(0, LIST_MAX), line: null }; });
-      const shown = new Map(sections.flatMap(x => x.rows).map(it => [`${it.entity}:${it.id}`, it]));
-      return { answer_md: r.answer_md, summary: r.answer_md, items: [...shown.values()], sections };
+      for (const g of p.groups) { const rows = g.labels.map(l => ctx.items.get(l)).filter(Boolean); rows.forEach(it => taken.add(it)); sections.push({ ...meta(p), title: g.title, brief: null, count: Math.min(rows.length, LIST_MAX), total: rows.length, rows: rows.slice(0, LIST_MAX), line: null }); }
+      continue;
     }
-    return { ...r, summary: withoutRowLines(r.answer_md, r.items), sections: [{ ...meta(p), count: r.items.length, total: Math.max(p.count, r.items.length), rows: r.items, line: null }] };
+    const rows = r.items.filter(it => !it.quiet && !taken.has(it) && p.labels.includes(labelOf.get(it)));
+    rows.forEach(it => taken.add(it));
+    if (rows.length || p.brief) sections.push({ ...meta(p), count: rows.length, total: Math.max(p.count, rows.length), rows, line: null });
   }
-  const chunks = text.split(new RegExp(BLOCK.source, 'gm'));
-  const summary = resolveRefs(chunks[0], new Map()).answer_md;
-  const blocks = new Map(); for (let i = 1; i + 1 < chunks.length; i += 2) blocks.set(Number(chunks[i]), chunks[i + 1]);
-  const all = new Map();
-  const sections = ctx.parts.map((p, i) => {
-    const own = new Map(p.labels.map(l => [l, ctx.items.get(l)]));
-    const cap = p.ask.limit || LIST_MAX;
-    const cited = resolveRefs(blocks.get(i + 1) || '', own).items;
-    const rows = (cited.length ? cited : p.labels.map(l => own.get(l))).slice(0, cap);
-    for (const r of rows) all.set(`${r.entity}:${r.id}`, r);
-    const said = cleanText((blocks.get(i + 1) || '').replace(TOKEN, '').replace(/\s+/g, ' '), 300);
-    // the count is the rows shown; total keeps how many matched in all ("5 of 49")
-    return { ...meta(p), count: rows.length, total: Math.max(p.count, rows.length), rows, line: rows.length ? null : said || `Nothing matched. Read: ${p.read || 'nothing'}.` };
-  });
-  const answer_md = [summary, ...sections.map(x => `${x.title} (${x.count})\n${x.rows.length ? x.rows.map(r => `- ${r.title}`).join('\n') : x.line}`)].filter(Boolean).join('\n\n');
-  return { answer_md, items: [...all.values()], summary, sections };
+  const shown = [...new Map(sections.flatMap(x => x.rows).map(it => [`${it.entity}:${it.id}`, it])).values()];
+  const list = sections.length === 1 && !ctx.parts.some(p => p.groups);
+  return { answer_md: r.answer_md, summary: list ? withoutRowLines(r.answer_md, sections[0].rows) : r.answer_md, items: shown, sections };
 }
 
 // FIX scout-generative G3 - the never-invent guard, in code: every number in the shown answer must be written in a
@@ -210,13 +221,19 @@ export function followUpOf(q, rows, focus = []) {
 // model's) and, when nobody owns it, the offer of the assign verb's card on that row. `restated` matches a model
 // answer that opens by saying the same thing again (seen live), so the owner is said once.
 // -> null | { line, item, restated, offer }
-export function ownerLead(ctx) {
-  const p = ctx.parts.length === 1 ? ctx.parts[0] : null, o = p?.owner || null;
+const OWNER_ASK = /\bwho owns\b|\bwhose (?:is|are)\b|\bowners? of\b|(?<!\bno )\bowner\s*\??\s*$/;
+export function ownerLead(q, ctx) {
+  if (!OWNER_ASK.test(String(q || '').toLowerCase().replace(/['’]/g, ''))) return null;
+  const briefs = ctx.parts.filter(p => p.brief && p.owner), p = briefs.length === 1 ? briefs[0] : null, o = p?.owner || null;
   const item = o ? [...ctx.items.values()].find(i => i.entity === p.brief.entity && String(i.id) === String(p.brief.id)) : null;
   if (!item) return null;
   const line = o.name ? `${o.title} is owned by ${o.name}${o.assigned ? ` · assigned ${o.assigned}` : ''}.` : `${o.title} has no owner — assign it?`;
   return hasPii(line) ? null : { line, item, restated: new RegExp(`^\\s*(?:\\*\\*)?${o.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\*\\*)? (?:is (?:currently )?(?:owned by|unassigned)|has no (?:assigned )?owner)[^.\\n]*\\.\\s*`, 'i'), offer: o.name ? null : { verb: 'assign', key: `${item.entity}:${item.id}`, label: 'Assign' } };
 }
+
+// S3 / F1: what was read, said by the server under the answer - the tools' titles and row counts, never a date or an id.
+export const readLine = parts => (parts.length ? `Read: ${parts.map(p => `${p.title || p.name} (${p.labels.length ? `${p.labels.length} row${p.labels.length === 1 ? '' : 's'}` : p.needs_more ? p.needs_more.reason : 'no rows'})`).join(' · ')}` : 'Read: nothing');
+const sumUsage = list => list.reduce((t, u) => ({ input_tokens: t.input_tokens + u.input_tokens, cached_tokens: t.cached_tokens + u.cached_tokens, output_tokens: t.output_tokens + u.output_tokens, cost_usd: t.cost_usd + (u.cost_usd || 0) }), { input_tokens: 0, cached_tokens: 0, output_tokens: 0, cost_usd: 0 });
 
 export async function ask(supabase, registry, { auth, body, now = askDeps.now() }) {
   const v = validateAsk(body);
@@ -227,24 +244,41 @@ export async function ask(supabase, registry, { auth, body, now = askDeps.now() 
   if (n >= DAILY_CAP) return { status: 429, body: { error: `Scout has answered ${DAILY_CAP} questions for you today. It opens again tomorrow.`, cap: DAILY_CAP, used: n } };
   cancelPlans(auth.user.id); // S1: a new ask cancels an open confirm card
   const follow = followUpOf(v.q, v.rows, v.focus);
+  const plainBody = (text, extra = {}) => ({ answer_md: text, summary: text, sections: [], items: [], usage: null, withheld: false, scope, cap: { used: n, max: DAILY_CAP }, ...extra });
   // nothing to point at (or more than one candidate): said plainly, no model call, no ask counted
-  if (follow?.cant) return { status: 200, body: { answer_md: follow.cant, summary: follow.cant, sections: [], items: [], usage: null, withheld: false, cant: { reason: follow.cant, ...(follow.candidates ? { candidates: follow.candidates } : {}) }, scope, cap: { used: n, max: DAILY_CAP } } };
-  let ctx;
-  try { ctx = await buildContext(supabase, registry, { auth, scope, q: v.q, now, follow }); }
+  if (follow?.cant) return { status: 200, body: plainBody(follow.cant, { cant: { reason: follow.cant, ...(follow.candidates ? { candidates: follow.candidates } : {}) } }) };
+  let pre;
+  try { pre = await prepare(supabase, registry, { auth, scope, now }); }
   catch (e) { if (e.status) return { status: e.status, body: { error: e.message } }; throw e; }
-  // FIX scout-company-lookup S4: a name nothing carries - said plainly, no model call, no ask counted
-  if (ctx.cant) return { status: 200, body: { answer_md: ctx.cant.reason, summary: ctx.cant.reason, sections: [], items: [], usage: null, withheld: false, cant: ctx.cant, scope, cap: { used: n, max: DAILY_CAP } } };
-  const lead = ownerLead(ctx);
-  const system = `${SYSTEM}\n\nToday is ${laDateString(new Date(now))} (Pacific).${ctx.glossary.length ? `\n\nHouse vocabulary:\n${ctx.glossary.map(l => `- ${l}`).join('\n')}` : ''}`;
-  const multi = ctx.parts.length > 1;
-  const user = `${v.q}${multi ? `\n\n${PARTS_RULE(ctx.parts.length)}${ctx.parts_cut ? ` The question had ${ctx.parts.length + ctx.parts_cut} parts; say that only the first ${ctx.parts.length} are answered.` : ''}` : ''}${follow ? `\n\nThis is a follow-up on the last answer: ${follow.line}. Answer about ${follow.rows.length === 1 ? 'that record' : 'those records'} only.` : ''}${lead ? `\n\nThe answer already opens with the owner ("${lead.line}"); do not restate who owns it.` : ''}\n\nFilters I read from the question: ${JSON.stringify({ mine: ctx.ask.mine, entity: ctx.ask.entity, since: ctx.ask.since, until: ctx.ask.until, band: ctx.ask.band, band_kind: ctx.ask.bandKind, source: ctx.ask.source, sort: ctx.ask.sort, company: ctx.ask.company })}\n\nCONTEXT (${ctx.lines.length} lines${ctx.stats.truncated ? `, ${ctx.stats.truncated} more cut by the size cap` : ''}):\n${ctx.pack || '(nothing matched)'}`;
-  const messages = [...v.thread.filter((t, i, a) => !(i === 0 && t.role === 'assistant')), { role: 'user', content: user }];
+  if (!pre.tools.size) return { status: 200, body: plainBody('Scout has nothing it can read in this workspace yet.') };
   if (!askDeps.callAnthropic) askDeps.callAnthropic = (await import('../businesses/shared.js')).callAnthropic;
-  const data = await askDeps.callAnthropic({ system, messages, max_tokens: MAX_TOKENS, thinking: false, model: MODELS.STANDARD, supabase, businessId: scope === 'all' ? null : scope, userId: auth.user.id, callType: CALL_TYPE, timeoutMs: 60000 });
-  let text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').replace(/[—–]/g, '-');
-  // Checked after the [rN] labels become titles (the shown text).
+  const hints = parseAsk(v.q, pre.vocab, { today: pre.today, names: pre.names });
+  const shared = new Map(), businessId = scope === 'all' ? null : scope, userId = auth.user.id;
+  const base = { auth, today: pre.today, now, names: pre.names, vocab: pre.vocab, sharedFor: id => shared.get(id) || shared.set(id, {}).get(id) };
+  const planned = await planAndRun(supabase, { callAnthropic: askDeps.callAnthropic, tools: pre.tools, system: planSystem(pre.glossary), message: planMessage({ q: v.q, thread: v.thread, hints, today: pre.today, asker: String(auth.user.name || '').trim().split(/\s+/)[0] || null, follow }), base, many: pre.many, businessId, userId });
+  const ctx = buildPack(planned.results, registry, { many: pre.many });
+  const stats = { ...ctx.stats, plan: planned.plan, rounds: planned.rounds, tool_ms: planned.results.map(r => r.ms), workspaces: [...new Set(pre.per.map(p => p.b.name))] };
+  const hintsOut = { mine: hints.mine, member: hints.member?.name || null, since: hints.since, until: hints.until, since_kind: hints.since_kind, sort: null, company: hints.company };
+  const planUsage = sumUsage(planned.usage);
+  const keep = (answer, usage, modelAnswer = null) => storeAsk(supabase, { businessId, userId, question: v.q, plan: planned.plan, toolsRun: planned.tools_run, rowsIn: ctx.lines.filter(l => l.startsWith('[')).length, tokensIn: usage.input_tokens, tokensOut: usage.output_tokens, tokensCached: usage.cached_tokens, costUsd: usage.cost_usd, answer, modelPlan: MODELS.FAST, modelAnswer, now });
+  // FIX scout-company-lookup S4: the one name asked for is on no record -> said plainly, with the visits or a near
+  // name; no answer call and no ask counted (the plan call is the only cost).
+  const miss = ctx.parts.length === 1 ? ctx.parts[0].missing : null;
+  if (miss) {
+    const lead = OWNER_ASK.test(v.q.toLowerCase()) ? 'who owns' : 'tell me about';
+    const cant = { ...miss, ...(miss.candidates ? { candidates: miss.candidates.map(c => ({ ...c, ask: `${lead} "${c.title}"` })) } : {}) };
+    const ask_id = await keep(miss.reason, planUsage);
+    return { status: 200, body: plainBody(miss.reason, { cant, usage: { ...planUsage, plan: planUsage, plan_calls: planned.usage.length }, context_stats: stats, ask: hintsOut, ask_id }) };
+  }
+  const lead = ownerLead(v.q, ctx);
+  const system = `${SYSTEM}\n\nToday is ${laDateString(new Date(now))} (Pacific).${pre.glossary.length ? `\n\nHouse vocabulary:\n${pre.glossary.map(l => `- ${l}`).join('\n')}` : ''}`;
+  const user = `${v.q}${follow ? `\n\nThis is a follow-up on the last answer: ${follow.line}. Answer about ${follow.rows.length === 1 ? 'that record' : 'those records'} only.` : ''}${lead ? `\n\nThe answer already opens with the owner ("${lead.line}"); do not restate who owns it.` : ''}\n\nCONTEXT (${ctx.lines.length} lines${ctx.stats.truncated ? `, ${ctx.stats.truncated} more cut by the size cap` : ''}):\n${ctx.pack || '(nothing was read)'}`;
+  const messages = [...v.thread.filter((t, i) => !(i === 0 && t.role === 'assistant')), { role: 'user', content: user }];
+  const data = await askDeps.callAnthropic({ system, messages, max_tokens: MAX_TOKENS, thinking: false, model: MODELS.STANDARD, supabase, businessId, userId, callType: CALL_TYPE, timeoutMs: 60000, usageExtra: { plan_json: planned.plan, tools_run: planned.tools_run } });
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').replace(/[—–]/g, '-');
+  // Checked after the [rN] labels leave the prose (the shown text).
   let { answer_md, items, summary, sections } = sectioned(text, ctx);
-  const withheld = hasPii(answer_md) || hasPii(JSON.stringify(sections.map(x => [x.line, x.rows.map(r => [r.title, r.subtitle])])));
+  const withheld = textHasPii(answer_md) || hasPii(JSON.stringify(sections.map(x => [x.line, x.rows.map(r => [r.title, r.subtitle])])));
   if (withheld) { answer_md = 'Answer withheld: it contained an address or phone number.'; summary = answer_md; items = []; sections = []; }
   // C1: the summary says what the follow-up was read as ("the second one → Meagan Earl, Cloudflare").
   else if (follow) { summary = `${follow.line}. ${summary}`; answer_md = `${follow.line}. ${answer_md}`; }
@@ -252,17 +286,26 @@ export async function ask(supabase, registry, { auth, body, now = askDeps.now() 
   // card has a row to act on.
   if (lead && !withheld) {
     summary = `${lead.line} ${summary.replace(lead.restated, '')}`.trim(); answer_md = `${lead.line} ${answer_md.replace(lead.restated, '')}`.trim();
-    if (!items.some(i => i.entity === lead.item.entity && String(i.id) === String(lead.item.id))) { items = [lead.item, ...items]; sections[0].rows = [lead.item, ...sections[0].rows]; sections[0].count = sections[0].rows.length; sections[0].total = Math.max(sections[0].total, sections[0].count); }
+    if (!items.some(i => i.entity === lead.item.entity && String(i.id) === String(lead.item.id))) {
+      items = [lead.item, ...items];
+      const sec = sections.find(x => x.brief && x.brief.entity === lead.item.entity && String(x.brief.id) === String(lead.item.id)) || sections[0];
+      if (sec) { sec.rows = [lead.item, ...sec.rows]; sec.count = sec.rows.length; sec.total = Math.max(sec.total, sec.count); }
+    }
   }
-  // G3: a number the context never held is named under the answer (the answer stays - the reader sees which to doubt)
-  const unverified = withheld ? [] : unsourcedNumbers(answer_md, [...ctx.lines, ...[...ctx.items.values()].map(i => i.title), v.q, laDateString(new Date(now)), lead?.line, follow?.line]);
+  // G3: a number the context never held is named under the answer (the answer stays - the reader sees which to doubt).
+  // F3: the glossary is in the prompt, so its numbers are sourced.
+  const unverified = withheld ? [] : unsourcedNumbers(answer_md, [...ctx.lines.map(l => l.replace(/^\[r\d+\] /, '')), ...pre.glossary, ...[...ctx.items.values()].map(i => i.title), v.q, laDateString(new Date(now)), lead?.line, follow?.line]);
   if (unverified.length) { const note = `Check: ${unverified.join(', ')} ${unverified.length === 1 ? 'is' : 'are'} not in what Scout read.`; summary = `${summary}\n\n${note}`; answer_md = `${answer_md}\n\n${note}`; }
-  // G4: a weak match (the fallback, or an answer under 25 words) offers the three nearest phrasings
-  const weak = !withheld && (ctx.stats.intent === 'none' || answer_md.split(/\s+/).filter(Boolean).length < 25);
-  const usage = { input_tokens: data.usage?.input_tokens ?? null, output_tokens: data.usage?.output_tokens ?? null, cost_usd: data.usage ? estimateCostUsd(MODELS.STANDARD, data.usage) : null };
-  // A6: the usage row has no json column, so the matched intent is logged beside it (the next real-ask report counts misses).
-  console.log(`[scout/ask] intent=${ctx.stats.intent} reads=${ctx.stats.reads.length} lines=${ctx.lines.length} tokens=${usage.input_tokens}/${usage.output_tokens} user=${String(auth.user.id).slice(0, 8)}`);
-  return { status: 200, body: { answer_md, summary, sections, items, usage, withheld, ...(lead?.offer && !withheld ? { offer: lead.offer } : {}), ...(unverified.length ? { unverified } : {}), ...(weak && ctx.stats.try?.length ? { try: ctx.stats.try } : {}), ...(follow && !withheld ? { resolved: { phrase: follow.phrase, line: follow.line, rows: follow.rows.map(r => ({ entity: r.entity, id: r.id, title: r.title })) } } : {}), ask: { mine: ctx.ask.mine, entity: ctx.ask.entity, since: ctx.ask.since, until: ctx.ask.until, since_kind: ctx.ask.since_kind, band: ctx.ask.band, band_kind: ctx.ask.bandKind, source: ctx.ask.source, sort: ctx.ask.sort, company: ctx.ask.company }, context_stats: ctx.stats, scope, cap: { used: n + 1, max: DAILY_CAP } } };
+  // S3: a weak answer (under 25 words, or a planned read that returned nothing) offers the nearest reads not planned
+  const weak = !withheld && (answer_md.split(/\s+/).filter(Boolean).length < 25 || ctx.parts.some(p => !p.labels.length));
+  const chips = weak ? tryChips(v.q, pre.tools, planned.tools_run) : [];
+  const read_line = readLine(ctx.parts);
+  if (!withheld) { summary = `${summary}\n\n${read_line}`; answer_md = `${answer_md}\n\n${read_line}`; }
+  const answerUsage = { input_tokens: data.usage ? inputTokens(data.usage) : 0, cached_tokens: data.usage?.cache_read_input_tokens || 0, output_tokens: data.usage?.output_tokens || 0, cost_usd: data.usage ? estimateCostUsd(MODELS.STANDARD, data.usage) : 0 };
+  const total = sumUsage([planUsage, answerUsage]);
+  const ask_id = await keep(answer_md, total, MODELS.STANDARD);
+  console.log(`[scout/ask] tools=${stats.tools} rounds=${planned.rounds} lines=${ctx.lines.length} tokens=${total.input_tokens}/${total.output_tokens} cached=${total.cached_tokens} user=${String(userId).slice(0, 8)}`);
+  return { status: 200, body: { answer_md, summary, sections, items, read_line, usage: { ...total, plan: planUsage, plan_calls: planned.usage.length, answer: answerUsage }, withheld, ...(lead?.offer && !withheld ? { offer: lead.offer } : {}), ...(unverified.length ? { unverified } : {}), ...(chips.length ? { try: chips } : {}), ...(follow && !withheld ? { resolved: { phrase: follow.phrase, line: follow.line, rows: follow.rows.map(r => ({ entity: r.entity, id: r.id, title: r.title })) } } : {}), ask: hintsOut, ask_id, context_stats: stats, scope, cap: { used: n + 1, max: DAILY_CAP } } };
 }
 
 export async function askRoute(req, res) {

@@ -6,7 +6,7 @@ import { fakeSupabase } from './testing/fakeSupabase.mjs';
 
 const { proposeRecord, liveRecords, setCallRecord, linkStoredNote, applyAbout, parseAbout, listCalls, recordCallIds, recordCalls, aboutFor } = await import('./callLinks.js');
 const { storeRecording } = await import('../fathom/extract.js');
-const { salesIntents, callsAsk, callAsk } = await import('./scoutIntents.js');
+const { salesTools } = await import('./scoutTools.js');
 const { undoFlow } = await import('./flowEvents.js');
 
 const B = '11111111-1111-4111-8111-111111111111', OTHER = '99999999-9999-4999-8999-999999999999';
@@ -186,34 +186,33 @@ test('recordCallIds / recordCalls: the linked notes first, then what the older r
   assert.deepEqual((await recordCalls(sb, B, 'partner', AON)).map(c => c.title), ['Aon weekly']);
 });
 
-test('Scout: the call-log asks match the Calls intent only, and it lists names, dates, status and company', async () => {
-  const ask = q => ({ q, company: [], terms: [], flags: {}, entity: null, since: null, until: null, mine: /\bmy\b/.test(q) });
-  for (const q of ['calls this week', 'unreviewed calls', 'what calls did we have with Aon', 'last call with Hilton', 'show me our calls']) assert.equal(callsAsk(ask(q)), true, q);
-  for (const q of ['review the Hilton call', 'what did we discuss with MetLife', 'ideas from calls this month', 'who visited this week', 'emails this week']) assert.equal(callsAsk(ask(q)), false, q);
-  assert.equal(callAsk(ask('what did we discuss with MetLife')), 'agreed');
-  const calls = salesIntents.find(i => i.id === 'calls');
+const scoutCtx = { businessId: B, business: null, auth: { user: { id: JACK } }, today: '2026-11-24', now: NOW.getTime(), shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
+
+test('Scout: the calls_log tool lists names, dates, status and company - by date, by company, unreviewed only', async () => {
+  const calls = salesTools.find(t => t.name === 'calls_log');
   const sb = logSb();
-  const ctx = a => ({ businessId: B, auth: { user: { id: JACK } }, ask: a, today: '2026-11-24' });
-  const week = await calls.run(sb, ctx({ ...ask('calls this week'), since: '2026-11-23' }));
+  const run = args => calls.run(sb, { ...scoutCtx, shared: {} }, args);
+  const week = await run({ since: '2026-11-23' });
   assert.equal(week.total, 1);
-  assert.match(week.read, /^goals\/calls since 2026-11-23 · 1 call · 1 unreviewed · 0 without a company$/);
-  assert.match(week.items[0].text, /^Aon weekly · 2026-11-23 · about Aon \(partner\) · unreviewed · recorded by Jack · 2 invited \(1 external\) · 32 min · Fathom$/);
-  const withAon = await calls.run(sb, ctx(ask('what calls did we have with Aon')));
-  assert.deepEqual(withAon.items.map(i => i.id), [N1]);
-  const last = await calls.run(sb, ctx(ask('last call with Hilton')));
-  assert.deepEqual(last.items.map(i => i.id), [N3]);
-  assert.match(last.items[0].text, /unreviewed, not read yet/);
-  const unreviewed = await calls.run(sb, ctx(ask('unreviewed calls')));
-  assert.deepEqual(unreviewed.items.map(i => i.id), [N1, N3]);
+  assert.equal(week.read, 'calls log (the whole team) · 1 call · 1 shown');
+  assert.match(week.items[0].text, /^calls log \(the whole team\) · 1 match · 1 unreviewed in the read · 0 without a company · /);
+  assert.match(week.items[1].text, /^Aon weekly · 2026-11-23 · about Aon \(partner\) · unreviewed · recorded by Jack · 2 invited \(1 external\) · 32 min · Fathom$/);
+  const withAon = await run({ company: 'Aon' });
+  assert.deepEqual(withAon.items.slice(1).map(i => i.id), [N1]);
+  const last = await run({ company: 'Hilton' });
+  assert.deepEqual(last.items.slice(1).map(i => i.id), [N3]);
+  assert.match(last.items[1].text, /unreviewed, not read yet/);
+  const unreviewed = await run({ unreviewed_only: true });
+  assert.deepEqual(unreviewed.items.slice(1).map(i => i.id), [N1, N3]);
   assert.ok(!JSON.stringify([week, withAon, last, unreviewed]).includes('@'));
 });
 
-test('Scout: "what did we discuss with <company>" reads the linked notes before the text match', async () => {
-  const review = salesIntents.find(i => i.id === 'call_review');
+test('Scout: the call_notes tool reads the notes linked to the company named before the text match', async () => {
+  const review = salesTools.find(t => t.name === 'call_notes');
   const sb = fakeSupabase(seed({ sales_call_notes: [
     { id: N1, business_id: B, title: 'Weekly sync', call_date: '2026-11-10', text: 'Renewal timing.', accepted_at: null, extract: null, record_type: 'partner', record_id: AON },
     { id: N2, business_id: B, title: 'Aon mentioned', call_date: '2026-11-20', text: 'Aon came up in passing.', accepted_at: '2026-11-20T00:00:00Z', extract: null, record_type: null, record_id: null },
   ] }));
-  const r = await review.run(sb, { businessId: B, ask: { q: 'what did we discuss with Aon', company: ['Aon'], terms: [], flags: {}, since: null, until: null } });
+  const r = await review.run(sb, { ...scoutCtx, shared: {} }, { term: 'Aon' });
   assert.deepEqual([...new Set(r.items.map(i => i.id))], [N1, N2]);
 });

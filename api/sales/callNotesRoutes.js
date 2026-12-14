@@ -12,7 +12,7 @@ import { acceptIntake, parseIntake } from './intakeAccept.js';
 import { scrubExtract, signExtract, extractIfSigned, recentAccepts } from './intakeDeal.js';
 import { callContextItems, proposeFromCall } from './companyContext.js';
 import { linkFor, linkRecords } from './todoLink.js';
-import { findPerson } from './scoutIntents.js';
+import { findPerson } from './scoutTools.js';
 import { normName } from './normName.js';
 import { aboutFor, parseAbout, applyAbout, recordRow } from './callLinks.js';
 import { INSIGHT_RULES, INSIGHT_JSON, toInsights, enrichInsights, linkPeople, parseInsights } from './intakeInsights.js';

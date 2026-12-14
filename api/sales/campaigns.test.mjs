@@ -13,9 +13,8 @@ import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, re
 import { syncCampaigns, listCampaigns, getCampaign, updateCampaign, undoCampaignEvent, archiveCampaign, loadRecommendations, planRecommendation, saveThresholds, loadThresholds, planCampaigns, companyCampaigns, campaignsThisWeek, campaignSnapshot, forgetCampaigns, campaignReads, UNNAMED } from './campaignRoutes.js';
 import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 import { buildWeeklyEmail } from './teamEmails/weeklyEmail.js';
-import { parseAsk, mergeVocab } from '../scout/retrieve.js';
-import { VOCABULARY, OPENERS } from './scoutEntities.js';
-import { salesReads, salesIntents, campaignNamed } from './scoutIntents.js';
+import { OPENERS } from './scoutEntities.js';
+import { salesReads, salesTools } from './scoutTools.js';
 import { verticalOf, industryVertical, naicsVertical, nameVertical, headcountBand, VERTICALS, PLAN_VERTICALS, VERTICAL_WORD } from '../../src/constants/verticals.js';
 import { BUCKETS, bucketForName, ENGINES } from '../../src/constants/buckets.js';
 import { engineOf } from './engineMath.js';
@@ -406,28 +405,30 @@ test('K7 the weekly funnel email: one row group "Campaigns live · n" with this 
   noAddress([mail.html, mail.text], 'the weekly email');
 });
 
-test('K4e Scout: a campaign question reads the campaign list and nothing else - running = the live ones, a name = that campaign, "most replies" = ranked by the count; a partial campaign carries its words, never a rate', async () => {
+test('K4e Scout: the campaigns tool reads the campaign list - status live = the running ones, a name = that campaign, sort replies = ranked by the count; a partial campaign carries its words, never a rate; campaign_results ranks every campaign', async () => {
   stub();
   const sb = db();
   await syncCampaigns(sb, { businessId: B, now: NOV20 });
   salesReads.listCampaigns = (...a) => listCampaigns(...a);
-  const vocab = mergeVocab([VOCABULARY]), parse = q => parseAsk(q, vocab, { today: '2026-11-20' });
-  const ids = q => salesIntents.filter(i => i.match(parse(q))).map(i => i.id);
-  assert.deepEqual([ids('what campaigns are running'), ids('how did the Hotels campaign do'), ids('which campaign got the most replies'), ids('how are our emails doing this month'), ids('who replied this week')].map(x => x.join('+')), ['campaigns', 'campaigns', 'campaigns', 'emails', 'people']);
-  const intent = salesIntents.find(i => i.id === 'campaigns');
-  const run = q => intent.run(sb, { businessId: B, ask: parse(q), now: NOV20 });
-  const running = await run('what campaigns are running');
-  assert.deepEqual([running.items.map(i => i.title), running.read, /3 filed · 1 live · 1 paused · 1 done · 1 with partial history · live = a send in the last 14 days/.test(running.items[0].text)], [['Campaigns', 'V2 Fintech', 'How a campaign is read'], 'goals/campaigns · 3 campaigns · 1 shown (live)', true]);
-  const named = await run('how did the Hotels campaign do');
-  assert.deepEqual([campaignNamed(parse('how did the Hotels campaign do')), named.items.map(i => i.title).slice(1, -1)], [['hotels'], ['Hotels 5-Step']]);
+  const tool = salesTools.find(t => t.name === 'campaigns');
+  const ctx = { businessId: B, business: null, auth: { user: { id: 'u1' } }, today: '2026-11-20', now: NOV20, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
+  const run = args => tool.run(sb, ctx, args);
+  const running = await run({ status: 'live' });
+  assert.deepEqual([running.items.map(i => i.title), running.read, /3 filed · 1 live · 1 paused · 1 done · 1 draft not sent · 1 with partial history · live = a send in the last 14 days/.test(running.items[0].text)], [['Campaigns', 'V2 Fintech', 'How a campaign is read'], 'campaigns · 3 campaigns · 1 match · 1 shown', true]);
+  const named = await run({ name: 'Hotels' });
+  assert.deepEqual(named.items.map(i => i.title).slice(1, -1), ['Hotels 5-Step']);
   assert.match(named.items[1].text, /^campaign · Hotels 5-Step · paused · Hospitality · employer · owner Jack · first send 2026-11-02 · last send 2026-11-05 · 3 companies · 3 people · delivered 4 · human opens 1 of 4 delivered · replies 1 of 3 people · visited after 2 of 3 companies · meetings 0 of 3 companies · audience 1,200 employees · 1 unknown · verdict: 1 reply of 3 contacts - Too small · 2 steps, 3 days between$/);
-  const most = await run('which campaign got the most replies');
-  assert.deepEqual([most.items.map(i => i.title).slice(1, -1), most.read, / ranked by replies, a count$/.test(most.items[0].text)], [['Hotels 5-Step', 'Retail (A)', 'V2 Fintech'], 'goals/campaigns · 3 campaigns · 3 shown · by replies', true]);
+  const most = await run({ sort: 'replies' });
+  assert.deepEqual([most.items.map(i => i.title).slice(1, -1), most.read, / ranked by replies, a count$/.test(most.items[0].text)], [['Hotels 5-Step', 'Retail (A)', 'V2 Fintech'], 'campaigns · 3 campaigns · 3 match · 3 shown', true]);
   const old = most.items.find(i => i.title === 'Retail (A)').text;
   assert.ok(old.includes('replies 0 · visited after 0 · meetings 0 · rate not comparable · partial history (1 answered of ? delivered)') && !/replies 0 of/.test(old) && old.split('rate not comparable').length === 2, 'D1: a partial campaign says so once');
-  assert.match((await run('how did the Zebra campaign do')).items[0].text, /no campaign is named like "zebra"/);
+  assert.match((await run({ name: 'Zebra' })).items[0].text, /no campaign is named like "Zebra"/);
   assert.ok(most.items.every(i => i.entity === 'campaign') && typeof OPENERS.campaign === 'function');
-  noAddress([running, named, most], 'a Scout campaign row');
+  const results = await salesTools.find(t => t.name === 'campaign_results').run(sb, ctx, { by: 'replies' });
+  assert.deepEqual([results.read, results.total, results.items.map(i => i.title), results.items.slice(1).map(i => i.text.split(' · ')[0])], ['campaign results by replies · 3 campaigns · 3 shown', 3, ['Campaign results', 'Hotels 5-Step', 'Retail (A)', 'V2 Fintech'], ['result #1 by replies', 'result #2 by replies', 'result #3 by replies']]);
+  assert.equal(results.items[0].text, 'campaign results as of 2026-11-20 · 3 campaigns that have sent · ranked by replies, a count · no angle is on file for any of the 3 campaigns, so a result can be read by campaign and not by angle · 1 with partial history print no rate');
+  assert.ok(results.items[1].text.includes('replies 1 of 3 people') && results.items[2].text.includes('rate not comparable'));
+  noAddress([running, named, most, results], 'a Scout campaign row');
 });
 
 // ── Stage 2b.1: bucket codes, the engine, the verdict, drafts, R6, a meeting's source ─────────────────────────────────

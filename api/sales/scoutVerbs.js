@@ -1,6 +1,6 @@
 import { cleanText, hasPii } from './scrubText.js';
 import { addDays } from './goalsShared.js';
-import { findCompany, findPerson, salesReads } from './scoutIntents.js';
+import { findCompany, findPerson, salesReads } from './scoutTools.js';
 import { normName } from './normName.js';
 import { loadPerson } from './personWrite.js';
 import { linkFor } from './todoLink.js';

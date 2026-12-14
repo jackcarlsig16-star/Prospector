@@ -1,6 +1,6 @@
 import { pageViewsSinceStart } from '../../src/utils/visitorMetrics.js';
 import { companyJoin, liveVisitRows, visitKeys, FUNNEL_SINCE, VISITS_SINCE } from './funnelMath.js';
-import { touchIndex, meetingIndex, OUTREACH_KINDS } from './touches.js';
+import { touchRollup, meetingIndex, OUTREACH_KINDS } from './touches.js';
 import { HEAT } from './heatScore.js';
 import { laDateString } from './laDate.js';
 import { laMonday } from './goalsShared.js';
@@ -64,11 +64,10 @@ const idOf = key => key.slice(key.indexOf(':') + 1);
 export const sequenceRows = (rows, sequence) => ({ ...rows, delivered: (rows.delivered || []).filter(d => d.sequence_id === sequence), messages: (rows.messages || []).filter(m => m.sequence_id === sequence), replies: (rows.replies || []).filter(m => m.sequence_id === sequence) });
 export function accountFunnel(allRows, { sequence = null } = {}) {
   const rows = sequence ? sequenceRows(allRows, sequence) : allRows, V = allRows.verticals || CODE_VERTICALS;
-  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], visits = [], runs = [], people = [], replies = [], checks = [] } = rows;
-  const oppById = new Map(opportunities.map(o => [o.id, o])), targetById = new Map(targets.map(t => [t.id, t])), partnerById = new Map(partners.map(g => [g.id, g]));
+  const { delivered = [], messages = [], visits = [], runs = [], people = [], replies = [], checks = [] } = rows;
   const { companyOf, keyOf } = companyJoin(rows);
-  const canon = key => { const t = typeOf(key) === 'target' && targetById.get(idOf(key)); return t?.employer_id && oppById.has(t.employer_id) ? `employer:${t.employer_id}` : key; };
-  const recordOf = key => ({ employer: oppById, target: targetById, partner: partnerById }[typeOf(key)]?.get(idOf(key)) || null);
+  // The fold (a promoted target is its employer; one normalised name is one company) is touches.js's, never a second one.
+  const roll = touchRollup(rows), { canon, recordOf, groupOf } = roll.fold;
 
   // Each message through the K3 join: where it lands, whether an id tied it there, who received it.
   const sentKey = new Map(), nameOfKey = new Map(), byId = new Set(), contactsOf = new Map();
@@ -87,7 +86,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
   const touched = new Map();
   const slot = key => { if (!touched.has(key)) touched.set(key, { keys: new Set([key]), ours: [], meetings: [] }); return touched.get(key); };
   const apollo = t => t.kind === 'email' && t.what === 'Apollo';
-  for (const [raw, entry] of touchIndex(rows)) {
+  for (const [raw, entry] of [...roll.groups.values()].flatMap(g => [...g.members.values()].flatMap(m => m.parts))) {
     const ours = entry.ours.filter(t => (sequence ? apollo(t) : OUTREACH_KINDS.includes(t.kind)));
     if (sequence && !ours.length) continue;
     const s = slot(canon(raw)); s.keys.add(raw); s.ours.push(...ours); if (entry.ours.some(t => !apollo(t))) byId.add(canon(raw));
@@ -99,7 +98,7 @@ export function accountFunnel(allRows, { sequence = null } = {}) {
   for (const [key, s] of touched) {
     const rec = recordOf(key);
     const name = rec?.organization || rec?.name || nameOfKey.get(key) || idOf(key);
-    const g = normName(name) || key;
+    const g = groupOf(key, nameOfKey.get(key));
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push({ key, type: rec ? typeOf(key) : 'name', rec, name, ...s });
   }

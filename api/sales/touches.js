@@ -200,6 +200,44 @@ export async function touchesFor(sb, businessId, records) {
   return many ? records.map(one) : one(records);
 }
 
+// scout-v4 ruling 1 - the ONE per-company roll-up. touchIndex counts per RECORD; "touched", "never touched" and "went
+// quiet" are said per COMPANY: a target promoted to an employer counts under that employer, and records sharing one
+// normalised name are one company. The account funnel and every Scout tool read this; nothing else folds.
+// companyFold(rows) -> { canon(key), recordOf(key), groupOf(key, name?) }: the company a key counts under.
+export function companyFold({ opportunities = [], targets = [], partners = [] }) {
+  const by = { employer: new Map(opportunities.map(o => [o.id, o])), target: new Map(targets.map(t => [t.id, t])), partner: new Map(partners.map(g => [g.id, g])) };
+  const typeOf = key => key.slice(0, key.indexOf(':')), idOf = key => key.slice(key.indexOf(':') + 1);
+  const recordOf = key => by[typeOf(key)]?.get(idOf(key)) || null;
+  const canon = key => { const t = typeOf(key) === 'target' && by.target.get(idOf(key)); return t?.employer_id && by.employer.has(t.employer_id) ? `employer:${t.employer_id}` : key; };
+  const groupOf = (key, name = null) => { const r = recordOf(key); return normName(r?.organization || r?.name || name || idOf(key)) || key; };
+  return { canon, recordOf, groupOf };
+}
+// touchRollup(rows) -> { fold, groups: Map(company -> { id, members: Map(canon key -> { key, parts: [[raw key, entry]] }) }),
+//   of(record) -> group | null }. record = { type, id } | { name }.
+export function touchRollup(rows, index = touchIndex(rows)) {
+  const fold = companyFold(rows), groups = new Map();
+  for (const [raw, entry] of index) {
+    const key = fold.canon(raw), id = fold.groupOf(key);
+    if (!groups.has(id)) groups.set(id, { id, members: new Map() });
+    const members = groups.get(id).members;
+    if (!members.has(key)) members.set(key, { key, parts: [] });
+    members.get(key).parts.push([raw, entry]);
+  }
+  const of = record => { const k = keyOfRecord(record); return k ? groups.get(fold.groupOf(fold.canon(k))) || null : null; };
+  return { fold, groups, of };
+}
+// One company's touches: summarize()'s shape over every record folded into it, plus outreach (email · call · meeting ·
+// LinkedIn: the kinds that reach the other side - "never emailed" = outreach 0) and how many records were folded.
+export function companySummary(group) {
+  const parts = group ? [...group.members.values()].flatMap(m => m.parts.map(([, entry]) => entry)) : [];
+  const ours = parts.flatMap(e => e.ours), reached = ours.filter(t => OUTREACH_KINDS.includes(t.kind));
+  return { ...summarize(group ? { ours, theirs: parts.flatMap(e => e.theirs) } : null), outreach: reached.length, last_outreach: latest(reached), records: group ? group.members.size : 0 };
+}
+export async function companyTouches(sb, businessId) {
+  const roll = touchRollup(await loadTouchRows(sb, businessId));
+  return record => companySummary(roll.of(record));
+}
+
 // audience-funnel-v1 Q6 - the ONE meeting reader: key 'type:id' -> [{ at | null, source, ref }]. ref = where the meeting
 // lives ({ table, id }: a calendar event by its ical uid or graph id, a logged touch by its event id, a stage by the
 // employer's id) - what a typed meeting source is keyed by (campaign-tracking-v1 Stage 2b K3c). A company has had a meeting

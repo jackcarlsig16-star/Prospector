@@ -1,7 +1,7 @@
 // node --test api/sales/companyContext.test.mjs  (react-scripts' Jest only runs src/)
 // company-context-v1 Stage 1: the segment a record reads, the C lines a draft is handed, the lint on a draft that
 // cites one, the sender's voice and its footer line, the plan -> act -> event -> undo writes, the import (a fixture
-// call) and its cap, the call-note proposals, Scout's intent and verb, the Brief's angle line. In-memory Supabase,
+// call) and its cap, the call-note proposals, Scout's tool and verb, the Brief's angle line. In-memory Supabase,
 // invented companies. 0 network, 0 Claude, 0 Apollo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { lintDraft, mergeRules, refsOf } from './composeLint.js';
 import { readMessageStream } from '../businesses/shared.js';
 import { composeEmail, lintPasted, composeSystem, DEFAULT_COMPOSE_PROMPT } from './composeRoutes.js';
 import { companyBrief } from './companyBrief.js';
-import { salesIntents, isContextAsk, contextSegment } from './scoutIntents.js';
+import { salesTools, contextSegment } from './scoutTools.js';
 import { salesVerbs } from './scoutVerbs.js';
 
 const NOW = Date.parse('2026-12-01T18:00:00Z');
@@ -208,19 +208,16 @@ test('call notes: our proof points and the objections heard become proposals wit
   assert.deepEqual((await fileProposals(db, { businessId: B, userId: JACK, items: [{ kind: 'about', text: 'x', segment: 'nowhere' }], source: 'call', origin: 'call_notes', now: NOW })).proposed.map(p => p.segment), ['all']);
 });
 
-test('Scout: the context asks read the active rows, narrowed by kind, segment and an objection\'s topic; "add a proof point" is a card for an owner or admin, one active row, undone by its event', async () => {
+test('Scout: the company_context tool reads the active rows, narrowed by kind, segment and an objection\'s topic; "add a proof point" is a card for an owner or admin, one active row, undone by its event', async () => {
   const db = fakeSupabase(seed([row('proof_point', '40 employers offer HomeLover today'), row('proof_point', 'Proposed only', 'all', { status: 'proposed' }), row('objection', 'Objection: the cost is too high - Our answer: the employer pays nothing'), row('objection', 'Objection: legal review - Our answer: no contract change'), row('angle', 'A broker keeps the client by adding a benefit', 'brokers_consultants')]));
-  const ask = q => ({ q, company: [], flags: {} });
-  const intent = salesIntents.find(i => i.id === 'company_context');
-  assert.ok(isContextAsk(ask('what are our proof points')) && isContextAsk(ask('how do we answer the cost objection')) && isContextAsk(ask('what do we say to brokers')));
-  assert.ok(!isContextAsk(ask('who visited yesterday')) && !isContextAsk({ q: 'how do we answer Hilton', company: ['Hilton'], flags: {} }));
-  assert.equal(salesIntents.find(i => i.match(ask('what are our proof points'))).id, 'company_context');
-  const texts = async q => (await intent.run(db, { businessId: B, ask: ask(q) })).items.slice(1).map(i => i.text.split(' · ')[2]);
-  assert.deepEqual(await texts('what are our proof points'), ['40 employers offer HomeLover today']);
-  assert.deepEqual(await texts('how do we answer the cost objection'), ['Objection: the cost is too high - Our answer: the employer pays nothing']);
-  assert.equal((await texts('how do we answer objections')).length, 2);
-  const brokers = await intent.run(db, { businessId: B, ask: ask('what do we say to brokers') });
-  assert.equal(contextSegment(ask('what do we say to brokers'), [{ id: 'all', word: 'All' }, { id: 'brokers_consultants', word: 'Brokers · consultants' }]), 'brokers_consultants');
+  const tool = salesTools.find(t => t.name === 'company_context');
+  const scout = { businessId: B, business: null, auth: { user: { id: JACK } }, today: '2026-12-01', now: NOW, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] };
+  const texts = async args => (await tool.run(db, scout, args)).items.slice(1).map(i => i.text.split(' · ')[2]);
+  assert.deepEqual(await texts({ kind: 'proof_point' }), ['40 employers offer HomeLover today']);
+  assert.deepEqual(await texts({ kind: 'objection', topic: 'cost' }), ['Objection: the cost is too high - Our answer: the employer pays nothing']);
+  assert.equal((await texts({ kind: 'objection' })).length, 2);
+  const brokers = await tool.run(db, scout, { segment: 'brokers' });
+  assert.equal(contextSegment('brokers', [{ id: 'all', word: 'All' }, { id: 'brokers_consultants', word: 'Brokers · consultants' }]), 'brokers_consultants');
   assert.ok(brokers.items.some(i => i.text.includes('A broker keeps the client')) && brokers.items[0].text.includes('for Brokers · consultants'));
   const verb = salesVerbs.find(v => v.id === 'add_context');
   const raw = 'Add a proof point: 12 hotel groups signed in 2026';

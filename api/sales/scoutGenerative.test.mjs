@@ -1,13 +1,15 @@
-// FIX scout-generative - the agenda intent and its read set, the fallback that answers instead of shrugging, the
-// never-invent guard on a synthesis answer, the Try phrasings by overlap, one ask counted. fakeSupabase + stubbed
-// reads + a mock model: 0 Claude, 0 Apollo, no writes.
+// The agenda tool and its read set (the window, whose it is, the caps), the agenda through the ask route as a planned
+// tool with its sections, the never-invent guard on a synthesis answer, the Try phrasings by overlap, one ask counted,
+// the SYSTEM wording. fakeSupabase + stubbed reads + a fake model that plans the agenda: 0 Claude, 0 Apollo, no writes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { createRegistry } from '../scout/registry.js';
-import { parseAsk, mergeVocab, buildContext, nearExamples } from '../scout/retrieve.js';
+import { parseAsk, mergeVocab } from '../scout/retrieve.js';
+import { tryChips } from '../scout/tools.js';
 import { ask, askDeps, asksToday, SYSTEM, unsourcedNumbers, CALL_TYPE } from '../scout/ask.js';
-import { salesIntents, salesReads, salesStanding, agendaWindow, agendaRead, AGENDA_CAPS, STANDING_CAPS } from './scoutIntents.js';
+import { fakeModel } from '../scout/testing/fakeModel.mjs';
+import { salesTools, salesReads, agendaRead, AGENDA_CAPS } from './scoutTools.js';
 import { VOCABULARY } from './scoutEntities.js';
 import { hasPii } from './scrubText.js';
 
@@ -17,7 +19,6 @@ const TODAY = '2026-11-23'; // a Monday
 const NOW = Date.parse('2026-11-23T18:00:00Z');
 const auth = { user: { id: ANA, name: 'Ana' }, isPlatformOwner: false, roles: new Map([[B, 'member']]) };
 const vocab = mergeVocab([VOCABULARY, { members: [{ id: ANA, name: 'Ana Member' }, { id: BO, name: 'Bo Member' }] }]);
-const route = q => salesIntents.filter(i => i.match(parseAsk(q, vocab, { today: TODAY }))).map(i => i.id).join('+') || 'none';
 
 // ── the reads the agenda imports, as the screens' own functions would answer
 const todo = (id, text, due, owner = ANA, company = null, extra = {}) => ({ key: `todo:${id}`, kind: 'todo', id, text, due, overdue: !!due && due < TODAY, owner_user_id: owner, company, person: null, verb: 'next_steps', group: 'due', ...extra });
@@ -44,48 +45,45 @@ const stubReads = () => {
   calls.length = 0;
   salesReads.loadToday = async (sb, b, o = {}) => { calls.push(['today', o.filter?.owner || null, !!o.reviews]); return viewFor(o.filter?.owner || null); };
   salesReads.topTargets = async (sb, b, q) => { calls.push(['top', q.owner || null]); return { status: 200, body: { rows: TOP } }; };
-  salesReads.loadWeekly = async () => { calls.push(['weekly']); return { status: 200, body: WEEKLY }; };
+  salesReads.loadWeekly = async (sb, b, o = {}) => { calls.push(['weekly', o.weeks]); return { status: 200, body: WEEKLY }; };
   salesReads.listScores = async () => ({ status: 200, body: { rows: [{ type: 'employer', id: 'e1', name: 'Cloudflare', score: 80, band: 'P1', touches: 3, last_touch_at: '2026-11-20T10:00:00Z', last_touch_channel: 'email', owner: 'Ana' }] } });
 };
-const ctx = { businessId: B, auth, today: TODAY, now: NOW };
-const sb = () => fakeSupabase({ businesses: [{ id: B, name: 'Alpha', features: { goals_sales: true } }], sales_call_notes: [{ id: 'n0', business_id: B, title: 'Hilton intro', call_date: '2026-11-19', text: 'Talked about the pilot.', accepted_at: '2026-11-19T20:00:00Z' }], business_anthropic_usage: [] });
+const ctx = () => ({ businessId: B, auth, today: TODAY, now: NOW, shared: {}, names: null, vocab, entities: [] });
+const sb = () => fakeSupabase({ businesses: [{ id: B, name: 'Alpha', features: { goals_sales: true } }], business_members: [{ business_id: B, user_id: ANA, name: 'Ana Member', role: 'member' }, { business_id: B, user_id: BO, name: 'Bo Member', role: 'member' }], sales_call_notes: [{ id: 'n0', business_id: B, title: 'Hilton intro', call_date: '2026-11-19', text: 'Talked about the pilot.', accepted_at: '2026-11-19T20:00:00Z' }], business_anthropic_usage: [] });
 
-test('Stage 0 (f) + G1: the ten asks route right - nine to the agenda, "hot people visiting" still to people_visiting; a capital or a weekday is never a company; no existing intent is taken', () => {
-  for (const q of ["what's on the agenda for next week", 'goals for next week', 'what should I focus on this week', 'catch me up', 'our priorities', 'my plan for Monday', "what's going on", 'what matters most right now', 'next week',
-    "What's on the agenda for next week?", 'Goals for next week', 'Catch me up', 'Our priorities', 'My plan for Monday', "the team's agenda this week", 'Bo plan for next week']) assert.equal(route(q), 'agenda', q);
-  assert.equal(route('hot people visiting'), 'people_visiting');
-  // an agenda word inside a question another intent reads stays with that intent
-  for (const [q, id] of [['how are we pacing this week', 'weekly'], ['did we hit our goals last week', 'weekly'], ['my tasks this week', 'todos'], ['what is due next week', 'todos'], ['who visited this week', 'visitors'], ['emails this week', 'emails'], ['who replied this week', 'people'], ['Hilton this week', 'brief'], ['top targets this week', 'top_targets']]) assert.equal(route(q), id, q);
-  for (const i of salesIntents.filter(x => x.id !== 'agenda')) assert.ok(i.match(parseAsk(i.example, vocab, { today: TODAY })) && !route(i.example).includes('agenda'), i.example);
-  assert.equal(salesIntents.find(i => i.id === 'agenda').suggest, true);
-});
+const agenda = salesTools.find(t => t.name === 'agenda');
+const NEXT_WEEK = { from: '2026-11-30', to: '2026-12-06' };
 
-test('G1: the window is next week (Mon-Sun), the rest of this week, today, tomorrow, a weekday (the next one), else the 7 days ahead', () => {
-  const w = q => { const x = agendaWindow(q, TODAY); return [x.from, x.to]; };
+test('the time phrase a question carries is a hint with its dates: next week (Mon-Sun), this week, today, tomorrow, a weekday (today when today is that day); none when nothing is said', () => {
+  const w = q => { const x = parseAsk(q, vocab, { today: TODAY }); return [x.since, x.until]; };
   assert.deepEqual(w("what's on the agenda for next week"), ['2026-11-30', '2026-12-06']);
   assert.deepEqual(w('what should I focus on this week'), ['2026-11-23', '2026-11-29']);
   assert.deepEqual(w('my plan for today'), ['2026-11-23', '2026-11-23']);
   assert.deepEqual(w('plan for tomorrow'), ['2026-11-24', '2026-11-24']);
-  assert.deepEqual(w('my plan for Monday'), ['2026-11-30', '2026-11-30'], 'today is Monday: the next one');
+  assert.deepEqual(w('my plan for Monday'), ['2026-11-23', '2026-11-23'], 'today is Monday');
   assert.deepEqual(w('my plan for thursday'), ['2026-11-26', '2026-11-26']);
-  assert.deepEqual(w('catch me up'), ['2026-11-23', '2026-11-29']);
+  assert.deepEqual(w('catch me up'), [null, null]);
+  assert.deepEqual(parseAsk('Bo plan for next week', vocab, { today: TODAY }).member, { id: BO, name: 'Bo' });
 });
 
-test('G1 + G5 + G6: the agenda is ONE request over three imported reads - due by day in the window, the five, pinned + P1 with their next step, this and next week\'s goals, calls to review, replies owed; "my" is mine, "our" the team; no calendar read is said', async () => {
+test('G1 + G5 + G6: the agenda is ONE request over three imported reads - replies owed, due by day in the window, the late ones, the undated ones, pinned + P1 with their next step, the five, this and next week\'s goals, calls to review; owner "me" is mine, "team" the team, a first name that member; no calendar read is said', async () => {
   stubReads();
-  const intent = salesIntents.find(i => i.id === 'agenda');
-  const run = q => intent.run(sb(), { ...ctx, ask: parseAsk(q, vocab, { today: TODAY }) });
-  const r = await run("what's on the agenda for next week");
-  assert.deepEqual(calls, [['today', ANA, true], ['top', ANA], ['weekly']], 'three reads, once each, the caller\'s own');
-  assert.equal(r.read, 'agenda 2026-11-30 to 2026-12-06 (mine) · goals/today · goals/top-targets · goals/weekly · no calendar read');
+  const run = args => agenda.run(sb(), ctx(), args);
+  const r = await run({ owner: 'me', ...NEXT_WEEK });
+  assert.deepEqual(calls, [['today', ANA, true], ['top', ANA], ['weekly', 2]], 'three reads, once each, the caller\'s own; two weeks of goals');
+  assert.equal(r.read, 'agenda 2026-11-30 to 2026-12-06 (mine) · to-dos · top targets · weekly goals · no calendar read');
   const head = r.items[0];
-  assert.match(head.text, /^AGENDA · window next week: Mon 2026-11-30, Tue 2026-12-01, Wed 2026-12-02, Thu 2026-12-03, Fri 2026-12-04, Sat 2026-12-05, Sun 2026-12-06 · today is Mon 2026-11-23 · scope mine · 3 to-dos due in the window · 1 overdue to-dos in all · 3 pinned or P1 companies · 1 calls waiting for review · 2 replies owed · no calendar read: meetings are not in this context$/);
+  assert.equal(head.text, 'AGENDA · window: Mon 2026-11-30, Tue 2026-12-01, Wed 2026-12-02, Thu 2026-12-03, Fri 2026-12-04, Sat 2026-12-05, Sun 2026-12-06 · today is Mon 2026-11-23 · scope mine · open to-dos 6 · due in the window 3 · late, due before the window 2 · with no date 1 · 3 pinned or P1 companies · 1 calls waiting for review · 2 replies owed · no calendar read: meetings are not in this context');
+  assert.equal(head.quiet, true);
   const by = g => r.items.filter(i => i.group === g);
+  assert.deepEqual([...new Set(r.items.slice(1).map(i => i.group))], ['Replies owed', 'Due', 'Late', 'No date', 'Pinned and P1', "This week's five", 'Goals', 'Calls to review']);
   assert.deepEqual(by('Due').map(i => i.text), ['Send Cloudflare the pilot terms · open to-do · due Mon 2026-11-30 · mine · company Cloudflare', 'Call the Hilton benefits lead · open to-do · due Tue 2026-12-01 · mine', 'Answer Dana about the rollout · open to-do · due Thu 2026-12-03 · mine · company Cloudflare']);
   assert.deepEqual(by('Due')[0].row, { kind: 'task', id: 't1', text: 'Send Cloudflare the pilot terms', due: '2026-11-30', overdue: false, owner: 'mine', owner_user_id: ANA, link: { entity: 'employers', type: 'employer', id: 'e1', name: 'Cloudflare' }, verb: 'next_steps', steps: null });
+  assert.deepEqual(by('Late').map(i => i.text), ['Update the pricing deck · open to-do · due Wed 2026-11-25 · mine', 'Chase the signed order form · open to-do · due Wed 2026-11-18, overdue · mine · company Cloudflare'], 'due before the window, the most recently due first');
+  assert.deepEqual(by('No date').map(i => i.text), ['No date on this one · open to-do · no date · mine']);
   assert.deepEqual(by("This week's five").map(i => [i.entity, i.id]), [['todos', 't5'], ['agenda', 'five:c2']]);
   assert.deepEqual(by('Pinned and P1').map(i => i.title), ['Cloudflare', 'Hilton', 'Gusto']);
-  assert.match(by('Pinned and P1')[0].text, / · next step: Send the pilot terms \(due Mon 2026-11-30\)$/); assert.match(by('Pinned and P1')[2].text, / · no next step set$/);
+  assert.match(by('Pinned and P1')[0].text, / · next step: Send the pilot terms, due Mon 2026-11-30$/); assert.match(by('Pinned and P1')[2].text, / · no next step set$/);
   assert.deepEqual(by('Goals').map(i => i.text), [
     "Delivered (Outbound) · this week (Nov 23–29) to date: 40 · this week's goal 400, 10 % of it · on pace for about 280 by Sunday · next week's (Nov 30–Dec 6) goal 450",
     "Replies (Outbound) · this week (Nov 23–29) to date: 2 · no goal typed for this week · on pace for about 14 by Sunday · next week's (Nov 30–Dec 6) goal 12",
@@ -94,61 +92,63 @@ test('G1 + G5 + G6: the agenda is ONE request over three imported reads - due by
   assert.deepEqual(by('Replies owed').map(i => [i.entity, i.title]), [['todos', 'Answer Dana about the rollout'], ['people', 'Lee Stone']]);
   assert.match(by('Replies owed')[1].text, /^Reply to Lee Stone · company Marriott · they replied 2026-11-21 · reply read as interested · no to-do answers it yet$/);
   for (const i of r.items) assert.ok(!hasPii(i.text), i.text);
+  // with no dates the window is today and the 6 days after: a to-do already late is listed apart from the week's
+  stubReads(); const week = await run({ owner: 'me' });
+  assert.match(week.read, /^agenda 2026-11-23 to 2026-11-29 \(mine\)/);
+  assert.deepEqual(week.items.filter(i => i.group === 'Due').map(i => i.id), ['t5']); assert.deepEqual(week.items.filter(i => i.group === 'Late').map(i => i.id), ['t4']);
   // G5
-  stubReads(); const team = await run('our priorities for next week');
-  assert.deepEqual(calls.map(c => c[1] ?? null), [null, null, null]); assert.match(team.items[0].text, /scope the whole team/); assert.ok(team.items.some(i => i.id === 't3'), "Bo's to-do is in the team's week");
-  stubReads(); await run('Bo plan for next week'); assert.deepEqual(calls[0], ['today', BO, true]);
-  stubReads(); await run('what should I focus on for our goals this week'); assert.equal(calls[0][1], ANA, '"I" wins over "our"');
+  stubReads(); const team = await run({ owner: 'team', ...NEXT_WEEK });
+  assert.deepEqual(calls.map(c => c[1] ?? null), [null, null, 2]); assert.match(team.items[0].text, /scope the whole team/); assert.ok(team.items.some(i => i.id === 't3'), "Bo's to-do is in the team's week");
+  stubReads(); const none = await run(NEXT_WEEK); assert.equal(calls[0][1], null, 'no owner is the team'); assert.match(none.read, /\(the whole team\)/);
+  stubReads(); const bo = await run({ owner: 'Bo', ...NEXT_WEEK }); assert.deepEqual(calls[0], ['today', BO, true]); assert.match(bo.items[0].text, /scope Bo's/);
 });
 
-test('G2: the fallback context carries the read set with the tighter caps - due by day (late ones too), the five, pins, goals for this and next week, calls, replies - then notes and companies touched; nothing is grouped', async () => {
+test('the agenda caps: what is listed is capped per group and the head line counts all of them', async () => {
   stubReads();
-  const s = await salesStanding(sb(), ctx);
-  assert.deepEqual(s.reads, ['my to-dos due by 2026-11-29 (2)', "this week's five (2)", 'pinned and P1 companies (3)', 'goals this and next week (2)', 'calls to review (1)', 'replies owed (2)', 'notes since 2026-11-09 (1)', 'companies touched since 2026-11-09 (1)', 'no calendar read']);
-  assert.match(s.items[0].text, /^STANDING SUMMARY · window the 7 days ahead: Mon 2026-11-23, /); assert.ok(!s.items.some(i => /^AGENDA/.test(i.text)));
-  const texts = s.items.map(i => i.text);
-  assert.ok(texts.includes('Chase the signed order form · open to-do · due Wed 2026-11-18 (overdue) · mine · company Cloudflare'), 'a late to-do is due');
-  assert.ok(texts.includes('Update the pricing deck · open to-do · due Wed 2026-11-25 · mine'));
-  assert.ok(texts.some(t => t.startsWith('Delivered (Outbound) · this week (Nov 23–29) to date: 40 · this week\'s goal 400')) && texts.some(t => t.includes("next week's (Nov 30–Dec 6) goal 12")));
-  assert.ok(texts.some(t => t.startsWith('Hilton intro · 2026-11-19')) && texts.some(t => t.startsWith('Cloudflare · employer · score 80 P1')));
-  assert.ok(s.items.every(i => !('group' in i)));
-  assert.deepEqual([STANDING_CAPS.due, STANDING_CAPS.pins, STANDING_CAPS.calls, AGENDA_CAPS.pins], [20, 5, 5, 10]);
+  assert.deepEqual(AGENDA_CAPS, { replies: 5, due: 10, late: 8, undated: 6, pins: 8, five: 5, calls: 3 });
   const many = Array.from({ length: 30 }, (_, i) => todo(`m${i}`, `Thing ${i}`, '2026-11-24'));
   salesReads.loadToday = async () => ({ view: { groups: [{ id: 'due', rows: many }, { id: 'reply', rows: [] }], strip: [], counts: { overdue: 0 } } });
-  const capped = await agendaRead(sb(), ctx, { from: TODAY, to: '2026-11-29', label: 'x', whose: ANA, caps: STANDING_CAPS });
-  assert.equal(capped.items.filter(i => i.group === 'Due').length, 20); assert.match(capped.head.text, /30 to-dos due in the window \(the first 20 listed\)/);
+  const capped = await agendaRead(sb(), ctx(), { from: TODAY, to: '2026-11-29', whose: ANA });
+  assert.equal(capped.items.filter(i => i.group === 'Due').length, 10); assert.match(capped.head.text, / · open to-dos 30 · due in the window 30, the 10 first listed · /);
+  const tight = await agendaRead(sb(), ctx(), { from: TODAY, to: '2026-11-29', whose: ANA, caps: { ...AGENDA_CAPS, due: 20 } });
+  assert.equal(tight.items.filter(i => i.group === 'Due').length, 20); assert.match(tight.head.text, /due in the window 30, the 20 first listed/);
+  assert.deepEqual(capped.counts, { todos: 30, due: 30, late: 0, undated: 0, five: 0, pins: 3, goals: 2, calls: 0, replies: 0 });
 });
 
-// ── through the ask route, with the sales intents registered on a stub registry
-const registry = () => { const r = createRegistry(); r.register('sales', { appliesTo: b => !!b.features?.goals_sales, entities: [], openers: {}, intents: salesIntents, standing: salesStanding, vocabulary: VOCABULARY }); return r; };
-const model = text => { const seen = []; askDeps.callAnthropic = async a => { seen.push(a); return { content: [{ type: 'text', text: typeof text === 'function' ? text(a) : text }], usage: { input_tokens: 2000, output_tokens: 200 } }; }; return seen; };
+// ── through the ask route, with the sales tools registered on a stub registry
+const registry = () => { const r = createRegistry(); r.register('sales', { appliesTo: b => !!b.features?.goals_sales, entities: [], openers: {}, tools: salesTools, vocabulary: VOCABULARY }); return r; };
+const PLAN = [{ name: 'agenda', input: { owner: 'me', ...NEXT_WEEK } }];
+const model = answer => (askDeps.callAnthropic = fakeModel({ plan: PLAN, answer, usage: { input_tokens: 2000, output_tokens: 200 } }));
 const lab = (content, words) => (new RegExp(`\\[(r\\d+)\\] ${words}`).exec(content) || [])[1];
 
-test('G1 + G3 + G6 through the route: the answer is the model\'s synthesis, the rows ride in their sections (Due · This week\'s five · Pinned and P1 · Goals · Calls to review · Replies owed) cited or not; every number traces; ONE model call, one ask counted', async () => {
+test('G1 + G3 + G6 through the route: the answer is the model\'s synthesis, the rows ride in their sections (Replies owed · Due · Late · No date · Pinned and P1 · This week\'s five · Goals · Calls to review) cited or not; every number traces; ONE answer call, one ask counted', async () => {
   stubReads();
   const db = sb();
-  const seen = model(a => { const c = a.messages.at(-1).content; return `Monday: [${lab(c, 'Send Cloudflare the pilot terms')}] is the one dated item. Tuesday: [${lab(c, 'Call the Hilton benefits lead')}].\n\nGoals: Delivered is at 40 against 400 this week [${lab(c, 'Delivered \\(Outbound\\)')}], and next week's goal is 450. There is 1 overdue to-do in all [r1].\n\nI'd push the pilot terms first: [${lab(c, 'Cloudflare · employer')}] is pinned with 21 d left. Meetings are not included: there is no calendar read.`; });
+  const fake = model(a => { const c = a.messages.at(-1).content; return `Monday: [${lab(c, 'Send Cloudflare the pilot terms')}] is the one dated item. Tuesday: [${lab(c, 'Call the Hilton benefits lead')}].\n\nGoals: Delivered is at 40 against 400 this week [${lab(c, 'Delivered \\(Outbound\\)')}], and next week's goal is 450. There are 2 late to-dos [r1].\n\nI'd push the pilot terms first: [${lab(c, 'Cloudflare · employer')}] is pinned with 21 d left. Meetings are not included: there is no calendar read.`; });
   const r = await ask(db, registry(), { auth, body: { q: "what's on the agenda for next week", scope: B }, now: NOW });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(seen.length, 1); assert.equal(await asksToday({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ gte: async () => ({ count: 1, error: null }) }) }) }) }) }, ANA, NOW), 1);
-  assert.equal(seen[0].callType, CALL_TYPE);
-  const content = seen[0].messages.at(-1).content;
-  assert.match(content, /\[r1\] AGENDA · window next week: Mon 2026-11-30/); assert.ok(!content.includes('No specific read matched'));
-  assert.equal(r.body.context_stats.intent, 'agenda');
-  assert.deepEqual(r.body.sections.map(s => [s.title, s.count]), [['Due', 3], ["This week's five", 2], ['Pinned and P1', 3], ['Goals', 2], ['Calls to review', 1], ['Replies owed', 2]]);
-  assert.deepEqual(r.body.sections[0].rows.map(x => x.title), ['Send Cloudflare the pilot terms', 'Call the Hilton benefits lead', 'Answer Dana about the rollout']);
-  assert.equal(r.body.sections[0].rows[0].row.kind, 'task'); assert.equal(r.body.sections[2].rows[0].row.kind, 'company');
+  assert.deepEqual([fake.plans.length, fake.answers.length], [1, 1]); assert.equal(await asksToday(db, ANA, NOW), 1);
+  assert.equal(fake.answers[0].callType, CALL_TYPE);
+  assert.match(fake.plans[0].messages[0].content, /Time phrase "next week": 2026-11-30 to 2026-12-06\./);
+  const content = fake.answers[0].messages.at(-1).content;
+  assert.match(content, /SECTION Agenda · filters \{"owner":"me","from":"2026-11-30","to":"2026-12-06"\}\n\[r1\] AGENDA · window: Mon 2026-11-30/);
+  assert.equal(r.body.context_stats.tools, 'agenda');
+  assert.deepEqual(r.body.sections.map(s => [s.title, s.count]), [['Replies owed', 2], ['Due', 3], ['Late', 2], ['No date', 1], ['Pinned and P1', 3], ["This week's five", 2], ['Goals', 2], ['Calls to review', 1]]);
+  const section = title => r.body.sections.find(s => s.title === title);
+  assert.deepEqual(section('Due').rows.map(x => x.title), ['Send Cloudflare the pilot terms', 'Call the Hilton benefits lead', 'Answer Dana about the rollout']);
+  assert.equal(section('Due').rows[0].row.kind, 'task'); assert.equal(section('Pinned and P1').rows[0].row.kind, 'company');
   assert.match(r.body.summary, /^Monday: Send Cloudflare the pilot terms is the one dated item\. Tuesday: Call the Hilton benefits lead\./);
   assert.match(r.body.summary, /I'd push the pilot terms first: Cloudflare is pinned with 21 d left\./);
-  assert.match(r.body.summary, /Goals: Delivered is at 40 against 400 this week, and next week's goal is 450\. There is 1 overdue to-do in all\./, 'a quiet row is cited without its title in the prose');
+  assert.match(r.body.summary, /Goals: Delivered is at 40 against 400 this week, and next week's goal is 450\. There are 2 late to-dos\./, 'a quiet row is cited without its title in the prose');
   assert.ok(!/Agenda window|· goal/.test(r.body.summary));
+  assert.equal(r.body.read_line, 'Read: Agenda (15 rows)'); assert.ok(r.body.summary.endsWith(`\n\n${r.body.read_line}`) && r.body.answer_md.endsWith(`\n\n${r.body.read_line}`));
   assert.equal(r.body.unverified, undefined, 'a synthesis whose numbers are all in the context is clean'); assert.ok(!/Check:/.test(r.body.summary));
-  assert.equal(r.body.try, undefined, 'a matched, full answer offers no Try');
+  assert.equal(r.body.try, undefined, 'a full answer offers no Try');
   // an invented number or date is named under the answer (the guard, on a synthesis)
-  model(a => `Monday: [${lab(a.messages.at(-1).content, 'Send Cloudflare the pilot terms')}]. Delivered is at 40 of 400, up 37 % on last week, and Dec 15 is the deadline. I'd start with the 3 due items.`);
+  model(a => `Monday: [${lab(a.messages.at(-1).content, 'Send Cloudflare the pilot terms')}]. Delivered is at 40 of 400, up 37 % on last week, and Dec 17 is the deadline. I'd start with the 3 due items.`);
   const bad = await ask(db, registry(), { auth, body: { q: "what's on the agenda for next week", scope: B }, now: NOW });
-  assert.deepEqual(bad.body.unverified, ['37 %', '15']);
-  assert.match(bad.body.summary, /\n\nCheck: 37 %, 15 are not in what Scout read\.$/);
+  assert.deepEqual(bad.body.unverified, ['37 %', '17']);
+  assert.ok(bad.body.summary.endsWith(`\n\nCheck: 37 %, 17 are not in what Scout read.\n\n${bad.body.read_line}`));
   askDeps.callAnthropic = null;
 });
 
@@ -160,35 +160,29 @@ test('G3: the guard - a number must be written in the context or the question; a
   assert.deepEqual(unsourcedNumbers('', src), []);
 });
 
-test('G2 + G4: no intent -> the context opens with the standing line and the nearest phrasings, the answer is whatever the model reasons (no scripted shrug), and the body carries three Try phrasings by word overlap; a short answer on a matched ask gets them too', async () => {
+test('G4: a thin answer carries up to three Try phrasings - the examples of the tools the planner did not pick, nearest the question by the words shared; a full answer and a question that shares no word carry none', async () => {
   stubReads();
   const db = sb();
-  const seen = model('You have two to-dos due this week and a reply owed. Suggestion: clear the late order form first, then the pricing deck, then answer the reply, because the late one blocks the pilot and the other two are quick wins for the week ahead of you.\n\nRead: to-dos, goals, notes.');
-  const r = await ask(db, registry(), { auth, body: { q: 'what do we know that is worth doing', scope: B }, now: NOW });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.context_stats.intent, 'none');
-  const content = seen[0].messages.at(-1).content;
-  assert.match(content, /No specific read matched this question; the context below is the standing summary \(my to-dos due by 2026-11-29 \(2\) · .* · no calendar read\)\. Closer phrasings: /);
-  assert.ok(content.includes('this week\'s goal 400') && content.includes('due Wed 2026-11-18 (overdue)'), 'the fallback context carries goals and due-by-day');
-  assert.match(r.body.summary, /^You have two to-dos due this week/);
-  assert.equal(r.body.try.length, 3);
-  assert.deepEqual(r.body.try.slice(0, 2).sort(), ['how are we doing against the plan', 'what do we know about Hilton'], 'the nearest by the words shared, not the fixed first three');
-  // pure: overlap first, then the suggest ones, then the list order
-  const intents = [{ id: 'a', example: 'my top targets', suggest: true }, { id: 'b', example: 'who visited yesterday', suggest: true }, { id: 'c', example: 'show me my open tasks' }, { id: 'weekly', example: 'how are we pacing this week', title: 'Weekly funnel' }];
-  assert.deepEqual(nearExamples('is our pacing fine', intents), ['how are we pacing this week', 'my top targets', 'who visited yesterday']);
-  assert.deepEqual(nearExamples('zzz', intents), ['my top targets', 'who visited yesterday', 'show me my open tasks']);
-  // a matched ask with a thin answer
+  const tools = new Map([{ name: 'a', example: 'my top targets', description: 'The ranking of companies.' }, { name: 'b', example: 'who visited yesterday', description: 'Companies on the site.' }, { name: 'c', example: 'show me my open tasks', description: 'Open to-dos.' }, { name: 'weekly', example: 'how are we pacing this week', title: 'Weekly funnel', description: 'The week against its goals.' }, { name: 'quiet', description: 'No example, never offered: pacing.' }].map(t => [t.name, t]));
+  assert.deepEqual(tryChips('is our pacing fine against the goals', tools), ['how are we pacing this week'], 'only a tool that shares a word');
+  assert.deepEqual(tryChips('is our pacing this week near the top of the site', tools), ['how are we pacing this week', 'my top targets', 'who visited yesterday'], 'most shared words first, then the list order');
+  assert.deepEqual(tryChips('is our pacing this week near the top of the site', tools, ['weekly']), ['my top targets', 'who visited yesterday'], 'never a tool already planned');
+  assert.deepEqual(tryChips('zzz', tools), []);
   model('Nothing is due.');
-  const thin = await ask(db, registry(), { auth, body: { q: 'catch me up', scope: B }, now: NOW });
-  assert.equal(thin.body.context_stats.intent, 'agenda'); assert.equal(thin.body.try.length, 3);
+  const q = 'what do we know about the plan and the tasks';
+  const thin = await ask(db, registry(), { auth, body: { q, scope: B }, now: NOW });
+  assert.equal(thin.body.context_stats.tools, 'agenda');
+  assert.equal(thin.body.try.length, 3);
+  assert.deepEqual(thin.body.try, tryChips(q, new Map(salesTools.map(t => [t.name, t])), ['agenda']));
+  assert.ok(!thin.body.try.includes(agenda.example) && thin.body.try.every(e => salesTools.some(t => t.example === e)));
   askDeps.callAnthropic = null;
 });
 
-test('G2 + G3: SYSTEM - facts only from the context and cited, judgement is Scout\'s and marked; the scripted shrug and "Answer ONLY" are gone; the agenda synthesis is asked for', () => {
+test('G2 + G3: SYSTEM - facts only from the context and cited, judgement is Scout\'s and marked; a missing part is said in one line and the rest answered, never a shrug; the agenda synthesis is asked for', () => {
   assert.ok(SYSTEM.includes('Every FACT (a record, a number, a date, a name) comes only from the CONTEXT lines in the user message and is cited; your reasoning, grouping, ordering and recommendations are yours: say them plainly, as judgement, not as fact.'));
-  assert.ok(SYSTEM.includes('When the context opens with "No specific read matched", answer the question as well as the context allows: reason over it, group it, recommend. End with one line: what was read, and up to three closer phrasings.'));
+  assert.ok(SYSTEM.includes('When the context does not hold a part of what was asked (a line says something is not on file, or a read could not be made), say that in ONE line, then answer from the rows that are there.'));
   assert.ok(SYSTEM.includes('A recommendation line starts with "I\'d" or "Suggestion:"'));
   assert.ok(SYSTEM.includes('When a context line starts with "AGENDA", answer with a synthesis'));
-  assert.ok(!SYSTEM.includes('Answer ONLY from the CONTEXT') && !SYSTEM.includes('that nothing in it answers the question'));
+  assert.ok(!SYSTEM.includes('Answer ONLY from the CONTEXT') && !SYSTEM.includes('that nothing in it answers the question') && !SYSTEM.includes('No specific read matched'));
   assert.ok(SYSTEM.includes('Never invent a record, a number, a date or a contact detail.'), 'the never-invent line stays');
 });

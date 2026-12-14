@@ -6,7 +6,7 @@ import { HEAT, HEAT_BANDS } from './heatScore.js';
 import { SOURCE_WORD as PERSON_SOURCE } from '../../src/constants/peopleSource.js';
 import { sourceDirectory } from './leadSource.js';
 import { memberColors } from './memberColors.js';
-import { salesIntents, salesStanding, UNREVIEWED } from './scoutIntents.js';
+import { salesTools, UNREVIEWED } from './scoutTools.js';
 import { isSnoozed } from '../../src/constants/todoSnooze.js';
 import { nameIndex } from './scoutNames.js';
 import { quickSearch } from './quickSearch.js';
@@ -18,7 +18,7 @@ import { SALES_SHELL } from '../../src/components/salesAnalytics/shellEntry.js';
 // its openers (D2: everything company-shaped opens the company window by panelKey; people / to-dos / notes open their
 // list with the record key; where no reader exists the opener says inline), its vocabulary and glossary (D7: the band
 // words, stages, source labels, members and buyer titles come from the settings and constants the screens use), and
-// its intents + standing context (scoutIntents.js). appliesTo: the workspace's goals_sales feature.
+// its tools (scoutTools.js). appliesTo: the workspace's goals_sales feature.
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 export const pat = q => `%${String(q || '').replace(/[%_,()"'\\]/g, ' ').replace(/\s+/g, ' ').trim()}%`;
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -93,7 +93,7 @@ export const ENTITIES = [
     } },
 ];
 
-// The intents' rows that aren't searchable entities still open their nearest list (shown inline in Scout too):
+// The tools' rows that aren't searchable entities still open their nearest list (shown inline in Scout too):
 // an unmatched visitor -> Pipeline › Companies on the Website visitors channel; pulse -> Email; funnel -> Sources;
 // needs attention -> Actions; a campaign -> Pipeline › Campaigns; a company context row -> Settings › Company context.
 export const OPENERS = {
@@ -108,26 +108,8 @@ export const OPENERS = {
   context: id => window_({ tab: 'settings', view: 'company-context', ...(/^context:[0-9a-f-]{36}$/i.test(String(id)) ? { open: String(id) } : {}) }, true),
 };
 
+// The source words a tool's `source` argument may carry (the glossary adds the reps' first names from the data).
 export const VOCABULARY = {
-  entities: {
-    todos: ['task', 'tasks', 'to-do', 'to-dos', 'todo', 'todos', 'to do', 'to dos', 'action items', 'whats due', 'what is due', 'overdue'],
-    call_notes: ['note', 'notes', 'call notes', 'call note', 'debrief'],
-    visitors: ['visitor', 'visitors', 'website visits', 'web visits'],
-    people: ['people', 'person', 'contacts', 'contact', 'prospects', 'prospect', 'leads', 'lead', 'who opened', 'who replied', 'who clicked'],
-    partners: ['partner', 'partners', 'partnership', 'partnerships'],
-    clients: ['client', 'clients', 'signed'],
-    employers: ['employer', 'employers', 'opportunities', 'opportunity'],
-    targets: ['target', 'targets'],
-    insights: ['insight', 'insights'],
-    intel: ['intel', 'company intel'],
-    accounts: ['account', 'accounts'],
-    emails: ['emails', 'sequences', 'sequence', 'open rate', 'reply rate', 'campaigns'],
-  },
-  bands: { hot: 'P1', warm: 'P2', cool: 'P3', cold: 'P4' },
-  // FIX scout-ask-routing-v1 A1: word stems core matches with its ending rule (retrieve.js stemHits) - "visiting" and
-  // "visitors" set the visitors flag, "hottest" / "warmest" / "coldest" the band, "person" / "people" the entity
-  // (even fused, "hottestperson"), "site" / "website" / "web" the site flag. Verbs of visiting are flags, not the entity.
-  stems: { hot: { band: 'hot' }, warm: { band: 'warm' }, cold: { band: 'cold' }, cool: { band: 'cool' }, visit: { flag: 'visitors' }, person: { entity: 'people' }, people: { entity: 'people' }, website: { flag: 'site' }, site: { flag: 'site' }, web: { flag: 'site' } },
   sources: { 'partner referral': 'partner_referral', referred: 'partner_referral', referral: 'partner_referral', referrals: 'partner_referral', upside: 'upside', 'person referral': 'person_referral', campaign: 'campaign', inbound: 'inbound', lookalike: 'lookalike', apollo: 'apollo', outreach: 'homelover_outreach' },
 };
 
@@ -171,6 +153,6 @@ export async function glossary(sb, { businessId }) {
 }
 
 export async function register(registry) {
-  registry.register('sales', { appliesTo: b => !!b.features?.goals_sales, entities: ENTITIES, openers: OPENERS, intents: salesIntents, standing: salesStanding, glossary, vocabulary: VOCABULARY, verbs: salesVerbs, members: salesMembers, pack: salesPack, nameIndex, quick: quickSearch, shell: SALES_SHELL });
+  registry.register('sales', { appliesTo: b => !!b.features?.goals_sales, entities: ENTITIES, openers: OPENERS, tools: salesTools, glossary, vocabulary: VOCABULARY, verbs: salesVerbs, members: salesMembers, pack: salesPack, nameIndex, quick: quickSearch, shell: SALES_SHELL });
 }
 export { words };

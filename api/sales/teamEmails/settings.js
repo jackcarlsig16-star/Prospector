@@ -231,7 +231,8 @@ export async function sendTest(supabase, { businessId, body = {}, isOwner, deps 
     return reply(200, { status: r.status, recipients: r.recipients ?? 0, version, year: r.year ?? null, goals: r.goals ?? 0, subject: r.subject ?? null, ...(r.reason ? { reason: r.reason } : {}) });
   }
   if (body.kind === 'monday') {
-    const r = await mondayEmailJob(supabase, businessId, { deps, test: true, week: body.week ?? null });
+    // the closed week is read off the same clock the send uses (deps.now in tests, as send.js does) - not a second one
+    const r = await mondayEmailJob(supabase, businessId, { now: deps?.now ? deps.now() : Date.now(), deps, test: true, week: body.week ?? null });
     if (r.reason === MONDAY_PENDING_ERROR) return reply(503, { error: MONDAY_PENDING_ERROR, migration_pending: true });
     return reply(200, { status: r.status, recipients: r.recipients ?? 0, week_start: r.week_start ?? null, gauges: r.gauges ?? 0, red: r.red ?? 0, subject: r.subject ?? null, ...(r.reason ? { reason: r.reason } : {}) });
   }

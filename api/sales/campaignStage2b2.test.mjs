@@ -19,7 +19,7 @@ import { visitorAttention } from './visitorAttention.js';
 import { buildFixes, COMPANIES_ATTENTION_URL } from './todayRoutes.js';
 import { classifyRecords } from './planMath.js';
 import { verticalOf, cohortVertical, storedVertical } from '../../src/constants/verticals.js';
-import { engineAsked, salesReads, salesIntents } from './scoutIntents.js';
+import { salesReads, salesTools } from './scoutTools.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -205,18 +205,17 @@ test('engine= narrows the funnel the way vertical= does, with the chips’ count
   assert.deepEqual(visitor.body.engines.map(e => [e.engine, e.word, e.approached]), all.body.engines.map(e => [e.engine, e.word, e.approached]), 'the chips count the cohort, whichever is picked');
   assert.deepEqual(all.body.engines.map(e => [e.engine, e.approached]), [['visitor', 1], ['outbound', 3], ['partner', 1]]);
   assert.equal((await loadAccountFunnel(sb, B, { engine: 'telepathy', now: NOV20 })).status, 400);
-  assert.deepEqual(['show me the visitor funnel', 'accounts that came from partners', 'the referral funnel', 'outbound accounts that returned', 'which accounts returned'].map(q => engineAsked({ q })), ['visitor', 'partner', 'referral', 'outbound', null]);
+  const scout = await salesTools.find(t => t.name === 'account_funnel').run(sb, { businessId: B, business: null, auth: { user: { id: 'u1' } }, today: '2026-11-20', now: NOV20, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] }, { engine: 'visitor' });
+  assert.deepEqual([scout.read, /^account funnel, all time · engine visitor · companies approached 1 · /.test(scout.items[0].text)], ['account funnel · 1 approached · 0 returned', true], 'Scout\'s account_funnel tool passes the engine to the same route');
 });
 
-test('Scout: "which campaigns are drafts" reads the drafts of the campaign list - names, filing and Apollo’s flag, no number', async () => {
+test('Scout: the campaigns tool with status draft reads the drafts of the campaign list - names, filing and Apollo’s flag, no number', async () => {
   const keep = salesReads.listCampaigns;
   salesReads.listCampaigns = async () => ({ status: 200, body: { today: '2026-12-01', campaigns: [{ id: 'c1', name: 'V2 Fintech', status: 'live' }], thresholds: { live_days: 14 }, partial_note: '',
     drafts: [{ id: 'd1', name: 'Gov Wellness — 20-Min Ask', vertical_word: 'Government', engine_word: 'Outbound', steps: 4, built_on: '2026-11-20', active_in_apollo: true }, { id: 'd2', name: 'Warm Referral Cadence', vertical_word: null, engine_word: 'Outbound', steps: 6, built_on: '2026-08-26', active_in_apollo: false }] } });
   try {
-    const intent = salesIntents.find(i => i.id === 'campaigns'), ask = { q: 'which campaigns are drafts', company: [], flags: {} };
-    assert.equal(intent.match(ask), true);
-    const out = await intent.run({}, { businessId: B, ask, now: NOV20 });
-    assert.deepEqual([out.read, out.total, out.items.map(i => i.text)], ['goals/campaigns · 2 drafts (built, not sent) · 1 campaigns', 2, [
+    const out = await salesTools.find(t => t.name === 'campaigns').run({}, { businessId: B, business: null, auth: { user: { id: 'u1' } }, today: '2026-11-20', now: NOV20, shared: {}, names: null, vocab: { sources: {}, members: [] }, entities: [] }, { status: 'draft' });
+    assert.deepEqual([out.read, out.total, out.items.map(i => i.text)], ['campaigns · 2 drafts (built, not sent) · 1 campaigns', 2, [
       'drafts as of 2026-12-01 · 2 built, not sent · a draft is an Apollo sequence none of our mailboxes has sent: it has no number and stands in no rate · 1 campaigns have sent',
       'draft · Gov Wellness — 20-Min Ask · built, not sent · Government · Outbound · 4 steps · built 2026-11-20 · Apollo says active',
       'draft · Warm Referral Cadence · built, not sent · vertical unclassified · Outbound · 6 steps · built 2026-08-26 · Apollo says inactive']]);

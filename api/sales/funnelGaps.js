@@ -1,5 +1,6 @@
 import { companyJoin, liveVisitRows, visitKeys, FUNNEL_SINCE } from './funnelMath.js';
 import { laMonday } from './goalsShared.js';
+import { companyFold } from './touches.js';
 
 // audience-funnel-v1 T9 - where the account funnel's own inputs are missing, as five lists, pure over the rows the
 // funnel route loaded and the companies accountFunnel made of them (never a second funnel computation).
@@ -17,11 +18,9 @@ export const GAP_WORD = {
 const row = c => ({ key: c.key, type: c.type, id: c.id, name: c.name, first_touch: c.first_touch, people_emailed: c.people_emailed });
 
 export function funnelGaps(rows, companies, everyone = companies) {
-  const { delivered = [], visits = [], runs = [], targets = [], opportunities = [] } = rows;
+  const { delivered = [], visits = [], runs = [] } = rows;
   const { companyOf } = companyJoin(rows);
-  const oppIds = new Set(opportunities.map(o => o.id));
-  const employerOf = new Map(targets.filter(t => t.employer_id && oppIds.has(t.employer_id)).map(t => [`target:${t.id}`, `employer:${t.employer_id}`]));
-  const canon = key => employerOf.get(key) || key;
+  const { canon } = companyFold(rows);
   const touched = new Set(everyone.flatMap(c => c.aliases));
 
   const site = new Map();
