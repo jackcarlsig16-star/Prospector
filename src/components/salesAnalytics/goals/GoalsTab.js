@@ -244,8 +244,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
           <TodayList businessId={businessId} canEdit={canEdit} lookup={lookup} compact={compact} />
         </>}
 
-        {overview && <HomeView businessId={businessId} period={period} owner={owner === 'team' ? null : owner} canEdit={canEdit} lookup={lookup}
-          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} onOpenPlan={() => onNav('dashboard', 'plan')} />}
+        {overview && <HomeView businessId={businessId} period={period} owner={owner === 'team' ? null : owner} canEdit={canEdit} lookup={lookup} meId={meId}
+          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} onOpenPlan={() => onNav('dashboard', 'plan')} onOpenTargets={() => onNav('settings', 'plan')} />}
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}

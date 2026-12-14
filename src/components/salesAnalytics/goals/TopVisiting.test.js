@@ -1,9 +1,10 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import TopVisiting, { touchesWord, activeOf, footLine } from './TopVisiting';
+import TopVisiting, { touchesWord, activeOf, footLine, VISITING_SHOWN } from './TopVisiting';
 import { goalsApi, OPEN_PIPELINE_RECORD } from './goalsApi';
 import { visitingWhy, headcountBandWord } from '../../../utils/visitorMetrics';
 
-// home-top-visiting-v1 (H27-H37) - Home › Overview's "Top visiting companies" over an invented Monday read: the six
+// home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - "Visiting companies this week · n" over an invented Monday
+// read: every visiting company, the first 15 rows and "Show all n" (one click, no paging); the six
 // columns, a row with a record as one link to its account card, a company with no record not a link and offering
 // Add target with its name filled, amber only on "untouched", the foot line, the empty week, the stacked phone row,
 // a Viewer with no Add.
@@ -17,6 +18,8 @@ const ROWS = [
   { company_key: 'snap', name: 'Snap-on', tier: 'C', why: '500+ staff · active 1 of 8 weeks · none identified', page_views: 1, active_weeks: 1, weeks_total: 8, identified: 0, record: { type: 'target', id: T1 }, owner_user_id: null, touches: 1 },
 ];
 const DATA = { week_start: '2026-12-07', n: 23, rows: ROWS, last_pull: '2026-12-12' };
+const filler = (i, tier) => ({ company_key: tier ? `nq-${i}` : 'untiered', name: `Company ${i}`, tier, why: 'active 1 of 8 weeks · none identified', page_views: 30 - i, active_weeks: 1, weeks_total: 8, identified: 0, record: null, owner_user_id: null, touches: 0 });
+const MANY = { ...DATA, rows: [...ROWS, ...Array.from({ length: 18 }, (_, i) => filler(i + 5, 'NQ')), filler(23, null)] };
 const PEOPLE = { cyrus: { first: 'Cyrus', color: '#C97626' }, jack: { first: 'Jack', color: '#6F8CF0' } };
 const lookup = id => PEOPLE[id] || { first: 'Unassigned', color: '#8A93A0' };
 const row = key => document.querySelector(`[data-tv-row="${key}"]`);
@@ -31,14 +34,16 @@ afterEach(() => jest.restoreAllMocks());
 test('the words: touches, active weeks, the foot line', () => {
   expect([touchesWord(1), touchesWord(35), touchesWord(1200)]).toEqual(['1 touch', '35 touches', '1,200 touches']);
   expect(activeOf(ROWS[0])).toBe('active 5 of 8 weeks');
-  expect(footLine(DATA)).toBe('Top 4 of 23 visiting companies this week. A and B first, then by page views.');
+  expect(footLine(DATA, 4)).toBe('Tier A, B, C, then not qualified; within a tier by page views.');
+  expect(footLine(MANY, 15)).toBe('15 of 23 shown. Tier A, B, C, then not qualified; within a tier by page views.');
+  expect(VISITING_SHOWN).toBe(15);
 });
 
 test('the table: the title line with the Map link, the six heads, each row\'s cells in the route\'s order', async () => {
   const onOpenMap = mount();
-  expect(screen.getByRole('heading', { name: 'Top visiting companies' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Visiting companies this week · 23' })).toBeTruthy();
   const section = document.querySelector('[data-top-visiting="2026-12-07"]');
-  expect(section.querySelector('.k2-mono').textContent).toBe('this week · ignores Period · All 23 on the Map ▸');
+  expect(section.querySelector('.k2-mono').textContent).toBe('ignores Period · All 23 on the Map ▸');
   fireEvent.click(screen.getByRole('button', { name: 'All 23 on the Map ▸' }));
   expect(onOpenMap).toHaveBeenCalledTimes(1);
   expect([...section.querySelectorAll('.tv-head span')].map(s => s.textContent).filter(Boolean)).toEqual(['Visiting company · why', 'Tier', 'This week', 'Identified people', 'In Prospector · owner', 'Touches']);
@@ -46,7 +51,8 @@ test('the table: the title line with the Map link, the six heads, each row\'s ce
   expect(row('hilton').textContent).toBe('Hilton10,000+ staff · active 5 of 8 weeks · 3 identified peopleA · Hot1,240 page viewsactive 5 of 8 weeksidentified people 3owner Cyrus35 touches▸');
   expect(row('hilton').querySelector('[data-tier]').getAttribute('data-tier')).toBe('A');
   expect(row('snap').textContent).toBe('Snap-on500+ staff · active 1 of 8 weeks · none identifiedC · Watch1 page viewactive 1 of 8 weeksnone identifiedowner Unassigned1 touch▸');
-  expect(section.querySelector('[data-tv-foot]').textContent).toBe(footLine(DATA));
+  expect(section.querySelector('[data-tv-foot]').textContent).toBe(footLine(DATA, 4));
+  expect(section.querySelector('[data-tv-all]')).toBeNull();
   expect((await screen.findByText('Page views, not people.')).getAttribute('data-visitor-footnote')).not.toBeNull();
   expect(section.textContent).not.toMatch(/\bvisits\b|\bvisitors\b/i);
 });
@@ -90,15 +96,27 @@ test('a Viewer reads the same rows with no Add', () => {
   expect(within(row('hilton')).getByRole('link')).toBeTruthy();
 });
 
-test('the empty week: the section stays with one muted row and the last pull; no tiered company says so', () => {
-  const { unmount } = render(<TopVisiting businessId="b1" data={{ week_start: '2026-12-07', n: 0, rows: [], last_pull: '2026-12-12' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
-  expect(screen.getByRole('heading', { name: 'Top visiting companies' })).toBeTruthy();
+test('the empty week: the section stays with one muted row and the last pull', () => {
+  render(<TopVisiting businessId="b1" data={{ week_start: '2026-12-07', n: 0, rows: [], last_pull: '2026-12-12' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(screen.getByRole('heading', { name: 'Visiting companies this week · 0' })).toBeTruthy();
   expect(document.querySelector('[data-tv-empty]').textContent).toBe('No visiting company yet this week. The list fills as page views arrive; last pull Dec 12.');
-  expect(document.querySelector('[data-top-visiting] .k2-mono').textContent).toBe('this week · ignores Period');
+  expect(document.querySelector('[data-top-visiting] .k2-mono').textContent).toBe('ignores Period');
   expect(document.querySelector('.tv-head')).toBeNull();
-  unmount();
-  render(<TopVisiting businessId="b1" data={{ week_start: '2026-12-07', n: 4, rows: [], last_pull: '2026-12-12' }} lookup={lookup} canEdit onOpenMap={() => {}} />);
-  expect(document.querySelector('[data-tv-empty]').textContent).toBe('None of the 4 visiting companies this week is tier A, B or C.');
+});
+
+test('D3 every visiting company: 15 rows, then "Show all n" shows the rest in one click; NQ and an untiered company are rows too', () => {
+  render(<TopVisiting businessId="b1" data={MANY} lookup={lookup} canEdit onOpenMap={() => {}} />);
+  expect(screen.getByRole('heading', { name: 'Visiting companies this week · 23' })).toBeTruthy();
+  expect(document.querySelectorAll('[data-tv-row]')).toHaveLength(15);
+  expect(document.querySelector('[data-tv-foot]').textContent).toBe('15 of 23 shown. Tier A, B, C, then not qualified; within a tier by page views.');
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 23' }));
+  expect([...document.querySelectorAll('[data-tv-row]')].map(r => r.getAttribute('data-tv-row'))).toEqual(MANY.rows.map(r => r.company_key));
+  expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+  expect(document.querySelector('[data-tv-foot]').textContent).toBe('Tier A, B, C, then not qualified; within a tier by page views.');
+  expect(document.querySelectorAll('[data-tv-foot], [data-visitor-footnote]').length).toBeLessThanOrEqual(2);
+  expect(row('nq-21').querySelector('[data-tier]').textContent).toBe('NQ');
+  expect(row('untiered').querySelector('[data-tier]').getAttribute('data-tier')).toBe('none');
+  expect(document.querySelector('[data-top-visiting]').style.overflow).toBe('');
 });
 
 test('loading and a failed read: the head alone, then the route\'s words', () => {

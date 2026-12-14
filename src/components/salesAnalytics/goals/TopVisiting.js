@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { KIT2 } from '../../../ui/tokens';
-import { SectionHead } from '../../../ui/kit2';
+import { SectionHead, K2Button } from '../../../ui/kit2';
 import { toast } from '../../../ui/overlay/Toast';
 import useMediaQuery from '../../../utils/useMediaQuery';
 import { pageViews, identifiedWord, mdWord } from '../../../utils/visitorMetrics';
@@ -11,9 +11,10 @@ import TierChip from './topTargets/TierChip';
 import VisitorMetricsNote from './VisitorMetricsNote';
 import AddFlows from './AddFlows';
 
-// home-top-visiting-v1 (H27-H37) - Home › Overview's "Top visiting companies": a table with no card (K16), five rows
-// for the running week whatever the Period switch says. data = the Monday read's top_visiting (api/sales/topVisiting.js);
-// this file only formats. A row with a record is one link to its account card; a company with no record is not a
+// home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - Home › Overview's "Visiting companies this week · n": a
+// table with no card (K16), every visiting company of the running week whatever the Period switch says - the first 15
+// rows, then "Show all n" (one click; no paging, no scroll box). data = the Monday read's top_visiting
+// (api/sales/topVisiting.js); this file only formats. A row with a record is one link to its account card; a company with no record is not a
 // link and offers Add target with its name filled in. Amber is spent once: "untouched".
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const COLS = 'minmax(0,1.5fr) 110px 200px 130px 200px 100px 20px';
@@ -41,7 +42,8 @@ if (typeof document !== 'undefined' && !document.getElementById('top-visiting-cs
 }
 export const touchesWord = n => `${Number(n).toLocaleString('en-US')} ${Number(n) === 1 ? 'touch' : 'touches'}`;
 export const activeOf = r => `active ${r.active_weeks} of ${r.weeks_total} weeks`;
-export const footLine = d => `Top ${d.rows.length} of ${Number(d.n).toLocaleString('en-US')} visiting companies this week. A and B first, then by page views.`;
+export const VISITING_SHOWN = 15;
+export const footLine = (d, shown) => `${shown < d.rows.length ? `${shown} of ${Number(d.n).toLocaleString('en-US')} shown. ` : ''}Tier A, B, C, then not qualified; within a tier by page views.`;
 const openRecord = record => window.dispatchEvent(new CustomEvent(OPEN_PIPELINE_RECORD, { detail: { key: `${record.type}-${record.id}` } }));
 const plainClick = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button);
 
@@ -70,7 +72,7 @@ function Touches({ row }) {
 
 function Row({ row, stacked, lookup, canEdit, onAdd }) {
   const [views, ...unit] = pageViews(row.page_views).split(' ');
-  const qual = { tier: row.tier, why: row.why };
+  const qual = row.tier ? { tier: row.tier, why: row.why } : null;
   const inner = stacked ? (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1, minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</b><TierChip qual={qual} /></div>
@@ -101,13 +103,16 @@ function Row({ row, stacked, lookup, canEdit, onAdd }) {
 export default function TopVisiting({ businessId, data, error, lookup, canEdit, onOpenMap }) {
   const stacked = useMediaQuery('(max-width: 1099px)');
   const [adding, setAdding] = useState(null);
+  const [all, setAll] = useState(false);
   const ready = data && !data.error;
+  const rows = ready ? (all ? data.rows : data.rows.slice(0, VISITING_SHOWN)) : [];
+  const n = ready ? Number(data.n).toLocaleString('en-US') : null;
   const scope = ready
-    ? <>this week · ignores Period{data.n > 0 && <> · <button type="button" className="ui-link" data-tv-map onClick={onOpenMap}>All {Number(data.n).toLocaleString('en-US')} on the Map ▸</button></>}</>
+    ? <>ignores Period{data.n > 0 && <> · <button type="button" className="ui-link" data-tv-map onClick={onOpenMap}>All {Number(data.n).toLocaleString('en-US')} on the Map ▸</button></>}</>
     : data || error ? null : 'Loading…';
   return (
-    <section data-top-visiting={ready ? data.week_start : 'loading'} data-tv-n={ready ? data.n : undefined} aria-label="Top visiting companies" style={{ minWidth: 0 }}>
-      <SectionHead title="Top visiting companies" scope={scope} />
+    <section data-top-visiting={ready ? data.week_start : 'loading'} data-tv-n={ready ? data.n : undefined} aria-label="Visiting companies this week" style={{ minWidth: 0 }}>
+      <SectionHead title={ready ? `Visiting companies this week · ${n}` : 'Visiting companies this week'} scope={scope} />
       {data?.error && <ErrorNote message={data.error} />}
       {ready && data.rows.length > 0 && (
         <>
@@ -116,18 +121,19 @@ export default function TopVisiting({ businessId, data, error, lookup, canEdit, 
               <span>Visiting company · why</span><span>Tier</span><span>This week</span><span>Identified people</span><span>In Prospector · owner</span><span>Touches</span><span />
             </div>
           )}
-          <ul className="tv-list" aria-label="This week's top visiting companies">
-            {data.rows.map(r => <Row key={r.company_key} row={r} stacked={stacked} lookup={lookup} canEdit={canEdit} onAdd={setAdding} />)}
+          <ul className="tv-list" aria-label="This week's visiting companies">
+            {rows.map(r => <Row key={r.company_key} row={r} stacked={stacked} lookup={lookup} canEdit={canEdit} onAdd={setAdding} />)}
           </ul>
-          <p className="tv-mono tv-foot" data-tv-foot>{footLine(data)}</p>
+          {!all && data.rows.length > VISITING_SHOWN && (
+            <div style={{ padding: '10px 0', borderTop: `1px solid ${KIT2.hairline}` }}><K2Button data-tv-all onClick={() => setAll(true)}>Show all {n}</K2Button></div>
+          )}
+          <p className="tv-mono tv-foot" data-tv-foot>{footLine(data, rows.length)}</p>
           <VisitorMetricsNote businessId={businessId} style={{ marginTop: 6 }} />
         </>
       )}
       {ready && !data.rows.length && (
         <p className="tv-row" data-tv-empty style={{ gridTemplateColumns: '1fr', margin: 0, borderTop: 0, color: KIT2.muted }}>
-          {data.n > 0
-            ? `None of the ${Number(data.n).toLocaleString('en-US')} visiting companies this week is tier A, B or C.`
-            : `No visiting company yet this week. The list fills as page views arrive; ${data.last_pull ? `last pull ${mdWord(data.last_pull)}` : 'no pull yet'}.`}
+          No visiting company yet this week. The list fills as page views arrive; {data.last_pull ? `last pull ${mdWord(data.last_pull)}` : 'no pull yet'}.
         </p>
       )}
       {canEdit && (

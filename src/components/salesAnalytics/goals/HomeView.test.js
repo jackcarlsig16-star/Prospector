@@ -10,7 +10,7 @@ jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./TargetsStrip', () => ({ __esModule: true, default: ({ monday, error }) => <section aria-label="2027 targets" data-targets-strip={monday ? monday.this_week.week_start : error || 'loading'} /> }));
 jest.mock('./MondayPanel', () => ({ __esModule: true, default: ({ businessId, monday, error, reload }) => <section aria-label="This week vs target" data-monday-panel={monday ? monday.week_start : error || 'loading'} data-business={businessId} onClick={reload} /> }));
-jest.mock('./TopVisiting', () => ({ __esModule: true, default: ({ data, canEdit }) => <section aria-label="Top visiting companies" data-top-visiting={data ? data.week_start : 'loading'} data-can-edit={String(!!canEdit)} /> }));
+jest.mock('./TopVisiting', () => ({ __esModule: true, default: ({ data, canEdit }) => <section aria-label="Visiting companies this week" data-top-visiting={data ? data.week_start : 'loading'} data-can-edit={String(!!canEdit)} /> }));
 jest.mock('./ExplorerView', () => ({ __esModule: true, default: ({ canEdit, context }) => <section aria-label="Explorer" data-explorer={context} data-can-edit={String(!!canEdit)} /> }));
 // The small cards have their own suite (HomeCards.test.js); here a stand-in reports what Home hands them.
 jest.mock('./HomeCards', () => ({ __esModule: true, default: ({ owner }) => <section aria-label="Small cards" data-home-cards-owner={owner || 'team'} /> }));
@@ -42,7 +42,9 @@ const INS = {
   ],
   dismissed: [], not_enough_data: ['R2 x'], computed_at: '2026-11-05T17:00:00Z',
 };
+const openDiagnostics = async () => fireEvent.click(await screen.findByRole('button', { name: /Diagnostics/ }));
 beforeEach(() => {
+  localStorage.clear();
   goalsApi.planPulse.mockResolvedValue(null);
   goalsApi.mondayReport.mockReset().mockResolvedValue({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' }, top_visiting: { week_start: '2026-12-07', n: 0, rows: [], last_pull: null } });
   goalsApi.pulse.mockResolvedValue(PULSE);
@@ -75,6 +77,7 @@ test('This week on pace (weekly-funnel-v1 W4): a count tile carries the route\'s
   const paced = Object.fromEntries(Object.entries(PULSE.metrics).map(([k, v]) => [k, { ...v, same_point: true, pace: v.kind === 'rate' ? null : Math.round(v.value / (4 / 7)) }]));
   goalsApi.pulse.mockResolvedValue({ ...PULSE, prev: { from: '2026-10-26', to: '2026-10-29' }, metrics: paced });
   render(<HomeView businessId="b1" period="this_week" owner={null} canEdit onOpenEmail={() => {}} />);
+  await openDiagnostics();
   await screen.findByText('229');
   const tile = k => document.querySelector(`[data-pulse-tile="${k}"]`);
   expect(tile('sent').querySelector('[data-pace]')).toHaveTextContent('paceon pace for ~401');
@@ -92,6 +95,7 @@ test('top three by the route\'s order (severity)', () => {
 test('Home: the title line, seven tiles = the route\'s digits with their direction, the insights card (3 of 5, "All 5 in Email"), the Explorer mounted for Home', async () => {
   const onOpenEmail = jest.fn();
   render(<HomeView businessId="b1" period="this_week" owner={null} canEdit onOpenEmail={onOpenEmail} />);
+  await openDiagnostics();
   await screen.findByText('229');
   expect(goalsApi.pulse).toHaveBeenCalledWith('b1', { period: 'this_week', owner: null });
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('This week');
@@ -131,7 +135,7 @@ test('Home: the title line, seven tiles = the route\'s digits with their directi
 test('a period change re-reads the pulse with that period and the person; "Nothing to flag" when no rule fired; no write controls (a Viewer sees the same)', async () => {
   fetchInsights.mockResolvedValue({ insights: [], dismissed: [], not_enough_data: ['R1 x', 'R2 y'], computed_at: '2026-11-05T17:00:00Z' });
   const { rerender } = render(<HomeView businessId="b1" period="this_week" owner={null} canEdit={false} onOpenEmail={jest.fn()} />);
-  await screen.findByText('229');
+  await screen.findByText('Nov 2 – Nov 5', { exact: false });
   expect(await screen.findByText('Nothing to flag')).toBeInTheDocument();
   expect(screen.getByText('10 rules ran on the synced data · 2 waiting for more data')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /in Email/ })).toBeNull();
@@ -140,8 +144,8 @@ test('a period change re-reads the pulse with that period and the person; "Nothi
   await waitFor(() => expect(goalsApi.pulse).toHaveBeenLastCalledWith('b1', { period: 'month', owner: 'u-jack' }));
   await screen.findByText('Nov 1 – Nov 5', { exact: false });
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('This month');
-  // Every control on Home reads: the only buttons are the two Email links (none here) - nothing posts.
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  // Every control on Home reads: the only buttons are the two Email links (none here) and the Diagnostics toggle - nothing posts.
+  expect(screen.queryAllByRole('button').map(b => b.textContent)).toEqual(['Diagnostics · 7 reads ▸']);
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.getByRole('region', { name: 'Explorer' })).toHaveAttribute('data-can-edit', 'false');
   expect(screen.getByRole('region', { name: 'Small cards' })).toHaveAttribute('data-home-cards-owner', 'u-jack');
@@ -152,6 +156,8 @@ test('a period change re-reads the pulse with that period and the person; "Nothi
 test('F6 tile = route: "Email → site (30 d)" shows the 30-day company rate and "n of d companies" from GET goals/funnel; absent while not ready', async () => {
   goalsApi.funnel.mockResolvedValue(FUNNEL);
   const { unmount } = render(<HomeView businessId="b1" period="this_week" owner={null} canEdit lookup={{}} />);
+  await openDiagnostics();
+  expect(screen.getByRole('button', { name: /Diagnostics/ }).textContent).toBe('Diagnostics · 8 reads ▾');
   const tile = await waitFor(() => { const t = document.querySelector('[data-pulse-tile="email_site"]'); expect(t).not.toBeNull(); return t; });
   expect(goalsApi.funnel).toHaveBeenCalledWith('b1', { windows: '30d', days: 30 });
   const r = FUNNEL.windows['30d'].company_rate;
@@ -163,6 +169,7 @@ test('F6 tile = route: "Email → site (30 d)" shows the 30-day company rate and
   goalsApi.funnel.mockResolvedValue({ ...FUNNEL, ready: false });
   render(<HomeView businessId="b1" period="this_week" owner={null} canEdit lookup={{}} />);
   await waitFor(() => expect(document.querySelectorAll('[data-pulse-tile]')).toHaveLength(7));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Diagnostics/ }).textContent).toBe('Diagnostics · 7 reads ▾'));
   expect(document.querySelector('[data-pulse-tile="email_site"]')).toBeNull();
 });
 
@@ -184,16 +191,53 @@ test('3b one heavy read: the strip and the panel share GET goals/weekly-targets/
   expect(goalsApi.mondayReport).toHaveBeenCalledTimes(3);
 });
 
-// home-top-visiting-v1 H27: after Pulse, before Insights, fed by the Monday read whatever the period.
-test('Top visiting companies sits after Pulse and before Insights and is handed the Monday read', async () => {
+// dashboard-rev-v1 D7: 2027 targets · This week vs target · Visiting companies · Insights · Diagnostics · Explorer · the lists.
+test('D7 the order; Visiting companies is handed the Monday read whatever the period', async () => {
   render(<HomeView businessId="b1" period="90_days" owner={null} canEdit lookup={() => ({ first: 'Jack', color: '#6F8CF0' })} />);
   await waitFor(() => expect(document.querySelector('[data-top-visiting="2026-12-07"]')).toBeTruthy());
   await waitFor(() => expect(document.querySelector('[data-insights]')).toBeTruthy());
   const top = document.querySelector('[data-top-visiting]'), after = n => !!(top.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
   expect(after(document.querySelector('[data-insights]'))).toBe(true);
   expect(after(document.querySelector('[data-targets-strip]'))).toBe(false);
-  expect(after(document.querySelector('[data-pulse]'))).toBe(false);
   expect(after(document.querySelector('[data-monday-panel]'))).toBe(false);
   expect(top.getAttribute('data-can-edit')).toBe('true');
   expect(goalsApi.mondayReport).toHaveBeenCalledTimes(1);
+  const order = [...document.querySelectorAll('[data-home] > section')].map(s => s.getAttribute('aria-label') || s.getAttribute('aria-labelledby'));
+  expect(order).toEqual(['2027 targets', 'This week vs target', 'Visiting companies this week', 'h-insights', 'Diagnostics', 'Explorer', 'Small cards']);
+});
+
+// dashboard-rev-v1 D4
+test('D4 Diagnostics: collapsed by default with its count, opened in one click, remembered per member', async () => {
+  const { unmount } = render(<HomeView businessId="b1" period="this_week" owner={null} meId="u-jack" />);
+  await screen.findByText('Nov 2 – Nov 5', { exact: false });
+  const toggle = screen.getByRole('button', { name: /Diagnostics/ });
+  expect([toggle.textContent, toggle.getAttribute('aria-expanded')]).toEqual(['Diagnostics · 7 reads ▸', 'false']);
+  expect(screen.getByRole('heading', { level: 2, name: /Diagnostics/ })).toBeTruthy();
+  expect(document.querySelector('[data-diagnostics="closed"]')).toBeTruthy();
+  expect(document.querySelector('[data-pulse]')).toBeNull();
+  expect(localStorage.getItem('prospector_home_diagnostics_u-jack')).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.querySelectorAll('[data-diagnostics="open"] [data-pulse-tile]')).toHaveLength(7);
+  expect(localStorage.getItem('prospector_home_diagnostics_u-jack')).toBe('1');
+  unmount();
+  const other = render(<HomeView businessId="b1" period="this_week" owner={null} meId="u-cyrus" />);
+  await screen.findByText('Nov 2 – Nov 5', { exact: false });
+  expect(document.querySelector('[data-pulse]')).toBeNull();
+  other.unmount();
+  render(<HomeView businessId="b1" period="this_week" owner={null} meId="u-jack" />);
+  await waitFor(() => expect(document.querySelectorAll('[data-pulse-tile]')).toHaveLength(7));
+  fireEvent.click(screen.getByRole('button', { name: /Diagnostics/ }));
+  expect(document.querySelector('[data-pulse]')).toBeNull();
+  expect(localStorage.getItem('prospector_home_diagnostics_u-jack')).toBeNull();
+});
+
+test('D4 storage refused: Diagnostics still opens for the visit', async () => {
+  const get = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+  const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+  render(<HomeView businessId="b1" period="this_week" owner={null} meId="u-jack" />);
+  await screen.findByText('Nov 2 – Nov 5', { exact: false });
+  fireEvent.click(screen.getByRole('button', { name: /Diagnostics/ }));
+  expect(document.querySelectorAll('[data-pulse-tile]')).toHaveLength(7);
+  get.mockRestore(); set.mockRestore();
 });

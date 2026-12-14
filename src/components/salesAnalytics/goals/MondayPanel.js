@@ -4,13 +4,14 @@ import { SectionHead, K2Button } from '../../../ui/kit2';
 import { say } from '../../../ui/overlay/Toast';
 import { goalsApi } from './goalsApi';
 import { ErrorNote } from './goalsUi';
-import { GAUGE_INK } from './TargetsStrip';
-import { gaugeFigure, gaugeNumber, colourWord, COLOUR_WORD, NO_TARGET } from '../../../utils/weeklyTargets';
+import { GAUGE_INK } from './Dial';
+import { gaugeFigure, gaugeNumber, colourWord, COLOUR_WORD } from '../../../utils/weeklyTargets';
 import { engineFigure, NO_BOTTLENECK, NO_BOTTLENECK_NO_TARGET, NO_DECISION } from '../../../utils/mondayReport';
 
-// scorecard-2027-v1 Stage 3 (S5) - Home › Overview's "This week vs target" panel, under the 2027 targets strip: the
-// closed week's gauges in one line, meetings by engine against the engine-target rows, the bottleneck, the one
-// decision (the owner types it; Undo on the toast) and the gauges red weeks running. Every figure is GET
+// scorecard-2027-v1 Stage 3 (S5) + dashboard-rev-v1 D5 - Home › Overview's "This week vs target" panel, under the
+// 2027 targets: the closed week's gauges in one line, meetings by engine against the engine-target rows, the
+// bottleneck with the gauges red weeks running, and at the foot the one decision - a single button until the owner
+// types it (Undo on the toast), then the line. Every figure is GET
 // goals/weekly-targets/monday's - the read HomeView shares with the 2027 targets strip; this file only formats.
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const DECISION_MAX = 500;
@@ -25,7 +26,9 @@ const CSS = `
 .mp-big{font:600 17px 'Geist',ui-sans-serif,system-ui,sans-serif;line-height:1.35;overflow-wrap:anywhere;margin:0}
 .mp-input{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid ${KIT2.line};background:transparent;color:${KIT2.text};font:400 14px 'Geist',ui-sans-serif,system-ui,sans-serif}
 .mp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-@media (min-width:1000px){.mp-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}.mp-cell{border-right:1px solid ${KIT2.hairline}}.mp-cell:last-child{border-right:0}}
+.mp-foot{display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap;margin-top:12px}
+.mp-foot form{flex:1 1 320px;min-width:0}
+@media (min-width:1000px){.mp-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.mp-cell{border-right:1px solid ${KIT2.hairline}}.mp-cell:last-child{border-right:0}}
 @media (max-width:999px){.mp-grid{grid-template-columns:minmax(0,1fr)}.mp-cell{border-top:1px solid ${KIT2.hairline}}.mp-cell:first-child{border-top:0}}
 `;
 if (typeof document !== 'undefined' && !document.getElementById('monday-panel-css')) {
@@ -54,7 +57,7 @@ export default function MondayPanel({ businessId, monday: data, error: readError
     finally { setBusy(false); }
   };
 
-  const scope = data ? [`week of ${weekWord(data.week_start)}`, data.closed ? 'closed' : 'to date', data.target ? `targets: ${data.target.label}${data.target.phase ? ` · ${data.target.phase}` : ''}` : NO_TARGET].join(' · ') : error ? null : 'Loading…';
+  const scope = data ? [`week of ${weekWord(data.week_start)}`, data.closed ? 'closed' : 'to date', data.target ? `targets: ${data.target.label}${data.target.phase ? ` · ${data.target.phase}` : ''}` : null].filter(Boolean).join(' · ') : error ? null : 'Loading…';
   const d = data?.decision;
   return (
     <section data-monday-panel={data ? data.week_start : 'loading'} aria-label="This week vs target" style={{ minWidth: 0 }}>
@@ -62,11 +65,11 @@ export default function MondayPanel({ businessId, monday: data, error: readError
       {error && <ErrorNote message={error} />}
       {data && (
         <>
-          <p className="mp-s" data-monday-gauges>
-            {data.has_target
-              ? data.gauges.map((g, i) => <span key={g.key}>{i > 0 && ' · '}<span style={{ color: KIT2.text }}>{g.key}</span> <span style={{ color: g.target == null ? KIT2.muted : GAUGE_INK[g.colour] }}>{gaugeFigure(g)}{colourWord(g) ? ` (${colourWord(g)})` : ''}</span></span>)
-              : 'No target is set for this week: the gauges have nothing to be read against.'}
-          </p>
+          {data.has_target && (
+            <p className="mp-s" data-monday-gauges>
+              {data.gauges.map((g, i) => <span key={g.key}>{i > 0 && ' · '}<span style={{ color: KIT2.text }}>{g.key}</span> <span style={{ color: g.target == null ? KIT2.muted : GAUGE_INK[g.colour] }}>{gaugeFigure(g)}{colourWord(g) ? ` (${colourWord(g)})` : ''}</span></span>)}
+            </p>
+          )}
           <div className="mp-grid">
             <div className="mp-cell" data-monday-engines>
               <h3 className="mp-h">Meetings by engine</h3>
@@ -85,27 +88,28 @@ export default function MondayPanel({ businessId, monday: data, error: readError
               {data.red.map(x => <p key={x.key} className="mp-s" style={{ color: KIT2.bad }} data-monday-red={x.key}>{x.line}</p>)}
               {!data.red.length && <p className="mp-s" data-monday-red="none">No gauge red {data.red_weeks} closed weeks running.</p>}
             </div>
-            <div className="mp-cell" data-monday-decision={d.text ? 'typed' : 'none'}>
-              <h3 className="mp-h">One decision</h3>
-              {draft == null ? (
-                <>
-                  <p className="mp-big" style={d.text ? undefined : { color: KIT2.muted }}>{d.text || NO_DECISION}</p>
-                  {d.text && d.by && <p className="mp-s">typed by {d.by} · {new Date(d.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>}
-                  {data.can_decide && d.has_row && <div className="mp-acts"><K2Button onClick={() => setDraft(d.text || '')}>{d.text ? 'Change' : 'Type the decision'}</K2Button></div>}
-                  {data.can_decide && !d.has_row && <p className="mp-s">The week has no target row to hold a decision. The weekly targets come in on Settings › Plan.</p>}
-                </>
-              ) : (
-                <form onSubmit={e => { e.preventDefault(); save(); }}>
-                  <label className="k2-sr" htmlFor="monday-decision">The one decision for the week of {weekWord(data.week_start)}</label>
-                  <input id="monday-decision" className="mp-input" value={draft} maxLength={DECISION_MAX} autoFocus onChange={e => setDraft(e.target.value)} placeholder="One decision, one line" />
-                  <p className="mp-s">{draft.trim() ? `${draft.trim().length} of ${DECISION_MAX}` : 'Saving it empty clears the line.'}</p>
-                  <div className="mp-acts">
-                    <K2Button type="submit" disabled={busy || draft.trim() === (d.text || '')}>{busy ? 'Saving…' : 'Save'}</K2Button>
-                    <K2Button disabled={busy} onClick={() => setDraft(null)}>Cancel</K2Button>
-                  </div>
-                </form>
-              )}
-            </div>
+          </div>
+          <div className="mp-foot" data-monday-decision={d.text ? 'typed' : 'none'}>
+            {draft != null ? (
+              <form onSubmit={e => { e.preventDefault(); save(); }}>
+                <label className="k2-sr" htmlFor="monday-decision">The one decision for the week of {weekWord(data.week_start)}</label>
+                <input id="monday-decision" className="mp-input" value={draft} maxLength={DECISION_MAX} autoFocus onChange={e => setDraft(e.target.value)} placeholder="One decision, one line" />
+                <p className="mp-s">{draft.trim() ? `${draft.trim().length} of ${DECISION_MAX}` : 'Saving it empty clears the line.'}</p>
+                <div className="mp-acts">
+                  <K2Button type="submit" disabled={busy || draft.trim() === (d.text || '')}>{busy ? 'Saving…' : 'Save'}</K2Button>
+                  <K2Button disabled={busy} onClick={() => setDraft(null)}>Cancel</K2Button>
+                </div>
+              </form>
+            ) : d.text ? (
+              <>
+                <p className="mp-big" style={{ flex: '1 1 320px', minWidth: 0 }}><span className="mp-s" style={{ display: 'block', margin: '0 0 2px' }}>One decision{d.by ? ` · ${d.by} · ${new Date(d.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</span>{d.text}</p>
+                {data.can_decide && d.has_row && <K2Button onClick={() => setDraft(d.text)}>Edit</K2Button>}
+              </>
+            ) : data.can_decide && d.has_row ? (
+              <K2Button onClick={() => setDraft('')}>Type the decision</K2Button>
+            ) : (
+              <p className="mp-s" style={{ margin: 0 }}>One decision: {data.can_decide ? 'the week has no target row to hold one. The weekly targets come in on Settings › Plan.' : NO_DECISION}</p>
+            )}
           </div>
         </>
       )}

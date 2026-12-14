@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { SA } from '../theme';
 import { ROLE } from '../../../ui/tokens';
+import { FadedLine } from '../../../ui/kit2';
 import { goalsApi } from './goalsApi';
 import { fetchInsights } from '../salesApi';
 import { RULE_IDS, actionFor } from '../InsightsPanel';
@@ -21,6 +22,8 @@ import TopVisiting from './TopVisiting';
 // Stage 3: Sent · Human opens % · Visiting companies · Replies %, 8 weeks + this week, Who › Team) and the three small cards
 // (HomeCards over GET goals/dashboard, Stage 5). Period and Who live in the frame row (GoalsTab); the Explorer's Save
 // view is the only write here (Members).
+// dashboard-rev-v1 D4 / D7: the order is 2027 targets · This week vs target · Visiting companies · Insights ·
+// Diagnostics · Explorer · the three lists; the pulse tiles sit under "Diagnostics", collapsed until a member opens it.
 export const PERIODS = [['this_week', 'This week'], ['last_week', 'Last week'], ['4_weeks', '4 weeks'], ['month', 'Month'], ['90_days', '90 days']];
 export const DEFAULT_PERIOD = 'this_week';
 export { HOME_TILES as TILES };
@@ -69,7 +72,26 @@ function Insights({ data, error, syncedAgo, onOpenEmail }) {
   );
 }
 
-export default function HomeView({ businessId, period, owner, canEdit, lookup, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan }) {
+// localStorage prospector_home_diagnostics_<member id> = '1' while that member keeps Diagnostics open; absent = collapsed.
+const diagnosticsKey = meId => `prospector_home_diagnostics_${meId || 'member'}`;
+function Diagnostics({ meId, count, children }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(diagnosticsKey(meId)) === '1'; } catch { return false; } });
+  const toggle = () => {
+    try { if (open) localStorage.removeItem(diagnosticsKey(meId)); else localStorage.setItem(diagnosticsKey(meId), '1'); } catch { /* storage refused: the choice lasts the visit */ }
+    setOpen(!open);
+  };
+  return (
+    <section data-diagnostics={open ? 'open' : 'closed'} aria-label="Diagnostics" style={{ minWidth: 0 }}>
+      <div className="k2-sec">
+        <h2><button type="button" aria-expanded={open} aria-controls="home-diagnostics" onClick={toggle} style={{ background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', cursor: 'pointer' }}>Diagnostics · {count} reads <span aria-hidden="true">{open ? '▾' : '▸'}</span></button></h2>
+      </div>
+      <FadedLine />
+      {open && <div id="home-diagnostics" style={{ marginTop: 14 }}>{children}</div>}
+    </section>
+  );
+}
+
+export default function HomeView({ businessId, period, owner, canEdit, lookup, meId, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan, onOpenTargets }) {
   const [pulse, setPulse] = useState(null);
   const [error, setError] = useState('');
   const [emailSite, setEmailSite] = useState(null);
@@ -85,10 +107,10 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
   useEffect(() => {
     let live = true;
     setEmailSite(null);
-    goalsApi.funnel(businessId, { windows: '30d', days: 30 }).then(f => { if (live) setEmailSite(emailSiteMetric(f)); }).catch(() => {});
+    goalsApi.funnel(businessId, { windows: '30d', days: 30 }).then(f => { if (live) setEmailSite(emailSiteMetric(f) || false); }).catch(() => { if (live) setEmailSite(false); });
     return () => { live = false; };
   }, [businessId]);
-  // The 2027 targets strip, the Monday panel and Top visiting companies are one read.
+  // The 2027 targets (both rows of dials), the Monday panel and Visiting companies are one read.
   const [monday, setMonday] = useState(null);
   const [mondayError, setMondayError] = useState('');
   const loadMonday = useCallback(() => goalsApi.mondayReport(businessId).then(d => { setMonday(d); setMondayError(''); }).catch(e => setMondayError(e.message)), [businessId]);
@@ -109,14 +131,14 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, o
         <span data-home-meta style={{ color: SA.muted, ...numStyle }}>{meta || (error ? '' : 'Loading…')}</span>
       </div>
       {error && <ErrorNote message={error} />}
-      <TargetsStrip monday={monday} error={mondayError} />
+      <TargetsStrip monday={monday} error={mondayError} onType={onOpenTargets} />
       <MondayPanel businessId={businessId} monday={monday} error={mondayError} reload={loadMonday} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
-      {pulse && (
-        <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />
-      )}
       <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} onOpenMap={onOpenMap} />
       <Insights data={insights} error={insightsError} syncedAgo={synced} onOpenEmail={onOpenEmail} />
+      <Diagnostics key={meId} meId={meId} count={HOME_TILES.length + (emailSite === false ? 0 : 1)}>
+        {pulse && <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />}
+      </Diagnostics>
       <ExplorerView businessId={businessId} canEdit={canEdit} context="home" />
       <HomeCards businessId={businessId} owner={owner} lookup={lookup} onOpenMap={onOpenMap} onOpenActions={onOpenActions} />
     </div>

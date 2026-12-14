@@ -6,10 +6,11 @@ import { isSigned } from './accountFunnel.js';
 import { laDateString } from './laDate.js';
 import { loadMembers } from './teamEmails/send.js';
 import { laClock } from './teamEmails/scheduler.js';
-import { weeklyReads, weekBody, firstMeetings, buildGauges, toDateReads, pendingError } from './weeklyTargets.js';
+import { weeklyReads, weekBody, firstMeetings, buildGauges, toDateReads, pendingError, targetRows, actualRows } from './weeklyTargets.js';
 import { loadTopVisiting } from './topVisiting.js';
 import { SCORECARD_SETTING_KEYS, scorecardSettings, mondayOf, closedWeekStart, addDays, inWeek } from '../../src/utils/weeklyTargets.js';
 import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf, writerGapLine } from '../../src/utils/mondayReport.js';
+import { yearToDate } from '../../src/utils/yearToDate.js';
 
 // scorecard-2027-v1 Stage 3 (S5) - the Monday report: one body for the email and the Home › Overview panel.
 //   GET goals/weekly-targets/monday?week=YYYY-MM-DD (Viewer)   default: the week that closed last Sunday
@@ -17,7 +18,9 @@ import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf, writerGap
 // The six gauges and the nine measures are the gauges route's own (weekBody: a closed week as written). Meetings by
 // engine are read now: a company whose first dated meeting falls in the week counts once, under that meeting's typed
 // source, else the company's engine; sent / replied are the companies of each engine. Red runs are over closed weeks
-// only. top_visiting (the route only) = Home › Overview's five rows for the running week, topVisiting.js.
+// only. For Home › Overview (the route only): top_visiting = the running week's visiting companies (topVisiting.js)
+// and to_date = the "2027 to date" row (yearToDate.js) - which is why every target and actual row is read, not the
+// report's few weeks.
 // 0 Apollo, 0 Claude, no write.
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const reply = (status, body) => ({ status, body });
@@ -43,29 +46,29 @@ export function meetingsByEngine(inputs, weekStart, typed = new Map()) {
   return tallies;
 }
 
-export async function loadMondayReport(supabase, businessId, { week = null, now = Date.now(), topVisiting = false } = {}) {
+export async function loadMondayReport(supabase, businessId, { week = null, now = Date.now(), home = false } = {}) {
   const today = laDateString(new Date(now)), current = mondayOf(today), closed = closedWeekStart(today), weekStart = week || closed;
   if (typeof weekStart !== 'string' || mondayOf(weekStart) !== weekStart) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
   if (weekStart > current) return reply(400, { error: `The week of ${weekStart} has not started` });
   const inputs = await weeklyReads.inputs(supabase, businessId);
   const n = inputs.settings.red_weeks, newest = weekStart < closed ? weekStart : closed;
-  const redWeeks = Array.from({ length: n }, (_, i) => addDays(newest, -7 * i)), weeks = [...new Set([weekStart, current, ...redWeeks])];
+  const redWeeks = Array.from({ length: n }, (_, i) => addDays(newest, -7 * i));
   const [targets, actuals, sources, members, events] = await Promise.all([
-    supabase.from('sales_weekly_targets').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
-    supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).in('week_start', weeks).then(must),
+    targetRows(supabase, businessId),
+    actualRows(supabase, businessId),
     selectAllPages(() => supabase.from('sales_meeting_sources').select('id, meeting_table, meeting_id, source').eq('business_id', businessId).order('id')),
     loadMembers(supabase, businessId),
     supabase.from('sales_weekly_events').select('id, week_start, undone_at, at').eq('business_id', businessId).eq('kind', 'decision').order('at', { ascending: false }).limit(1).then(must),
   ]);
   const body = w => weekBody({ inputs, targets, actuals, week: w, today, now });
-  const report = body(weekStart), row = targets.find(t => day(t.week_start) === weekStart) || null;
+  const report = body(weekStart), thisWeek = body(current), row = targets.find(t => day(t.week_start) === weekStart) || null;
   const typed = new Map(sources.filter(s => s.source).map(s => [`${s.meeting_table}:${s.meeting_id}`, s.source]));
   const engines = engineRows(meetingsByEngine(inputs, weekStart, typed), inputs.settings);
   const set = hasTargetSet(report.gauges), last = events[0] || null;
   // Home's list rides this read (the email does not ask for it); its own failure never takes the report down.
-  const top = topVisiting ? await loadTopVisiting(supabase, businessId, { inputs, weekStart: current }).catch(e => ({ error: e.message })) : null;
+  const top = home ? await loadTopVisiting(supabase, businessId, { inputs, weekStart: current }).catch(e => ({ error: e.message })) : null;
   return reply(200, {
-    ...report, today, has_target: set, settings: inputs.settings, this_week: body(current),
+    ...report, today, has_target: set, settings: inputs.settings, this_week: thisWeek,
     engines, meetings: engines.reduce((t, e) => t + e.meetings, 0),
     bottleneck: set ? bottleneckOf(report.gauges) : null,
     decision: {
@@ -73,7 +76,7 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
       undo_event: last && !last.undone_at && day(last.week_start) === weekStart ? last.id : null,
     },
     red: redRuns(redWeeks.map(body), n), red_weeks: n, red_through: newest,
-    ...(top ? { top_visiting: top } : {}),
+    ...(home ? { top_visiting: top, to_date: yearToDate({ targets, actuals, thisWeek, current, settings: inputs.settings }) } : {}),
   });
 }
 
@@ -111,7 +114,7 @@ export async function writerGapItem(supabase, businessId, { now = Date.now() } =
 export async function mondayRoute(req, res) {
   const businessId = req.params.businessId;
   try {
-    const r = await loadMondayReport(getSupabase(), businessId, { week: req.query.week ? String(req.query.week) : null, topVisiting: true });
+    const r = await loadMondayReport(getSupabase(), businessId, { week: req.query.week ? String(req.query.week) : null, home: true });
     res.status(r.status).json(r.status === 200 ? { ...r.body, can_decide: hasRole(req, businessId, 'owner') } : r.body);
   } catch (e) { res.status(e.status || 500).json({ error: pendingError(e) }); }
 }

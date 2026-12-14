@@ -1,31 +1,26 @@
 import { KIT2 } from '../../../ui/tokens';
 import { SectionHead } from '../../../ui/kit2';
+import useMediaQuery from '../../../utils/useMediaQuery';
 import { ErrorNote } from './goalsUi';
-import { gaugeNumber, gaugeFigure, gaugeBase, colourWord, qualifiedLine, basisLine, NO_TARGET, BASIS_FOOTNOTE } from '../../../utils/weeklyTargets';
+import Dial, { DialInfo, dialOf } from './Dial';
+import { livesWord } from './topTargets/TierChip';
+import { gaugeNumber, gaugeFigure, gaugeBase, gaugeLine, colourWord, qualifiedLine, GAUGE_SHORT, BASIS_FOOTNOTE } from '../../../utils/weeklyTargets';
 
-// scorecard-2027-v1 Stage 2 (S3a) - Home › Overview's "2027 targets" strip: the kit's KPI strip (an outlined box, a
-// hairline between cells, a gauge track in the gauge's colour), six gauges for this week to date with the closed week
-// under each. Every figure is GET goals/weekly-targets/monday's - the read HomeView shares with the Monday panel; this
-// file only formats. Colours keep K21's meanings (green good · amber gap · red miss) and always stand beside their word.
+// scorecard-2027-v1 S3a + dashboard-rev-v1 D1 / D2 / D6 - Home › Overview's "2027 targets": one outlined box, two rows
+// of dials - the six gauges for this week to date, then "2027 to date". A dial's face is its number, "of n", the
+// colour's word and one label; everything else (the base, last week, the typed measures, the definition) opens from
+// its info mark. Every figure is GET goals/weekly-targets/monday's - the read HomeView shares with the Monday panel;
+// this file only formats.
 const MONO = "'Geist Mono', ui-monospace, monospace";
-export const GAUGE_INK = { green: KIT2.good, amber: KIT2.gap, red: KIT2.bad, grey: KIT2.muted, none: KIT2.muted };
-const ALSO = ['replies', 'accounts_touched', 'linkedin_tasks', 'lives_signed'];
+// The measures with no dial of their own, behind the dial they belong beside.
+const ALSO = { G3: ['replies', 'accounts_touched', 'linkedin_tasks'], G6: ['lives_signed'] };
 const CSS = `
-.tg-strip{display:grid;border:1px solid ${KIT2.line};border-radius:${KIT2.radius.box}px;overflow:hidden;color:${KIT2.text};margin-top:14px}
-.tg-cell{padding:16px 18px;min-width:0;box-sizing:border-box}
-.tg-trk{position:relative;height:6px;border-radius:2px;background:${KIT2.ground};box-shadow:inset 0 0 0 1px ${KIT2.trackEdge};margin-bottom:14px}
-.tg-fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
-.tg-mark{position:absolute;top:-3px;bottom:-3px;width:1px;background:${KIT2.muted}}
-.tg-rule{height:1px;margin:2px 0 17px;background:repeating-linear-gradient(90deg,${KIT2.line} 0 4px,transparent 4px 8px)}
-.tg-n{font:600 28px 'Geist',ui-sans-serif,system-ui,sans-serif;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.tg-n--words{font-size:17px;letter-spacing:-.01em;line-height:28px}
-.tg-l{font:600 14.5px 'Geist',ui-sans-serif,system-ui,sans-serif;margin-top:12px}
-.tg-s{font:400 12.5px ${MONO};color:${KIT2.muted};margin-top:5px;line-height:1.5;overflow-wrap:anywhere}
-.tg-d{font:400 12.5px ${MONO};margin-top:4px;line-height:1.5;overflow-wrap:anywhere}
-.tg-foot{font:400 12.5px ${MONO};color:${KIT2.muted};line-height:1.5;margin:10px 0 0;overflow-wrap:anywhere}
-@media (min-width:1280px){.tg-strip{grid-template-columns:repeat(6,minmax(0,1fr))}.tg-cell{border-right:1px solid ${KIT2.hairline}}.tg-cell:nth-child(6n){border-right:0}}
-@media (min-width:700px) and (max-width:1279px){.tg-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.tg-cell{border-right:1px solid ${KIT2.hairline}}.tg-cell:nth-child(3n){border-right:0}.tg-cell:nth-child(n+4){border-top:1px solid ${KIT2.hairline}}}
-@media (max-width:699px){.tg-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.tg-cell{border-right:1px solid ${KIT2.hairline};padding:14px}.tg-cell:nth-child(2n){border-right:0}.tg-cell:nth-child(n+3){border-top:1px solid ${KIT2.hairline}}}
+.tg-box{border:1px solid ${KIT2.line};border-radius:${KIT2.radius.box}px;margin-top:14px;padding:6px 8px 10px;color:${KIT2.text}}
+.tg-dials{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.tg-sub{font:500 10.5px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${KIT2.muted};margin:6px 10px 0;padding-top:14px;border-top:1px solid ${KIT2.hairline}}
+.tg-q{font:400 12.5px ${MONO};color:${KIT2.muted};line-height:1.5;margin:4px 10px 4px;overflow-wrap:anywhere}
+@media (min-width:700px) and (max-width:1279px){.tg-dials{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:699px){.tg-dials{grid-template-columns:repeat(2,minmax(0,1fr))}.tg-box{padding:4px 2px 8px}}
 `;
 if (typeof document !== 'undefined' && !document.getElementById('targets-strip-css')) {
   const el = document.createElement('style');
@@ -34,64 +29,76 @@ if (typeof document !== 'undefined' && !document.getElementById('targets-strip-c
   document.head.appendChild(el);
 }
 const weekWord = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-// What stands beside the big number: "/ target · n % · word", that no target is set, or - for a target cut on a basis
-// Prospector does not measure - the target and that it is not read against.
-export const againstTarget = g => (g.basis_unmatched ? basisLine(g) : g.target == null ? (g.actual == null ? null : NO_TARGET) : [`/ ${gaugeNumber(g.target)}`, g.pct == null ? null : `${g.pct} %`, colourWord(g)].filter(Boolean).join(' · '));
-const share = (n, of) => Math.max(0, Math.min(100, (Number(n) / Number(of)) * 100));
+const plural = (n, one, many) => `${gaugeNumber(n)} ${Number(n) === 1 ? one : many}`;
 export const capacityLine = (g, s) => `${gaugeNumber(g.actual)} of ${gaugeNumber(g.cap)} · week's capacity (${gaugeNumber(g.cap / (s.people_sending * 5))} a day × ${gaugeNumber(s.people_sending)} senders × 5)`;
-// The track under a tile: null = the dotted rule (no target, or nothing to count); a target = the fill in the gauge's
-// colour with the mark at the green share (grey = an empty track); Emails with no target fills against the week's
-// capacity in the accent, with no mark.
-export function trackOf(g, s) {
-  if (g.target == null) return g.key === 'G3' && g.actual != null && g.cap > 0 ? { fill: share(g.actual, g.cap), ink: KIT2.accent, mark: null, label: capacityLine(g, s) } : null;
-  if (g.colour === 'none') return null;
-  return { fill: g.colour === 'grey' ? 0 : share(g.actual, g.target), ink: GAUGE_INK[g.colour], mark: Math.min(100, s.green_pct), label: againstTarget(g) };
+export const quarterLine = q => `${q.quarter.split(' ')[0]} ends ${weekWord(q.ends)} · ${livesWord(q.lives_to_date)} covered lives`;
+export const yearEndLine = e => `of ${livesWord(e.lives_to_date)} by ${weekWord(e.ends)}`;
+
+// What opens from a weekly dial's info mark: the lines the tile used to print, in words.
+export function weekFacts(g, { last, settings, measures = [], onType = null }) {
+  const capacity = dialOf(g, settings).state === 'capacity';
+  const also = (ALSO[g.key] || []).map(m => measures.find(x => x.measure === m)).filter(Boolean).map(m => (
+    m.value == null && m.measure === 'linkedin_tasks' && onType
+      ? <>{m.label} {m.text} · <button type="button" className="ui-link" data-type-linkedin onClick={onType}>Type ▸</button></>
+      : `${m.label} ${m.value == null ? m.text || '—' : gaugeNumber(m.value)}`
+  ));
+  return [
+    gaugeLine(g),
+    capacity ? capacityLine(g, settings) : null,
+    gaugeBase(g, capacity) || null,
+    g.key === 'G2' ? qualifiedLine(g) : null,
+    last ? `Last week: ${gaugeFigure(last)}${colourWord(last) ? ` (${colourWord(last)})` : ''}` : null,
+    ...also,
+    g.source || null,
+  ];
+}
+// ...and from a "2027 to date" dial's.
+export function yearFacts(g, toDate) {
+  return [
+    gaugeLine(g),
+    g.basis === 'to_date' ? 'Read against the file’s to-date figure for this week.' : null,
+    g.basis === 'sum' && g.weeks > 0 ? `Summed over ${plural(g.weeks, 'week', 'weeks')} from ${weekWord(g.from)}: the weeks that carry a target in the file. A closed week counts as written.` : null,
+    g.basis === 'sum' && !g.weeks ? 'No week up to this one carries a target in the file yet.' : null,
+    g.missing > 0 ? `${plural(g.missing, 'closed week has no stored count, so it adds', 'closed weeks have no stored count, so they add')} nothing.` : null,
+    g.key === 'Y1' ? 'Clients signed in those weeks only; the weekly dial counts every signed client and strategic partner.' : null,
+    g.key === 'Y1' && toDate.year_end?.lives_to_date != null ? `The file ends ${toDate.year_end.quarter} at ${gaugeNumber(toDate.year_end.lives_to_date)} covered lives.` : null,
+  ];
 }
 
-function Cell({ g, last, settings }) {
-  const words = g.actual == null;
-  const track = trackOf(g, settings), capacity = track && g.target == null;
-  const base = gaugeBase(g, capacity), under = g.key === 'G2' ? qualifiedLine(g) : null, against = againstTarget(g);
-  return (
-    <div className="tg-cell" role="listitem" data-gauge={g.key} data-colour={g.colour} title={g.source}>
-      {track ? (
-        <div className="tg-trk" role="img" aria-label={track.label} data-gauge-track data-fill={Math.round(track.fill)} data-mark={track.mark ?? 'none'}>
-          <span className="tg-fill" style={{ width: `${track.fill}%`, background: track.ink }} />
-          {track.mark != null && <span className="tg-mark" style={track.mark >= 100 ? { right: 0 } : { left: `${track.mark}%` }} />}
-        </div>
-      ) : <div className="tg-rule" data-gauge-rule aria-hidden="true" />}
-      <div className={words ? 'tg-n tg-n--words' : 'tg-n'} style={words && g.text && g.text !== NO_TARGET ? { color: KIT2.gap } : undefined} data-gauge-actual>{words ? (g.text && g.text !== NO_TARGET ? g.text : '—') : gaugeNumber(g.actual)}</div>
-      <div className="tg-l">{g.label}</div>
-      {capacity && <div className="tg-s" data-gauge-capacity>{track.label}</div>}
-      {against && <div className="tg-s" style={g.target == null ? undefined : { color: GAUGE_INK[g.colour] }} data-gauge-target data-basis={g.basis_unmatched ? 'unmatched' : undefined}>{against}</div>}
-      {base && <div className="tg-s" data-gauge-base>{base}</div>}
-      {under && <div className="tg-s" data-gauge-under>{under}</div>}
-      {last && <div className="tg-d" style={{ color: last.target == null ? KIT2.muted : GAUGE_INK[last.colour] }} data-gauge-last>last week {gaugeFigure(last)}{colourWord(last) ? ` · ${colourWord(last)}` : ''}</div>}
-    </div>
-  );
-}
-
-// monday = GET goals/weekly-targets/monday's body: this_week (to date) over the closed week it reports.
-export default function TargetsStrip({ monday, error }) {
-  const data = monday ? { ...monday.this_week, last: monday } : null;
-  const t = data?.target, s = monday?.settings;
-  const scope = data ? [`week of ${weekWord(data.week_start)}`, 'to date', t ? `targets: ${t.label}${t.phase ? ` · ${t.phase}` : ''}` : NO_TARGET].join(' · ') : error ? null : 'Loading…';
-  const last = new Map((data?.last?.gauges || []).map(g => [g.key, g]));
-  const also = data ? ALSO.map(m => data.measures.find(x => x.measure === m)).filter(Boolean) : [];
+// monday = GET goals/weekly-targets/monday's body: this_week (to date) over the closed week it reports, and to_date.
+export default function TargetsStrip({ monday, error, onType = null }) {
+  const compact = useMediaQuery('(max-width: 899px)');
+  const data = monday?.this_week || null, s = monday?.settings, year = monday?.to_date || null;
+  const t = data?.target;
+  const last = new Map((monday?.gauges || []).map(g => [g.key, g]));
+  const about = data ? [
+    `Green from ${s.green_pct} % of the target · amber from ${s.amber_pct} % · red under it. The tick on each ring is the green line.`,
+    t ? `This week’s targets: ${t.label}${t.phase ? ` · ${t.phase}` : ''}.` : !monday.target ? 'No target row for this week or the last. The weekly targets come in on Settings › Plan.' : 'No target is set for this week.',
+    `Last week is the closed week of ${weekWord(monday.week_start)} as written.`,
+    year ? '2027 to date sums the weeks that carry a target in the file.' : null,
+    [...data.gauges, ...(year?.gauges || [])].some(g => g.basis_unmatched) ? BASIS_FOOTNOTE : null,
+  ] : [];
   return (
     <section data-targets-strip={data ? data.week_start : 'loading'} aria-label="2027 targets" style={{ minWidth: 0 }}>
-      <SectionHead title="2027 targets" scope={scope} />
+      <SectionHead title="2027 targets" scope={data
+        ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><span data-targets-scope>week of {weekWord(data.week_start)} · to date</span><DialInfo label="About the 2027 targets" lines={['2027 targets', ...about]} compact={compact} /></span>
+        : error ? null : 'Loading…'} />
       {error && <ErrorNote message={error} />}
       {data && (
-        <>
-          <div className="tg-strip" role="list" aria-label={`The six gauges, week of ${weekWord(data.week_start)}`}>
-            {data.gauges.map(g => <Cell key={g.key} g={g} last={last.get(g.key)} settings={s} />)}
+        <div className="tg-box" data-targets-box>
+          <div className="tg-dials" role="list" aria-label={`The six gauges, week of ${weekWord(data.week_start)}`} data-dials="week">
+            {data.gauges.map(g => <Dial key={g.key} g={g} settings={s} label={GAUGE_SHORT[g.key]} compact={compact} facts={weekFacts(g, { last: last.get(g.key), settings: s, measures: data.measures, onType: monday.can_decide ? onType : null })} />)}
           </div>
-          <p className="tg-foot" data-targets-also>Also this week: {also.map(m => `${m.label} ${m.value == null ? m.text || '—' : gaugeNumber(m.value)}`).join(' · ')}</p>
-          {!t && !data.last?.target && <p className="tg-foot" data-targets-empty>No target row for this week or the last. The weekly targets come in on Settings › Plan.</p>}
-          {data.gauges.some(g => g.basis_unmatched) && <p className="tg-foot" data-targets-basis>{BASIS_FOOTNOTE}</p>}
-          <p className="tg-foot" data-targets-rule>Green from {s.green_pct} % of the week's target · amber from {s.amber_pct} % · red under it. Last week is the closed week of {weekWord(data.last.week_start)} as written.</p>
-        </>
+          {year && (
+            <>
+              <h3 className="tg-sub">2027 to date</h3>
+              <div className="tg-dials" role="list" aria-label="2027 to date" data-dials="year">
+                {year.gauges.map(g => <Dial key={g.key} g={g} settings={s} label={g.short} compact={compact} facts={yearFacts(g, year)} under={g.key === 'Y1' && year.year_end?.lives_to_date != null ? yearEndLine(year.year_end) : null} />)}
+              </div>
+              {year.quarter?.lives_to_date != null && <p className="tg-q" data-targets-quarter>{quarterLine(year.quarter)}</p>}
+            </>
+          )}
+        </div>
       )}
     </section>
   );

@@ -1,11 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import TargetsStrip, { againstTarget, trackOf, capacityLine } from './TargetsStrip';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import TargetsStrip, { capacityLine, weekFacts, yearFacts, quarterLine, yearEndLine } from './TargetsStrip';
+import { dialOf } from './Dial';
 import { KIT2 } from '../../../ui/tokens';
 
-// scorecard-2027-v1 Stage 2 + 3b - the "2027 targets" strip: six cells from the Monday read HomeView hands it (this
-// week under this_week, the closed week as the body); each prints its actual, "/ target · n % · word", its base and
-// the closed week under it; "No list yet", "Not typed" and a week with no target row are states, never a 0 or a blank;
-// the thresholds in the footnote are the settings rows'. Stage 3b: the gauge track over each tile.
+// scorecard-2027-v1 + dashboard-rev-v1 D1 / D2 / D6 - "2027 targets" over an invented Monday read: six half-ring dials
+// for the week and six for "2027 to date" in one box; a face is its number, "of n", the colour's word and one label;
+// the fill is clamped to the ring, the tick sits at the green share; every former line opens from the dial's info
+// mark; the legend sits behind the header's; "Also this week" is gone.
+let width = 1440;
+window.matchMedia = q => { const m = /max-width:\s*(\d+)px/.exec(q); return { matches: m ? width <= Number(m[1]) : false, addEventListener() {}, removeEventListener() {} }; };
 const SETTINGS = { green_pct: 90, amber_pct: 50, red_weeks: 2, people_sending: 2 };
 const gauge = (key, label, actual, target, pct, colour, extra = {}) => ({ key, label, actual, target, pct, colour, text: null, from: 'live', source: `${label} source.`, detail: {}, ...extra });
 const GAUGES = [
@@ -18,147 +21,171 @@ const GAUGES = [
 ];
 const measure = (m, label, value, text) => ({ measure: m, label, value, ...(text ? { text } : {}) });
 const MEASURES = [measure('replies', 'Replies', 2), measure('accounts_touched', 'Accounts emailed', 83), measure('linkedin_tasks', 'LinkedIn tasks', null, 'Not typed'), measure('lives_signed', 'Covered lives signed', 0), measure('first_meetings', 'First meetings', 0)];
-const BODY = {
-  week_start: '2026-12-07', closed: false, today: '2026-12-10', target: { label: 'Actual', quarter: 'History', phase: null }, gauges: GAUGES, measures: MEASURES, settings: SETTINGS,
-  last: { week_start: '2026-11-30', closed: true, target: { label: 'Actual' }, measures: MEASURES, gauges: GAUGES.map(g => (g.key === 'G3' ? { ...g, actual: 110, target: 150, pct: 73, colour: 'amber' } : g)) },
+const year = (key, label, short, actual, target, pct, colour, extra = {}) => ({ key, label, short, actual, target, pct, colour, text: null, basis: 'sum', weeks: 4, missing: 0, from: '2026-12-14', ...extra });
+const TO_DATE = {
+  week_start: '2026-12-07', year_end: { quarter: 'Q4 2027', ends: '2027-12-31', lives_to_date: 2400000 }, quarter: { quarter: 'Q1 2027', ends: '2027-03-31', lives_to_date: 255000 },
+  gauges: [
+    year('Y1', 'Covered lives under contract', 'Covered lives', 11000, 28442, 39, 'red'),
+    year('Y2', 'First meetings to date', 'First meetings', 6, 12.8, 47, 'red', { missing: 1 }),
+    year('Y3', 'Fortune 500 reached to date', 'Fortune 500 reached', null, 188, null, 'none', { text: 'No list yet', basis: 'to_date' }),
+    year('Y4', 'Strategic partners signed', 'Strategic partners', 1, 1, 100, 'green', { basis: 'to_date' }),
+    year('Y5', 'High-intent lives to date', 'High-intent lives', 800000, 286440, null, 'none', { basis_unmatched: true }),
+    year('Y6', 'Emails delivered to date', 'Emails delivered', 930, 1200, 78, 'amber'),
+  ],
 };
-const monday = (over = {}, lastOver = {}) => { const { last, settings, ...week } = { ...BODY, ...over }; return { ...last, ...lastOver, settings, this_week: week }; };
+const WEEK = { week_start: '2026-12-07', closed: false, target: { label: 'Ramp', quarter: 'Dec 2026', phase: null }, gauges: GAUGES, measures: MEASURES };
+const LAST = { week_start: '2026-11-30', closed: true, target: { label: 'Actual' }, measures: MEASURES, gauges: GAUGES.map(g => (g.key === 'G3' ? { ...g, actual: 110, target: 150, pct: 73, colour: 'amber' } : g)) };
+const monday = (week = {}, over = {}) => ({ ...LAST, settings: SETTINGS, can_decide: true, this_week: { ...WEEK, ...week }, to_date: TO_DATE, ...over });
+const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
 const cell = key => document.querySelector(`[data-gauge="${key}"]`);
+const ring = key => cell(key).querySelector('[data-dial-ring]');
 const part = (key, name) => cell(key).querySelector(`[data-gauge-${name}]`)?.textContent ?? null;
+const facts = () => [...document.querySelectorAll('[data-dial-facts] li')].map(li => li.textContent);
+beforeEach(() => { width = 1440; });
 
-test('six gauges from the Monday read: actual, target and word, the base, the closed week under each', async () => {
+test('dialOf: the fill is actual ÷ target clamped to the ring, the tick is the green share, the colour has its word - per state', () => {
+  const d = (g, s = SETTINGS) => { const { state, fill, tick, of, word, ink } = dialOf(g, s); return { state, fill, tick, of, word, ink }; };
+  expect(d(GAUGES[1])).toEqual({ state: 'green', fill: 100, tick: 90, of: 'of 143,220', word: 'on target', ink: KIT2.good });
+  expect(d(GAUGES[5])).toEqual({ state: 'amber', fill: 60, tick: 90, of: 'of 2,000', word: 'gap', ink: KIT2.gap });
+  expect(d(GAUGES[2])).toEqual({ state: 'red', fill: (143 / 300) * 100, tick: 90, of: 'of 300', word: 'miss', ink: KIT2.bad });
+  expect(d(GAUGES[4])).toEqual({ state: 'grey', fill: 0, tick: 90, of: 'of 0', word: 'not started', ink: KIT2.muted });
+  expect(d({ ...none(GAUGES[2]), actual: 222 })).toEqual({ state: 'capacity', fill: 74, tick: null, of: 'of 300 capacity', word: null, ink: KIT2.accent });
+  expect(d(GAUGES[3])).toEqual({ state: 'no-list', fill: 0, tick: null, of: 'No list yet', word: null, ink: null });
+  expect(d(none(GAUGES[0]))).toEqual({ state: 'none', fill: 0, tick: null, of: 'no target', word: null, ink: null });
+  expect(d({ ...GAUGES[1], pct: null, colour: 'none', basis_unmatched: true })).toEqual({ state: 'basis', fill: 100, tick: null, of: 'of 143,220', word: 'basis differs', ink: KIT2.muted });
+  expect(dialOf({ key: 'G1', actual: -3, target: 2, colour: 'red' }, SETTINGS).fill).toBe(0);
+  expect(dialOf({ key: 'G1', actual: 9, target: 2, colour: 'green' }, SETTINGS).fill).toBe(100);
+  expect(dialOf({ key: 'G3', actual: 700, cap: 600, target: null }, SETTINGS).fill).toBe(100);
+  expect(dialOf(GAUGES[5], { ...SETTINGS, green_pct: 120 }).tick).toBe(100);
+  expect(dialOf({ key: 'G1', actual: null, target: 2, colour: 'grey' }, SETTINGS)).toMatchObject({ state: 'grey', number: '—', fill: 0, word: 'not started' });
+});
+
+test('the week: six dials in order; a face is the number, "of n" with the colour word, and one label - nothing else', () => {
   render(<TargetsStrip monday={monday()} />);
-  await waitFor(() => expect(cell('G1')).toBeTruthy());
   expect(screen.getByRole('heading', { name: '2027 targets' })).toBeTruthy();
-  expect(screen.getByText('week of Dec 7 · to date · targets: Actual')).toBeTruthy();
-  expect(screen.getAllByRole('listitem').map(c => c.getAttribute('data-gauge'))).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6']);
-  expect([part('G3', 'actual'), part('G3', 'target'), part('G3', 'base'), part('G3', 'last')]).toEqual(['143', '/ 300 · 48 % · miss', 'of 300 cap · 2 bounced · 0 spam', 'last week 110 / 150 · 73 % · gap']);
+  expect(document.querySelector('[data-targets-scope]').textContent).toBe('week of Dec 7 · to date');
+  const week = screen.getByRole('list', { name: 'The six gauges, week of Dec 7' });
+  expect(within(week).getAllByRole('listitem').map(c => c.getAttribute('data-gauge'))).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6']);
+  expect(['G1', 'G2', 'G3', 'G4', 'G5', 'G6'].map(k => cell(k).textContent)).toEqual([
+    '0of 2 · missFirst meetingsi', '235,574of 143,220 · on targetHigh-intent livesi', '143of 300 · missEmails deliveredi',
+    '—No list yetFortune 500 reachedi', '0of 0 · not startedStrategic partnersi', '1,200of 2,000 · gapCovered livesi',
+  ]);
   expect(cell('G3').getAttribute('data-colour')).toBe('red');
-  expect(cell('G3').getAttribute('title')).toBe('Emails delivered this week source.');
-  expect([part('G1', 'actual'), part('G1', 'base')]).toEqual(['0', 'calendar held 4, 4 unmatched · Apollo deals not read']);
-  expect([part('G2', 'actual'), part('G2', 'target'), part('G2', 'base'), part('G2', 'under')]).toEqual(['235,574', '/ 143,220 · 164 % · on target', '11 companies · 1 unknown headcount', 'Qualified lives visiting: 310,200 · 14 companies']);
-  expect(document.querySelectorAll('[data-gauge-under]').length).toBe(1);
-  expect([part('G5', 'target'), part('G6', 'base')]).toEqual(['/ 0 · not started', 'direct 1,200 · strategic 0']);
-  expect(document.querySelector('[data-targets-rule]').textContent).toBe("Green from 90 % of the week's target · amber from 50 % · red under it. Last week is the closed week of Nov 30 as written.");
-  expect(document.querySelector('[data-targets-empty]')).toBeNull();
+  expect([ring('G3').getAttribute('data-fill'), ring('G3').getAttribute('data-tick'), ring('G2').getAttribute('data-fill'), ring('G5').getAttribute('data-fill'), ring('G4').getAttribute('data-tick')]).toEqual(['48', '90', '100', '0', 'none']);
+  expect(screen.getByRole('img', { name: 'Emails delivered this week: 143, of 300, miss' })).toBe(ring('G3'));
+  expect(cell('G3').querySelector('[data-gauge-word]').style.color).toBe('rgb(255, 107, 107)');
+  expect(ring('G3').querySelectorAll('path')).toHaveLength(2);
+  expect(ring('G3').querySelectorAll('path')[1].getAttribute('stroke-dasharray')).toBe(`${(143 / 300) * 100} 100`);
+  expect([ring('G5').querySelectorAll('path').length, ring('G5').querySelectorAll('line').length, ring('G4').querySelectorAll('line').length]).toEqual([1, 1, 0]);
 });
 
-test('"No list yet" and "Not typed" are states, never a 0', async () => {
+test('D6: no "Also this week", no legend line, no footnote on the page - the legend opens from the header\'s info mark', () => {
   render(<TargetsStrip monday={monday()} />);
-  await waitFor(() => expect(cell('G4')).toBeTruthy());
-  expect([part('G4', 'actual'), part('G4', 'target'), part('G4', 'base')]).toEqual(['No list yet', '/ 25', null]);
-  expect(cell('G4').getAttribute('data-colour')).toBe('none');
-  expect(part('G4', 'last')).toBe('last week No list yet');
-  expect(document.querySelector('[data-targets-also]').textContent).toBe('Also this week: Replies 2 · Accounts emailed 83 · LinkedIn tasks Not typed · Covered lives signed 0');
+  const strip = document.querySelector('[data-targets-strip]');
+  expect(strip.textContent).not.toMatch(/Also this week|Green from|Last week|calendar held|bounced|Qualified lives|cap ·/);
+  expect(strip.querySelectorAll('p')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'About the 2027 targets' }));
+  expect(facts()).toEqual([
+    '2027 targets', 'Green from 90 % of the target · amber from 50 % · red under it. The tick on each ring is the green line.', 'This week’s targets: Ramp.',
+    'Last week is the closed week of Nov 30 as written.', '2027 to date sums the weeks that carry a target in the file.',
+    'High-intent lives is not read against its target: the file’s figure was cut on a different basis than Prospector’s tier A and B page views. The owner sets the basis on Settings › Plan.',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'About the 2027 targets' }));
+  expect(document.querySelector('[data-dial-facts]')).toBeNull();
 });
 
-test('empty tables: each gauge prints its count beside "no target set", with no colour, and the strip says where targets come in', async () => {
-  const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
-  render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none) }, { target: null, gauges: GAUGES.map(none) })} />);
-  await waitFor(() => expect(cell('G3')).toBeTruthy());
-  expect(screen.getByText('week of Dec 7 · to date · no target set')).toBeTruthy();
-  expect([part('G3', 'actual'), part('G3', 'target'), part('G3', 'last')]).toEqual(['143', 'no target set', 'last week 143 · no target set']);
-  expect([...document.querySelectorAll('[data-gauge]')].every(c => c.getAttribute('data-colour') === 'none')).toBe(true);
-  expect(part('G4', 'target')).toBeNull();
-  expect(document.querySelector('[data-targets-empty]').textContent).toBe('No target row for this week or the last. The weekly targets come in on Settings › Plan.');
+test('a dial\'s info mark holds every line the tile printed: the base, last week, the typed measures, the definition', () => {
+  const onType = jest.fn();
+  render(<TargetsStrip monday={monday()} onType={onType} />);
+  expect(document.querySelector('[data-dial-facts]')).toBeNull();
+  const open = screen.getByRole('button', { name: 'About Emails delivered this week' });
+  expect(open.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(open);
+  expect(open.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('dialog', { name: 'About Emails delivered this week' })).toBeTruthy();
+  expect(facts()).toEqual([
+    'Emails delivered this week: 143 / 300 · 48 % (miss)', 'of 300 cap · 2 bounced · 0 spam', 'Last week: 110 / 150 · 73 % (gap)',
+    'Replies 2', 'Accounts emailed 83', 'LinkedIn tasks Not typed · Type ▸', 'Emails delivered this week source.',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Type ▸' }));
+  expect(onType).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(document.querySelector('[data-dial-facts]')).toBeNull();
+  expect(weekFacts(GAUGES[0], { last: LAST.gauges[0], settings: SETTINGS, measures: MEASURES })).toEqual(['First meetings a week: 0 / 2 · 0 % (miss)', null, 'calendar held 4, 4 unmatched · Apollo deals not read', null, 'Last week: 0 / 2 · 0 % (miss)', 'First meetings a week source.']);
+  expect(weekFacts(GAUGES[1], { last: null, settings: SETTINGS, measures: MEASURES })).toContain('Qualified lives visiting: 310,200 · 14 companies');
+  expect(weekFacts(GAUGES[5], { last: null, settings: SETTINGS, measures: MEASURES })).toEqual(['Covered lives under contract: 1,200 / 2,000 · 60 % (gap)', null, 'direct 1,200 · strategic 0', null, null, 'Covered lives signed 0', 'Covered lives under contract source.']);
+  expect(weekFacts(GAUGES[2], { last: null, settings: SETTINGS, measures: MEASURES })[7]).toBe('LinkedIn tasks Not typed');
 });
 
-test('a failed read says so; againstTarget never prints a share with no target', async () => {
-  render(<TargetsStrip monday={null} error="Run the migration first" />);
-  await waitFor(() => expect(screen.getByText('Run the migration first')).toBeTruthy());
-  expect(document.querySelector('[data-gauge]')).toBeNull();
-  expect(againstTarget({ actual: 5, target: null })).toBe('no target set');
-  expect(againstTarget({ actual: null, target: null })).toBeNull();
-  expect(againstTarget({ actual: 5, target: 10, pct: 50, colour: 'amber' })).toBe('/ 10 · 50 % · gap');
+test('a member who cannot type sees "Not typed" with no Type link', () => {
+  render(<TargetsStrip monday={monday({}, { can_decide: false })} onType={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'About Emails delivered this week' }));
+  expect(facts()).toContain('LinkedIn tasks Not typed');
+  expect(screen.queryByRole('button', { name: 'Type ▸' })).toBeNull();
 });
 
-const track = key => cell(key).querySelector('[data-gauge-track]');
-const fill = key => track(key).querySelector('.tg-fill');
-const mark = key => track(key).querySelector('.tg-mark');
-
-test('3b the fill is actual ÷ target in the gauge\'s colour, capped at the end of the track; role=img carries the line', () => {
-  render(<TargetsStrip monday={monday()} />);
-  expect([fill('G3').style.width, track('G3').getAttribute('data-fill')]).toEqual([`${(143 / 300) * 100}%`, '48']);
-  expect(fill('G3')).toHaveStyle({ background: KIT2.bad });
-  expect(fill('G6')).toHaveStyle({ width: '60%', background: KIT2.gap });
-  expect(fill('G2')).toHaveStyle({ width: '100%', background: KIT2.good });
-  expect(part('G2', 'target')).toBe('/ 143,220 · 164 % · on target');
-  expect(screen.getByRole('img', { name: '/ 300 · 48 % · miss' })).toBe(track('G3'));
-  expect(screen.getAllByRole('img')).toHaveLength(5);
-  expect(trackOf({ key: 'G1', actual: -3, target: 2, colour: 'red' }, SETTINGS).fill).toBe(0);
-  expect(trackOf({ key: 'G1', actual: 9, target: 2, colour: 'green' }, SETTINGS).fill).toBe(100);
-});
-
-test('3b the mark sits at the settings row\'s green share, on every track with a target and never for amber', () => {
-  const { unmount } = render(<TargetsStrip monday={monday()} />);
-  expect(['G1', 'G2', 'G3', 'G5', 'G6'].map(k => [mark(k).style.left, track(k).getAttribute('data-mark')])).toEqual(Array(5).fill(['90%', '90']));
-  expect(cell('G3').querySelectorAll('.tg-mark')).toHaveLength(1);
-  unmount();
-  render(<TargetsStrip monday={monday({ settings: { ...SETTINGS, green_pct: 75 } })} />);
-  expect(mark('G6').style.left).toBe('75%');
-  expect(trackOf(GAUGES[5], { ...SETTINGS, green_pct: 120 }).mark).toBe(100);
-});
-
-test('3b grey = a target exists and nothing is counted: an empty track with its mark', () => {
-  const waiting = GAUGES.map(g => (g.key === 'G1' ? { ...g, actual: null, pct: null, colour: 'grey' } : g));
-  render(<TargetsStrip monday={monday({ gauges: waiting })} />);
-  expect([fill('G1').style.width, fill('G5').style.width]).toEqual(['0%', '0%']);
-  expect([mark('G1').style.left, mark('G5').style.left]).toEqual(['90%', '90%']);
-  expect(track('G5').getAttribute('aria-label')).toBe('/ 0 · not started');
-});
-
-test('3b Emails with no target fills against the week\'s capacity in the accent, with no mark and the capacity line', () => {
-  const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
-  render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none).map(g => (g.key === 'G3' ? { ...g, actual: 222 } : g)) })} />);
-  expect(fill('G3')).toHaveStyle({ width: '74%', background: KIT2.accent });
-  expect(mark('G3')).toBeNull();
-  expect(track('G3').getAttribute('data-mark')).toBe('none');
-  const line = "222 of 300 · week's capacity (30 a day × 2 senders × 5)";
-  expect(track('G3').getAttribute('aria-label')).toBe(line);
-  expect([part('G3', 'capacity'), part('G3', 'target')]).toEqual([line, 'no target set']);
-  expect(part('G3', 'base')).toBe('2 bounced · 0 spam');
-  expect(cell('G3').textContent).not.toMatch(/daily cap/);
+test('no target row: a grey ring with the number and "no target"; Emails fills against the week\'s capacity in the accent', () => {
+  render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none).map(g => (g.key === 'G3' ? { ...g, actual: 222 } : g)) }, { target: null, gauges: GAUGES.map(none), to_date: null })} />);
+  expect([part('G1', 'actual'), part('G1', 'target'), cell('G1').getAttribute('data-dial')]).toEqual(['0', 'no target', 'none']);
+  expect([ring('G1').querySelectorAll('path').length, ring('G1').getAttribute('data-tick')]).toEqual([1, 'none']);
+  expect([part('G3', 'actual'), part('G3', 'target'), cell('G3').getAttribute('data-dial'), ring('G3').getAttribute('data-fill'), ring('G3').getAttribute('data-tick')]).toEqual(['222', 'of 300 capacity', 'capacity', '74', 'none']);
+  expect(ring('G3').querySelectorAll('path')[1].getAttribute('stroke')).toBe(KIT2.accent);
+  expect([...document.querySelectorAll('[data-gauge]')].every(c => c.getAttribute('data-colour') === 'none' && !c.querySelector('[data-gauge-word]'))).toBe(true);
+  expect(document.querySelector('[data-dials="year"]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'About Emails delivered this week' }));
+  expect(facts().slice(0, 3)).toEqual(['Emails delivered this week: 222 · no target set', "222 of 300 · week's capacity (30 a day × 2 senders × 5)", '2 bounced · 0 spam']);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: 'About the 2027 targets' }));
+  expect(facts()[2]).toBe('No target row for this week or the last. The weekly targets come in on Settings › Plan.');
   expect(capacityLine({ actual: 700, cap: 600 }, SETTINGS)).toBe("700 of 600 · week's capacity (60 a day × 2 senders × 5)");
-  expect(trackOf({ key: 'G3', actual: 700, cap: 600, target: null }, SETTINGS).fill).toBe(100);
 });
 
-test('3b no target or no source elsewhere: the dotted rule, no track', () => {
-  const none = g => ({ ...g, target: null, pct: null, colour: 'none', text: g.key === 'G4' ? 'No list yet' : 'no target set' });
-  const { unmount } = render(<TargetsStrip monday={monday({ target: null, gauges: GAUGES.map(none) })} />);
-  expect(['G1', 'G2', 'G4', 'G5', 'G6'].every(k => cell(k).querySelector('[data-gauge-rule]') && !track(k))).toBe(true);
-  expect(screen.getAllByRole('img')).toHaveLength(1);
-  expect(document.querySelectorAll('[data-gauge-capacity]')).toHaveLength(1);
-  unmount();
+test('D2 the year row: six dials "2027 to date" in the same box, the year\'s end under covered lives, the quarter line - all the file\'s', () => {
   render(<TargetsStrip monday={monday()} />);
-  expect(cell('G4').querySelector('[data-gauge-rule]')).toBeTruthy();
-  expect(track('G4')).toBeNull();
-  expect(document.querySelector('[data-gauge-capacity]')).toBeNull();
-  expect(trackOf({ key: 'G3', actual: null, cap: 300, target: null }, SETTINGS)).toBeNull();
+  expect(document.querySelectorAll('[data-targets-box]')).toHaveLength(1);
+  expect(screen.getByRole('heading', { level: 3, name: '2027 to date' })).toBeTruthy();
+  const row = screen.getByRole('list', { name: '2027 to date' });
+  expect(within(row).getAllByRole('listitem').map(c => c.getAttribute('data-gauge'))).toEqual(['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']);
+  expect(['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6'].map(k => cell(k).textContent)).toEqual([
+    '11,000of 28,442 · missof 2.4M by Dec 31Covered livesi', '6of 12.8 · missFirst meetingsi', '—No list yetFortune 500 reachedi',
+    '1of 1 · on targetStrategic partnersi', '800,000of 286,440 · basis differsHigh-intent livesi', '930of 1,200 · gapEmails deliveredi',
+  ]);
+  expect(document.querySelectorAll('[data-gauge-under]')).toHaveLength(1);
+  expect(document.querySelector('[data-targets-quarter]').textContent).toBe('Q1 ends Mar 31 · 255K covered lives');
+  expect([quarterLine(TO_DATE.quarter), yearEndLine(TO_DATE.year_end)]).toEqual(['Q1 ends Mar 31 · 255K covered lives', 'of 2.4M by Dec 31']);
 });
 
-// home-top-visiting-v1 + G2 basis state (rulings Dec 12 9:45 AM, Part 1)
-test('G2 with its basis not settled: the actual, the target said as not read against, the dotted rule, no colour, one footnote line', () => {
+test('G2 grey rule: with the basis not settled the ring draws and the colour does not - on both rows', () => {
   const g2 = { ...GAUGES[1], pct: null, colour: 'none', basis_unmatched: true };
-  const gauges = GAUGES.map(g => (g.key === 'G2' ? g2 : g));
-  render(<TargetsStrip monday={monday({ gauges }, { gauges })} />);
-  expect(part('G2', 'actual')).toBe('235,574');
-  expect(part('G2', 'target')).toBe('target 143,220 · basis differs — not read against');
-  expect(cell('G2').querySelector('[data-gauge-target]').getAttribute('data-basis')).toBe('unmatched');
-  expect(cell('G2').querySelector('[data-gauge-target]').style.color).toBe('rgb(168, 178, 192)');
-  expect(cell('G2').getAttribute('data-colour')).toBe('none');
-  expect(cell('G2').querySelector('[data-gauge-rule]')).toBeTruthy();
-  expect(cell('G2').querySelector('[data-gauge-track]')).toBeNull();
-  expect(trackOf(g2, SETTINGS)).toBeNull();
-  expect(againstTarget(g2)).toBe('target 143,220 · basis differs — not read against');
-  expect(part('G2', 'last')).toBe('last week 235,574 · target 143,220 · basis differs — not read against');
-  expect(cell('G2').querySelector('[data-gauge-last]').style.color).toBe('rgb(168, 178, 192)');
-  expect(document.querySelectorAll('[data-targets-basis]').length).toBe(1);
-  expect(document.querySelector('[data-targets-basis]').textContent).toMatch(/^High-intent lives is not read against its target/);
+  render(<TargetsStrip monday={monday({ gauges: GAUGES.map(g => (g.key === 'G2' ? g2 : g)) })} />);
+  for (const key of ['G2', 'Y5']) {
+    expect([cell(key).getAttribute('data-colour'), cell(key).getAttribute('data-dial'), ring(key).getAttribute('data-fill'), ring(key).getAttribute('data-tick')]).toEqual(['none', 'basis', '100', 'none']);
+    expect(ring(key).querySelectorAll('path')[1].getAttribute('stroke')).toBe(KIT2.muted);
+    expect(cell(key).querySelector('[data-gauge-word]').style.color).toBe('rgb(168, 178, 192)');
+  }
+  expect(part('G2', 'target')).toBe('of 143,220 · basis differs');
+  fireEvent.click(screen.getByRole('button', { name: 'About High-intent lives a week' }));
+  expect(facts()[0]).toBe('High-intent lives a week: 235,574 · target 143,220 · basis differs — not read against');
   expect(cell('G1').getAttribute('data-colour')).toBe('red');
 });
 
-test('G2 with its basis typed: no footnote line, the colour is back', () => {
-  render(<TargetsStrip monday={monday()} />);
-  expect(document.querySelector('[data-targets-basis]')).toBeNull();
-  expect(part('G2', 'target')).toBe('/ 143,220 · 164 % · on target');
+test('yearFacts: what was summed, from when, what is missing; the to-date columns say so', () => {
+  expect(yearFacts(TO_DATE.gauges[1], TO_DATE)).toEqual(['First meetings to date: 6 / 12.8 · 47 % (miss)', null, 'Summed over 4 weeks from Dec 14: the weeks that carry a target in the file. A closed week counts as written.', null, '1 closed week has no stored count, so it adds nothing.', null, null]);
+  expect(yearFacts(TO_DATE.gauges[3], TO_DATE).filter(Boolean)).toEqual(['Strategic partners signed: 1 / 1 · 100 % (on target)', 'Read against the file’s to-date figure for this week.']);
+  expect(yearFacts(TO_DATE.gauges[0], TO_DATE).slice(-2)).toEqual(['Clients signed in those weeks only; the weekly dial counts every signed client and strategic partner.', 'The file ends Q4 2027 at 2,400,000 covered lives.']);
+  expect(yearFacts({ ...TO_DATE.gauges[5], actual: null, target: null, pct: null, colour: 'none', text: 'no target set', weeks: 0, from: null }, TO_DATE).filter(Boolean)).toEqual(['Emails delivered to date: — · no target set', 'No week up to this one carries a target in the file yet.']);
+});
+
+test('phone: the info opens as a sheet; a failed read says so; loading says so', () => {
+  width = 390;
+  const { unmount } = render(<TargetsStrip monday={monday()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'About First meetings a week' }));
+  expect(document.querySelector('[data-dial-facts]').getAttribute('data-popover-shape')).toBe('sheet');
+  unmount();
+  const failed = render(<TargetsStrip monday={null} error="Run the migration first" />);
+  expect(screen.getByText('Run the migration first')).toBeTruthy();
+  expect(document.querySelector('[data-gauge]')).toBeNull();
+  failed.unmount();
+  render(<TargetsStrip monday={null} />);
+  expect(document.querySelector('[data-targets-strip="loading"] .k2-mono').textContent).toBe('Loading…');
 });

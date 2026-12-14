@@ -1,11 +1,11 @@
 // node --test api/sales/topVisiting.test.mjs  (react-scripts' Jest only runs src/)
-// home-top-visiting-v1 (H27-H37, rulings Dec 12 9:45 AM): the week's visiting companies by the gauge's own test, tier A
-// then B then page views, C fills the five, NQ and partner track / outside the US never show; the five rows' figures,
-// owner and touches. In-memory Supabase. 0 network, 0 Claude, 0 Apollo.
+// home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3: every visiting company of the week by the gauge's own test -
+// tier A, B, C, NQ, then the untiered, each by page views; partner track / outside the US never show; each row's
+// figures, owner and touches. In-memory Supabase. 0 network, 0 Claude, 0 Apollo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { rankVisiting, loadTopVisiting, TOP_VISITING_N } from './topVisiting.js';
+import { rankVisiting, loadTopVisiting } from './topVisiting.js';
 import { weekMeasures } from './weeklyTargets.js';
 import { mergeSettings } from '../../src/utils/visitorMetrics.js';
 import { SCORECARD_DEFAULTS } from '../../src/utils/weeklyTargets.js';
@@ -23,7 +23,7 @@ const inputs = (visits, qualItems, rows = {}) => ({
   companies: [], stageLog: [], qualItems, daily: [], strategicPartners: [], visitorSettings: mergeSettings(), settings: SCORECARD_DEFAULTS, fortune500: { employers: new Set(), targets: new Set(), list: null },
 });
 
-test('order: A, then B, then page views; C fills the five; NQ, an untiered company, partner track and outside the US never show', () => {
+test('order: A, B, C, NQ, then the untiered, each by page views - every visiting company; partner track and outside the US never show', () => {
   const visits = [
     ...pulls('b-small', 'B Small', 3), ...pulls('a-small', 'A Small', 2), ...pulls('a-big', 'A Big', 40), ...pulls('b-big', 'B Big', 90),
     ...pulls('c-big', 'C Big', 500), ...pulls('c-small', 'C Small', 1), ...pulls('nq', 'Not Qualified', 900), ...pulls('untiered', 'No Tier', 900),
@@ -32,17 +32,17 @@ test('order: A, then B, then page views; C fills the five; NQ, an untiered compa
   ];
   const quals = [q('b-small', 'B'), q('a-small', 'A'), q('a-big', 'A'), q('b-big', 'B'), q('c-big', 'C'), q('c-small', 'C'), q('nq', 'NQ'), q('partner', 'NQ', { reason: 'partner_kind' }), q('abroad', 'NQ', { reason: 'non_us' }), q('quiet', 'A'), q('first-pull', 'A')];
   const i = inputs(visits, quals), r = rankVisiting(i, THIS);
-  assert.equal(TOP_VISITING_N, 5);
-  assert.deepEqual(r.picked.map(p => [p.name, p.tier, p.page_views]), [['A Big', 'A', 40], ['A Small', 'A', 2], ['B Big', 'B', 90], ['B Small', 'B', 3], ['C Big', 'C', 500]]);
+  assert.deepEqual(r.picked.map(p => [p.name, p.tier, p.page_views]), [['A Big', 'A', 40], ['A Small', 'A', 2], ['B Big', 'B', 90], ['B Small', 'B', 3], ['C Big', 'C', 500], ['C Small', 'C', 1], ['Not Qualified', 'NQ', 900], ['No Tier', null, 900]]);
+  assert.equal(r.picked.length, r.n, 'every visiting company is a row');
   assert.equal(r.n, 8, 'six tiered, the NQ and the untiered one - partner track, outside the US, a week with no page view and a first pull are not visiting');
   assert.equal(r.n, weekMeasures(i, THIS, { now: NOW }).high_intent_lives.detail.visiting_companies, 'the gauge\'s own count');
   assert.equal(r.last_pull, '2026-12-09');
   assert.deepEqual(r.picked[0].size, { points: 1, employees: 1000, band: null });
 });
 
-test('fewer than five A, B and C: fewer rows; no visiting company: none, with the last pull', () => {
+test('an NQ company is a row, after the tiered; no visiting company: none, with the last pull', () => {
   const few = rankVisiting(inputs([...pulls('a', 'Alpha', 4), ...pulls('nq', 'Not Qualified', 9)], [q('a', 'A'), q('nq', 'NQ')]), THIS);
-  assert.deepEqual([few.n, few.picked.map(p => p.name)], [2, ['Alpha']]);
+  assert.deepEqual([few.n, few.picked.map(p => p.name)], [2, ['Alpha', 'Not Qualified']]);
   const none = rankVisiting(inputs(pulls('a', 'Alpha', 0), [q('a', 'A')]), THIS);
   assert.deepEqual(none, { n: 0, picked: [], last_pull: '2026-12-08' });
 });

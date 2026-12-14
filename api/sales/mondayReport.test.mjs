@@ -270,19 +270,46 @@ test('G2 with its basis not settled is read by neither the bottleneck nor the re
   assert.deepEqual(redRuns(read, 2).map(r => r.line), ['G2 red two weeks: name a fix']);
 });
 
-test('the route asks for Home\'s list and the email does not: top_visiting rides the report only on request, and its failure stays its own', async () => {
+test('the route asks for Home\'s list and year row and the email does not: top_visiting and to_date ride the report only on request, and the list\'s failure stays its own', async () => {
   const sb = db({ sales_weekly_targets: [target(LAST)], web_visits: [], sales_people: [], sales_company_scores: [], sales_visit_qualifications: [] });
   const plain = await withInputs(() => loadMondayReport(sb, B, { now: NOW }));
   assert.equal('top_visiting' in plain.body, false);
-  const asked = await withInputs(() => loadMondayReport(sb, B, { now: NOW, topVisiting: true }));
+  assert.equal('to_date' in plain.body, false);
+  const asked = await withInputs(() => loadMondayReport(sb, B, { now: NOW, home: true }));
+  assert.deepEqual([asked.body.to_date.week_start, asked.body.to_date.gauges.map(g => g.key)], [THIS, ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']]);
   assert.deepEqual(asked.body.top_visiting, { week_start: THIS, n: 0, rows: [], last_pull: null });
   const was = weeklyReads.inputs;
   const visit = (id, day, total) => ({ id, company_key: 'k1', company_name: 'Visitco', domain: null, pulled_on: day, visits_7d: 1, unique_visitors_7d: total, matched_type: null, matched_id: null });
   weeklyReads.inputs = async () => ({ ...inputs(), rows: { ...inputs().rows, visits: [visit(1, '2026-12-04', 5), visit(2, '2026-12-08', 9)] }, qualItems: [{ key: 'k1', tier: 'A', reason: null, parts: { people: { count: 0 } } }] });
   try {
-    const broken = await loadMondayReport({ ...sb, from: t => { if (t === 'web_visits') throw new Error('web_visits is down'); return sb.from(t); } }, 'b-broken', { now: NOW, topVisiting: true });
+    const broken = await loadMondayReport({ ...sb, from: t => { if (t === 'web_visits') throw new Error('web_visits is down'); return sb.from(t); } }, 'b-broken', { now: NOW, home: true });
     assert.equal(broken.status, 200);
+    assert.equal(broken.body.to_date.gauges.length, 6);
     assert.deepEqual(broken.body.top_visiting, { error: 'web_visits is down' });
     assert.equal(broken.body.gauges.length, 6);
   } finally { weeklyReads.inputs = was; }
+});
+
+// dashboard-rev-v1 D2: the year row is built from every stored row - one read of each table, whatever the week asked.
+test('to_date on the route: the plan\'s weeks summed (closed weeks as written + this week live) against the file, the file\'s year end and quarter', async () => {
+  const W = (week, label, quarter, over = {}) => ({ ...blank(week, label), quarter, ...over });
+  const sb = db({
+    sales_weekly_targets: [
+      W('2026-11-16', 'Actual', 'History'), W(PRIOR, 'Ramp', 'Dec 2026', { emails_delivered: 300, first_meetings: 2, lives_to_date: 0, strategic_partners_to_date: 0 }),
+      W(LAST, 'Ramp', 'Dec 2026', { emails_delivered: 300, first_meetings: 2, lives_to_date: 500, strategic_partners_to_date: 0 }),
+      W(THIS, 'W1', 'Q1 2027', { emails_delivered: 300, first_meetings: 4, lives_to_date: 2000, strategic_partners_to_date: 1 }),
+      W('2027-03-29', 'W13', 'Q1 2027', { emails_delivered: 600, lives_to_date: 255000 }), W('2027-12-27', 'W52', 'Q4 2027', { emails_delivered: 600, lives_to_date: 2400000 }),
+    ],
+    sales_weekly_actuals: [actual('2026-11-16', 'emails_delivered', 999), actual(PRIOR, 'emails_delivered', 90), actual(PRIOR, 'first_meetings', 1), actual(LAST, 'emails_delivered', 110), actual(LAST, 'lives_signed', 1200)],
+    web_visits: [], sales_people: [], sales_company_scores: [], sales_visit_qualifications: [],
+  });
+  const r = await withInputs(() => loadMondayReport(sb, B, { now: NOW, home: true }));
+  const y = Object.fromEntries(r.body.to_date.gauges.map(g => [g.key, g]));
+  assert.deepEqual([y.Y6.actual, y.Y6.target, y.Y6.weeks, y.Y6.from], [90 + 110 + 1, 900, 3, PRIOR], 'the history week\'s 999 is not in it; this week is the live count');
+  assert.deepEqual([y.Y2.actual, y.Y2.target, y.Y2.missing], [1 + 0 + r.body.this_week.measures.find(m => m.measure === 'first_meetings').value, 8, 1]);
+  assert.deepEqual([y.Y1.actual, y.Y1.target], [1200 + r.body.this_week.measures.find(m => m.measure === 'lives_signed').value, 2000]);
+  assert.deepEqual([y.Y4.actual, y.Y4.target, y.Y3.text], [r.body.this_week.gauges[4].actual, 1, 'No list yet']);
+  assert.deepEqual(r.body.to_date.year_end, { quarter: 'Q4 2027', ends: '2027-12-31', lives_to_date: 2400000 });
+  assert.deepEqual(r.body.to_date.quarter, { quarter: 'Q1 2027', ends: '2027-03-31', lives_to_date: 255000 });
+  assert.equal(r.body.week_start, LAST, 'the report is still the closed week');
 });

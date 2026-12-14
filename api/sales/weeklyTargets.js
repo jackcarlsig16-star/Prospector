@@ -207,8 +207,8 @@ export function buildGauges({ weekStart, target = null, measures, toDate, stored
   ];
 }
 
-const targetRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_weekly_targets').select('*').eq('business_id', businessId).order('week_start'));
-const actualRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).order('week_start').order('measure'));
+export const targetRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_weekly_targets').select('*').eq('business_id', businessId).order('week_start'));
+export const actualRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).order('week_start').order('measure'));
 const weekActuals = async (supabase, businessId, weekStart) => must(await supabase.from('sales_weekly_actuals').select('*').eq('business_id', businessId).eq('week_start', weekStart));
 
 // One week as every surface reads it: its target row's words, the six gauges and the nine measures. targets / actuals

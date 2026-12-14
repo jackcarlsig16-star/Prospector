@@ -5,20 +5,22 @@ import { inWeek } from '../../src/utils/weeklyTargets.js';
 import { notCountedReason, pageViewsInWeek, companyFigures, visitingWhy } from '../../src/utils/visitorMetrics.js';
 import { DEFAULT_RULES } from './qualification.js';
 
-// home-top-visiting-v1 (H27-H37, rulings Dec 12 9:45 AM) - Home › Overview's "Top visiting companies": the running
-// week's visiting companies (the High-intent lives gauge's own test, so n here = that gauge's visiting_companies) with
-// their stored tier, tier A then B then page views; C fills the five, NQ and an untiered company never show.
+// home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - Home › Overview's "Visiting companies this week": every
+// visiting company of the running week (the High-intent lives gauge's own test, so n here = that gauge's
+// visiting_companies) with its stored tier: A, B, C, NQ, then the untiered, each by page views.
 // It rides the Monday read (inputs = weeklyTargets' read set): no second pass over the funnel tables. What it adds is
-// the five companies' own pull rows (active weeks need the weekly buckets) and their records' owners.
+// those companies' own pull rows (active weeks need the weekly buckets) and their records' owners.
 // No person's name, address or phone is read here: identified people is the stored count.
-export const TOP_VISITING_N = 5;
-const TIER_RANK = { A: 0, B: 1, C: 2 };
+const TIER_RANK = { A: 0, B: 1, C: 2, NQ: 3 }, UNTIERED = 4;
+// Keys per .in(): a list this long stays inside a GET's URL.
+const CHUNK = 100;
+const chunks = list => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
 const BANDS = { min: DEFAULT_RULES.gate.min_employees, largeOver: DEFAULT_RULES.points.size.large_over };
 const OWNER_TABLE = { employer: 'sales_opportunities', target: 'sales_targets', partner: 'sales_goals' };
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const newestFirst = (a, b) => String(b.pulled_on).localeCompare(String(a.pulled_on));
 
-// Pure: -> { n (every visiting company of the week, any tier), picked (the rows to show, ranked), last_pull }.
+// Pure: -> { n, picked (every visiting company of the week, ranked), last_pull }.
 export function rankVisiting(inputs, weekStart) {
   const { rows, qualItems = [], visitorSettings } = inputs;
   const here = d => inWeek(d, weekStart);
@@ -41,8 +43,8 @@ export function rankVisiting(inputs, weekStart) {
       identified: Number(q?.parts?.people?.count) || 0, always_on: !!q?.always_on, record: matched ? { type: matched.matched_type, id: matched.matched_id } : null,
     });
   }
-  const picked = visiting.filter(v => v.tier in TIER_RANK)
-    .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier] || b.page_views - a.page_views || a.name.localeCompare(b.name)).slice(0, TOP_VISITING_N);
+  const rank = v => TIER_RANK[v.tier] ?? UNTIERED;
+  const picked = visiting.sort((a, b) => rank(a) - rank(b) || b.page_views - a.page_views || a.name.localeCompare(b.name));
   return { n: visiting.length, picked, last_pull: lastPull };
 }
 
@@ -52,15 +54,17 @@ export async function loadTopVisiting(supabase, businessId, { inputs, weekStart 
   const ids = type => picked.filter(p => p.record?.type === type).map(p => p.record.id);
   const [metrics, visits, ...owned] = await Promise.all([
     visitorMetricsBody(supabase, businessId),
-    selectAllPages(() => supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).in('company_key', picked.map(p => p.company_key)).order('id')),
-    ...RECORD_TYPES.map(type => (ids(type).length ? supabase.from(OWNER_TABLE[type]).select('id, owner_user_id').eq('business_id', businessId).in('id', ids(type)).then(must) : [])),
+    Promise.all(chunks(picked.map(p => p.company_key)).map(keys => selectAllPages(() => supabase.from('web_visits').select(VISIT_COLS).eq('business_id', businessId).in('company_key', keys).order('id')))),
+    ...RECORD_TYPES.flatMap(type => chunks(ids(type)).map(part => supabase.from(OWNER_TABLE[type]).select('id, owner_user_id').eq('business_id', businessId).in('id', part).then(must))),
   ]);
   const ownerOf = new Map(owned.flat().map(r => [r.id, r.owner_user_id || null]));
+  const pullsOf = new Map();
+  for (const v of visits.flat()) { if (!pullsOf.has(v.company_key)) pullsOf.set(v.company_key, []); pullsOf.get(v.company_key).push(v); }
   const touches = touchIndex(inputs.rows);
   return {
     week_start: weekStart, n, last_pull,
     rows: picked.map(p => {
-      const figures = companyFigures(visits.filter(v => v.company_key === p.company_key), { start: metrics.start, identified: p.identified, alwaysOn: p.always_on });
+      const figures = companyFigures(pullsOf.get(p.company_key) || [], { start: metrics.start, identified: p.identified, alwaysOn: p.always_on });
       return {
         company_key: p.company_key, name: p.name, tier: p.tier, why: visitingWhy({ size: p.size, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified }, BANDS), page_views: p.page_views, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified,
         record: p.record, owner_user_id: p.record ? ownerOf.get(p.record.id) ?? null : null, touches: summarize(touches.get(keyOfRecord(p.record || { name: p.name })) || null).count,
