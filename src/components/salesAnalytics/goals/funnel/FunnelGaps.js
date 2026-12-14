@@ -12,6 +12,7 @@ import { laWeekStart } from '../../periods';
 import { num, md, plural, TYPE_WORD, GAP_CSV } from './funnelText';
 
 // audience-funnel-v1 T9 - Gaps: where the funnel's own inputs are missing, one list per kind with one action each.
+// Every kind is one closed row; its companies are listed only once its row is clicked (and go again on a second click).
 //   Audience unknown        Type it (the record's employees, source manual) · Fill all = the FREE lookup only
 //                           (max_lookups 0: no enrich credit is spent from this button)
 //   Touch unknown           Open the record
@@ -51,14 +52,14 @@ function TypeIt({ row, busy, onSave }) {
 }
 
 export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, narrow, onChanged }) {
-  const [kind, setKind] = useState('audience_unknown');
+  const [kind, setKind] = useState(null);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [compose, setCompose] = useState(null);
   const g = data.gaps;
-  const list = g.lists[kind];
+  const list = kind ? g.lists[kind] : [];
   const rows = all ? list : list.slice(0, SHOWN);
   const act = async (key, fn, done) => {
     setBusy(key); setError(''); setNote('');
@@ -102,7 +103,7 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
       <ul data-funnel-gap-kinds style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
         {KINDS.map(k => (
           <li key={k} data-gap-kind={k} style={{ display: 'flex', gap: '6px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
-            <button type="button" aria-expanded={kind === k} aria-label={`${data.gap_words[k]} ${g.counts[k]}`} onClick={() => { setKind(k); setAll(false); setNote(''); setError(''); }}
+            <button type="button" aria-expanded={kind === k} aria-label={`${data.gap_words[k]} ${g.counts[k]}`} onClick={() => { setKind(kind === k ? null : k); setAll(false); setNote(''); setError(''); }}
               style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8, background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', color: SA.text, flex: '0 0 230px', textAlign: 'left' }}>
               <span aria-hidden="true" style={{ color: SA.muted, width: 10 }}>{kind === k ? '▾' : '▸'}</span>
               <b style={{ fontWeight: 600, fontSize: 16, ...numStyle, minWidth: 34 }}>{num(g.counts[k])}</b><span style={{ fontWeight: 600 }}>{data.gap_words[k]}</span>
@@ -124,7 +125,7 @@ export default function FunnelGaps({ businessId, data, canEdit, isAdmin, meId, n
       {(g.rules || []).length > 0 && <ul data-funnel-gap-rules style={{ listStyle: 'none', margin: 0, padding: '8px 0 0', borderTop: `1px solid ${SA.track}`, display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, color: SA.soft, ...numStyle }}>{g.rules.map(r => <li key={r.key} data-gap-rule={r.key}>{r.text}</li>)}</ul>}
       {error && <ErrorNote message={error} />}
       {note && <span role="status" style={{ fontSize: 13, color: SA.good }}>{note}</span>}
-      {!list.length ? <span data-funnel-gap-empty style={{ fontSize: 13, color: SA.muted }}>Nothing missing here.</span> : narrow ? (
+      {!kind ? null : !list.length ? <span data-funnel-gap-empty style={{ fontSize: 13, color: SA.muted }}>Nothing missing here.</span> : narrow ? (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {rows.map(r => (
             <li key={rowKey(r)} data-gap-row style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13 }}>
