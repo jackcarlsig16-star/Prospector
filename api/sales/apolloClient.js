@@ -47,7 +47,9 @@ export const nameOnly = body => typeof body?.q_organization_name === 'string' &&
 const visitorOnly = (path, body) => path !== '/mixed_companies/search' || hasList(body?.website_visitors_from_domains) || nameOnly(body);
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 export const domainOnly = query => { const q = new URLSearchParams(String(query || '')); const keys = [...q.keys()]; return keys.length === 1 && keys[0] === 'domain' && DOMAIN_RE.test(q.get('domain') || ''); };
-const peopleScoped = (path, body) => path !== '/mixed_people/api_search' || hasList(body?.q_organization_domains) || hasList(body?.website_visitors_from_domains);
+// The identified-people filter needs both of its keys: the domains alone, with no window, is not admitted.
+const identifiedPeople = body => hasList(body?.website_visitors_people_from_domains) && Number.isInteger(body?.website_visitors_people_from_past) && body.website_visitors_people_from_past > 0;
+const peopleScoped = (path, body) => path !== '/mixed_people/api_search' || hasList(body?.q_organization_domains_list) || hasList(body?.website_visitors_from_domains) || identifiedPeople(body);
 
 // Returns the matched entry's canonical path, so per-message paths are
 // counted under one endpoint key instead of one key per message id.
@@ -83,7 +85,7 @@ export async function apolloRequest({ method, path, query, body, ctx }) {
     throw new Error('apolloClient: mixed_companies/search needs website_visitors_from_domains, or one q_organization_name with per_page <= 3 - refusing before any request');
   }
   if (!peopleScoped(countKey, body)) {
-    throw new Error('apolloClient: mixed_people/api_search needs q_organization_domains (one company) - refusing before any request');
+    throw new Error('apolloClient: mixed_people/api_search needs q_organization_domains_list (one company) or a website-visitor filter - refusing before any request');
   }
   if (countKey === '/organizations/enrich' && !domainOnly(query)) {
     throw new Error('apolloClient: organizations/enrich takes exactly one domain= (never a name) - refusing before any request');

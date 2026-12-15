@@ -44,7 +44,7 @@ export function peopleSearchRequest({ domain, titles = [], perPage = PER_PAGE })
   if (!d) throw new Error('peopleFind: a company domain is required - never a general people search');
   const person_titles = [...new Set(titles.map(t => str(t, 80)).filter(Boolean))].slice(0, 20);
   if (!person_titles.length) throw new Error('peopleFind: at least one buyer title is required');
-  return { method: 'POST', path: PEOPLE_SEARCH_PATH, body: { q_organization_domains: [d], person_titles, per_page: Math.min(Math.max(1, perPage), 25), page: 1 } };
+  return { method: 'POST', path: PEOPLE_SEARCH_PATH, body: { q_organization_domains_list: [d], person_titles, per_page: Math.min(Math.max(1, perPage), 25), page: 1 } };
 }
 
 // api_search people -> sales_people fragments (name, title, apollo id, the visit tie). Nothing else is read.

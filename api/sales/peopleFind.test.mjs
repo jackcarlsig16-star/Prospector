@@ -10,7 +10,7 @@ const TITLES = ['Chief People Officer', 'VP People', 'VP People', ' Head of Tota
 
 test('request: ONE company domain (normalized) + the buyer titles (deduped, trimmed), page 1, per_page clamped; no domain or no titles -> refused', () => {
   const r = peopleSearchRequest({ domain: 'https://www.Zz-Alder.example/careers', titles: TITLES });
-  assert.deepEqual(r, { method: 'POST', path: PEOPLE_SEARCH_PATH, body: { q_organization_domains: ['zz-alder.example'], person_titles: ['Chief People Officer', 'VP People', 'Head of Total Rewards'], per_page: 10, page: 1 } });
+  assert.deepEqual(r, { method: 'POST', path: PEOPLE_SEARCH_PATH, body: { q_organization_domains_list: ['zz-alder.example'], person_titles: ['Chief People Officer', 'VP People', 'Head of Total Rewards'], per_page: 10, page: 1 } });
   assert.equal(peopleSearchRequest({ domain: 'a.example', titles: ['x'], perPage: 99 }).body.per_page, 25);
   assert.equal(peopleSearchRequest({ domain: 'a.example', titles: ['x'], perPage: 0 }).body.per_page, 1);
   assert.throws(() => peopleSearchRequest({ domain: '', titles: TITLES }), /domain is required/);
@@ -118,4 +118,22 @@ test('caps: searches left today', () => {
   assert.equal(capLeft(0), PEOPLE_SEARCH_DAILY_CAP);
   assert.equal(capLeft(PEOPLE_SEARCH_DAILY_CAP + 3), 0);
   assert.equal(capLeft(4, 10), 6);
+});
+
+// FIX people-find-domain-param - the client's people guard, proven with a 0-call cap: an admitted body reaches the
+// cap check (CallCapError), a refused one throws before it. 0 network either way.
+test('people guard: admits the one-domain find and the identified-people filter (both keys) without website_visitors_from_domains; refuses the old param, half the filter and a bare search', async () => {
+  const { apolloRequest, CallCapError } = await import('./apolloClient.js');
+  const send = body => apolloRequest({ method: 'POST', path: PEOPLE_SEARCH_PATH, body, ctx: { callCounter: { count: 0, max: 0 }, endpointCounts: {} } });
+  const V = ['zz-site.example'];
+  await assert.rejects(send(peopleSearchRequest({ domain: 'zz-alder.example', titles: TITLES }).body), CallCapError);
+  await assert.rejects(send({ website_visitors_people_from_domains: V, website_visitors_people_from_past: 90, per_page: 100, page: 2 }), CallCapError);
+  await assert.rejects(send({ website_visitors_from_domains: V, website_visitors_from_past: 14 }), CallCapError);
+  const REFUSED = /needs q_organization_domains_list/;
+  await assert.rejects(send({ q_organization_domains: ['zz-alder.example'], person_titles: ['CHRO'] }), REFUSED);
+  await assert.rejects(send({ website_visitors_people_from_domains: V }), REFUSED);
+  await assert.rejects(send({ website_visitors_people_from_past: 90 }), REFUSED);
+  await assert.rejects(send({ website_visitors_people_from_domains: [], website_visitors_people_from_past: 90 }), REFUSED);
+  await assert.rejects(send({ website_visitors_people_from_domains: V, website_visitors_people_from_past: 0 }), REFUSED);
+  await assert.rejects(send({ person_titles: ['CHRO'], per_page: 2 }), REFUSED);
 });
