@@ -1,0 +1,353 @@
+Spec: 2026-12-14-1605 PART 2 · built on HEAD 6483aa8 (the commit that holds this file is named in the stage report)
+READ-ONLY INVENTORY — repeated procedures (A) and repo clutter (B) — the coder, Dec 14, 2026
+0 Claude · 0 Apollo · 0 live DB reads · 0 browser · nothing deleted, nothing moved · the only write is this file.
+
+HOW IT WAS MEASURED
+  Source for (A): the Claude Code session logs for this repo (~/.claude/projects/-Users-jackcarlson-Projects-prospector/
+  *.jsonl), every main-thread event stamped 2026-12-02T00:00Z or later: 40 sessions, 3,932 tool calls (2,193 Bash),
+  275 prompts, 27 commits (e518794 .. 6483aa8). "Minutes" = the log's own timestamps: a tool call's start to its
+  result, or a background launch to its completion notice. Nothing is estimated. Where the log holds no timing it says
+  "not timed". Active time over the 40 sessions (gaps over 10 min dropped): 17.7 hours, median 24 min a session.
+  Source for (B): find/stat/git ls-files on the working tree at 6483aa8, and todo/STATUS.txt for the bar-5 state.
+  Limits: (1) counts come from pattern matches on the commands, so a count can be off by a few; (2) "bar 5" for an
+  inbox file or a screenshot folder is a slug match against STATUS lines that start [DONE, so it is approximate;
+  (3) a verify script is called broken only when an import or a src/api path in it no longer exists on disk. No
+  script was run, so scripts that resolve but fail on a changed screen are not found here.
+
+========================================================================================================================
+(A) REPEATED PROCEDURES — the table
+========================================================================================================================
+ #  procedure                         times since Dec 2        minutes (from the logs)                  covered today by
+ 1  session orientation               15 /applaunch            under 1 min each                         /applaunch - STALE
+ 2  pinned-go re-orient               69 calls, 36 sessions    1.2 tool-min total; go -> first file     nothing (CLAUDE.md text)
+                                                               change: median 2.9 min (n=59)
+ 3  full suite sweep, one file at a   54 background launches,  30 timed: median 4.1 min, max 23.6,      /verify step 1 - PARTLY
+    time, 4-min cap                   30 sessions              total 140 min; the rest have no notice
+ 4  runner script re-written          36 times, 24 sessions,   seconds each (the cost is the rewrite    nothing
+                                      18 different file names  and its bugs, see drift)
+ 5  single-suite run / "green alone"  157 Jest calls + 25      44.4 tool-min Jest, 14.3 node            nothing
+    re-run                            re-runs in 16 sessions
+ 6  /verify (sales subset)            12                       3 timed: 2.0, 2.4, 3.0 min               /verify - DRIFTS
+ 7  caffeinate / Mac-sleep guard      67 calls, 13 sessions    inside the runs above                    nothing
+ 8  live check: write the script      27 new scripts + 1 lib   not timed as a block (68-294 lines each, nothing
+                                                               2,435 lines in the last 12)
+ 9  live check: run until green       123 runs of 37 scripts,  146 tool-min total; median 4 runs and    /verify step 2 - DRIFTS
+                                      29 sessions              3.5 min a session, max 9 runs / 19.7 min
+10  axe 0 + N2 0 px at 1440 and 390   in 20 sessions           inside #9                                nothing
+11  side-by-side PNGs vs a board +    43 calls in 15 sessions; inside #9                                nothing
+    numbered deviations file          deviations 30 calls / 9
+12  request-count / word-count        48 calls in 16 sessions  inside #9                                nothing
+    before and after                  / 7 calls in 3
+13  paid-call ledger (ask once, skip  34 calls, 8 sessions     10.2 tool-min                            nothing
+    on a re-run)
+14  migration file + proof rows +     7 migrations, 7 sessions not timed (waits on Jack)                nothing
+    STOP
+15  pre-commit gate: undef lint,      82 lint/size calls in    lint/size 18.1 tool-min; build 55.6      /ship-prospector - WRONG
+    size check, build                 27 sessions; 68 builds   tool-min, median 0.7 min a build
+                                      in 29 sessions
+16  commit + show --stat + push +     38 commits, 39 pushes,   4.7 tool-min total                       /ship-prospector - WRONG
+    ls-remote                         43 show --stat
+17  STATUS line + RESUME overwrite    160 writes, 37 sessions  commit -> last write: median 0.5 min     /inbox step 4 - PARTLY
+18  stage report                      58 reports, 34 sessions  commit -> report: median 0.7 min         nothing (CLAUDE.md text)
+19  task list + progress bar          347 creates, 545         not timed (892 calls)                    nothing (CLAUDE.md text)
+                                      updates, 149 bars
+20  stop-and-ask card                 8 in 6 sessions          not timed (waits on Jack)                nothing
+    Verification (#3, #5, #9, #15) adds up to about 418 tool-minutes of the 17.7 active hours (about 39%). Background
+    sweeps overlap other work, so that share is an upper bound on waiting, not on wall clock.
+
+------------------------------------------------------------------------------------------------------------------------
+(A) each procedure: as actually run · what varies · what it produces · drift · the PROPOSED command
+------------------------------------------------------------------------------------------------------------------------
+1+2  ORIENTATION AND THE PINNED GO
+  As run:   git rev-parse --short HEAD && git ls-remote origin main && git status --porcelain --untracked-files=no
+            && ls -la inbox/ && cat todo/RESUME.txt && cat todo/STATUS.txt   (one Bash call, then Read the named file)
+  Varies:   the inbox file + REV, the expected hash.
+  Produces: the line "HEAD <hash>, matches, spec pinned", or a STOP in 5 lines or fewer.
+  Drift:    - /applaunch was typed 15 times and each time read handoffs/2026-11-06-scout-v2-stage1.md (the newest
+              file in handoffs/, 38 days old; 32 reads of that folder since Dec 2). It reads neither RESUME nor
+              STATUS nor inbox/. It also describes a FLAG-block workflow and a "wrap up -> /handoffs" step that
+              the inbox process replaced.
+            - /inbox says "read every inbox file oldest first": inbox/ holds 264 files. It was not used once since
+              Dec 2. The pinned go reads one file.
+            - todo/STATUS.txt is 601 KB in 558 lines; line 1 alone is 4,955 characters and the longest line is
+              18,175. `cat` of the whole sheet was run 5 times and Read 19 times; the other runs grep the item's
+              line. ls -la inbox/ prints 264 lines every go.
+  PROPOSE   /go <inbox-file> [REVn] [hash]
+            prints: HEAD · origin/main · tracked-dirty count · "file present" · "newer REV: none" (or STOP) · RESUME
+            (15 lines) · only the STATUS lines that name the item · the 5 newest inbox names. One screen. /applaunch
+            and /inbox retire into it.
+
+3+4+5+7  THE SUITE SWEEP
+  As run:   a bash script written fresh into the session scratchpad, then `caffeinate -i <script>` in the background:
+              find src -name '*.test.js' | sort > jest.list ; find api scripts src -name '*.test.mjs' | sort > node.list
+              per file: CI=true perl -e 'alarm 240; exec @ARGV' npx react-scripts test --watchAll=false "$f"
+                        | grep -E "Tests:|✕"          (node: perl -e 'alarm 240; exec @ARGV' node --test "$f"
+                        | grep -E "^ℹ (tests|pass|fail)")
+              one line per file into a log, DONE at the end; then a tally call (files, tests passed, not-green count).
+            A file that fails in the sweep is re-run alone; green alone = reported as flaky under load.
+  Varies:   the file list (all 313 today: 146 Jest + 167 node; or the changed files), stop-at-first-failure or not,
+            a resume point after a fix.
+  Produces: "JEST DONE files 146 tests 1082 / NODE DONE files 167 tests 1576 / ALL GREEN".
+  Drift:    - The runner was re-written 36 times under 18 names (suites.sh 9, suite.sh 4, run-jest.sh, runall.sh,
+              full.sh, sweep.sh ...). Each rewrite is a chance for the bugs already in memory: the zsh empty-glob
+              drop, bash 3.2 without globstar, a grep for a cross that also hits passing titles, a failure check
+              that needed fixing mid-run (Dec 12, e2969c55).
+            - todo/RESUME.txt says the sweep takes "about 25 min under caffeinate". The last two full sweeps took
+              4.6 min (Dec 14 21:23 -> 21:27, 313 files) and 7.7 min (23:32 -> 23:40). The one 23.6 min run was
+              Dec 10, Jest only, with 9 red files. The declared estimate is 3 to 5 times the measured time.
+            - /verify step 1 runs a sales subset (its globs under src/components/salesAnalytics + api/sales). Since
+              "full suite before push" (Oct 21) the sweep already covers every one of those files, so each stage runs
+              them twice: 2 to 3 more minutes, 12 times.
+            - /verify lists files with `ls <globs>`; the real runs use bash nullglob arrays or find.
+  PROPOSE   /suites [all | sales | changed | <file ...>]  backed by ONE saved script (scripts/run-suites.sh)
+            prints: the file counts before it starts · one line per red file · "flaky: <file> (red in the sweep,
+            green alone)" after an automatic single re-run · "jest <files> <passed>/<total> · node <files>
+            <passed>/<total> · elapsed m:ss" · exit 1 on a real red. caffeinate and the 240 s alarm are inside it.
+            /verify step 1 becomes "/suites sales", and is skipped when "/suites all" ran on the same tree.
+
+8-13  THE LIVE CHECK
+  As run:   Write scripts/verify/<spec>[-stageN].mjs, then
+              caffeinate -i node scripts/verify/<spec>.mjs [--free] 2>&1 | grep -v -E 'MODULE_TYPELESS|Reparsing|
+              eliminate this warning|trace-warnings|integrations\]' | cut -c1-420 | tail -45
+            edit the script (python heredoc), run again; median 4 runs a session. Each script: a local server with
+            schedulers off, sign in as Jack through scripts/verify/lib/ownerSession.mjs, a browser whose writes are
+            aborted (lib/readOnlyBrowser.mjs), PASS/FAIL lines, axe-core injected from node_modules, scrollWidth
+            overflow at 1440 and 390, whole-page PNGs into .screenshots/<spec>/, a ledger.json for paid asks, table
+            counts before and after, the "restored: yes" line.
+  Varies:   the screens and selectors, the checks, the cap (seconds, Claude calls), the board file.
+  Produces: "<n> of <n> checks passed", PNGs, audits/<spec>-live.txt, sometimes audits/<spec>-deviations.txt and
+            audits/<spec>-before.json.
+  Drift:    - No command scaffolds a live check; /verify step 2 only runs a saved one and says "don't write one
+              unasked", while every stage go asks for one.
+            - The shared helpers exist but most scripts carry their own copy of the pattern. Of 322 scripts:
+              readOnlyBrowser imported by 39, ownerSession by 124, while axe-core is loaded inline in 94,
+              scrollWidth measured inline in 165, the restored line built inline in 234. Axe, N2, the ledger, the
+              noise filter and the watched-table count have no helper at all.
+            - /verify runs the script under `alarm 250` with a scratchpad argument; the real scripts carry their own
+              cap (scout-bar: 400 s) and take --free, not a directory.
+            - The warning filter (grep -v MODULE_TYPELESS ...) is typed on almost every one of the 123 runs.
+  PROPOSE   /live <spec-stage> [--free] [--cap <seconds>] [--paid <n>]
+            first use: creates the script from a template that imports the helpers (session, read-only browser,
+            axe, overflow at 1440/390, ledger, table watch, restored line); later uses: runs it.
+            prints: the declared scope and caps · PASS/FAIL lines only · "axe 0 · N2 0 px @1440 · 0 px @390" ·
+            "paid: <asked>/<cap>, $<sum>, ledger skips <n>" · "watched tables: unchanged" · "restored: yes".
+            /board <spec> <board.dc.html>
+            prints: the side-by-side PNG paths at 1440 and 390 and "deviations: <n>" -> audits/<spec>-deviations.txt.
+            /counts <spec> before|after
+            prints: requests and words per screen, and on "after" the delta table -> audits/<spec>-before.json.
+            Needs first: lib/axe.mjs, lib/overflow.mjs, lib/ledger.mjs, lib/watch.mjs lifted out of the newest
+            scripts (scout-bar-v1, dashboard-rev-v1, funnel-in-out-v1).
+
+14  MIGRATION + PROOF ROWS + STOP
+  As run:   Write supabase migration <YYYYMMDD>_<spec>_<stage>.sql (7 since Dec 2), print it in the COPY THIS block
+            with a proof query, STOP; Jack pastes the proof rows back (JSON, e.g. Dec 2 00:18) and the stage resumes.
+  Varies:   the SQL, the proof query, the expected rows.
+  Drift:    not covered by any command; the format lives in CLAUDE.md ("Pasteable content format"). The reply is the
+            pasted rows, not the word "ran" (0 prompts start with "ran").
+  PROPOSE   /migration <spec-stage>
+            prints: the file path · the COPY THIS block (SQL in full) · the proof query in a second block · the
+            expected rows · "STOP - paste the proof rows". With rows pasted: "proof: <n> of <n> match".
+
+15-18  CLOSE-OUT
+  As run:   npm run lint:undef (24) or node scripts/check-undef.js <changed files> ; node scripts/check-size.js ;
+            DISABLE_ESLINT_PLUGIN=true npm run build | tail ; ls inbox/ | grep <spec> (newer REV?) ;
+            git add <each file by name> && git commit -q -m "<spec> [Stage N]: <what the user sees>" + the
+            Co-Authored-By line ; git show --stat --format='%h %s' HEAD ; git push origin main ;
+            git rev-parse HEAD ; git ls-remote origin main ; then a python heredoc that rewrites line 1 of
+            todo/STATUS.txt and inserts the item's line, and overwrites todo/RESUME.txt ; then the report.
+  Varies:   the file list, the message, the bar reached, cost, choices.
+  Produces: one commit, STATUS line, RESUME (15 lines or fewer), the report.
+  Drift:    - /ship-prospector runs `git add -A`. The tree holds 249 untracked files (1.3 MB of audits, 108 spec
+              files, "Claude outputs/"); -A would commit all of them, against "one commit per stage" and the
+              named-file habit. It runs no undef lint, no suite, no REV check, no ls-remote, and plain
+              `npm run build` (27 of 68 builds needed DISABLE_ESLINT_PLUGIN=true; RESUME carries that as a gotcha).
+              It was not used once since Dec 2, although CLAUDE.md says "Always run /ship-prospector to deploy".
+            - /spec says "separate commit after each fix" - the opposite of one commit per stage. Not used.
+            - /compress writes a handoff into /handoffs; RESUME replaced it. Not used.
+            - STATUS is rewritten with a python heredoc 122 times; line 1 grows by a "BEFORE THAT:" chain on every
+              stage (4,955 characters now). The sheet has 107 lines tagged PUSHED and 8 tagged DONE with bar-5 words.
+            - Reports: median 42 lines against the rule "under 40"; median 3,687 characters.
+  PROPOSE   /closeout <item> "<commit subject>" <file ...>
+            prints, stopping at the first failure: "undef 0 · size ok · build ok · suites: green at <tree hash>
+            (from /suites)" · "newer REV: none" · git show --stat · "pushed <hash> = origin/main" · the STATUS line
+            it wrote · RESUME as written · then the report skeleton already filled with the Spec line, the bar and
+            the progress bar. /ship-prospector, /spec and /compress retire into it.
+
+19  TASK LIST + PROGRESS BAR
+  892 task calls and 149 bars in 13 days. A rule, not a procedure with commands; no command proposed. A go could name
+  the steps so the list is copied, not composed.
+
+20  STOP-AND-ASK CARD
+  As run:   AskUserQuestion, 8 times: a paid call that returned nothing (2), a stage stop rule (2), tests that cannot
+            pass against a new board, rows a live click left behind, a count that differs from the go (52 vs 63), an
+            audit that already ran. Each: what happened · what was spent · 2 to 4 options, the recommended one first.
+  Drift:    none; no command covers it and it works.
+  PROPOSE   no command. One line in CLAUDE.md fixing the card's shape (found · spent · options with cost) is enough.
+
+ALSO REPEATED, NOT A COMMAND
+  - File edits through `python3 - <<EOF ... assert s.count(a)==1 ... EOF`: 339 calls in 29 sessions (the Edit tool:
+    196). File reads through `sed -n 'a,bp' | cut`: 252 calls (the Read tool: 427). Both work; both are longer to
+    write than the tool call.
+  - Session compaction: 10 "continued from a previous conversation" restarts in 40 sessions, against 28 /clear.
+  - A wait for Render to serve the new bundle: once (13.2 min, polling every 30 s). Bar 2/3 is otherwise not checked.
+
+========================================================================================================================
+(B) CLUTTER — by category
+========================================================================================================================
+Totals on disk (repo only; node_modules 742 MB and .git 64 MB left out): .screenshots 335.2 MB · build 16.4 MB ·
+inbox 6.7 MB · scripts/verify 5.9 MB · specs 3.3 MB · audits 3.0 MB · todo 2.7 MB · "Claude outputs" 1.8 MB.
+`git status` shows 198 untracked entries; expanded, that is 249 untracked files, 5.5 MB.
+
+ category                       count   MB      last touched   verdict   rule that decides                         MB freed
+ 1  untracked audits/*           94     1.30    2026-12-14     KEEP      cited from STATUS lines; commit them with   0
+                                                                         the stage that wrote them (named add
+                                                                         leaves them out today)
+ 2  untracked specs/*           108     1.98    2026-12-12     KEEP      design boards and spec copies; track or     0
+                                                                         gitignore, the planner's call
+ 3  untracked claude/*           14     0.22    2026-12-12     KEEP      planner handoffs; TODO.txt line 1 points    0
+                                                                         at claude/context-handoff-2026-12-09.md,
+                                                                         which is not in the folder (newest
+                                                                         context handoff there: 2026-11-18)
+ 4  "Claude outputs/"            21     1.8     2026-11-03     DELETE    Oct files (shell-facelift PNGs, a D7        1.8
+                                                                         attachment, an Oct 7 handoff + todo);
+                                                                         STATUS already names it a scratch artifact
+ 5  .backup-2026-10-19.txt        1     0.0     2026-10-19     DELETE    0 bytes                                     0
+    .backup-legacy-fintech-       1     0.05    2026-08-25     ARCHIVE   a data snapshot from a one-off cleanup;     0.05
+    2026-08-25...json (ignored)                                          outside the repo
+    todo/backup-2026-10-19.txt    2     1.7     2026-10-21     DELETE    superseded copies of STATUS.txt             1.7
+    + backup-2026-10-21.txt
+ 6  scripts/verify              334     5.9     2026-12-14     see below
+    (318 tracked, 9 untracked + lib)
+ 7  .screenshots (gitignored)  1,646   335.2    2026-12-14     see below
+ 8  handoffs/                    10     0.1     2026-11-06     ARCHIVE   replaced by todo/RESUME.txt on Oct 1; 7     0.1
+                                                                         tracked (git mv to specs/superseded/),
+                                                                         2 untracked + .DS_Store (delete). Do it
+                                                                         with the /applaunch and /compress change
+ 9  specs/                      192     3.3     2026-12-14     KEEP      specs/superseded (0.7 MB) already is the    0
+                                                                         archive; specs/design 2.5 MB is live
+10  inbox/                      264     6.7     2026-12-14     see below
+11  .claude/commands/*.md        15     0.06    2026-10-15     see below
+12  src files nothing imports    16     0.07    2026-12-10     LIST      see below                                   0.07
+13  todo/STATUS.txt               1     0.6     2026-12-14     KEEP,     601 KB read at every go; move [DONE and     0
+                                                               TRIM      [SUPERSEDED lines to todo/STATUS-done.txt
+14  build/                       44    16.4     2026-12-14     KEEP      rebuilt on every build; gitignored          0
+15  .claude/worktrees/            0     0       2026-12-02     DELETE    empty folder; `git worktree list` shows     0
+                                                                         only main
+16  scripts/verify/_hdm/          4     0.17    2026-11-10     DELETE    scratch output of the Nov 10 data-model     0.17
+    (untracked)                                                          run, written beside the scripts
+
+6  scripts/verify — 334 files: 253 .mjs, 66 .cjs, 5 png, 4 json, 3 jsx, 2 txt, 1 sh. By month written: Oct 140,
+   Nov 143, Dec 39.
+   Do not resolve (13 files, 0.27 MB) - an import or path names a file that is gone:
+     api/sales/scoutIntents.js (retired by scout-v4), named by 12:
+       company-context-v1-stage2 · email-funnel-v1-stage1 · fathom-notes-v1-stage2-live ·
+       homelover-data-model-v1-facts · homelover-data-model-v1-scout · scorecard-2027-v1-stage2 · scout-v3-stage0 ·
+       scout-v3-stage3 · scout-v3.1-stage0 · scout-v4-audit · scout-v4-stage0 · todo-events-v1-stage2
+     ../../ui/overlay/ConfirmCard, named by 1: facade-v1-stage3-followup
+   The other 309 resolve. Whether they still pass is unknown: 283 were written in October and November against
+   screens that facade-v1, app-shell-v2 and scout-v4 have since rebuilt. Finding that out means running them (live
+   reads), which this go does not do.
+   Rule: KEEP while the spec is open (they are the bar-4 evidence and /verify <stage> looks them up by name).
+         At bar 5: ARCHIVE by git mv to scripts/verify/_done/<spec>/ so the globs and the helper counts hold only
+         live scripts. DELETE only the 13 that cannot load, and only once their spec is at bar 5 or superseded.
+         KEEP scripts/verify/lib always. MB freed: 0.27 at most; the gain is fewer files to read, not disk.
+
+7  .screenshots — 1,646 files (1,386 PNG, 176 JSON, 28 HTML, 27 txt, 17 log) in 107 spec folders, 335.2 MB.
+   By state in STATUS:   DONE with bar-5 words    6 specs     45 files     8.7 MB   (heat-v2 5.0 · brad-attribution-v1 1.2 ·
+                                                                                     qualification-score-v1 1.2 ·
+                                                                                     hkos-sheet-import-v1 0.5 ·
+                                                                                     remove-legacy-pricing-v1 0.5 ·
+                                                                                     hkos-inbox-v1 0.4)
+                         no STATUS line          11 specs     78 files    14.6 MB   (sfl1, sfl2, grow-today-workflow-v1,
+                                                                                     grow-sponsor-deals-v1, ...)
+                         open (PUSHED etc.)      90 specs  1,523 files   311.8 MB
+   By age:               last 14 days 326 files 83.2 MB · 15-30 days 438 / 80.2 · 31-45 days 488 / 114.8 ·
+                         older than 45 days 394 / 56.9
+   Largest: facade-v1 56.7 · actions-v2 27.4 · heat-size-v1 16.4 · app-shell-v2 12.8 · grow-ui-refresh-v1 12.3 ·
+            dashboard-design-package-v1 11.6 · scout-v3 11.3 · dashboard-v3 11.2 (159 MB in 8 folders).
+   Rule: DELETE a spec's folder at bar 5 (PNGs are re-made by its script; ledger.json and *-before.json go to
+         audits/ first if a report cites them). KEEP everything for an open spec.
+         Freed by that rule today: 8.7 MB. The rule frees little because 107 STATUS lines sit at PUSHED and 8 at
+         bar 5. A second rule would do the work: ARCHIVE outside the repo any file untouched for 30 days whose
+         spec is not the current item -> 171.7 MB (the two older age rows; they already hold the 11 folders no
+         STATUS line names and 5 of the 6 bar-5 folders). That second rule is a choice for Jack, since most of
+         those specs are not closed.
+
+10  inbox — 264 files, 6.7 MB, Oct 6 -> Dec 14.
+    spec / FIX / AUDIT files 162 (1.55 MB) · rulings files 81 (0.21 MB) · data files 19 (4.9 MB: 6 xlsx, 4 csv,
+    9 png) · loose 2 (call-note-test.txt, company-context-import.txt).
+    At bar 5 by STATUS: 0 spec files · 2 rulings files (0.01 MB). 1 spec file and 1 data file sit under a [DONE line
+    without bar-5 words. 223 files belong to items still open; 37 have no STATUS line by slug match (17 are data).
+    Rule (CLAUDE.md, unchanged): rm only at "bar 5 ok <item>", and then the item's spec AND its rulings files (the
+    rule names one file; 81 rulings files have built up beside them). Data files with contact emails
+    (xlsx/csv): DELETE when the import they fed is at bar 5 - never archive into the repo.
+    MB freed today: 0.01. Freed when the PUSHED backlog reaches bar 5: up to 6.7.
+
+11  .claude/commands — 15 files; only cleanup.md and verify.md are tracked, the other 13 are gitignored.
+    Used since Dec 2: applaunch (15), verify (12). Not used: the other 13.
+     applaunch.md        Jul 29   REWRITE  reads /handoffs (stale since Oct 1); FLAG-block workflow     -> /go
+     inbox.md            Oct 15   REWRITE  "read every inbox file" (264); rm names one file, no rulings -> /go
+     verify.md           Oct 13   REWRITE  sales subset already inside the full sweep; ls globs; 250 s
+                                           cap and a scratchpad argument the scripts do not take         -> /suites, /live
+     ship-prospector.md  Jun 16   RETIRE   git add -A; no lint, suites, REV check, ls-remote             -> /closeout
+     spec.md             Jun 16   RETIRE   one commit per fix; numbered spec files, not inbox + REV
+     compress.md         Jul 30   RETIRE   writes /handoffs; RESUME replaced it
+     cleanup.md          Aug 20   REWRITE  18 KB, knows none of inbox / .screenshots / scripts/verify     -> /clean
+     audit.md            Jul 30   REWRITE  its orphan grep is import-shaped (the esHandler landmine);
+                                           checks Gmail tokens in localStorage, which no longer exist
+     deadcode.md  check-imports.md  split.md   Jun 16   KEEP   not used since Dec 2; nothing in them
+                                           contradicts the process
+     panel.md  rocky-card.md  viz.md  wire.md   Jun 16 - Jul 30   RETIRE   AccountCard / App.js / Ledger scaffolds
+                                           from before the sales module; "Don't touch account cards"
+    CLAUDE.md's slash-command table still lists all of them and says "Always run /ship-prospector to deploy".
+
+12  src files nothing imports — method: every relative import, dynamic import, require and jest.mock in src/, api/,
+    scripts/ and server.js resolved to a file; then reachability from src/index.js. 566 non-test files, 544 reached.
+    List only; nothing removed. The CLAUDE.md landmines are functions inside live files and are not on this list.
+    ZERO importers (2 files, 96 lines):
+      src/components/salesAnalytics/RightRail.js (83 lines, Oct 15) · src/ui/DetailList.js (13 lines, Oct 21)
+    Imported ONLY by tests (9 files, 655 lines):
+      src/components/salesAnalytics/goals/FlowCards.js · goals/IntentFact.js · goals/VerticalFact.js ·
+      goals/partners/PartnerDetails.js (174 lines) · salesAnalytics/huddleView.js (161 lines) ·
+      src/ui/charts/BarChart.js · ColumnChart.js · LineChart.js · Meter.js
+    Imported only by the files above (5 files, 353 lines):
+      goals/partners/PartnerActivity.js · PartnerIntel.js · PartnerPeople.js · PartnerStatus.js ·
+      src/ui/charts/chartKit.js
+    NOT dead although outside the browser bundle (5 files; api/ imports them - the parse6senseEmail false positive
+    again): src/constants/buckets.js · partnerPeople.js · todoEventWords.js · src/utils/parse6senseEmail.js ·
+    src/utils/yearToDate.js
+    Rule: DELETE a file with zero importers after a string-literal grep in server.js and api/ (done here for the 2:
+    no hits). A file only tests import goes with its test, by a FIX the planner writes - these 14 are kit and
+    partner pieces, and the charts may be groundwork.
+    MB freed: 0.07 (16 files, 1,104 lines).
+
+WHAT (B) FREES
+  By the rules as they stand (bar 5 only):            8.7 MB screenshots + 0.01 inbox                      =   8.7 MB
+  Safe now, no bar-5 needed:                          "Claude outputs" 1.8 + todo backups 1.7 + _hdm 0.17
+                                                      + .backup 0.05 + handoffs 0.1 + src 0.07             =   3.9 MB
+  With the 30-day screenshot archive (Jack's choice): 171.7 (holds 7.5 of the 8.7 above)                   = 171.7 MB
+  Total if all three apply: 171.7 + 1.2 + 3.9 = about 177 MB (0.18 GB). What stays is the last 30 days of
+  screenshots, about 162 MB.
+
+FOR THE /clean COMMAND — what the numbers say it should do
+  1. /clean report     prints this (B) table again from the tree: counts, MB, last touched, verdict. Read-only.
+  2. /clean bar5 <item>  at "bar 5 ok <item>": STATUS line -> DONE · copy the SPEC to specs/ · rm the item's inbox
+     spec AND rulings files · rm .screenshots/<item>* · git mv its verify scripts to scripts/verify/_done/<item>/ ·
+     prints every path and the MB. This is the only step that deletes, and only for the named item.
+  3. /clean stale      lists (does not delete) screenshot folders untouched for 30 days and the verify scripts that
+     no longer load; deletes only on a typed yes per folder.
+  The larger lever is not a cleaner: 107 STATUS lines at PUSHED keep 223 inbox files and 311.8 MB of screenshots open. A bar-5 walk clears more than any rule here.
+
+CHOICES TO CONFIRM
+  1. /go replaces both /applaunch and /inbox (one orientation, STATUS read by grep).
+  2. One saved runner (scripts/run-suites.sh) is a tracked file the planner specs; /verify stops re-running the
+     sales subset after a full sweep on the same tree.
+  3. Four helpers lifted into scripts/verify/lib (axe, overflow, ledger, table watch) before /live is written.
+  4. /closeout replaces /ship-prospector; CLAUDE.md's "Always run /ship-prospector" line changes with it.
+  5. Screenshots: bar-5 delete only (8.7 MB), or also the 30-day archive outside the repo (171.7 MB).
+  6. STATUS.txt: [DONE and [SUPERSEDED lines move to a second file, and line 1 stops carrying the BEFORE THAT chain.
+  7. The 94 untracked audit reports: commit them, or gitignore audits/*-apply-*.json and *-before.json and commit
+     the rest.
+  8. RESUME's "about 25 min" for the sweep is corrected to the measured 5 to 8 min at this close-out.
+
+restored: yes (nothing was changed; no live row was read)
