@@ -8,17 +8,17 @@ import ConfirmCard from '../../../../ui/overlay/ConfirmCard';
 import Popover from '../../../../ui/overlay/Popover';
 import { say, toast } from '../../../../ui/overlay/Toast';
 
-// targets-suggest-v1 T2 - Settings › Plan: this week's targets as the year goal and Prospector's own rates would set
-// them, one row a measure beside the plan file's figure. "why" opens the row's arithmetic. The owner's "Use this" /
-// "Use all" asks the server what would change, shows it on the confirm card and only then writes; every write has an
-// Undo. Nothing here computes a figure: the server's lines are printed as they come.
+// targets-suggest-v1 T2 - Settings › Plan: this week's targets as the year goal would set them, one row a measure, in
+// two columns: at the plan file's rates (the only figure "Use this" / "Use all" write) and at Prospector's rates today
+// (read-only: what today's rates imply). "why" opens both arithmetics. A write asks the server what would change, shows
+// it on the confirm card and only then writes; every write has an Undo. Nothing here computes a figure.
 const UNDO_MS = 8000;
 const shown = v => (v == null ? '—' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US'));
 const dayWord = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const small = { ...labelStyle, display: 'block' };
 const figure = { fontSize: 14, color: SA.text, ...numStyle };
 
-function Why({ line }) {
+function Why({ line, words }) {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
   return (
@@ -26,7 +26,14 @@ function Why({ line }) {
       <button ref={ref} type="button" className="ui-btn ui-btn--tertiary ui-btn--sm" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)}>why ▸</button>
       {open && (
         <Popover anchorRef={ref} label={`Why ${line.label}`} align="end" width={340} onClose={() => setOpen(false)} data-suggest-why={line.key}>
-          <div style={{ padding: 8, fontSize: 13, lineHeight: 1.55, color: SA.text, ...numStyle }}>{line.arithmetic}</div>
+          <div style={{ padding: 8, fontSize: 13, lineHeight: 1.55, color: SA.text, ...numStyle }}>
+            {line.today.arithmetic === line.arithmetic ? line.arithmetic : (
+              <>
+                <span style={small}>{words.suggested}</span><div data-why-plan>{line.arithmetic}</div>
+                <span style={{ ...small, paddingTop: 8 }}>{words.today}</span><div data-why-today>{line.today.arithmetic}{line.today.capacity ? ` · ${line.today.capacity.text}` : ''}</div>
+              </>
+            )}
+          </div>
         </Popover>
       )}
     </>
@@ -72,18 +79,22 @@ export default function SuggestedTargets({ businessId, isOwner }) {
       <span data-suggest-head style={{ fontSize: 13, color: SA.muted, lineHeight: 1.5, padding: '4px 0 12px', ...numStyle }}>
         Week of {dayWord(data.week_start)}{data.target_row ? ` · the plan file’s row ${data.target_row.label}` : ' · the plan file has no row for this week'}.{' '}
         {data.goal ? `Year goal ${shown(data.goal.value)} covered lives − ${shown(data.covered)} to date = ${shown(data.remaining)} over ${data.weeks_left} target week${data.weeks_left === 1 ? '' : 's'}.` : 'The plan file holds no year goal.'}{' '}
-        Measured rates are read over the {data.rate_weeks} closed week{data.rate_weeks === 1 ? '' : 's'} {dayWord(data.window.from)} – {dayWord(data.window.to)}.{isOwner ? '' : ' The workspace owner sets the targets.'}
+        Measured rates are read over the {data.rate_weeks} closed week{data.rate_weeks === 1 ? '' : 's'} {dayWord(data.window.from)} – {dayWord(data.window.to)}.{' '}
+        “Use” writes the figure at the plan file’s rates; today’s rates are read-only.{isOwner ? '' : ' The workspace owner sets the targets.'}
       </span>
       {lines.map(m => (
         <div key={m.key} data-row={m.key} style={{ ...rowStyle, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px', minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 500, color: SA.text }}>{m.label}</div>
-            <div data-row-tag style={{ ...saMono, fontSize: 12, color: SA.muted }}>{m.no_rate ? 'no rate' : m.tag || (m.suggested == null ? 'not suggested' : 'the year goal')}</div>
+            <div data-row-file style={{ ...saMono, fontSize: 12, color: SA.muted }}>{m.no_rate ? 'no rate · ' : ''}this week’s target {m.file == null ? 'not set' : shown(m.file)}</div>
           </div>
-          <div data-row-file style={{ flex: '0 0 130px' }}><span style={small}>The plan file</span><span style={figure}>{shown(m.file)}</span></div>
-          <div data-row-suggested style={{ flex: '0 0 150px' }}><span style={small}>Suggested</span><span style={{ ...figure, fontWeight: 600 }}>{m.no_rate ? '—' : shown(m.suggested)}</span></div>
+          <div data-row-suggested style={{ flex: '0 0 150px' }}><span style={small}>At the plan file’s rates</span><span style={{ ...figure, fontWeight: 600 }}>{m.no_rate ? '—' : shown(m.suggested)}</span></div>
+          <div data-row-today style={{ flex: '0 0 190px' }}>
+            <span style={small}>What today’s rates imply</span><span style={figure}>{m.no_rate ? '—' : shown(m.today.value)}</span>
+            {!m.no_rate && <span data-row-tag style={{ ...saMono, fontSize: 12, color: SA.muted, display: 'block' }}>{[m.today.tag || (m.today.value == null ? 'not suggested' : 'the year goal'), m.today.capacity?.text].filter(Boolean).join(' · ')}</span>}
+          </div>
           <div style={{ flex: '0 0 170px', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-            <Why line={m} />
+            <Why line={m} words={data.words} />
             {usable(m) && <Button size="sm" variant="secondary" disabled={busy} onClick={() => ask([m.key])}>Use this</Button>}
           </div>
         </div>

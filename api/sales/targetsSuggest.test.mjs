@@ -36,37 +36,63 @@ const build = (inputs, over = {}) => buildSuggestion({ inputs, targets: targets(
 const withInputs = async (value, work) => { const was = weeklyReads.inputs; weeklyReads.inputs = async () => value; try { return await work(); } finally { weeklyReads.inputs = was; } };
 const db = (seed = {}) => fakeSupabase({ sales_weekly_targets: targets(), sales_weekly_actuals: [], sales_weekly_events: [], ...seed });
 
-test('too few to measure: the year goal less covered lives over the weeks left, then every step on the plan file’s own ratio, tagged with how few', () => {
+test('the plan-rate column: the year goal less covered lives over the weeks left, then every step on the plan file’s own ratio; with too few events today’s column takes the same ratio, tagged with how few', () => {
   const s = build(base()), m = s.measures;
   assert.deepEqual([s.goal.value, s.goal.label, s.covered, s.remaining, s.weeks_left, s.rate_weeks, s.window.from, s.window.to], [100000, 'W4', 4000, 96000, 4, 8, '2026-10-12', '2026-12-06']);
   assert.deepEqual(s.order, SUGGEST_ROWS.map(r => r[0]));
+  assert.deepEqual(s.words, { suggested: 'at the plan file’s rates', today: 'at Prospector’s rates today', file: 'the plan file' });
   assert.deepEqual([m.lives_signed_total.suggested, m.lives_signed_total.file, m.lives_signed_total.tag], [24000, 600, null]);
   assert.equal(m.lives_signed_total.arithmetic, '100,000 − 4,000 = 96,000 over 4 weeks = 24,000 signed lives/week');
-  assert.deepEqual([m.lives_in_first_meetings.suggested, m.lives_in_first_meetings.tag], [72000, 'model · too few to measure (1 of 5)']);
-  assert.equal(m.lives_in_first_meetings.arithmetic, '24,000 ÷ 33.3 % close rate, model · too few to measure (1 of 5) = 72,000 lives in first meetings/week');
-  assert.deepEqual([m.first_meetings.suggested, m.first_meetings.tag, m.first_meetings.file], [144, tooFew(0), 3]);
-  assert.equal(m.first_meetings.arithmetic, '72,000 ÷ 500 lives per meeting, model · too few to measure (0 of 5) = 144 first meetings/week');
-  assert.deepEqual([m.high_intent_lives.suggested, m.high_intent_lives.tag], [96000, tooFew(0)]);
-  assert.match(m.high_intent_lives.arithmetic, /^72,000 ÷ 75 % meet rate, model · too few to measure \(0 of 5\)/);
-  assert.deepEqual([m.emails_delivered.suggested, m.emails_delivered.tag], [14400, tooFew(0)]);
-  assert.match(m.emails_delivered.arithmetic, /^144 × 100 emails per meeting, model · too few to measure \(0 of 5\)/);
+  assert.deepEqual(m.lives_signed_total.today, { value: 24000, tag: null, arithmetic: m.lives_signed_total.arithmetic });
+  assert.deepEqual(APPLY_KEYS.map(k => [m[k].suggested, m[k].tag]), [[24000, null], [72000, MODEL], [144, MODEL], [96000, MODEL], [14400, MODEL]]);
+  assert.equal(m.lives_in_first_meetings.arithmetic, '24,000 ÷ 33.3 % close rate, model · from the plan file = 72,000 lives in first meetings/week');
+  assert.equal(m.first_meetings.arithmetic, '72,000 ÷ 500 lives per meeting, model · from the plan file = 144 first meetings/week');
+  assert.equal(m.high_intent_lives.arithmetic, '72,000 ÷ 75 % meet rate, model · from the plan file = 96,000 high-intent lives/week');
+  assert.equal(m.emails_delivered.arithmetic, '144 × 100 emails per meeting, model · from the plan file = 14,400 emails delivered/week');
   assert.deepEqual([m.replies.suggested, m.replies.tag, m.replies.file, m.replies.file_text, m.replies.column], [null, null, null, 'no figure in the plan file', null]);
-  assert.match(m.replies.arithmetic, /^not suggested: no reply rate: too few to measure \(0 of 5 in 8 closed weeks\), and no figure in the plan file$/);
+  assert.equal(m.replies.arithmetic, 'not suggested: no reply rate: no figure in the plan file');
+
+  assert.deepEqual([m.lives_in_first_meetings.today.value, m.lives_in_first_meetings.today.tag], [72000, 'model · too few to measure (1 of 5)']);
+  assert.equal(m.lives_in_first_meetings.today.arithmetic, '24,000 ÷ 33.3 % close rate, model · too few to measure (1 of 5) = 72,000 lives in first meetings/week');
+  assert.deepEqual([m.first_meetings.today.value, m.first_meetings.today.tag, m.first_meetings.file], [144, tooFew(0), 3]);
+  assert.equal(m.first_meetings.today.arithmetic, '72,000 ÷ 500 lives per meeting, model · too few to measure (0 of 5) = 144 first meetings/week');
+  assert.deepEqual([m.high_intent_lives.today.value, m.high_intent_lives.today.tag], [96000, tooFew(0)]);
+  assert.deepEqual([m.emails_delivered.today.value, m.emails_delivered.today.tag], [14400, tooFew(0)]);
+  assert.match(m.replies.today.arithmetic, /^not suggested: no reply rate: too few to measure \(0 of 5 in 8 closed weeks\), and no figure in the plan file$/);
   assert.deepEqual(Object.values(s.rates).map(r => r.tag), [tooFew(1), tooFew(0), tooFew(0), tooFew(0), null]);
   assert.deepEqual([RATE_MIN_EVENTS, s.min_events], [5, 5]);
+  assert.deepEqual(s.gap, { times: 1, text: 'at today’s rates the plan needs 1× the emails' });
 });
 
-test('measured: with five events under it each step takes Prospector’s own rate over the closed weeks, says its parts, and is tagged measured', () => {
-  const s = build(measured()), m = s.measures;
-  assert.deepEqual([s.covered, s.remaining, m.lives_signed_total.suggested], [20000, 80000, 20000]);
+test('today’s column: with five events under it each step takes Prospector’s own rate over the closed weeks, says its parts, and is tagged measured; the plan-rate column beside it does not move with them', () => {
+  const s = build(measured()), m = s.measures, t = k => m[k].today;
+  assert.deepEqual([s.covered, s.remaining, m.lives_signed_total.suggested, t('lives_signed_total').value], [20000, 80000, 20000, 20000]);
   assert.deepEqual(Object.values(s.rates).map(r => [r.tag, r.events]), [[MEASURED, 5], [MEASURED, 5], [MEASURED, 5], [MEASURED, 5], [MEASURED, 20]]);
   assert.deepEqual([s.rates.close.value, s.rates.lives_per_meeting.value, s.rates.meet.value, s.rates.emails_per_meeting.value, s.rates.reply.value], [0.5, 8000, 1, 40, 0.1]);
-  assert.equal(m.lives_in_first_meetings.arithmetic, '20,000 ÷ 50 % measured close rate (20,000 signed lives ÷ 40,000 lives in first meetings, 8 closed weeks) = 40,000 lives in first meetings/week');
-  assert.equal(m.first_meetings.arithmetic, '40,000 ÷ 8,000 measured lives per meeting (40,000 lives ÷ 5 tier A and B companies met, 8 closed weeks) = 5 first meetings/week');
-  assert.equal(m.high_intent_lives.arithmetic, '40,000 ÷ 100 % measured meet rate (40,000 lives in first meetings ÷ 40,000 high-intent lives, 8 closed weeks) = 40,000 high-intent lives/week');
-  assert.equal(m.emails_delivered.arithmetic, '5 × 40 measured emails per meeting (200 emails ÷ 5 first meetings, 8 closed weeks) = 200 emails delivered/week');
-  assert.equal(m.replies.arithmetic, '200 × 10 % measured reply rate (20 replies ÷ 200 emails, 8 closed weeks) = 20 replies/week');
-  assert.deepEqual(APPLY_KEYS.map(k => [m[k].suggested, m[k].tag]), [[20000, null], [40000, MEASURED], [5, MEASURED], [40000, MEASURED], [200, MEASURED]]);
+  assert.equal(t('lives_in_first_meetings').arithmetic, '20,000 ÷ 50 % measured close rate (20,000 signed lives ÷ 40,000 lives in first meetings, 8 closed weeks) = 40,000 lives in first meetings/week');
+  assert.equal(t('first_meetings').arithmetic, '40,000 ÷ 8,000 measured lives per meeting (40,000 lives ÷ 5 tier A and B companies met, 8 closed weeks) = 5 first meetings/week');
+  assert.equal(t('high_intent_lives').arithmetic, '40,000 ÷ 100 % measured meet rate (40,000 lives in first meetings ÷ 40,000 high-intent lives, 8 closed weeks) = 40,000 high-intent lives/week');
+  assert.equal(t('emails_delivered').arithmetic, '5 × 40 measured emails per meeting (200 emails ÷ 5 first meetings, 8 closed weeks) = 200 emails delivered/week');
+  assert.equal(t('replies').arithmetic, '200 × 10 % measured reply rate (20 replies ÷ 200 emails, 8 closed weeks) = 20 replies/week');
+  assert.deepEqual(APPLY_KEYS.map(k => [t(k).value, t(k).tag]), [[20000, null], [40000, MEASURED], [5, MEASURED], [40000, MEASURED], [200, MEASURED]]);
+  assert.deepEqual(APPLY_KEYS.map(k => [m[k].suggested, m[k].tag]), [[20000, null], [60000, MODEL], [120, MODEL], [80000, MODEL], [12000, MODEL]]);
+  assert.equal(m.emails_delivered.arithmetic, '120 × 100 emails per meeting, model · from the plan file = 12,000 emails delivered/week');
+  assert.deepEqual([t('emails_delivered').capacity, s.gap], [undefined, { times: 0.02, text: 'at today’s rates the plan needs fewer emails than at the plan file’s rates (200 against 12,000)' }]);
+});
+
+test('emails above the week’s capacity say how many times over, in today’s column only; the gap line is today’s emails over the plan-rate emails', () => {
+  const few = measured(); few.rows.delivered = Array.from({ length: 3000 }, (_, i) => ({ apollo_message_id: `m${i}`, contact_id: `c${i}`, account_id: 'a1', delivered_day: '2026-11-19' }));
+  const settings = { ...SCORECARD_DEFAULTS, email_cap: 50, people_sending: 2, email_cap_after_date: null };
+  const s = build({ ...few, settings }), e = s.measures.emails_delivered;
+  assert.deepEqual([e.today.value, e.suggested], [3000, 12000]);
+  assert.deepEqual(e.today.capacity, { cap: 500, times: 6, text: '6× the week’s capacity' });
+  assert.equal(e.capacity, undefined);
+  assert.equal(s.gap.times, 0.25);
+  const over = build({ ...few, settings }, { targets: targets().map(x => ({ ...x, emails_delivered: 30 })) });
+  assert.deepEqual([over.measures.emails_delivered.suggested, over.gap], [1200, { times: 2.5, text: 'at today’s rates the plan needs 2.5× the emails' }]);
+  const under = build({ ...few, settings: { ...settings, email_cap: 400 } });
+  assert.equal(under.measures.emails_delivered.today.capacity, undefined, '3,000 is under 4,000');
+  assert.equal(build(base(), { targets: targets().map(x => ({ ...x, lives_to_date: null })) }).gap, null);
 });
 
 test('the minimum base: four events are too few - the step takes the plan file’s ratio and its tag says n of 5; the fifth makes it measured', () => {
@@ -74,9 +100,9 @@ test('the minimum base: four events are too few - the step takes the plan file�
   const s = build(four), m = s.measures;
   assert.deepEqual([s.rates.lives_per_meeting.tag, s.rates.meet.tag, s.rates.emails_per_meeting.tag, s.rates.reply.tag, s.rates.close.tag], [tooFew(4), tooFew(4), tooFew(4), null, MEASURED]);
   assert.equal(tooFew(4), 'model · too few to measure (4 of 5)');
-  assert.equal(m.first_meetings.tag, 'model · too few to measure (4 of 5)');
-  assert.match(m.first_meetings.arithmetic, / ÷ 500 lives per meeting, model · too few to measure \(4 of 5\) = /);
-  assert.deepEqual([m.replies.suggested, m.replies.arithmetic.includes('too few to measure (4 of 5 in 8 closed weeks)')], [null, true]);
+  assert.deepEqual([m.first_meetings.today.tag, m.first_meetings.tag], ['model · too few to measure (4 of 5)', MODEL]);
+  assert.match(m.first_meetings.today.arithmetic, / ÷ 500 lives per meeting, model · too few to measure \(4 of 5\) = /);
+  assert.deepEqual([m.replies.today.value, m.replies.today.arithmetic.includes('too few to measure (4 of 5 in 8 closed weeks)')], [null, true]);
   assert.equal(build(measured()).rates.reply.tag, MEASURED);
 });
 
@@ -84,9 +110,9 @@ test('a measured rate of 0 with enough under it cannot be divided by: the plan f
   const none = measured(); none.rows.opportunities = none.rows.opportunities.map(o => (o.client_status ? { ...o, employees: 0 } : o));
   const s = build(none);
   assert.deepEqual([s.rates.close.tag, s.rates.close.events], [MODEL, 5]);
-  assert.match(s.measures.lives_in_first_meetings.arithmetic, / ÷ 33.3 % close rate, model · from the plan file \(0 signed lives ÷ 40,000 lives in first meetings over 8 closed weeks is 0\) = /);
+  assert.match(s.measures.lives_in_first_meetings.today.arithmetic, / ÷ 33.3 % close rate, model · from the plan file \(0 signed lives ÷ 40,000 lives in first meetings over 8 closed weeks is 0\) = /);
   const stored = build(measured(), { actuals: [{ business_id: B, week_start: '2026-11-16', measure: 'emails_delivered', value: 80, source: 'read', detail: null }] });
-  assert.deepEqual([stored.rates.emails_per_meeting.value, stored.measures.emails_delivered.suggested], [16, 80]);
+  assert.deepEqual([stored.rates.emails_per_meeting.value, stored.measures.emails_delivered.today.value], [16, 80]);
 });
 
 test('the window is the settings row: scorecard_rate_weeks, default 8, 1 to 52 on Settings › Plan', () => {
@@ -121,12 +147,12 @@ test('no goal, no weeks left, the goal covered: said in words, nothing downstrea
 test('Use this: the plan says the confirm card’s words and writes nothing; the act updates ONE column of ONE row and leaves one event; Undo restores', async () => {
   const sb = db();
   await withInputs(measured(), async () => {
-    assert.equal((await suggest(sb, B, { now: NOW })).body.measures.emails_delivered.suggested, 200);
+    assert.equal((await suggest(sb, B, { now: NOW })).body.measures.emails_delivered.suggested, 12000);
     const plan = await planApply(sb, { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW });
     assert.equal(plan.status, 200);
-    assert.equal(plan.body.title, 'Set this week’s emails delivered target to 200 (was 300). Undo for 8 s.');
-    assert.deepEqual(plan.body.rows, [{ key: 'emails_delivered', title: 'Emails delivered', kind: MEASURED, from: '300', to: '200' }]);
-    assert.deepEqual(plan.body.confirm, { measures: ['emails_delivered'], values: { emails_delivered: 200 }, expect: { emails_delivered: 300 } });
+    assert.equal(plan.body.title, 'Set this week’s emails delivered target to 12,000 (was 300). Undo for 8 s.');
+    assert.deepEqual(plan.body.rows, [{ key: 'emails_delivered', title: 'Emails delivered', kind: MODEL, from: '300', to: '12,000' }]);
+    assert.deepEqual(plan.body.confirm, { measures: ['emails_delivered'], values: { emails_delivered: 12000 }, expect: { emails_delivered: 300 } });
     assert.equal(sb.db.sales_weekly_events.length, 0);
     assert.deepEqual(sb.db.sales_weekly_targets, targets(), 'the plan wrote nothing');
 
@@ -135,13 +161,13 @@ test('Use this: the plan says the confirm card’s words and writes nothing; the
     assert.equal(act.status, 200);
     const row = sb.db.sales_weekly_targets.find(t => t.week_start === THIS), was = before.find(t => t.week_start === THIS);
     assert.deepEqual(Object.keys(row).filter(k => row[k] !== was[k]).sort(), ['emails_delivered', 'updated_at', 'updated_by']);
-    assert.deepEqual([row.emails_delivered, row.updated_by], [200, U]);
+    assert.deepEqual([row.emails_delivered, row.updated_by], [12000, U]);
     assert.deepEqual(sb.db.sales_weekly_targets.filter(t => t.week_start !== THIS), before.filter(t => t.week_start !== THIS));
     assert.equal(sb.db.sales_weekly_events.length, 1);
     const ev = sb.db.sales_weekly_events[0];
-    assert.deepEqual([ev.kind, ev.week_start, ev.measure, ev.before, ev.after, ev.by_user, ev.origin], ['suggest_apply', THIS, 'emails_delivered', { emails_delivered: 300 }, { emails_delivered: 200 }, U, 'manual']);
-    assert.deepEqual([ev.detail.rate_weeks, ev.detail.lines.emails_delivered.tag], [8, MEASURED]);
-    assert.match(ev.detail.lines.emails_delivered.arithmetic, /= 200 emails delivered\/week$/);
+    assert.deepEqual([ev.kind, ev.week_start, ev.measure, ev.before, ev.after, ev.by_user, ev.origin], ['suggest_apply', THIS, 'emails_delivered', { emails_delivered: 300 }, { emails_delivered: 12000 }, U, 'manual']);
+    assert.deepEqual([ev.detail.rate_weeks, ev.detail.lines.emails_delivered.tag], [8, MODEL]);
+    assert.match(ev.detail.lines.emails_delivered.arithmetic, /= 12,000 emails delivered\/week$/);
 
     const again = await planApply(sb, { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW });
     assert.deepEqual([again.body.unchanged, again.body.skipped], [true, ['emails_delivered']]);
@@ -157,8 +183,8 @@ test('Use all: one row update of the columns that differ, ONE event; a target or
   const sb = db();
   await withInputs(measured(), async () => {
     const plan = await planApply(sb, { businessId: B, body: { measures: APPLY_KEYS }, now: NOW });
-    assert.equal(plan.body.title, 'Set 5 of this week’s targets from Prospector’s rates. Undo for 8 s.');
-    assert.deepEqual(plan.body.confirm.values, { lives_signed_total: 20000, lives_in_first_meetings: 40000, first_meetings: 5, high_intent_lives: 40000, emails_delivered: 200 });
+    assert.equal(plan.body.title, 'Set 5 of this week’s targets at the plan file’s rates. Undo for 8 s.');
+    assert.deepEqual(plan.body.confirm.values, { lives_signed_total: 20000, lives_in_first_meetings: 60000, first_meetings: 120, high_intent_lives: 80000, emails_delivered: 12000 });
 
     const stale = await actApply(sb, { businessId: B, userId: U, body: { ...plan.body.confirm, expect: { ...plan.body.confirm.expect, first_meetings: 9 } }, now: NOW });
     assert.deepEqual([stale.status, stale.body.measure], [409, 'first_meetings']);
@@ -171,7 +197,7 @@ test('Use all: one row update of the columns that differ, ONE event; a target or
     assert.equal(act.status, 200);
     assert.deepEqual([sb.db.sales_weekly_events.length, sb.db.sales_weekly_events[0].measure, Object.keys(sb.db.sales_weekly_events[0].after).length], [1, null, 5]);
     const row = sb.db.sales_weekly_targets.find(t => t.week_start === THIS);
-    assert.deepEqual(APPLY_KEYS.map(k => row[k]), [20000, 40000, 5, 40000, 200]);
+    assert.deepEqual(APPLY_KEYS.map(k => row[k]), [20000, 60000, 120, 80000, 12000]);
     row.first_meetings = 7;
     const undo = await undoEvent(sb, { businessId: B, userId: U, eventId: sb.db.sales_weekly_events[0].id, now: NOW });
     assert.deepEqual([undo.status, undo.body.error], [409, `The target for the week of ${THIS} has changed since; nothing was undone`]);
@@ -180,7 +206,7 @@ test('Use all: one row update of the columns that differ, ONE event; a target or
   await withInputs(measured(), async () => assert.equal((await planApply(db({ sales_weekly_targets: targets().slice(1) }), { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW })).status, 409, 'no row for this week'));
 });
 
-test('Scout: targets_suggest returns the lines with their arithmetic, the plan file beside each, no row to act on', async () => {
+test('Scout: targets_suggest returns both columns with their arithmetic and the gap in one line, no row to act on', async () => {
   const body = build(measured());
   const was = salesReads.suggestTargets; let calls = 0;
   salesReads.suggestTargets = async () => { calls += 1; return { status: 200, body }; };
@@ -191,9 +217,10 @@ test('Scout: targets_suggest returns the lines with their arithmetic, the plan f
     assert.equal(calls, 1);
     assert.equal(r.read, 'suggested targets · week of 2026-12-07 · 10 measures');
     assert.deepEqual(r.items.map(i => i.id), ['suggest:week', ...SUGGEST_ROWS.map(x => `suggest:${x[0]}`)]);
-    assert.equal(r.items[0].text, 'suggested targets · week of 2026-12-07 · the plan file’s row Ramp · year goal 100,000 covered lives (the plan file, W4) · covered to date 20,000 · 80,000 to go over 4 target weeks · measured rates read over the 8 closed weeks 2026-10-12 to 2026-12-06, each needing 5 events · set on Settings › Plan by the owner, never here');
-    assert.equal(r.items[5].text, 'Emails delivered: suggested 200 a week, from Prospector’s rates · the plan file: 300 · measured · 5 × 40 measured emails per meeting (200 emails ÷ 5 first meetings, 8 closed weeks) = 200 emails delivered/week');
-    assert.equal(r.items[6].text, 'Replies: suggested 20 a week, from Prospector’s rates · the plan file: no figure in the plan file · measured · 200 × 10 % measured reply rate (20 replies ÷ 200 emails, 8 closed weeks) = 20 replies/week');
+    assert.equal(r.items[0].text, 'suggested targets · week of 2026-12-07 · the plan file’s row Ramp · year goal 100,000 covered lives (the plan file, W4) · covered to date 20,000 · 80,000 to go over 4 target weeks · measured rates read over the 8 closed weeks 2026-10-12 to 2026-12-06, each needing 5 events · the gap: at today’s rates the plan needs fewer emails than at the plan file’s rates (200 against 12,000) · set on Settings › Plan by the owner, never here');
+    assert.equal(r.items[1].text, 'Covered lives signed · both columns: 20,000 a week · 100,000 − 20,000 = 80,000 over 4 weeks = 20,000 signed lives/week · the plan file’s row now holds: 600');
+    assert.equal(r.items[5].text, 'Emails delivered · at the plan file’s rates: 12,000 a week · model · from the plan file · 120 × 100 emails per meeting, model · from the plan file = 12,000 emails delivered/week · at Prospector’s rates today (read-only): 200 a week · measured · 5 × 40 measured emails per meeting (200 emails ÷ 5 first meetings, 8 closed weeks) = 200 emails delivered/week · the plan file’s row now holds: 300');
+    assert.equal(r.items[6].text, 'Replies · at the plan file’s rates: none · not suggested: no reply rate: no figure in the plan file · at Prospector’s rates today (read-only): 20 a week · measured · 200 × 10 % measured reply rate (20 replies ÷ 200 emails, 8 closed weeks) = 20 replies/week · the plan file’s row now holds: no figure in the plan file');
     assert.equal(r.items[10].text, 'LinkedIn tasks: not suggested · no rate — the plan file’s 150 stands');
     assert.ok(r.items.every(i => i.entity === 'targets' && !i.row && i.text.length <= 700));
     salesReads.suggestTargets = async () => ({ status: 500, body: { error: 'x' } });

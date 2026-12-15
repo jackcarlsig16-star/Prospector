@@ -90,30 +90,37 @@ try {
       });
       if (api) {
         say(`SUGGESTION TABLE · week of ${api.week_start} · the plan file's row ${api.target_row?.label ?? 'none'}`);
-        for (const k of api.order) { const m = api.measures[k]; say(`  ${m.label} | the plan file ${m.file == null ? (m.file_text || '—') : shown(m.file)} | suggested ${m.no_rate ? '—' : shown(m.suggested)} | ${m.no_rate ? 'no rate' : m.tag || '—'} | ${m.arithmetic}`); }
+        for (const k of api.order) { const m = api.measures[k]; say(`  ${m.label} | this week's target ${m.file == null ? (m.file_text || '—') : shown(m.file)} | ${api.words.suggested} ${m.no_rate ? '—' : shown(m.suggested)} | ${api.words.today} ${m.no_rate ? '—' : shown(m.today.value)}${m.today.capacity ? ` (${m.today.capacity.text})` : ''} | ${m.no_rate ? 'no rate' : m.today.tag || '—'}`); }
+        say(`  THE GAP: ${api.gap ? api.gap.text : 'none'}`);
+        for (const k of api.order) { const m = api.measures[k]; if (m.today.arithmetic !== m.arithmetic) { say(`  ${m.label} · plan: ${m.arithmetic}`); say(`  ${m.label} · today: ${m.today.arithmetic}`); } }
       }
     }
 
-    await check(`${width}: the Suggested block prints the API's lines - the plan file, the suggestion, the tag`, async () => {
+    await check(`${width}: the Suggested block prints the API's two columns - this week's target, the plan-rate figure, today's-rate figure and tag; Use this only beside the first`, async () => {
       assert.ok(api, 'no API body');
-      const ui = await page.$$eval('[data-suggested-targets] [data-row]', els => els.map(e => ({ key: e.dataset.row, file: e.querySelector('[data-row-file]').textContent, suggested: e.querySelector('[data-row-suggested]').textContent, tag: e.querySelector('[data-row-tag]').textContent, use: [...e.querySelectorAll('button')].some(b => b.textContent === 'Use this') })));
+      const ui = await page.$$eval('[data-suggested-targets] [data-row]', els => els.map(e => ({ key: e.dataset.row, file: e.querySelector('[data-row-file]').textContent, suggested: e.querySelector('[data-row-suggested]').textContent, today: e.querySelector('[data-row-today]').textContent, todayButtons: e.querySelectorAll('[data-row-today] button').length, use: [...e.querySelectorAll('button')].some(b => b.textContent === 'Use this') })));
       assert.deepEqual(ui.map(r => r.key), api.order);
       for (const r of ui) {
         const m = api.measures[r.key];
-        assert.equal(r.file, `The plan file${shown(m.file)}`, r.key);
-        assert.equal(r.suggested, `Suggested${m.no_rate ? '—' : shown(m.suggested)}`, r.key);
-        assert.equal(r.tag, m.no_rate ? 'no rate' : m.tag || (m.suggested == null ? 'not suggested' : 'the year goal'), r.key);
+        assert.equal(r.file, `${m.no_rate ? 'no rate · ' : ''}this week’s target ${m.file == null ? 'not set' : shown(m.file)}`, r.key);
+        assert.equal(r.suggested, `At the plan file’s rates${m.no_rate ? '—' : shown(m.suggested)}`, r.key);
+        assert.equal(r.today, m.no_rate ? 'What today’s rates imply—' : `What today’s rates imply${shown(m.today.value)}${[m.today.tag || (m.today.value == null ? 'not suggested' : 'the year goal'), m.today.capacity?.text].filter(Boolean).join(' · ')}`, r.key);
+        assert.equal(r.todayButtons, 0, `${r.key}: today's column has no button`);
         assert.equal(r.use, !!api.target_row && !!m.column && m.suggested != null && m.suggested !== m.file, `${r.key}: Use this`);
       }
-      return `${ui.length} rows · Use this on ${ui.filter(r => r.use).length} (not clicked)`;
+      const cap = api.measures.emails_delivered.today.capacity;
+      return `${ui.length} rows · Use this on ${ui.filter(r => r.use).length} (not clicked) · emails today ${cap ? cap.text : 'within capacity'}`;
     });
-    await check(`${width}: why opens the row's arithmetic`, async () => {
-      const key = api.order[1];
+    await check(`${width}: why opens both arithmetics`, async () => {
+      const key = api.order.find(k => api.measures[k].today.arithmetic !== api.measures[k].arithmetic) || api.order[1], m = api.measures[key];
       await page.click(`[data-suggested-targets] [data-row="${key}"] button[aria-haspopup="dialog"]`);
-      const text = await page.textContent(`[data-suggest-why="${key}"]`);
-      assert.equal(text, api.measures[key].arithmetic);
+      if (m.today.arithmetic === m.arithmetic) assert.equal(await page.textContent(`[data-suggest-why="${key}"]`), m.arithmetic);
+      else {
+        assert.equal(await page.textContent(`[data-suggest-why="${key}"] [data-why-plan]`), m.arithmetic);
+        assert.equal(await page.textContent(`[data-suggest-why="${key}"] [data-why-today]`), `${m.today.arithmetic}${m.today.capacity ? ` · ${m.today.capacity.text}` : ''}`);
+      }
       await page.keyboard.press('Escape');
-      return text.slice(0, 140);
+      return `${key}: ${m.arithmetic.slice(0, 90)} | ${m.today.arithmetic.slice(0, 90)}`;
     });
     await check(`${width}: axe 0`, async () => { const v = await axeViolations(page, '[data-suggested-targets]'); violations += v.length; assert.equal(v.length, 0, v.join(' | ')); });
     await check(`${width}: N2 0 px`, async () => { n2[width] = (await overflow(page))[width]; assert.ok(n2[width] <= 0, `${n2[width]} px`); });
@@ -140,7 +147,7 @@ try {
         await page.waitForTimeout(1500);
         assert.equal(await page.getByRole('button', { name: 'Use this' }).count() - await page.locator('[data-suggested-targets] button', { hasText: 'Use this' }).count(), 0, 'Scout offers no Use button');
         await wholePage(page, `${STAGE}-scout-ask.png`);
-        say(`  ANSWER: ${String(body.summary || '').replace(/\s+/g, ' ').slice(0, 900)}`);
+        say(`  ANSWER (first 60 words): ${String(body.summary || '').split(/\s+/).filter(Boolean).slice(0, 60).join(' ')}`);
         return `HTTP 200 · tools ${picked.join(', ')} · plan calls ${body.usage?.plan_calls ?? '?'} · $${Number(body.usage?.cost_usd || 0).toFixed(4)}`;
       });
     }
