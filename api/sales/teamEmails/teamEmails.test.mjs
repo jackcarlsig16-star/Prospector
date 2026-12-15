@@ -7,7 +7,7 @@ import { MICROSOFT_SCOPES, missingScopes, grantedScopes, refreshBody, canSendTea
 import * as sendModule from './send.js';
 import { sendTeamEmail, loadMembers, RECONNECT_NOTE, MAX_RECIPIENTS } from './send.js';
 import { laClock, dueSlots, tick, WEEKDAYS } from './scheduler.js';
-import { dayWindowFor, windowDays, laInstant, buildVisitorEmail as buildMail, loadVisitorData as loadData, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, QUALIFIED_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
+import { dayWindowFor, windowDays, laInstant, buildVisitorEmail as buildMail, loadVisitorData as loadData, NO_VIEWS_ADDED, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, QUALIFIED_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
 import { DEFAULT_WEIGHTS } from '../intentScore.js';
 import { loadVisitorMetrics } from '../visitorMetrics.js';
 import { footnote, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG } from '../../../src/utils/visitorMetrics.js';
@@ -283,6 +283,16 @@ test('the Apollo sync rides the scheduler daily at 06:00 LA (weekends too); the 
 });
 
 // FIX visitor-email-period-v1 P1: the window is the previous LA CALENDAR day, stated verbatim; Monday covers Fri + Sat +
+test('FIX visitor-first-seen choice 3: the email counts a company by the one visiting test over its own window - listed again with no page views added is not counted, and says so', async () => {
+  const mk = (id, n, seen_from, seen_to, count) => ({ id: `00000000-0000-4000-8000-00000000e0${id}`, business_id: B, company_key: `v${n}`, company_name: `Vis ${n}`, visits_7d: 1, unique_visitors_7d: count, weekly: [{ week_start: '2026-10-16', count: 1 }], top_paths: [], intent_score: 50, priority: 'P3', matched_type: null, matched_id: null, pulled_on: seen_to, seen_from, seen_to });
+  const s = sb({ web_visits: [mk('01', 1, '2026-10-20', '2026-10-21', 3), mk('02', 1, '2026-11-03', '2026-11-04', 3), mk('03', 2, '2026-10-20', '2026-10-21', 3), mk('04', 2, '2026-11-03', '2026-11-04', 5), mk('05', 3, '2026-11-03', '2026-11-04', 1)] });
+  const rows = await loadVisitorData(s, B, { window: dayWindowFor('2026-11-04'), members: await loadMembers(s, B) });
+  assert.deepEqual(rows.map(r => [r.company, r.not_counted]).sort(), [['Vis 1', NO_VIEWS_ADDED], ['Vis 2', null], ['Vis 3', null]], 'the same total as its last pull adds nothing; a step up and a first pull both count');
+  const mail = buildVisitorEmail(rows, { date: '2026-11-04' });
+  assert.equal(mail.visited, 2);
+  assert.match(mail.text, /\n1 company not counted \(1 no page views added\)\n/);
+});
+
 // Sun as labelled days. A row belongs to the window when its pull window began inside the days and ended by the send day.
 test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-back weekend covers Fri Oct 30 – Sun Nov 1 (pure dates: neither DST change moves it); the loader keeps the rows whose pull window began inside the days, tags each with its day(s), and NEW = never listed by an earlier pull', async () => {
   assert.deepEqual(dayWindowFor('2026-11-10'), { date: '2026-11-10', days: ['2026-11-09'], first: '2026-11-09', last: '2026-11-09' });
@@ -293,7 +303,7 @@ test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-
   assert.equal(windowDays(dayWindowFor('2027-03-15')), 'Fri Mar 12 – Sun Mar 14'); // the spring-forward weekend
   const mk = (id, n, seen_from, seen_to, pulled_on = seen_to) => ({ id: `00000000-0000-4000-8000-00000000d0${id}`, business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, visits_7d: 1, unique_visitors_7d: 2, weekly: [{ week_start: '2026-10-16', count: 1 }, { week_start: '2026-10-23', count: 1 }], top_paths: [], intent_score: 50, priority: 'P3', matched_type: null, matched_id: null, pulled_on, seen_from, seen_to, created_at: `${pulled_on}T14:30:00Z`, updated_at: `${pulled_on}T14:30:00Z` });
   const s = sb({ web_visits: [
-    mk('01', 1, '2026-10-30', '2026-11-02'), // Monday's 06:30 pull (Fri -> Mon): in, tagged Fri–Sun
+    { ...mk('01', 1, '2026-10-30', '2026-11-02'), unique_visitors_7d: 3 }, // Monday's 06:30 pull (Fri -> Mon): in, tagged Fri–Sun; its total stepped up since Oct 21
     mk('02', 2, '2026-10-29', '2026-10-30'), // Friday's own pull (Thu -> Fri): out - Friday's email carried it
     mk('03', 3, '2026-10-31', '2026-10-31'), // a Saturday page-load pull: in, tagged Sat
     mk('04', 4, '2026-11-02', '2026-11-03'), // Tuesday's pull: out (after the send day)

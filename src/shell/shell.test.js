@@ -365,6 +365,28 @@ test('scout-bar B2: question-shaped text (3+ words, or a question word) that mat
   expect(p.onAsk).toHaveBeenCalledTimes(1);
 });
 
+test('scout-bar choice 1: a typed company name opens its record on Enter whatever its word count; the question rule applies only when no name matches', async () => {
+  const p = search();
+  fireEvent.focus(field());
+  await type('metro life corporation');
+  expect(screen.queryByText('Mentioned')).toBeNull();
+  expect(selected()).toBe(options()[0]);
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(p.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'partner-1' }));
+  expect(p.onAsk).not.toHaveBeenCalled();
+  fireEvent.focus(field());
+  await type('the metric labs inc');
+  expect(selected()).toBe(options()[1]);
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(p.onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'target-2' }));
+  fireEvent.focus(field());
+  await type('metro life pilot terms');
+  expect(screen.getAllByText('Mentioned').length).toBe(3);
+  expect(selected()).toBeUndefined();
+  await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
+  expect(p.onAsk).toHaveBeenCalledWith('metro life pilot terms');
+});
+
 test('scout-bar B3: one or two words search as before - Enter opens the match and asks nothing; no match keeps the line and the Ask Scout row', async () => {
   const p = search();
   fireEvent.focus(field());

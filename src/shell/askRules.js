@@ -1,3 +1,5 @@
+import { normName } from '../lib/normName.js';
+
 // app-shell-v2 Q6 / Q7 - the two rules of the header's one field, pure (the browser and the server tests read this file).
 // Q6 (FIX scout-bar-v1 B2 / B3): what the field holds is a QUESTION - Enter asks Scout, with no Ask Scout row and no
 // "no match" line - when it runs to three or more words, starts with a question word, or ends with "?". One or two
@@ -12,6 +14,19 @@ export function isQuestion(input) {
   const first = firstWord(text);
   if (QUESTION_WORDS.includes(first) || first === "what's" || first === 'whats') return true;
   return text.split(/\s+/).length >= 3;
+}
+
+// FIX scout-bar-v1 choice 1: what is typed is a NAME when it is a found company's name (as normName reads both) or
+// opens exactly one found company's name. Enter then opens that record whatever the word count, and the question rule
+// above applies only when no name matches. rows = the found company rows ({ title }).
+export function nameMatch(input, rows = []) {
+  const key = normName(input);
+  if (!key) return null;
+  const named = rows.map(row => ({ row, key: normName(row.title) })).filter(x => x.key);
+  const exact = named.find(x => x.key === key);
+  if (exact) return exact.row;
+  const opens = named.filter(x => x.key.startsWith(key));
+  return opens.length === 1 ? opens[0].row : null;
 }
 
 // Q7: an answer stays in the panel when it is a brief of one record or one sentence / number with no rows - the ask

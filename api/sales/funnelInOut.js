@@ -79,7 +79,7 @@ export function narrowTo(inputs, who, owners) {
 
 // Every counted visiting company (partners, non-US and exclusions out), with its tier, headcount, first visit and the
 // approached company it answers to, if any.
-function visitors(inputs) {
+export function visitors(inputs) {
   const { rows, qualItems = [], companies = [], visitorSettings } = inputs, { canon } = companyFold(rows);
   const qual = new Map(qualItems.map(i => [i.key, i]));
   const approached = new Map();
@@ -109,8 +109,9 @@ export function meetBucket(v) {
 }
 
 // The file's own ratios: a column's sum over every week that carries the base column, divided by the base's sum.
+export const fileRatio = (targets, a, b) => { const rows = targets.filter(r => Number(r[b]) > 0); return { rate: ratio(sum(rows, r => r[a]), sum(rows, r => r[b])), weeks: rows.length }; };
 export function modelRates(targets) {
-  const both = (a, b) => { const rows = targets.filter(r => Number(r[b]) > 0); return { rate: ratio(sum(rows, r => r[a]), sum(rows, r => r[b])), weeks: rows.length }; };
+  const both = (a, b) => fileRatio(targets, a, b);
   return {
     high_intent: both('high_intent_lives', 'qualified_lives_visiting'), meet: both('lives_in_first_meetings', 'high_intent_lives'),
     sign: both('lives_signed_direct', 'lives_in_first_meetings'), register: both('registered_users', 'lives_signed_total'),

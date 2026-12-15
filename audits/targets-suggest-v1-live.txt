@@ -1,0 +1,28 @@
+targets-suggest-v1 · declared: 2 page loads of Settings › Plan, about 80 data requests · cap 300 s · paid cap 0 (--free) (1 ask = <= 1 answer + <= 2 plans) · Apollo 0 · "Use this" never clicked
+[16s] PASS the API: GET goals/targets-suggest answers, timed (the read Scout's tool makes) - 2189 ms · week of 2026-12-14 · 10 measures · rates over 8 closed weeks 2026-10-19 to 2026-12-13
+[16s] PASS the API against the stored rows: the week's plan-file figures, the year goal and the weeks left - 63 target rows · goal 2,400,000 (W52) − 0 to date = 2,400,000 over 54 weeks · rate weeks 8
+SUGGESTION TABLE · week of 2026-12-14 · the plan file's row Ramp
+  Covered lives signed | the plan file 0 | suggested 44,444 | — | 2,400,000 − 0 = 2,400,000 over 54 weeks = 44,444 signed lives/week
+  Lives in first meetings | the plan file 0 | suggested 136,292 | model · too few to measure (0 of 5) | 44,444 ÷ 32.6 % close rate, model · too few to measure (0 of 5) = 136,292 lives in first meetings/week
+  First meetings (companies) | the plan file 2 | suggested 17.8 | model · too few to measure (0 of 5) | 136,292 ÷ 7,644 lives per meeting, model · too few to measure (0 of 5) = 17.8 first meetings/week
+  High-intent lives | the plan file 0 | suggested 6,688,712 | measured | 136,292 ÷ 2 % measured meet rate (78,000 lives in first meetings ÷ 3,827,954 high-intent lives, 8 closed weeks) = 6,688,712 high-intent lives/week
+  Emails delivered | the plan file 300 | suggested 7,092 | measured | 17.8 × 398.4 measured emails per meeting (1,992 emails ÷ 5 first meetings, 8 closed weeks) = 7,092 emails delivered/week
+  Replies | the plan file no figure in the plan file | suggested — | — | not suggested: no reply rate: too few to measure (2 of 5 in 8 closed weeks), and no figure in the plan file
+  New employers reached | the plan file 100 | suggested — | no rate | no rate — the plan file’s 100 stands
+  Fortune 500 reached | the plan file 25 | suggested — | no rate | no rate — the plan file’s 25 stands
+  Strategic partners signed to date | the plan file 0 | suggested — | no rate | no rate — the plan file’s 0 stands
+  LinkedIn tasks | the plan file 150 | suggested — | no rate | no rate — the plan file’s 150 stands
+[16s] PASS 1440: the Suggested block prints the API's lines - the plan file, the suggestion, the tag - 10 rows · Use this on 5 (not clicked)
+[16s] PASS 1440: why opens the row's arithmetic - 44,444 ÷ 32.6 % close rate, model · too few to measure (0 of 5) = 136,292 lives in first meetings/week
+[17s] PASS 1440: axe 0
+[17s] PASS 1440: N2 0 px
+[27s] PASS 390: the Suggested block prints the API's lines - the plan file, the suggestion, the tag - 10 rows · Use this on 5 (not clicked)
+[27s] PASS 390: why opens the row's arithmetic - 44,444 ÷ 32.6 % close rate, model · too few to measure (0 of 5) = 136,292 lives in first meetings/week
+[28s] PASS 390: axe 0
+[28s] PASS 390: N2 0 px
+10 of 10 checks passed · 35 data requests (declared 80) · 29 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 1/0 · $0.0000 · ledger skips 0 · usage rows since the ledger began: 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/targets-suggest-v1/targets-suggest-v1-1440.png · .screenshots/targets-suggest-v1/targets-suggest-v1-390.png · report: audits/targets-suggest-v1-live.txt

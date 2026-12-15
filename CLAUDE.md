@@ -172,7 +172,7 @@ Adopted 2026-10-01. Jack's planning chat (Claude in Cowork) writes files directl
 
 **At the start of every session, and whenever Jack says "check inbox":**
 1. `ls inbox/` — if empty, say so in one line and carry on.
-2. Read every file, oldest first by filename. Also read `todo/STATUS.txt`.
+2. `/go <inbox-file>` reads the ONE file the go names (and the rulings files that file names), never every file. `todo/STATUS.txt` is read by grep: the item's lines only.
 3. Summarize what's waiting (one line per file) and start on the oldest, following BUILD DISCIPLINE as normal: stop after every stage and report; Jack replies "go".
 
 **Pinning.** Every "go" from Jack names one inbox file and its REV (e.g. `Spec: inbox/2026-10-15-1715-sales-ia-v1.txt REV1`).

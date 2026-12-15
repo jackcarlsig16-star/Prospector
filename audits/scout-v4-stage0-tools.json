@@ -366,6 +366,16 @@
   }
  },
  {
+  "name": "targets_suggest",
+  "description": "What this week's targets should be to hit the year goal: for each measure the suggested figure from Prospector's own rates, the plan file's figure beside it, and the arithmetic. Use for \"what should my targets be\", \"are my targets right\", \"how many emails / meetings do we need a week to hit the year\".",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "plan",
   "description": "The company plan: goal lines with to-date, target, on-pace figure, status and owner.",
   "input_schema": {

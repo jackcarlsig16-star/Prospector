@@ -21,8 +21,8 @@ const mount = async (rows, props = { isOwner: true }) => {
 
 test('the rows in their groups under their names; nothing typed shows the defaults, "never changed" and no Save', async () => {
   await mount(NOTHING);
-  expect([...document.querySelectorAll('[data-scorecard-group]')].map(g => `${g.getAttribute('data-scorecard-group')} ${g.querySelectorAll('[data-row]').length}`)).toEqual(['Thresholds 3', 'Email capacity 4', 'Meetings by engine 3', 'High-intent lives 1']);
-  expect(SCORECARD_ROWS.filter(r => !r.options).map(r => input(r.key).value)).toEqual(['90', '50', '2', '30', '60', '', '2', '3', '1.5', '1.5']);
+  expect([...document.querySelectorAll('[data-scorecard-group]')].map(g => `${g.getAttribute('data-scorecard-group')} ${g.querySelectorAll('[data-row]').length}`)).toEqual(['Thresholds 3', 'Email capacity 4', 'Meetings by engine 3', 'High-intent lives 1', 'Suggested targets 1']);
+  expect(SCORECARD_ROWS.filter(r => !r.options).map(r => input(r.key).value)).toEqual(['90', '50', '2', '30', '60', '', '2', '3', '1.5', '1.5', '8']);
   expect(screen.getByLabelText('Visitors')).toBe(input('engine_target_visitors'));
   for (const k of ['visitors', 'outbound', 'partners']) expect(within(row(`engine_target_${k}`)).getByText('a week, from the plan’s meeting ramp')).toBeTruthy();
   expect(row('green_pct').querySelector('[data-row-changed]').textContent).toBe('default · never changed');

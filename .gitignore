@@ -32,6 +32,7 @@ yarn-error.log*
 # Audit run data (row snapshots). The audits/*.txt reports ARE committed, with the stage that wrote them.
 audits/*-apply-*.json
 audits/*-before.json
+audits/*-routes.json
 
 # assay-legacy-fintech-data-cleanup-v1 backups — contain real account data
 .backup-legacy-fintech-*.json

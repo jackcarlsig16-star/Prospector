@@ -10,7 +10,7 @@ import { fakeSupabase } from './sales/testing/fakeSupabase.mjs';
 import { createRegistry } from './scout/registry.js';
 import { search, MIN_CHARS } from './search.js';
 import { quickSearch, PER_GROUP } from './sales/quickSearch.js';
-import { isQuestion, staysInPanel, QUESTION_WORDS } from '../src/shell/askRules.js';
+import { isQuestion, nameMatch, staysInPanel, QUESTION_WORDS } from '../src/shell/askRules.js';
 import { createShellRegistry, validateEntry, settingsFor, canAdd } from '../src/shell/shellRegistry.js';
 import { SALES_SHELL } from '../src/components/salesAnalytics/shellEntry.js';
 
@@ -137,6 +137,17 @@ test('Q6: the question test on 12 inputs', () => {
   assert.equal(isQuestion('who visited this week'), true);
   assert.equal(isQuestion('draft email'), false);
   assert.equal(isQuestion('showroom'), false);
+});
+
+test('scout-bar choice 1: a typed text is a name when it is a found company’s name or opens exactly one', () => {
+  const rows = [{ id: 1, title: 'Northrop Grumman' }, { id: 2, title: 'Northwind Trading Company of Ohio' }, { id: 3, title: 'North Star Foods' }];
+  assert.equal(nameMatch('northrop grumman corporation', rows)?.id, 1, 'the legal suffix is not part of the name');
+  assert.equal(nameMatch('Northrop Grumman', rows)?.id, 1);
+  assert.equal(nameMatch('northwind trading company', rows)?.id, 2, 'a prefix of one name');
+  assert.equal(nameMatch('north', rows), null, 'a prefix of three names is not a name');
+  assert.equal(nameMatch('who visited northrop grumman', rows), null);
+  assert.equal(nameMatch('', rows), null);
+  assert.equal(nameMatch('northrop grumman', []), null);
 });
 
 test('Q7: an answer stays in the panel with 0 sections or 1 section of at most 1 row; a list, an offer or a follow-up opens Scout', () => {

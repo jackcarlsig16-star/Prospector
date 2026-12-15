@@ -117,12 +117,16 @@ export async function loadCumulative(supabase, businessId) {
 // The companies seen in the window w (dayWindowFor): the pull rows whose Apollo window started inside the days and ended
 // by the send day, the latest row per company. is_new = the one rule in visitRules.js (seenBeforeKeys / isNewCompany,
 // visitor-trend-v1 R5): no pull window before the first day ever listed the company - the query below is the DB prefilter.
-// metrics = loadVisitorMetrics's result: each company's figures and whether it counts as a visiting company.
+// metrics = loadVisitorMetrics's result: each company's figures and whether it counts as a visiting company - the one
+// test (metrics.visiting) over this window's own pulls, so the header count is the gauge's count for these days.
+export const NO_VIEWS_ADDED = 'no page views added';
 export async function loadVisitorData(supabase, businessId, { window: w, members, metrics }) {
   const rows = await selectAllPages(() => supabase.from('web_visits').select('id, company_key, company_name, domain, top_paths, intent_score, priority, matched_type, matched_id, pulled_on, seen_from, seen_to').eq('business_id', businessId).gte('seen_from', w.first).lte('seen_to', w.date).order('id'));
   const latest = new Map();
   for (const r of rows) { const cur = latest.get(r.company_key); if (!cur || r.pulled_on > cur.pulled_on || (r.pulled_on === cur.pulled_on && r.seen_to > cur.seen_to)) latest.set(r.company_key, r); }
   const visits = [...latest.values()];
+  const pulledIn = new Map();
+  for (const r of rows) pulledIn.set(r.company_key, (pulledIn.get(r.company_key) || new Set()).add(r.pulled_on));
   const keys = visits.map(v => v.company_key);
   const seenBefore = seenBeforeKeys(keys.length ? await selectAllPages(() => supabase.from('web_visits').select('id, company_key, seen_from, seen_to').eq('business_id', businessId).in('company_key', keys).lt('seen_from', w.first).order('id')) : [], w.first);
   const ids = t => [...new Set(visits.filter(v => v.matched_type === t && v.matched_id).map(v => v.matched_id))];
@@ -153,7 +157,7 @@ export async function loadVisitorData(supabase, businessId, { window: w, members
     return {
       company: v.company_name, company_key: v.company_key, type, id: v.matched_id || null, visit_id: v.id,
       score: s ? s.score : v.intent_score != null ? Math.round(Number(v.intent_score)) : null, band: s ? s.band : v.priority,
-      figures: metrics.figuresOf(v.company_key, { asOf: w.date }), not_counted: metrics.notCounted(v.company_key), buyers: ppl.filter(p => isBuyer(p.title)).length, titles,
+      figures: metrics.figuresOf(v.company_key, { asOf: w.date }), not_counted: metrics.notCounted(v.company_key) || (metrics.visiting(v.company_key, d => pulledIn.get(v.company_key).has(d)) ? null : NO_VIEWS_ADDED), buyers: ppl.filter(p => isBuyer(p.title)).length, titles,
       pages: paths.length, paths: paths.slice(0, 2), top_page: paths[0] || null,
       stage: r?.stage || null, owner: r?.owner ? nameOf.get(r.owner) || 'Unassigned' : 'Unassigned', owner_color: r?.owner ? colorOf.get(r.owner) || null : null,
       is_new: isNewCompany(v.company_key, seenBefore), days: dayTag(v, w),

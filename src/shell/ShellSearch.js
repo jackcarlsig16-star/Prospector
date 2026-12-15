@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import Icon from './icons';
-import { isQuestion } from './askRules';
+import { isQuestion, nameMatch } from './askRules';
 
 // app-shell-v2 S2 / S3 - the header's ONE field: it searches companies, people and to-dos and asks Scout.
 //   focused, nothing typed  Recent (records opened and questions asked from here, per viewer) + up to four "Try asking"
@@ -51,7 +51,6 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
   const [recent, setRecent] = useState(() => readRecent(userId));
   const [answer, setAnswer] = useState(null); // { q, working } | { q, summary, row, reads } | { q, error }
   const text = q.trim();
-  const question = canAsk && isQuestion(text);
 
   useEffect(() => { setRecent(readRecent(userId)); }, [userId]);
   useEffect(() => { if (fullScreen) inputRef.current?.focus(); }, [fullScreen]);
@@ -98,16 +97,19 @@ export default function ShellSearch({ userId, onSearch, onAsk, onOpen, onOpenSco
     return () => { clearTimeout(t); ctl?.abort(); };
   }, [text, onSearch]);
 
+  const records = useMemo(() => (found === text && groups ? groups.filter(g => g.items.length).flatMap(g => g.items.map(i => ({ ...i, kind: g.key, group: g.key }))) : []), [found, text, groups]);
+  // a typed company name opens its record on Enter whatever its word count; only then is the question rule read
+  const named = useMemo(() => nameMatch(text, records.filter(r => r.kind === 'companies')), [text, records]);
+  const question = canAsk && !named && isQuestion(text);
   // The rows on screen, in order: what Up / Down walk and what aria-activedescendant names.
   const shown = useMemo(() => {
     if (answer) return [];
     if (!text) return recent.map((r, i) => ({ ...r, id: `recent-${i}`, group: 'recent', recent: true }));
     if (found !== text || !groups) return [];
-    const rows = groups.filter(g => g.items.length).flatMap(g => g.items.map(i => ({ ...i, kind: g.key, group: g.key })));
-    return rows.length || question || !canAsk ? rows : [{ kind: 'ask', id: 'ask', group: 'ask' }];
-  }, [answer, text, recent, found, groups, question, canAsk]);
-  // a question selects no row: Enter asks, Down steps into the records it mentions
-  const none = question ? -1 : 0;
+    return records.length || question || !canAsk ? records : [{ kind: 'ask', id: 'ask', group: 'ask' }];
+  }, [answer, text, recent, found, groups, records, question, canAsk]);
+  // a question selects no row: Enter asks, Down steps into the records it mentions; a typed name selects its record
+  const none = question ? -1 : named ? Math.max(0, shown.indexOf(named)) : 0;
   useEffect(() => { setActive(none); }, [text, found, none]);
 
   const ask = useCallback(async (question_ = text) => {

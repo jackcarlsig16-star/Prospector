@@ -168,7 +168,7 @@ export function exportTargetsCsv(targetRows, actualRows) {
 // The gauge rule (S2): green at or above the green share of target, amber from the amber share, red under it; grey
 // before the measure's first non-zero target; no target row = no colour at all. The shares are the workspace's
 // settings rows, the defaults the plan's.
-export const SCORECARD_DEFAULTS = { green_pct: 90, amber_pct: 50, red_weeks: 2, email_cap: 30, email_cap_after: 60, email_cap_after_date: null, people_sending: 2, engine_target_visitors: 3, engine_target_outbound: 1.5, engine_target_partners: 1.5, g2_basis: null };
+export const SCORECARD_DEFAULTS = { green_pct: 90, amber_pct: 50, red_weeks: 2, email_cap: 30, email_cap_after: 60, email_cap_after_date: null, people_sending: 2, engine_target_visitors: 3, engine_target_outbound: 1.5, engine_target_partners: 1.5, g2_basis: null, rate_weeks: 8 };
 // The two bases the High-intent lives target can be read on (rulings Dec 12 9:45 AM): Prospector's own tiers A and B,
 // or the file's own cut. NULL = neither is settled.
 export const G2_BASES = [['prospector', 'Prospector’s tiers A and B'], ['file', 'The file’s own cut']];
@@ -187,7 +187,7 @@ export const BASIS_FOOTNOTE = 'High-intent lives is not read against its target:
 // Stage 3c - the rows as Settings › Plan shows them. min / max / int are the columns' own CHECKs (migration
 // 20261214); the date has none. An empty value = NULL = the default above.
 const ENGINE_SAYS = 'a week, from the plan’s meeting ramp';
-export const SCORECARD_ROW_GROUPS = ['Thresholds', 'Email capacity', 'Meetings by engine', 'High-intent lives'];
+export const SCORECARD_ROW_GROUPS = ['Thresholds', 'Email capacity', 'Meetings by engine', 'High-intent lives', 'Suggested targets'];
 export const SCORECARD_ROWS = [
   { key: 'green_pct', group: 'Thresholds', name: 'Green from', says: 'A gauge is green at or above this share of the week’s target.', unit: '%', min: 1, max: 100 },
   { key: 'amber_pct', group: 'Thresholds', name: 'Amber from', says: 'Amber from this share up to green; red under it.', unit: '%', min: 0, max: 99 },
@@ -200,6 +200,7 @@ export const SCORECARD_ROWS = [
   { key: 'engine_target_outbound', group: 'Meetings by engine', name: 'Outbound', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
   { key: 'engine_target_partners', group: 'Meetings by engine', name: 'Partners', says: ENGINE_SAYS, unit: 'a week', min: 0, max: 1000 },
   { key: 'g2_basis', group: 'High-intent lives', name: 'Target basis', says: 'What the High-intent lives target is read against. Not set: the gauge prints grey and is read against nothing.', unit: '', options: G2_BASES },
+  { key: 'rate_weeks', group: 'Suggested targets', name: 'Rate weeks', says: 'The suggested weekly targets measure Prospector’s rates over this many closed weeks.', unit: 'weeks', min: 1, max: 52, int: true },
 ];
 const realDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
 // What is wrong with a typed value for a row, as the alert's words; null = it may be saved. value null = the default.

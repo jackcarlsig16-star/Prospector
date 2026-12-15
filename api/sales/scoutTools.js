@@ -45,6 +45,7 @@ export const salesReads = {
   listCampaigns: lazy('./campaignRoutes.js', 'listCampaigns'),
   listContext: lazy('./companyContext.js', 'listContext'),
   loadGauges: lazy('./weeklyTargets.js', 'loadGauges'),
+  suggestTargets: lazy('./targetsSuggest.js', 'suggest'),
 };
 
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -148,6 +149,7 @@ export const WEEKLY_RULE = 'Weekly funnel: every number is this week to date aga
 
 export const MEMBER_EMAIL_RULE = "By member: a member's email numbers are the emails sent from the mailboxes mapped to that member, this week to date against the same point last week; goals are team numbers and are not shown per member.";
 
+export const SUGGEST_RULE = 'Suggested weekly targets are computed, never estimated: the year goal in the plan file less covered lives to date, over the target weeks left, then back up the funnel one rate a step. Each line carries its own arithmetic: quote a figure exactly as its line gives it and never change, round again or re-derive one. "measured" is Prospector’s own rate over the closed weeks named; "model · from the plan file" is the plan file’s own ratio; "model · too few to measure (n of 5)" is that same ratio, used because the window held only n of the 5 events a measured rate needs. A line with no rate keeps the plan file’s figure. A target is only ever set by the workspace owner on Settings › Plan; do not offer to set one.';
 export const TARGETS_RULE = '2027 targets: six gauges, each this week to date against this week’s row of the weekly targets table. A gauge is green at or above the green share of its target, amber from the amber share and red under it; the shares are the workspace’s settings rows. Last week is the closed week as it was written. A gauge with no target row says so and has no colour.';
 
 const wkNum = (x, v) => (v == null ? '—' : x.unit === 'rate' ? `${(100 * v).toFixed(1)} %` : String(Math.round(v * 10) / 10));
@@ -409,7 +411,7 @@ const SOURCE = str('Lead source word, e.g. "upside", "website", "referral", or a
 const tool = (name, title, example, description, properties, required, run, rule = null) => ({ name, title, example, rule, description, input_schema: { type: 'object', properties, required, additionalProperties: false }, run });
 
 // FIX scout-bar-v1 B5: the asks the bar's empty state offers, by rank (the first four in scope show).
-const PILLS = { visitors: { rank: 1, text: 'who visited this week' }, agenda: { rank: 2, text: 'what should I do today' }, pins_gone_quiet: { rank: 3, text: 'which pins went quiet' }, top_targets: { rank: 4, text: 'who are my top targets' } };
+const PILLS = { targets_suggest: { rank: 0, text: 'what should my targets be this week' }, visitors: { rank: 1, text: 'who visited this week' }, agenda: { rank: 2, text: 'what should I do today' }, pins_gone_quiet: { rank: 3, text: 'which pins went quiet' }, top_targets: { rank: 4, text: 'who are my top targets' } };
 export const salesTools = [
   tool('agenda', 'Agenda', "what's on the agenda for next week", 'The standing plan for a member or the team: open to-dos due in a window (overdue and undated ones listed, not just counted), this week\'s five, pinned and P1 companies with their next step, typed weekly goals, calls waiting for review, replies owed. Use for today / this week / next week / a weekday / "what should I do".', { owner: OWNER, from: str('First day, YYYY-MM-DD. Default today.'), to: str('Last day, YYYY-MM-DD. Default 6 days after from.') }, [],
     async (sb, ctx, a) => {
@@ -539,6 +541,18 @@ export const salesTools = [
       const also = { entity: 'targets', id: 'targets:also', title: 'Also this week', text: `also this week, no target of their own · ${b.measures.filter(m => ['replies', 'accounts_touched', 'linkedin_tasks', 'lives_signed'].includes(m.measure)).map(m => `${m.label} ${m.value == null ? m.text || 'no number' : gaugeNumber(m.value)}`).join(' · ')}` };
       return { read: `2027 targets · week of ${b.week_start} · ${shown.length} of ${b.gauges.length} gauges${red ? ' (red)' : ''}`, items: [head, ...items, ...(red ? [] : [also])] };
     }, TARGETS_RULE),
+  tool('targets_suggest', 'Suggested targets', 'what should my targets be this week', 'What this week\'s targets should be to hit the year goal: for each measure the suggested figure from Prospector\'s own rates, the plan file\'s figure beside it, and the arithmetic. Use for "what should my targets be", "are my targets right", "how many emails / meetings do we need a week to hit the year".', {}, [],
+    async (sb, ctx) => {
+      const r = await salesReads.suggestTargets(sb, ctx.businessId, { now: ctx.now });
+      if (r.status !== 200) return { read: `suggested targets (${r.status})`, items: [] };
+      const b = r.body, n = v => (v == null ? null : gaugeNumber(v));
+      const head = { entity: 'targets', id: 'suggest:week', title: 'Suggested targets', text: [`suggested targets · week of ${b.week_start}`, b.target_row ? `the plan file’s row ${b.target_row.label}` : 'the plan file has no row for this week',
+        b.goal ? `year goal ${n(b.goal.value)} covered lives (the plan file, ${b.goal.label}) · covered to date ${n(b.covered)} · ${n(b.remaining)} to go over ${b.weeks_left} target week${b.weeks_left === 1 ? '' : 's'}` : 'the plan file holds no year goal',
+        `measured rates read over the ${b.rate_weeks} closed weeks ${b.window.from} to ${b.window.to}, each needing ${b.min_events} events`, 'set on Settings › Plan by the owner, never here'].join(' · ') };
+      const items = b.order.map(k => b.measures[k]).map(m => ({ entity: 'targets', id: `suggest:${m.key}`, title: `${m.label} · suggested`,
+        text: [m.no_rate ? `${m.label}: not suggested` : `${m.label}: suggested ${m.suggested == null ? 'none' : `${n(m.suggested)} a week, ${b.words.suggested}`}`, m.no_rate ? null : `the plan file: ${m.file == null ? m.file_text || 'no figure for this week' : n(m.file)}`, m.tag, m.arithmetic].filter(Boolean).join(' · ') }));
+      return { read: `suggested targets · week of ${b.week_start} · ${items.length} measures`, items: [head, ...items] };
+    }, SUGGEST_RULE),
   tool('plan', 'Plan', 'how are we doing against the plan', 'The company plan: goal lines with to-date, target, on-pace figure, status and owner.', { year: int('Plan year. Default this year.', 2100), show: pick(['all', 'behind', 'member'], 'Default all.'), owner: OWNER }, [],
     async (sb, ctx, a) => {
       const thisYear = Number(ctx.today.slice(0, 4)), typed = a.year >= 2000 ? a.year : null;

@@ -376,6 +376,28 @@ export async function setDecision(supabase, { businessId, userId, body = {}, now
   return reply(200, { week_start: week, applied: true, decision: after, event });
 }
 
+// One week's target row, some of its columns, updated in place (Settings › Plan "Use this" / "Use all"): the same row the
+// import writes, ONE event carrying what stood before. expect = the values the screen showed; a column that moved
+// since refuses the whole write.
+const sameTarget = (a, b) => (a == null ? null : Number(a)) === (b == null ? null : Number(b));
+const targetRow = async (supabase, businessId, week) => must(await supabase.from('sales_weekly_targets').select(`id, ${TARGET_KEYS.join(', ')}`).eq('business_id', businessId).eq('week_start', week).maybeSingle());
+export async function setWeekTargets(supabase, { businessId, userId, week, set, expect = {}, kind, detail = null, now = Date.now() }) {
+  const keys = Object.keys(set);
+  const row = await targetRow(supabase, businessId, week);
+  if (!row) return reply(409, { error: `The week of ${week} has no target row; import the weekly targets first` });
+  const moved = keys.find(k => !sameTarget(row[k], expect[k]));
+  if (moved) return reply(409, { error: `The target for the week of ${week} changed since you looked - reload`, measure: moved });
+  const at = new Date(now).toISOString(), before = Object.fromEntries(keys.map(k => [k, row[k] == null ? null : Number(row[k])]));
+  must(await supabase.from('sales_weekly_targets').update({ ...set, updated_by: userId, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
+  try {
+    const event = await logEvent(supabase, { business_id: businessId, kind, week_start: week, measure: keys.length === 1 ? keys[0] : null, before, after: set, detail, by_user: userId, origin: 'manual', at });
+    return reply(200, { week_start: week, applied: true, before, after: set, event });
+  } catch (e) {
+    must(await supabase.from('sales_weekly_targets').update(before).eq('business_id', businessId).eq('id', row.id).select('id'));
+    throw e;
+  }
+}
+
 const f500Records = async (supabase, businessId) => {
   const [employers, targets] = await Promise.all([
     selectAllPages(() => supabase.from('sales_opportunities').select('id, organization, domain, fortune_500').eq('business_id', businessId).is('archived_at', null).order('id')),
@@ -421,13 +443,13 @@ export async function importFortune500(supabase, { businessId, userId, body = {}
 }
 
 // POST goals/weekly-targets/events/:id/undo (Owner): the latest import of the targets, the latest Fortune 500 list,
-// the latest typed save or the latest decision line - each puts back exactly what its event says stood before. A typed
+// the latest typed save, the latest decision line or the latest applied suggestion - each puts back exactly what its event says stood before. A typed
 // value or a decision changed since is left alone and the undo refused.
-const UNDO_WORD = { import_targets: 'import', import_fortune500: 'Fortune 500 list', type_actual: 'typed save', decision: 'decision' };
+const UNDO_WORD = { import_targets: 'import', import_fortune500: 'Fortune 500 list', type_actual: 'typed save', decision: 'decision', suggest_apply: 'applied suggestion' };
 export async function undoEvent(supabase, { businessId, userId, eventId, now = Date.now() }) {
   if (!UUID.test(eventId || '')) return reply(400, { error: 'send the event id' });
   const ev = must(await supabase.from('sales_weekly_events').select('id, kind').eq('business_id', businessId).eq('id', eventId).maybeSingle());
-  if (!ev || !UNDO_WORD[ev.kind]) return reply(404, { error: 'No such import, typed save or decision' });
+  if (!ev || !UNDO_WORD[ev.kind]) return reply(404, { error: 'No such import, typed save, decision or applied suggestion' });
   if (ev.kind === 'import_targets') return undoImport(supabase, { businessId, userId, eventId, now });
   const latest = await latestOf(supabase, businessId, ev.kind);
   if (latest.id !== eventId) return reply(409, { error: `Only the latest ${UNDO_WORD[ev.kind]} can be undone` });
@@ -439,6 +461,12 @@ export async function undoEvent(supabase, { businessId, userId, eventId, now = D
     const back = (table, was = [], now_ = []) => Promise.all([setFlag(supabase, businessId, table, now_.filter(id => !was.includes(id)), false), setFlag(supabase, businessId, table, was.filter(id => !now_.includes(id)), true)]);
     await back('sales_opportunities', before.employers, after.employers); await back('sales_targets', before.targets, after.targets);
     detail = { flags_cleared: (after.employers || []).filter(id => !(before.employers || []).includes(id)).length + (after.targets || []).filter(id => !(before.targets || []).includes(id)).length };
+  } else if (ev.kind === 'suggest_apply') {
+    const week = day(latest.week_start), wrote = latest.after || {}, row = await targetRow(supabase, businessId, week);
+    const moved = Object.keys(wrote).find(k => !row || !sameTarget(row[k], wrote[k]));
+    if (moved) return reply(409, { error: `The target for the week of ${week} has changed since; nothing was undone` });
+    must(await supabase.from('sales_weekly_targets').update({ ...latest.before, updated_by: userId, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
+    detail = { week_start: week, restored: Object.keys(wrote).length };
   } else if (ev.kind === 'decision') {
     const week = day(latest.week_start), row = await weekRow(supabase, businessId, week), wrote = latest.after || {};
     if (!row || (row.decision_text ?? null) !== (wrote.decision_text ?? null) || !sameInstant(row.decision_at, wrote.decision_at)) return reply(409, { error: `The decision for the week of ${week} has changed since; nothing was undone` });

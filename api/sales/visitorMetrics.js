@@ -1,7 +1,7 @@
 import { selectAllPages } from '../lib/selectAllPages.js';
 import { getSupabase } from './goalsShared.js';
 import { loadQualItems } from './qualificationRun.js';
-import { SETTINGS_KEY, mergeSettings, trackingStart, companyFigures, notCountedReason, footnote, GLOSSARY } from '../../src/utils/visitorMetrics.js';
+import { SETTINGS_KEY, mergeSettings, trackingStart, companyFigures, notCountedReason, pageViewsInWeek, PAGE_VIEWS_TOTAL_COL, footnote, GLOSSARY } from '../../src/utils/visitorMetrics.js';
 
 // FIX daily-visitor-email-accuracy-v1 R7 - the loader beside the definitions (src/utils/visitorMetrics.js): the one
 // place that reads the stored Apollo totals for display. Every surface gets a company's figures from figuresOf().
@@ -9,7 +9,7 @@ import { SETTINGS_KEY, mergeSettings, trackingStart, companyFigures, notCountedR
 //   start        the tracking start, computed from every stored weekly bucket (never a constant)
 //   last_added   the newest day a person was filed from the Apollo visitor list - the identified-people source
 //   qual         the stored qualification per company_key (R1 / R2): identified people, always-on, the gate reason
-export const VISIT_COLS = 'id, company_key, domain, pulled_on, seen_to, first_visit, last_visit, visits_7d, weekly';
+export const VISIT_COLS = `id, company_key, domain, pulled_on, seen_to, first_visit, last_visit, visits_7d, weekly, ${PAGE_VIEWS_TOTAL_COL}`;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 
 export async function loadVisitorMetrics(supabase, businessId) {
@@ -28,6 +28,9 @@ export async function loadVisitorMetrics(supabase, businessId) {
   const notCounted = key => notCountedReason(qual.get(key)?.reason || null, { company_key: key, domain: byKey.get(key)?.find(r => r.domain)?.domain || null }, settings);
   return {
     settings, start, last_added: lastAdded, qual, notCounted,
+    // The ONE visiting-company test over a caller's own window (inWindow = a test on a pull's day): counted, and page
+    // views added on a pull in it. The gauge, Home and the Funnel run the same pageViewsInWeek over their weeks.
+    visiting: (key, inWindow) => !notCounted(key) && pageViewsInWeek(byKey.get(key) || [], inWindow) > 0,
     figuresOf: (key, { asOf = null } = {}) => companyFigures(byKey.get(key) || [], { start, identified: qual.get(key)?.parts?.people?.count ?? 0, alwaysOn: !!qual.get(key)?.always_on, asOf }),
     excluded: [...byKey.keys()].filter(k => String(notCounted(k) || '').startsWith('excluded')).length,
     footnote() { return footnote({ start, lastAdded, excluded: this.excluded }, settings); },

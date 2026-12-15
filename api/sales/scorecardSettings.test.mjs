@@ -16,8 +16,8 @@ const db = (settings = { business_id: B }) => fakeSupabase({
 const all = async (s, t) => (await s.from(t).select('*')).data;
 const row = key => SCORECARD_ROWS.find(r => r.key === key);
 
-test('the rows are the settings columns (ten and the G2 basis), in their groups, engine rows saying where the number comes from', () => {
-  assert.equal(SCORECARD_ROWS.length, 11);
+test('the rows are the settings columns (ten, the G2 basis and the suggested targets’ rate weeks), in their groups, engine rows saying where the number comes from', () => {
+  assert.equal(SCORECARD_ROWS.length, 12);
   assert.deepEqual(SCORECARD_ROWS.map(r => `scorecard_${r.key}`).sort(), [...SCORECARD_SETTING_KEYS].sort());
   assert.deepEqual([...new Set(SCORECARD_ROWS.map(r => r.group))], SCORECARD_ROW_GROUPS);
   assert.deepEqual(SCORECARD_ROWS.filter(r => r.group === 'Meetings by engine').map(r => r.says), Array(3).fill('a week, from the plan’s meeting ramp'));

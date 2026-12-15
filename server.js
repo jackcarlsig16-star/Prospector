@@ -1126,7 +1126,10 @@ app.post('/api/sales/:businessId/goals/weekly-targets/decision', salesModuleRout
 app.get('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'scorecardSettingsRoute', 'goals/scorecard-settings'));
 app.put('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'saveScorecardSettingRoute', 'goals/scorecard-settings PUT'));
 app.post('/api/sales/:businessId/goals/scorecard-settings/events/:id/undo', salesModuleRoute('./api/sales/scorecardSettings.js', 'undoScorecardSettingRoute', 'goals/scorecard-settings/events/:id/undo POST'));
-app.get('/api/sales/:businessId/goals/weekly-targets/monday', salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));
+app.get('/api/sales/:businessId/goals/targets-suggest', salesModuleRoute('./api/sales/targetsSuggest.js', 'suggestRoute', 'goals/targets-suggest'));
+app.post('/api/sales/:businessId/goals/targets-suggest/plan', salesModuleRoute('./api/sales/targetsSuggest.js', 'planApplyRoute', 'goals/targets-suggest/plan POST'));
+app.post('/api/sales/:businessId/goals/targets-suggest/act', salesModuleRoute('./api/sales/targetsSuggest.js', 'actApplyRoute', 'goals/targets-suggest/act POST'));
+app.get('/api/sales/:businessId/goals/weekly-targets/monday',salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));
 app.get('/api/sales/:businessId/goals/kpi', salesModuleRoute('./api/sales/goalsReportRoutes.js', 'kpiRoute', 'goals/kpi'));
