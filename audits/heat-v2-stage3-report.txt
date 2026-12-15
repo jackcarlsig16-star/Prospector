@@ -1,0 +1,31 @@
+[3s] PASS W1 ONE writePersonActivity recompute in 1896 ms: {"rows":223,"removed":0,"days":223} · sales_person_activity rows 223 -> 223 ({"warm":50,"cold":167,"hot":6} -> {"warm":50,"cold":167,"hot":6}; heat changed on 0, band flips 0: none) · day rows today 223 -> 223 of 223 total over days 2026-11-10 
+[3s] PASS every person has today's day row = their stored heat and band 
+[6s] PASS GET goals/people/activity 200 as Jack: 387 people · {"hot":6,"warm":49,"cold":167} + 165 with no heat · history_since 2026-11-10 (DB min day 2026-11-10) · rows with heat 7 d ago 0 
+[6s] PASS first Warm < last Hot on prod: last hot Rob Carbonell 45 > first warm Shannon Hudson 30; last warm Clayton Flotz 10 > first cold Melissa Thomas 8; band sequence in heat order is monotonic (true) 
+[6s] PASS the 13 formerly-hot (Nov 9) by name -> now: Cristina Torres 68 hot -> 68 hot · Paulina Niedzwiecki 48 hot -> 24 warm · Danilea Mayer 48 hot -> 48 hot · Paola Ball 46 hot -> 26 warm · James Curcio 46 hot -> 26 warm · Meagan Earley 46 hot -> 26 warm · Gautam Mahesh 45 hot -> 23 warm · Frank Wagner 26 hot -> 28 warm · Rob Carbonell 23 hot -> 45 hot · Supriya Bahri 23 hot -> 45 hot · Angela Tillman-Turner 14 hot -> 28 warm · Jan Coppola 14 hot -> 26 warm · Sarah Pierce 10 hot -> 19 warm 
+[6s] PASS the 4 warm >= 100 (Nov 9) -> now: Crystal Pringle 108 warm -> 58 hot · Shannon Hudson 105 warm -> 30 warm · Emma Papworth 103 warm -> 26 warm · Samuel Courtnell 103 warm -> 26 warm 
+[13s] PASS Cristina Torres (Equinox): 68 hot -> 68 hot · card 68 hot · Clicked on 3 days · 120 × 0.5 (21 d) +60 · Opened ×8 · 15 × 0.5 (21 d) +8 · history 1 day 
+[13s] PASS Crystal Pringle (Solidcore): 108 warm -> 58 hot · card 58 hot · Replied (follow up question) · 100 × 0.5 (28 d) +50 · Opened ×4 · 15 × 0.5 (7 d) +8 · history 1 day 
+[13s] PASS Danilea Mayer (Cloudflare): 48 hot -> 48 hot · card 48 hot · Clicked on 1 day · 40 × 0.5 (12 d) +20 · Opened ×2 · 10 × 0.5 (12 d) +5 · Company on the site · 1 visit · 5 people (7 d) +23 · history 1 day 
+[13s] PASS Rob Carbonell (Fundbox): 23 hot -> 45 hot · card 45 hot · Clicked on 1 day +40 · Opened ×1 +5 · history 1 day 
+[13s] PASS Supriya Bahri (Roblox): 23 hot -> 45 hot · card 45 hot · Clicked on 1 day +40 · Opened ×1 +5 · history 1 day 
+[13s] PASS Paola Ball (Cloudflare): 46 hot -> 26 warm · card 26 warm · Opened ×1 · 5 × 0.5 (12 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23 · history 1 day 
+[13s] PASS James Curcio (Cloudflare): 46 hot -> 26 warm · card 26 warm · Opened ×1 · 5 × 0.5 (12 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23 · history 1 day 
+[13s] PASS Meagan Earley (Cloudflare): 46 hot -> 26 warm · card 26 warm · Opened ×1 · 5 × 0.5 (11 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23 · history 1 day 
+[13s] PASS Paulina Niedzwiecki (Ross Stores, Inc.): 48 hot -> 24 warm · card 24 warm · Clicked on 2 days · 80 × 0.25 (58 d) +20 · Opened ×4 · 15 × 0.25 (59 d) +4 · history 1 day 
+[13s] PASS Shannon Hudson (9Round Kickboxing Fitness): 105 warm -> 30 warm · card 30 warm · Replied (person referral) · 100 × 0.25 (62 d) +25 · Opened ×1 +5 · history 1 day 
+[13s] PASS R3 on prod: the three Cloudflare scanner-click people are warm with no click line: Paola Ball 26 warm, James Curcio 26 warm, Meagan Earley 26 warm 
+[13s] PASS no address in the route or the ten cards 
+[24s] PASS 1440 as Jack: groups Hot6 · score ≥ 40 | Warm49 · score 10–39 | Cold332 · score < 10 · collapsed · 55 rows shown · pills in order HotHotHotHotHotHotWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarmWarm (Hot then Warm: true) · pill selects 4 (deviation 1) · errors 0 
+[25s] PASS axe people@1440: 0 violations - []
+[25s] PASS ⓘ popover opens; "History since Nov 10." = the earliest day row in the DB (2026-11-10 -> "History since Nov 10.") 
+[26s] FAIL CSV people-2026-11-10.csv: 387 rows · Heat at column 13, Heat band at 14 · bands {"0":2,"1":5,"3":12,"4":3,"5":7,"8":2,"10":2,"11":4,"17":1,"19":1,"23":1,"24":1,"26":1,"28":1,"45":1,"hot":5,"warm":35,"Oct 29 sent":1,"cold":133,"Oct 20 opened":1,"Nov 4 sent":1,"Oct 23 opened":1,"Oct 9 opened":1} = the route ({"hot":6,"warm":49,"cold":167}) · no "@" (true) 
+[37s] PASS 390 as Jack: 55 cards · groups Hot6 · score ≥ 40 | Warm49 · score 10–39 | Cold332 · score < 10 · collapsed · pills Hot 68, Hot 58, Hot 48, Hot 45 · sideways false · errors 0 
+[38s] PASS axe people@390: 0 violations - []
+[51s] PASS Viewer at 1440: toolbar CSV (CSV yes, no Share view: true) · the ⓘ opens (true) · quick menu Open company · groups 3 · errors 0 
+[55s] PASS Scout "who's our hottest person visiting the website" -> 200 in 4.4 s · intent people_visiting · returned 1 people: Danilea Mayer · the table's top visiting rows: Danilea Mayer 48 hot · Selena McCarthy 28 warm · Chasity Brennan 28 warm · Frank Wagner 28 warm · Angela Tillman-Turner 28 warm · Meagan Earley 26 warm · Paola Ball 26 warm · James Curcio 26 warm · overlap 1/1 · $0.009429 (2673/94 tokens) · answer: Sorted by heat (highest first). The hottest person with website activity is **Danilea Mayer**, Principal People Team Business Partner at Cloudflare, with a heat score of 48 (hot). Danilea Mayer Her company had 1 visit in the last 7 days (mo 
+[55s] PASS Claude calls 1 (cap 1); HomeLover usage rows 156 -> 157 (= the one ask); Apollo 0 (no key on the server, browser calls 0); browser API writes attempted 0 (all aborted) 
+[56s] session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 0
+
+heat-v2 Stage 3 live check: 26/27 passed · Claude 1 ($0.009429) · Apollo 0 · writes: W1 recompute (kept) + the ask's usage row (kept); browser writes 0 (0 aborted) · 56 s
+restored: yes (the recompute IS the product's stored heat and the day rows are history - kept by design; the usage row is the ask's own cost log, kept; owner session released, last_seen_at restored; sign-in rows kept by rule)

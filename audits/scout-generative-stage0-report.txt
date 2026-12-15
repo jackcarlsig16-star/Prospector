@@ -1,0 +1,28 @@
+FIX scout-generative - Stage 0 (read-only, offline) - 2026-11-23, HEAD 9a98753
+(a) api/scout/retrieve.js:294-299 - no intent matched -> the standing reads + the line "No specific read matched this
+    question; ... Try: '…'" (the first three `suggest` examples, fixed). api/scout/ask.js:21-37 SYSTEM: line 2 "Answer
+    ONLY from the CONTEXT lines", line 8 "When the context opens with 'No specific read matched', say in one sentence
+    what was read, that nothing in it answers the question, and offer the example phrasings".
+    There is NO number / date post-pass today: "never invent" is a SYSTEM sentence only (ask.js:26); the only code
+    checks on an answer are hasPii and the label resolver. G3's guard is new code, not an existing one.
+(b) api/sales/scoutIntents.js:467 salesStanding: my open to-dos (cap 30) · sales_call_notes 14 d (10) · companies touched
+    14 d from listScores (20). No goals, five, pins, due-by-day or unreviewed calls.
+(c) Dates: the todos intent reads ask.since / ask.until from retrieve.js sinceOf (:60) - today, yesterday, this week,
+    last week, this/last month, last n days. It has NO "next week". The verbs' parser (api/scout/actions.js:38
+    parseDate) knows next week / tomorrow / a weekday / Nov 12. The agenda window reuses parseDate for those words.
+(d) goals/weekly: weeklyMetrics.js:121-129 - each metric { this_week { to_date, goal, pace, progress, delta },
+    last_week, series [{ week_start, value, goal, current }], next_week { week_start, goal, ... } }.
+(e) Today's group 4 = todayRank.js GROUPS 'reply' ("Waiting on a reply"); loadToday (todayRoutes.js:44) returns the
+    groups, the five (view.strip), counts.overdue and, with reviews: true, the calls waiting for review - one read.
+(f) The 10 asks through parseAsk + every intent's match TODAY (members Jack / Cyrus / Seif, 2026-11-23):
+    "what's on the agenda for next week" -> none      "goals for next week" -> none
+    "what should I focus on this week" -> none        "catch me up" -> none
+    "our priorities" -> none                          "my plan for Monday" -> brief (company "Monday" - the capital)
+    "what's going on" -> none                         "what matters most right now" -> none
+    "next week" -> none                               "hot people visiting" -> people_visiting
+    Every existing intent's own example still routes to itself (17 checked) and "how are we pacing this week" /
+    "did we hit our goals last week" -> weekly, "my tasks this week" / "what is due next week" -> todos,
+    "who visited this week" -> visitors.
+    COLLISIONS: none that an agenda intent would steal, PROVIDED it matches only when no other intent does (built
+    that way: zero steals by construction). One existing mis-route to fix on the way: "my plan for Monday" reads
+    the weekday as a company -> weekday names join the never-a-company words. No STOP.

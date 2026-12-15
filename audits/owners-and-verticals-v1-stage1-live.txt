@@ -1,0 +1,64 @@
+1. THE 16 ROWS (sales_verticals, read back): was 16 rows before this run
+    0  HOS   Hospitality                      employer  play - · promise - · fit - · rules 5 industries / 1 NAICS / 3 words
+    1  REA   Real estate                      partner   play - · promise - · fit - · rules 2 industries / 1 NAICS / 2 words
+    2  CU    Wealth · banks · credit unions   partner   play - · promise - · fit - · rules 4 industries / 1 NAICS / 4 words
+    3  GOV   Government                       employer  play - · promise - · fit - · rules 4 industries / 1 NAICS / 1 words
+    4  BRK   Brokers · consultants            partner   play - · promise - · fit - · rules 3 industries / 1 NAICS / 1 words
+    5  MKP   PEO · platforms                  partner   play - · promise - · fit - · rules 1 industries / 0 NAICS / 1 words
+    6  MEM * Membership                       partner   play - · promise - · fit - · rules 6 industries / 0 NAICS / 2 words
+    7  FIT   Fitness                          employer  play - · promise - · fit - · rules 2 industries / 0 NAICS / 2 words
+    8  RET   Retail                           employer  play - · promise - · fit - · rules 4 industries / 2 NAICS / 1 words
+    9  HLT   Healthcare                       employer  play - · promise - · fit - · rules 4 industries / 1 NAICS / 4 words
+   10  FIN   Financial services               employer  play - · promise - · fit - · rules 3 industries / 1 NAICS / 3 words
+   11  TEC   Tech                             employer  play - · promise - · fit - · rules 4 industries / 2 NAICS / 3 words
+   12  AER   Manufacturing                    employer  play - · promise - · fit - · rules 8 industries / 3 NAICS / 2 words
+   13  GEN * General                          employer  play - · promise - · fit - · rules 0 industries / 10 NAICS / 3 words
+   14  EDU   Education                        employer  play - · promise - · fit - · rules 0 industries / 0 NAICS / 0 words
+   15  RRW   Rental rewards                   partner   play - · promise - · fit - · rules 0 industries / 0 NAICS / 0 words
+   * = Prospector-assigned, not in the Apollo standard
+  ok   16 rows, 16 distinct codes
+  ok   every row equals its default (label, code, kind, order, rules)
+  ok   MEM and GEN are tagged prospector, the other 14 standard
+  ok   Government = employer · Rental rewards = partner · AER = Manufacturing
+  ok   play / promise / fit empty on all 16; none archived
+  ok   the loader returns the rows (16 live, each with its id)
+2. CAMPAIGNS FILED BY CODE (dry - what the next sync will store): 53 campaigns · new format 3 · legacy 22 · no code 28 (6 written "CODE | OWNER |" that do not parse)
+   new     ALL-LEAD-COLD-v1         CY  owner unknown (initials not on the map) · vertical Hospitality (majority) · engine outbound · play lead_now · live · “Holiday Radar – Employers”
+   new     ALL-LEAD-COLD-v1         JC  owner unknown (initials not on the map) · vertical Tech (majority) · engine outbound · play lead_now · live · “Holiday Radar – Employers”
+   new     ALL-PARTNER-PARTNER-v1   JC  owner unknown (initials not on the map) · vertical none · engine partner · play partner · draft · “Holiday Radar – Partners (Members)”
+   legacy  EMP-FIN 1 · EMP-FIT 2 · EMP-HC 3 · EMP-HOS 2 · EMP-MID 1 · EMP-RET 2 · EMP-TECH 1 · GOV 1 · INB-VIS 2 · INT-NEW 2 · PRT-BRK 1 · PRT-MKT 3 · PRT-RR 1
+   no code ALL-PARTNER-PEOBRK-v1    JC · PEOBRK is not a type (COLD · SIGNAL · VISIT · PARTNER · REFERRAL · EVENT · WARM) · filed Brokers · consultants (name) · live
+   no code ALL-LEAD-LOCAL-v1        JC · LOCAL is not a type (COLD · SIGNAL · VISIT · PARTNER · REFERRAL · EVENT · WARM) · filed unclassified · draft
+   no code ALL-LEAD-LOCAL-v2        JC · LOCAL is not a type (COLD · SIGNAL · VISIT · PARTNER · REFERRAL · EVENT · WARM) · filed unclassified · draft
+   no code ALL-PARTNER-PEOCH-v1     JC · PEOCH is not a type (COLD · SIGNAL · VISIT · PARTNER · REFERRAL · EVENT · WARM) · filed PEO · platforms (name) · draft
+   no code PRT-LO                   JC · PRT-LO is not VERT-BUCKET-TYPE-vN · filed unclassified · draft
+   no code PRT-RE                   JC · PRT-RE is not VERT-BUCKET-TYPE-vN · filed Real estate (name) · draft
+  ok   the legacy map files the same 22 campaigns by the same codes as stored today
+  ok   every campaign outside the new format keeps the vertical it holds today
+   new-format campaigns whose vertical changes at the next sync: 0
+3. FAMILY GROUPS (dry): 2
+   ALL-LEAD-COLD          v1 Cyrus live 0/145 replies Keep testing  |  v1 Jack live 0/28 replies Too small  · best v1
+   ALL-PARTNER-PARTNER    v1 no owner draft Draft  · no version sent yet
+   stored families on the list today (bucket_code not yet re-written by a sync): 0
+4. ATTRIBUTION (window 30 d) - meetings per campaign: BEFORE = every campaign that touched the company · AFTER = credited once (last delivered touch)
+   [PRT-MKT] Justworks – Matt Bay – Partner Holiday – 2026-12 meetings 1 -> 0 · opps 0 · signed 0 -> 0 · lives 0
+   [PRT-MKT] Justworks – Sarah Fillmore – Partner Holiday – 2 meetings 1 -> 0 · opps 0 · signed 0 -> 0 · lives 0
+   campaigns with no meeting either way: 20 of 22 · Σ meetings before 2 -> after 0
+   Outlook · Jack                                             (computed, never stored) companies 19 · meetings 0 · opps 0 · signed 0
+   by engine: partner 4/0/0 · none 3/1/0 · outbound 1/0/0 (meetings/opps/signed) · totals 8/1/0 · undated 2
+  ok   every meeting is credited exactly once: campaigns 0 + Outlook 0 + engines 8 = 8
+  ok   the dictionary: enrolled not held on every row, replies per 100 people emailed
+5. OWNERS: members Jack (owner) · Cyrus (member) · Seif (member) · Marina (admin) · verticals with no lead 16 of 16 · responsibilities with no lead 8 of 8 · initials mapped 0
+   Inbound visitors         board: Unassigned   | the plan's table: Jack
+   Outbound                 board: Unassigned   | the plan's table: Jack, Cyrus support
+   Brokers & consultants    board: Unassigned   | the plan's table: Jack
+   Marketplaces & PEOs      board: Unassigned   | the plan's table: Jack
+   Credit unions & banks    board: Unassigned   | the plan's table: unset
+   Real estate              board: Unassigned   | the plan's table: Claire, not a member
+   Government               board: Unassigned   | the plan's table: unset
+   Partner intros           board: Unassigned   | the plan's table: Jack
+  ok   the board is the stored owner rows, nothing more
+   plan lines with a vertical (2027): Hospitality -> owner Cyrus · no lead | Wealth · banks · credit unions -> owner Jack · no lead | Government -> owner Jack · no lead | Brokers · consultants -> owner Jack · no lead | PEO · platforms -> owner Jack · no lead | Real estate -> owner Seif · no lead | Membership -> owner Jack · no lead
+   the plan's vertical card: 15 verticals · 8 with no line owner
+  ok   writes: none (allowed: the loader's defaults only)
+ALL OK · Claude 0 · Apollo 0 · restored: yes (the 16 default rows and their 16 events stay by design; nothing else written)

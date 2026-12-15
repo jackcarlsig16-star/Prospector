@@ -1,0 +1,93 @@
+HomeLover · 2026-12-10T05:02:01.354Z · APPLY (one recompute)
+before = the code at /private/tmp/claude-501/s/846718966472/scratchpad/base · after = this tree · same inputs, same instant
+stored rows 959 (newest 2026-12-09T15:00:07.724+00:00) · 27 differ from "before" by time alone (decay since they were written)
+
+INTENT SCORE bands (open records: not closed, not live, not a duplicate; base 921 → 921)
+  before  P1 17 · P2 38 · P3 179 · P4 687
+  after   P1 13 · P2 22 · P3 197 · P4 689
+  98 of 966 scores change · largest drop -15 · largest rise 0 · band changes 26
+
+QUALIFICATION tiers (every visiting company, counted once; base 592 → 592)
+  before  A 5 · B 24 · C 140 · NQ 423 · always-on 7
+  after   A 5 · B 21 · C 143 · NQ 423 · always-on 7
+  before  Qualified (A+B): 29 companies · 921,069 lives (headcount known for 29 of 29)
+  after   Qualified (A+B): 26 companies · 863,148 lives (headcount known for 26 of 26)
+
+TOP 20 by intent score, before → after
+   1. Hilton 79                                    → Hilton 69
+   2. Flowserve Corporation 75                     → Flowserve Corporation 63
+   3. Cloudflare 72                                → MetLife 63
+   4. MetLife 68                                   → Bass Pro Shops 60
+   5. Qubika 64                                    → BenefitHub 60
+   6. Berklee College of Music 63                  → Brown & Brown 60
+   7. Apple 62                                     → Cloudflare 60
+   8. Bass Pro Shops 60                            → Corestream 60
+   9. BenefitHub 60                                → Gallagher 60
+  10. Brown & Brown 60                             → Justworks 60
+  11. Corestream 60                                → Macy's 60
+  12. Gallagher 60                                 → PerkSpot 60
+  13. IXL Learning 60                              → The Peninsula Hotels 60
+  14. Justworks 60                                 → ADP TotalSource 56
+  15. Macy's 60                                    → Berklee College of Music 56
+  16. PerkSpot 60                                  → Qubika 52
+  17. The Peninsula Hotels 60                      → Apple 51
+  18. Total Safety 57                              → Northrop Grumman 47
+  19. ADP TotalSource 56                           → Credit Saison India 46
+  20. CrossCountry Mortgage, LLC 56                → Mace 46
+  left the top 20: IXL Learning, Total Safety, CrossCountry Mortgage, LLC · joined: Northrop Grumman, Credit Saison India, Mace
+
+FOUR NAMED companies (score · band · tier · qualification points · active weeks), before → after
+  Flowserve Corporation (employer)
+    before  75 · P1 · A · 6 pts · 8 wk · page-view pts 25
+    after   63 · P1 · A · 6 pts · 8 wk · page-view pts 13
+  Hilton (employer)
+    before  79 · P1 · B · 5 pts · 8 wk · page-view pts 25
+    after   69 · P1 · B · 5 pts · 8 wk · page-view pts 15
+  Cloudflare (employer)
+    before  72 · P1 · B · 4 pts · 7 wk · page-view pts 18
+    after   60 · P1 · B · 4 pts · 6 wk · page-view pts 6
+  MetLife (partner)
+    before  68 · P1 · NQ · 5 pts · 6 wk · page-view pts 25
+    after   63 · P1 · NQ · 5 pts · 6 wk · page-view pts 20
+
+TIER CHANGES (every record whose tier differs; the active-weeks count is the only tier input that changed)
+  Fortinet: B → C (active weeks 2 → 1, points 4 → 3)
+  Gartner: B → C (active weeks 2 → 1, points 4 → 3)
+  Palo Alto Networks: B → C (active weeks 2 → 1, points 4 → 3)
+  active weeks changed on 22 records: Apple 4→3 · Cloudflare 7→6 · Berklee College of Music 7→6 · InShapeMD® Corporate 4→3 · Fortinet 2→1 · Pekin Insurance 7→6 · Gartner 2→1 · Trinity Consultants 2→1 · CivicPlus 2→1 · Cégep de la Pocatière 4→3 · EDC Executive Decisions Communication 2→1 · Tronox Limited 2→1 · Life Church 6→4 · CrossCountry Mortgage, LLC 6→5 · Master Magnetics, Inc. 2→1 · QA Wolf 3→2 · UFP Industries 4→3 · Tecnológico de Monterrey 4→2 · Vallen, formerly Hagemeyer North America 2→1 · Amazon Web Services (AWS) 4→3 · UNC School of Medicine 2→1 · Palo Alto Networks 2→1
+
+PINNED companies (17), band · tier before → after
+  BenefitHub: 60 P1 · — → 60 P1 · —
+  OneDigital: 60 P1 · — → 60 P1 · —
+  Justworks: 60 P1 · — → 60 P1 · —
+  Gallagher: 60 P1 · NQ → 60 P1 · NQ
+  HUB International: 60 P1 · — → 60 P1 · —
+  Corestream: 60 P1 · NQ → 60 P1 · NQ
+  Equifax: 60 P1 · — → 60 P1 · —
+  PerkSpot: 60 P1 · — → 60 P1 · —
+  MetLife: 68 P1 · NQ → 63 P1 · NQ
+  Brown & Brown: 60 P1 · NQ → 60 P1 · NQ
+  Upside: 60 P1 · — → 60 P1 · —
+  Bass Pro Shops: 60 P1 · — → 60 P1 · —
+  Flowserve Corporation: 75 P1 · A → 63 P1 · A
+  Cloudflare: 72 P1 · B → 60 P1 · B
+  The Peninsula Hotels: 60 P1 · NQ → 60 P1 · NQ
+  Macy's: 60 P1 · NQ → 60 P1 · NQ
+  Hilton: 79 P1 · B → 69 P1 · B
+  no pinned company changes tier
+
+tracking start 2026-10-16 · always-on records whose active weeks are under the weeks tracked: none
+one function: every record's stored-to-be active weeks = visitorMetrics.activeWeeks: PASS
+
+PEOPLE HEAT (F2; people with a row 332 → 332; counts only)
+  before  hot 5 · warm 67 · cold 260
+  after   hot 5 · warm 44 · cold 283
+  28 people change heat (largest drop -15) · band changes 23 · visit points: before max 23, after max 8
+
+RECOMPUTE ran: {"companies":966,"ranked":960,"removed":0,"closed":39,"live":6,"duplicates":0,"P1":13,"P2":22,"P3":197,"P4":728}
+stored after = the dry run's "after" on 966 of 966 records (0 differ: rows a teammate changed in between)
+stored rows whose page-view component still names another input: 0
+stored summary  Qualified (A+B): 26 companies · 863,148 lives (headcount known for 26 of 26) · A 5 · B 21 · C 143 · NQ 423
+
+network: 149 reads · 14 writes (POST sales_company_scores, POST sales_company_score_days, DELETE sales_company_score_days, POST sales_visit_qualifications, PATCH sales_visit_qualifications) · 0 Claude · 0 Apollo
+restored: not applicable - the recompute is the score every page load writes; nothing else was written

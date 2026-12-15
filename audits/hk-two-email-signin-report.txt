@@ -1,0 +1,163 @@
+AUDIT hk-two-email-signin — report
+Spec: inbox/2026-10-29-1710-hk-two-email-signin-audit.txt · HEAD fcc2a6b (= origin/main) · 2026-10-29 ~7:30 pm Chicago
+READ-ONLY. No code / schema / data / env / Supabase-setting change. No auth user or identity created, linked, unlinked,
+merged or deleted; auth_events untouched. 0 Claude, 0 Gmail, 0 Apollo. No email address appears in this report.
+Prod reads: one auth.admin.listUsers pass (4 users), getUserById(owner), google_grants / workspace_mailboxes /
+business_members / profiles by user id, GET /auth/v1/health + /auth/v1/settings (anon). Counts and yes/no only.
+
+TL;DR
+- "account mismatch" is NOT produced by Prospector. Our flow never sees or compares the claude.ai account. It most
+  likely comes from claude.ai at its own auth_callback, when the browser's claude.ai session is a different Claude
+  account from the one that clicked Connect (likely, not confirmed - no official Anthropic doc names the message).
+- The Prospector login for the connector is decided only by the browser's Prospector session. If that session is the
+  personal account, consent goes straight through as Jack (no login step is shown at all).
+- No auth user exists for the HumanKind account today (0). Signing in to Prospector with it would CREATE one (sign-ups
+  are open, Google arrives confirmed) with no workspace -> "No workspace yet". That would also block option A later.
+
+------------------------------------------------------------------------------------------------------------------
+Q1. Where "account mismatch" can come from; the flow when the Prospector session is personal but the HumanKind Google
+    account is picked
+------------------------------------------------------------------------------------------------------------------
+Our code: grep -ri "mismatch" api/ src/ -> only unrelated hits (api/basicAuth.js:9 comment, api/sales/masterImport.js
+  stage/kind mismatches, a chart comment). The connector's own refusals are, verbatim:
+  - api/mcp/oauth.js:124 "Unknown client. Add the connector again from claude.ai."
+  - api/mcp/oauth.js:125 "That redirect address is not registered for this client."
+  - api/mcp/oauth.js:137 "Signing in did not stick. Open Prospector, sign in, then connect again from claude.ai."
+  - api/mcp/oauth.js:142 -> OAuthConsentPage.js:9-10 "No HumanKind workspace" / "Can't tell which workspace"
+  - api/mcp/oauth.js:159-161 "That connection request was not found" / "already answered" / "expired"
+  - api/mcp/oauth.js:230/232/240-244 token errors (invalid_grant ...)
+  None says "account mismatch". Planner's read of oauth.js:159 is CORRECTED: :159 fires only if the user who answers
+  the consent page differs from the user stored at authorize (oauth.js:145 user_id = the session user). Both steps read
+  the same browser session, so it can't trip unless the person signs out/in between the two steps in that browser.
+Supabase Auth: no "account mismatch" error code in GoTrue's identity path (internal/api/identity.go: identity_already_
+  exists "Identity is already linked [to another user]", email_exists, single_identity_not_deletable ...).
+Google sign-in: Google's chooser has no such message for a plain sign-in.
+claude.ai: Anthropic's connector troubleshooting doc (claude.com/docs/connectors/building/troubleshooting.md) lists
+  "Couldn't reach", "Authorization with the MCP server failed" (issuer / audience mismatch), "Unexpected error while
+  invoking tool" - no "account mismatch". A public report (anthropics/claude-code#40915) describes the connector OAuth
+  completing in a browser signed into a DIFFERENT Claude account than the app. The final hop
+  (https://claude.ai/api/mcp/auth_callback, oauth.js:13) runs on claude.ai with the browser's claude.ai cookies, so a
+  check "browser Claude account != account that started Connect" can only live there.
+  => Most likely source: claude.ai at auth_callback - Jack started Connect in his HumanKind Claude account while the
+  browser's claude.ai session was his personal Claude account (or the reverse). LIKELY, NOT CONFIRMED. A screenshot or
+  the ofid_ id from the error URL would settle it.
+Walk (browser Prospector session = personal account):
+  1 claude.ai -> GET /oauth/authorize: client + PKCE checks (oauth.js:123-132); D.sessionUser reads the Prospector
+    session cookie (oauth.js:27, :134) -> the personal user; connectorWorkspaces = 1 (HumanKind, oauth.js:109-117, :141)
+    -> request stored with user_id = personal (oauth.js:145) -> /oauth/consent?id=.
+    NO login step is shown, so there is no point where Jack can "pick" the HumanKind Google account.
+  2 /oauth/consent (AuthGate.js:76 -> OAuthConsentPage.js:45) "… wants to use HumanKind Grow as you · Signed in as
+    <name> · workspace HumanKind" -> Allow -> POST consent (oauth.js:180-199) -> code -> redirect to claude.ai callback.
+  3 claude.ai -> POST /oauth/token (oauth.js:215-233): PKCE, then tokens for the personal user id. No email involved.
+Walk (no Prospector session in that browser, HumanKind Google account picked):
+  1 authorize: no session -> /oauth/consent?resume=… (oauth.js:135-139) -> AuthGate has no session -> LoginPage
+    (AuthGate.js:48-51) -> "Continue with Google" = supabase.auth.signInWithOAuth google (LoginPage.js:35).
+  2 Google returns the HumanKind account -> Supabase signs it up as a NEW auth user (sign-ups open: /auth/v1/settings
+    disable_signup = false; Google arrives email-confirmed) -> trigger handle_verified_auth_user creates a profile and
+    claims pending business_members by email (supabase/migrations/20261002_prospector_auth_v1.sql:126-141; pending rows
+    under the HumanKind account today: 0).
+  3 AuthGate: memberships 0 -> "No workspace yet - You're signed in as <HumanKind account>" (AuthGate.js:66-71). This
+    renders BEFORE the consent route (AuthGate.js:76), so the flow stops here; were it reached, authorize would send
+    ?error=no_workspace (oauth.js:142). Still not "account mismatch".
+
+------------------------------------------------------------------------------------------------------------------
+Q2. Today's sign-in
+------------------------------------------------------------------------------------------------------------------
+- Methods: Google OAuth (LoginPage.js:32-37, signInWithOAuth provider google) and email + password
+  (LoginPage.js:52 signInWithPassword). Invites at /invite/:token (AuthGate.js:44, api/invites.js). Server side every
+  /api call: sessionAuth -> userForToken -> authForUser (api/lib/requireAuth.js:55-72, :41-53).
+- New Google sign-in with an unknown email: NOT blocked - GoTrue creates a new auth user (disable_signup false); the
+  verified-user trigger makes a profile (migration :126-141). authForUser's "Confirm your email address…" 403
+  (requireAuth.js:47) only fires when there is NO profile (unconfirmed password sign-ups); Google users get a profile.
+  With 0 memberships: sessionAuth 403 "You're not in a workspace yet" (requireAuth.js:68-70) except NO_WORKSPACE_OK
+  paths; the UI shows "No workspace yet" (AuthGate.js:66-71).
+- Prod (read-only): auth users 4. Owner's login = the personal account: yes. Owner identities: 1 (google).
+  Auth user whose login email is the HumanKind account: NO (0). Any user with an identity on the HumanKind account: NO.
+  So no business_members row for it either: n/a (no user); pending invite rows under it: 0.
+  (One other auth user exists on the HumanKind domain - a different person; not touched.)
+- The HumanKind account IS known to Prospector, but only as a Google GRANT on the personal user: owner google_grants 2,
+  1 on the HumanKind domain (features gmail + calendar, not the default), and the HumanKind workspace's mailbox tether
+  points at that grant: yes (workspace_mailboxes.google_grant_id). A grant is not a sign-in identity.
+
+------------------------------------------------------------------------------------------------------------------
+Q3. Supabase manual identity linking
+------------------------------------------------------------------------------------------------------------------
+- Enabled on the project? UNKNOWN from here. Not in the repo (no supabase/config.toml; supabase/ has migrations only).
+  GET /auth/v1/settings does not expose it (keys: external, disable_signup, mailer_autoconfirm, phone_autoconfirm,
+  sms_provider, saml_enabled, saml_private_key_next_configured, passkeys_enabled). It is set in the Supabase dashboard
+  (Authentication > Sign In / Providers > "Allow manual linking"; GOTRUE_SECURITY_MANUAL_LINKING_ENABLED). Default off.
+  No management token in .env, so I could not read it. Jack can check it in the dashboard (read only).
+- SDK: @supabase/supabase-js 2.104.0 / @supabase/auth-js 2.104.0 expose linkIdentity (OAuth + id-token overloads),
+  getUserIdentities, unlinkIdentity (node_modules/@supabase/auth-js/dist/main/GoTrueClient.d.ts:2064, :2077-2083,
+  :2091-2106). Not used anywhere in src/ or api/.
+- GoTrue on the project: v2.197.0 (/auth/v1/health).
+- Second identity of the SAME provider (two Google accounts on one user): the GoTrue source (supabase/auth master,
+  internal/api/identity.go linkIdentityToUser) looks the new identity up by (provider subject, provider) only and refuses
+  only if THAT identity already exists ("Identity is already linked" / "…to another user"). The only one-per-provider
+  rule in that file is for the EMAIL provider ("currently a user can only have one email identity",
+  ensureEmailIdentityForPassword). The identities table is unique on (provider_id, provider). => A second Google identity
+  with a different Google subject appears allowed. READ FROM SOURCE (master, not pinned to v2.197.0), NOT TESTED - no
+  test users on prod by rule. Also from that file: linking refuses when the new identity's email already belongs to
+  another user (email_exists), and unlink needs >= 2 identities left (single_identity_not_deletable).
+- Linking does not change the user's primary email (auth.users.email stays the personal account).
+
+------------------------------------------------------------------------------------------------------------------
+Q4. What reads the login email today
+------------------------------------------------------------------------------------------------------------------
+- req.auth.user.email = the auth user's PRIMARY email, lowercased (requireAuth.js:49). With a linked second identity it
+  stays the personal account, so none of the readers below change. Readers:
+  /api/me (api/me.js:41) and AuthGate's "signed in as" (AuthGate.js:68); created_by / updated_by / changed_by stamps
+  (api/businesses/intel.js:8, call-log.js:138, intake.js:18, intake-confirm.js:13, call-log-reassign.js:12,
+  zoom/events-reassign.js:17, sales/huddleFlags.js:72-191, huddleRoutes.js:176/216/267, trendRoutes.js:71/110,
+  prospectLinks.js:83, companyPanel.js:409/446); voice profile lookup (api/email.js:181); Google / Microsoft connect
+  login_hint (api/google/connect.js:42, api/microsoft/connect.js:27).
+- Invites: accept requires the signed-in primary email == invite email (api/invites.js:54-55). A linked HumanKind
+  identity would NOT let Jack accept an invite sent to the HumanKind address (primary is still personal).
+- business_members: matched by user_id everywhere; by email only once, in the sign-up trigger (migration :139-140).
+- Platform owner: profiles.is_platform_owner by user id (requireAuth.js:43, :50) - no email.
+- google_grants / tethers: by user_id + google_email (googleGrants.js:63-72). saveGrant refuses a Google account already
+  connected to ANOTHER login (googleGrants.js:66-68, OtherLogin :54). Today the HumanKind Gmail grant sits on the personal
+  user and the HumanKind tether points at it - unaffected by linking (same user). If a separate HumanKind auth user were
+  ever created and tried to connect that Gmail, it would be refused ("connected to another Prospector login").
+- Activity / profiles display: names from profiles.display_name / business_members (api/hk/shell.js:7 - never an
+  email); profiles.email is set by the trigger on sign-up (migration :132-137).
+
+------------------------------------------------------------------------------------------------------------------
+Q5. Options - ALL "not decided"
+------------------------------------------------------------------------------------------------------------------
+A. Supabase manual linking (Settings > Account > "Add another sign-in" -> linkIdentity google while signed in as the
+   personal user) - NOT DECIDED.
+   Needs: Jack turns on "Allow manual linking" in the dashboard; a small UI using auth.linkIdentity({ provider:
+   'google' }) (+ getUserIdentities list, unlinkIdentity); Google chooser must let him pick the HumanKind account
+   (e.g. prompt=select_account). No schema change.
+   Risks: same-provider linking read from source, untested here; once on, ANY signed-in user can link any OAuth identity
+   they control (project-wide setting); if a HumanKind auth user is created first (see B) linking fails "already linked
+   to another user" / email_exists; the primary email stays personal, so invites to the HumanKind address still won't
+   match (invites.js:54); Prospector UI keeps saying "signed in as" the personal address.
+   Note: A only changes which Google account can sign in to Prospector. If the error is claude.ai's (Q1), A alone does
+   not fix it.
+B. If an auth user existed for the HumanKind account - NOT DECIDED (none exists today: 0). What it would take, listed
+   only: move or drop its business_members, google_grants / workspace_mailboxes, hk_* user-id references, profiles row;
+   delete or keep the auth user (auth rows are never deleted by the coder; auth_events never touched); then link the
+   identity to the personal user (A). Avoiding B = nobody signs in to Prospector with the HumanKind Google account
+   before A is decided.
+C. No-code path tonight - NOT DECIDED. Nothing in our flow ties the claude.ai account's email to the Prospector user:
+   authorize/consent/token use only the Prospector session user id (oauth.js:134, :145, :159, :195, :233). So: add the
+   connector from the HumanKind Claude account, in a browser where (1) claude.ai is signed in as that SAME HumanKind
+   Claude account and (2) Prospector is signed in as the personal account (sign in with the personal Google account if a
+   login appears). Consent then shows "Signed in as Jack · workspace HumanKind" and tokens belong to the personal user.
+   Risk: if the "account mismatch" is from claude.ai for another reason, C won't clear it - capture the ofid_ id.
+   Do NOT pick the HumanKind Google account at Prospector's login: that creates a stray auth user (Q2), which leads to B.
+
+------------------------------------------------------------------------------------------------------------------
+Q6. Connector dependence on the login email
+------------------------------------------------------------------------------------------------------------------
+None. /mcp auth reads the token row and calls authForUser with email '' (api/mcp/bearer.js:22); roles by user id
+(bearer.js:23-25). Requests, codes and tokens store user_id + business_id only (oauth.js:145, :195, :204-208). Tools act
+as ctx user id; hk_draft_save writes into "your own HumanKind mailbox" = the user's tethered grant (tools.js:26), which is
+the HumanKind Gmail grant on the personal user today (tether -> HumanKind grant: yes). The only email-looking inputs in
+tools are CONTACT emails on brands (tools.js:125-127), unrelated to the login.
+
+Sources (web): https://claude.com/docs/connectors/building/troubleshooting.md ·
+https://github.com/anthropics/claude-code/issues/40915 · https://raw.githubusercontent.com/supabase/auth/master/internal/api/identity.go ·
+https://supabase.com/docs/guides/auth/auth-identity-linking

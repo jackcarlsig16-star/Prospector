@@ -1,0 +1,54 @@
+STAGE 1 (MIGRATION FILE) REPORT - data-keys-v1
+Spec: inbox/2026-11-19-1415-data-keys-v1.txt (no REV) · HEAD 80a0e61 (remote matches)
+File: supabase/migrations/20261121_data_keys_v1_stage1.sql - written, NOT run, NOT committed. No local Postgres on this
+machine: the SQL has been read and statically checked (quotes, parentheses, one BEGIN / COMMIT), never executed.
+Dry read on prod HomeLover 2026-11-19: scripts/verify/data-keys-v1-stage1-dry.mjs - 12 requests, 0 writes, 0 Claude, 0 Apollo.
+
+ONE TRANSACTION. Guards abort the whole file (nothing changed) when: the normaliser differs from normName on any of
+the 100 names · the declared pairs are not exactly 17 · a declared target already points elsewhere · K3 would place
+more than 18 ids · K10 would move more than 3 rows. No DELETE, no DROP TABLE. A second run changes nothing.
+
+STEP BY STEP (before -> after expected; the file's last statement prints these 15 rows)
+ CHECK  web_visits.matched_type += 'employer' · sales_week_goals.link_type += 'employer', 'todo' (actions-v2 R2) ·
+        sales_week_goals.origin += 'reply' (R3) · sales_todo_events.origin += 'reply' (ADDED: createTodos logs the
+        event with the same origin, todoWrite.js:59 - without it a reply to-do cannot be created).
+ C4     employer_id + both CHECK widenings are in this file; proof rows 2, 3, 4 show all three.
+ K6     sales_norm_name = normName. Accents folded by NFD + dropping combining marks (what JS does). NOT unaccent:
+        unaccent rewrites ø / ß / æ, which normName turns into a space - it would differ from JS. Ruling K-6 asked
+        for unaccent-or-translate with 0 mismatches; this meets the 0-mismatch test by matching JS exactly.
+        100 names: 19 non-ASCII, 45 with punctuation, 36 plain; live function today differs on 2 (L'Oréal,
+        Hospitales Star Médica).
+ K1     opportunity -> employer: web_visits 127 rows, sales_week_goals 19 rows (10 open + 9 done to-dos).
+ K2     17 pairs (K-3), all 1:1 today. Conflicts: Cloudflare 7,330 / 5,200 · Mace 8,200 / 5,000 · Ascension
+        120,000 / 142,000 - the target takes the employer's headcount (+ its source and date) and keeps its own
+        number in promoted_from_note.
+ K3     6 ids (K-1): employers Bass Pro Shops, Lidl US · targets Advocacy and Resource Center, Intuit, Kroger, Plaid.
+ K7     (K-2) The partner window reads CONFIRMED partner_domains rows only (companyPanel.js:283, primary first).
+        51 rows: 21 confirmed (all primary), 30 unconfirmed. 21 partners have a confirmed row; 1 agrees already,
+        20 are set. Not 49: the 30 unconfirmed are suggestions the window does not show.
+ K8     (K-5) no backfill; proof row reads 0 -> 0.
+ K10    American Family Insurance: the Oct 20 visit row moves from the promoted target to its partner (1 row).
+
+FLAG: K1's rewrite and the code on prod
+FOUND          Prod code still maps employer <-> 'opportunity' for these two columns (visitJoin.js:7 VISIT_TYPE,
+               companyPanel.js:49-50, intentScoreRun.js:27, topTargets.js:19, the to-do validators). The spec runs the
+               rewrite in the migration and ships the readers after "ran".
+WHY IT MATTERS Between "ran" and that deploy, lookups by ('opportunity', id) miss the 127 rewritten visit rows (they
+               fall back to the company name, which finds most) and the 19 employer to-do links (no fallback: those
+               to-dos show unlinked and Top targets loses their "next to-do"). The 06:00 sync and any score recompute
+               in that window read the same way. Nothing is lost; the deploy restores it. The post-"ran" code is a
+               full stage (suite + push), so the window is hours unless planned.
+OPTIONS        A. Run it as written when Claude Code is ready to build straight after (window = one build session).
+               B. Ship a small "reads both words" change FIRST (readType on every reader, both words in the filters),
+                  then run the file: no window. Needs a ruling - it is post-"ran" code brought forward.
+               C. Move the two K1 UPDATEs to a second file run after the deploy: no window, but two files (the spec
+                  and C4 say one).
+
+CHOICES TO CONFIRM
+ 1. sales_todo_events.origin widened too (see CHECK).
+ 2. K2 conflicts: the target's employees / source / date are overwritten with the employer's (the note keeps the old
+    number). Alternative: note only, leave the target's number.
+ 3. K6 by NFD instead of unaccent.
+ 4. K7 = 20 set (confirmed rows only).
+ 5. Backfills K2 / K3 / K7 are scoped to HomeLover (the only workspace measured); K1, K10 and the CHECKs are global.
+restored: yes (nothing changed - read-only)

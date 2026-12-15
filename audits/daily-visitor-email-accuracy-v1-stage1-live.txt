@@ -1,0 +1,211 @@
+FIX daily-visitor-email-accuracy-v1 Stage 1 - live read-only runs, 2026-12-09 (0 writes, 0 Claude, 0 Apollo, nothing sent)
+
+=== node scripts/verify/daily-visitor-email-accuracy-v1-stage1.mjs --text
+email for 2026-12-09 (window 2026-12-08..2026-12-08) · tracking start 2026-10-16 · identified people last added 2026-11-13
+subject: Website visitors · Tue Dec 8 — 9 new, 20 worth a look, top: Hilton
+
+HEADER COUNT before -> after: 39 companies with a row -> 30 visiting companies · not counted 9: Compass (partner track) · Credit Saison India (outside the US) · MetLife (partner track) · CrossCountry Mortgage, LLC (partner track) · UPL (outside the US) · ASSA ABLOY Group (outside the US) · Invest Kerala (outside the US) · Capsens (outside the US) · SWBC Mortgage Corporation (partner track)
+PASS the email's header counts 30 visiting companies and its footer 9 not counted
+PASS the "not counted" line prints once when a company is left out
+
+WORTH A LOOK before -> after: 29 -> 20
+  before (29): Hilton · Flowserve Corporation · Cloudflare · MetLife · Qubika · CaptivateIQ · CrossCountry Mortgage, LLC · Credit Saison India · Toshiba Global Commerce Solutions · UPL · Maricopa Integrated Health System · ASSA ABLOY Group · Parkway Baptist Church · The Astro Society · Invest Kerala · Compass · SWBC Mortgage Corporation · City of Largo · Secureframe · Pekin Insurance · Marcus & Associates - Life Sciences & Healthcare Recruitment Experts · Cecy Insurance Services · Pat Milliken Ford · IBA Music · Omella · Capsens · SupplyChainBrain · Plug In America · Matter Marketing
+  after  (20): Hilton · Flowserve Corporation · Cloudflare · Qubika · CaptivateIQ · Toshiba Global Commerce Solutions · Maricopa Integrated Health System · Parkway Baptist Church · The Astro Society · City of Largo · Secureframe · Pekin Insurance · Marcus & Associates - Life Sciences & Healthcare Recruitment Experts · Cecy Insurance Services · Pat Milliken Ford · IBA Music · Omella · SupplyChainBrain · Plug In America · Matter Marketing
+  dropped (9): MetLife · CrossCountry Mortgage, LLC · Credit Saison India · UPL · ASSA ABLOY Group · Invest Kerala · Compass · SWBC Mortgage Corporation · Capsens
+  added   (0): -
+PASS the email's "worth a look" count is 20
+
+FOUR ROWS (shown · Apollo seven_day_count as stored · Σ weekly as stored)
+  Hilton: Page views: 15 this week · 56 since Oct 16 · active 8 of 8 weeks · identified people: 0 · always-on · no decision maker identified | stored 15 · 56 (pull 2026-12-09)
+PASS Hilton: 15 this week = 15, 56 since start = Σ weekly 56
+    in the email: printed in a list
+  Flowserve Corporation: Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 2 · always-on · no decision maker identified | stored 9 · 138 (pull 2026-12-09)
+PASS Flowserve: 9 this week = 9, 138 since start = Σ weekly 138
+    in the email: printed in a list
+  Cloudflare: Page views: 2 this week · 12 since Oct 16 · active 6 of 8 weeks · identified people: 1 | stored 2 · 12 (pull 2026-12-09)
+PASS Cloudflare: 2 this week = 2, 12 since start = Σ weekly 12
+    in the email: printed in a list
+  MetLife: Page views: 33 this week · 66 since Oct 16 · active 6 of 8 weeks · identified people: 0 · NOT COUNTED (partner track) | stored 33 · 66 (pull 2026-12-09)
+PASS MetLife: 33 this week = 33, 66 since start = Σ weekly 66
+    in the email: left out of the lists (not a visiting company)
+PASS MetLife: a company that is not counted is not listed
+PASS Flowserve carries the always-on tag, worded "always-on · no decision maker identified"
+PASS text: the footnote prints once
+PASS text: "people" only as "identified people" and in the footnote
+PASS text: no number is called a visit
+PASS text: no "unique visitors" and no "last 7 days" after a figure
+PASS html: the footnote prints once
+PASS html: "people" only as "identified people" and in the footnote
+PASS html: no number is called a visit
+PASS html: no "unique visitors" and no "last 7 days" after a figure
+PASS the footnote's tracking start is computed: 2026-10-16
+PASS the footnote names the identified-people source with its last-added date
+PASS no address in the email
+
+----- TEXT PART -----
+HOMELOVER · WEBSITE VISITORS · YESTERDAY
+Tue Dec 8 — 30 companies visited, 9 for the first time
+Companies Apollo matched to page views on homelover.com, midnight to midnight PT. Sent Wed 7:00 AM. Open the Map → https://prospector-chtj.onrender.com/?tab=pipeline&view=priorities
+
+COMPANIES IDENTIFIED · LAST 7 PULL WINDOWS
+Wed Dec 2 · 42 companies (10 new) · 237 page views, this week
+Thu Dec 3 · 35 companies (2 new) · 167 page views, this week
+Fri Dec 4 · 37 companies (8 new) · 201 page views, this week
+Sat Dec 5 · 22 companies (3 new) · 98 page views, this week
+Sun Dec 6 · 33 companies (8 new) · 196 page views, this week
+Mon Dec 7 · 39 companies (8 new) · 240 page views, this week
+Tue Dec 8 · 39 companies (9 new) · 234 page views, this week
+Companies identified per day · new / returning · 30-day graph → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=1
+
+30 visited · 9 new · 21 returning · 20 worth a look
+Intent of yesterday's 30: Hot 5 · Warm 4 · Cool 21 · Cold 0 · already in Prospector: 3 employers · 14 targets · 0 partners · 13 not yet
+
+NEW YESTERDAY
+9 companies we had never seen on the site before. 4 already in Prospector — Add puts the rest on the Map as targets.
+1. The James Skinner LLC [NEW] — Cool 35 · Target · Researching · Unassigned · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /partners/loan-officers
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-99e98d16-e6bb-4987-8983-63764fbd84a0&business=bc69beab-effd-452d-9e81-fd652333bb95
+2. MathCo [NEW] — Cool 30 · Target · Researching · Unassigned · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /tools/true-cost-of-ownership
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-41795dca-545a-4666-bc85-a6503a531d3e&business=bc69beab-effd-452d-9e81-fd652333bb95
+3. Cargill [NEW] — Cool 27 · Target · Researching · Unassigned · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: / (home)
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-420c0bad-f221-498b-b48b-1bc0783eafb7&business=bc69beab-effd-452d-9e81-fd652333bb95
+4. Thumbtack [NEW] — Cool 27 · Target · Researching · Unassigned · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: / (home)
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-22f5c1e7-bbd4-4981-8261-4e97afedb77b&business=bc69beab-effd-452d-9e81-fd652333bb95
+5. Matter Marketing [NEW] — Cool 2 · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=matter%20marketing&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 2 this week · 2 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /about, / (home)
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=matter%20marketing&business=bc69beab-effd-452d-9e81-fd652333bb95
+6. Little Greek Fresh Grill [NEW] — Cool 1 · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=little%20greek%20fresh%20grill&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /trust/subprocessors
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=little%20greek%20fresh%20grill&business=bc69beab-effd-452d-9e81-fd652333bb95
+7. Newtown Partners [NEW] — Cool 1 · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=newtown%20partners&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: / (home)
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=newtown%20partners&business=bc69beab-effd-452d-9e81-fd652333bb95
+8. Safecor Health [NEW] — Cool 1 · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=safecor%20health&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: / (home)
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=safecor%20health&business=bc69beab-effd-452d-9e81-fd652333bb95
+9. Zingle AI Lab [NEW] — Cool 1 · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=zingle%20ai%20lab&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 1 this week · 1 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /about
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=zingle%20ai%20lab&business=bc69beab-effd-452d-9e81-fd652333bb95
+
+WORTH A LOOK YESTERDAY
+The 10 strongest of the 20 qualified, ranked by intent. Qualified = Warm or hotter, an identified person, 2+ active weeks, or 2+ pages.
+1. Hilton [RETURNING] — Hot 79 · always-on · no decision maker identified · Employer · Contacted · Cyrus · Touches 42 · last Dec 4 email · Cyrus
+   Page views: 15 this week · 56 since Oct 16 · active 8 of 8 weeks · identified people: 0 · pages: / (home), /privacy +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-f66d7361-4baa-4bc4-b5e0-4419fe20456e&business=bc69beab-effd-452d-9e81-fd652333bb95
+2. Flowserve Corporation [RETURNING] — Hot 75 · always-on · no decision maker identified · Employer · Target · Jack · Touches None yet
+   Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 2 · pages: / (home), /about +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-3bc4a60f-83d6-41b5-8dcb-475c579dec85&business=bc69beab-effd-452d-9e81-fd652333bb95
+3. Cloudflare [RETURNING] — Hot 72 · Employer · Target · Jack · Touches 6 · last Nov 19 call · Jack
+   Page views: 2 this week · 12 since Oct 16 · active 6 of 8 weeks · identified people: 1 · pages: /terms, /partners/loan-officers +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-423d22af-fd47-4689-86a1-7d65aa5142e5&business=bc69beab-effd-452d-9e81-fd652333bb95
+4. Qubika [RETURNING] — Hot 64 · Target · Researching · Cyrus · Touches None yet
+   Page views: 5 this week · 14 since Oct 16 · active 7 of 8 weeks · identified people: 0 · pages: / (home), /toolkit +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-0535a9a5-9b1b-4576-9b00-f9d51cf27cdc&business=bc69beab-effd-452d-9e81-fd652333bb95
+5. CaptivateIQ [RETURNING] — Hot 56 · always-on · no decision maker identified · Not in Prospector · Add → https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=captivateiq&business=bc69beab-effd-452d-9e81-fd652333bb95 · Touches None yet
+   Page views: 27 this week · 106 since Oct 16 · active 8 of 8 weeks · identified people: 0 · pages: / (home), /channel-partners +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&channel=website_visit&visitors=captivateiq&business=bc69beab-effd-452d-9e81-fd652333bb95
+6. Toshiba Global Commerce Solutions [RETURNING] — Warm 54 · Target · Researching · Cyrus · Touches None yet
+   Page views: 4 this week · 27 since Oct 16 · active 5 of 8 weeks · identified people: 0 · pages: /articles/first-time-homebuyer-savings-accounts, /for-wealth-managers +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-8e814110-4d8f-415f-a5b0-d4c72bdb4af5&business=bc69beab-effd-452d-9e81-fd652333bb95
+7. Maricopa Integrated Health System [RETURNING] — Warm 48 · Target · Researching · Unassigned · Touches None yet
+   Page views: 6 this week · 6 since Oct 16 · active 1 of 8 weeks · identified people: 0 · pages: /careers, /articles/the-silent-pressure-on-young-buyers +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-eeb85ec5-e60a-43d3-85f1-0080bd02fd0a&business=bc69beab-effd-452d-9e81-fd652333bb95
+8. Parkway Baptist Church [RETURNING] — Warm 42 · Target · Researching · Unassigned · Touches None yet
+   Page views: 21 this week · 28 since Oct 16 · active 5 of 8 weeks · identified people: 1 · pages: / (home), /articles/the-silent-pressure-on-young-buyers +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-e508686e-0483-4633-ba23-d6007deef306&business=bc69beab-effd-452d-9e81-fd652333bb95
+9. The Astro Society [RETURNING] — Warm 42 · always-on · no decision maker identified · Target · Researching · Unassigned · Touches None yet
+   Page views: 13 this week · 37 since Oct 16 · active 8 of 8 weeks · identified people: 1 · pages: /employer-partners, /careers +3
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-bef9a292-f73e-4db7-9b6d-abc0c9e1bce1&business=bc69beab-effd-452d-9e81-fd652333bb95
+10. City of Largo [RETURNING] — Cool 38 · Target · Researching · Unassigned · Touches None yet
+   Page views: 1 this week · 3 since Oct 16 · active 2 of 8 weeks · identified people: 0 · pages: / (home), /your-path-home +1
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-d42147f9-6814-42d7-89fe-f2712c5eeff1&business=bc69beab-effd-452d-9e81-fd652333bb95
+and 10 more qualified · 10 not qualified · all 30 on the Map → https://prospector-chtj.onrender.com/?tab=pipeline&view=priorities
+
+TOP 10 RIGHT NOW — WHOLE BOOK
+All 913 ranked companies in the Map's order, not just yesterday's visitors. ▲ ▼ = score change since the last email.
+1. Hilton — Hot 79 · always-on · no decision maker identified · — · Employer · Contacted · Cyrus · Touches 42 · last Dec 4 email · Cyrus
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-f66d7361-4baa-4bc4-b5e0-4419fe20456e&business=bc69beab-effd-452d-9e81-fd652333bb95
+2. Flowserve Corporation — Hot 75 · always-on · no decision maker identified · ▲ 73→75 · Employer · Target · Jack · Touches None yet
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-3bc4a60f-83d6-41b5-8dcb-475c579dec85&business=bc69beab-effd-452d-9e81-fd652333bb95
+3. Cloudflare — Hot 72 · ▲ 69→72 · Employer · Target · Jack · Touches 6 · last Nov 19 call · Jack
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-423d22af-fd47-4689-86a1-7d65aa5142e5&business=bc69beab-effd-452d-9e81-fd652333bb95
+4. MetLife — Hot 68 · ▼ 73→68 · Partner · First email sent · Jack · Touches 8 · last Nov 10 note · Jack
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=partner-5fbb3e43-dbae-4cc2-81bf-5854dae998f7&business=bc69beab-effd-452d-9e81-fd652333bb95
+5. Qubika — Hot 64 · ▲ 59→64 · Target · Researching · Cyrus · Touches None yet
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=target-0535a9a5-9b1b-4576-9b00-f9d51cf27cdc&business=bc69beab-effd-452d-9e81-fd652333bb95
+6. Berklee College of Music — Hot 63 · — · Employer · Contacted · Cyrus · Touches 3 · last Dec 2 email · Cyrus
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-8cc177db-cafa-43ac-81f3-3bc3246b1a62&business=bc69beab-effd-452d-9e81-fd652333bb95
+7. Apple — Hot 62 · — · Employer · Contacted · Jack · Touches 2 · last Nov 4 stage moved
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-3b6f00d1-01ca-400f-ad82-3bc3a0f7ed6c&business=bc69beab-effd-452d-9e81-fd652333bb95
+8. BenefitHub — Hot 60 · — · Partner · First email sent · Jack · Touches 19 · last Nov 25 note · Jack
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=partner-08de1f9d-46c4-4eec-b2d4-dddb3ad51062&business=bc69beab-effd-452d-9e81-fd652333bb95
+9. Bass Pro Shops — Hot 60 · — · Employer · Target · Jack · Touches 21 · last Dec 3 email · Jack
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=employer-15253e48-1502-4b61-b3c8-7eb8a6e99aa2&business=bc69beab-effd-452d-9e81-fd652333bb95
+10. Justworks — Hot 60 · — · Partner · Replied · Jack · Touches 31 · last Dec 7 email · Jack
+   https://prospector-chtj.onrender.com/?tab=pipeline&view=companies&open=partner-26885dc5-533c-4d95-91ea-0f73e76c5699&business=bc69beab-effd-452d-9e81-fd652333bb95
+
+Touches count our emails (Apollo), calls, notes, to-dos and stage moves; opens and visits are theirs.
+
+HOW TO READ THIS
+NEW / RETURNING — whether we had seen the company on the site before yesterday.
+Page view — one page loaded on our site.
+Visiting company — a US employer Apollo matched to at least one page view. Partners, companies outside the US and our own or contractor traffic are left out.
+Active week — a week (Apollo’s, starting Friday) in which a company had at least one page view.
+Identified person — someone Apollo can name; the only Apollo number that counts individuals.
+Always-on — a page view in every week since tracking began and no decision maker identified yet: the next task is to find the buyer.
+Pages — the paths Apollo reported on this pull.
+Intent — the Map's score, 0–100: Hot ≥ 60 · Warm 40–59 · Cool 15–39 · Cold < 15.
+In Prospector — the record type and stage, or "Not in Prospector" with an Add link.
+Most visitors stay anonymous; Apollo names a company only when it can match the traffic. 592 companies identified since Oct 20.
+
+Page views, not people. Apollo matches visits to a company by its network and can’t count individuals unless it identifies them. Tracking started Oct 16. Identified people are the ones on our Apollo visitor list (last added Nov 13); Apollo may know more.
+9 companies not counted (4 partner track · 5 outside the US)
+
+—
+Sent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails
+----- END -----
+
+20 passed · 0 failed · top list size 10 · 6.2 s · writes 0 · Claude 0 · Apollo 0 · sent 0
+restored: yes (nothing was written)
+
+=== node scripts/verify/visitor-counts-reconcile.mjs (R7 + R14 sections)
+R7 figures as visitorMetrics shows them (tracking start 2026-10-16, computed · identified people = our Apollo visitor list, last added 2026-11-13 · excluded 0)
+  Hilton (newest pull 2026-12-09, window 2026-12-08..2026-12-09)
+    shown: Page views: 15 this week · 56 since Oct 16 · active 8 of 8 weeks · identified people: 0 · always-on · no decision maker identified
+    page views this week   shown 15 · stored visits_7d (Apollo seven_day_count) 15
+    page views since start shown 56 · stored Σ weekly 56 · stored all-time total (Apollo total_visits = unique_visitors) 56
+    active weeks           shown 8 of 8 · newest pull's buckets with a count since 2026-10-16: 8 · stored qualification weeks 8
+    identified people      shown 0 · stored qual_parts.people.count 0 · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)
+    always-on              shown true · stored qual_always_on true · tier B · gate reason none
+  Flowserve Corporation (newest pull 2026-12-09, window 2026-12-08..2026-12-09)
+    shown: Page views: 9 this week · 138 since Oct 16 · active 8 of 8 weeks · identified people: 2 · always-on · no decision maker identified
+    page views this week   shown 9 · stored visits_7d (Apollo seven_day_count) 9
+    page views since start shown 138 · stored Σ weekly 138 · stored all-time total (Apollo total_visits = unique_visitors) 138
+    active weeks           shown 8 of 8 · newest pull's buckets with a count since 2026-10-16: 8 · stored qualification weeks 8
+    identified people      shown 2 · stored qual_parts.people.count 2 · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)
+    always-on              shown true · stored qual_always_on true · tier A · gate reason none
+  Cloudflare (newest pull 2026-12-09, window 2026-12-08..2026-12-09)
+    shown: Page views: 2 this week · 12 since Oct 16 · active 6 of 8 weeks · identified people: 1
+    page views this week   shown 2 · stored visits_7d (Apollo seven_day_count) 2
+    page views since start shown 12 · stored Σ weekly 12 · stored all-time total (Apollo total_visits = unique_visitors) 12
+    active weeks           shown 6 of 8 · newest pull's buckets with a count since 2026-10-16: 6 · stored qualification weeks 7
+    identified people      shown 1 · stored qual_parts.people.count 1 · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)
+    always-on              shown false · stored qual_always_on false · tier B · gate reason none
+  MetLife (newest pull 2026-12-09, window 2026-12-08..2026-12-09)
+    shown: Page views: 33 this week · 66 since Oct 16 · active 6 of 8 weeks · identified people: 0 · NOT COUNTED (partner track)
+    page views this week   shown 33 · stored visits_7d (Apollo seven_day_count) 33
+    page views since start shown 66 · stored Σ weekly 66 · stored all-time total (Apollo total_visits = unique_visitors) 66
+    active weeks           shown 6 of 8 · newest pull's buckets with a count since 2026-10-16: 6 · stored qualification weeks 6
+    identified people      shown 0 · stored qual_parts.people.count 0 · Apollo's own count: not readable by API yet (AUDIT visitor-people-pull)
+    always-on              shown false · stored qual_always_on false · tier NQ · gate reason partner_kind
+
+R14 email-scanner check (same LA day; the stored page views have no time of day - a 10-minute test needs our own site log, first-party-visits-v1)
+  Hilton: people emailed 2 · delivered emails 1 on 1 days · days last seen on the site 21 · same day 0 · next day only 1
+  Flowserve Corporation: people emailed 0 · delivered emails 0 on 0 days · days last seen on the site 32 · same day 0 · next day only 0
+  Cloudflare: people emailed 5 · delivered emails 5 on 2 days · days last seen on the site 9 · same day 1 (2026-10-29) · next day only 0
+  MetLife: people emailed 3 · delivered emails 3 on 2 days · days last seen on the site 17 · same day 1 (2026-11-09) · next day only 1
+
+done in 4.1 s · writes 0 · Claude 0 · Apollo calls 0 · credits 0

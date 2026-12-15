@@ -1,0 +1,27 @@
+Visitor-people pull - read-only check (2026-11-11, HEAD e3f1f1e). Script: scripts/verify/visitor-list-check.mjs
+Apollo: 1 call (contacts/search by the cached list id, page 1, 0 credits; cap 1). Supabase: 36 GETs. Writes 0. Claude 0.
+
+(1) THE LIST NOW: 163 contacts (pagination total_entries 163, 2 pages of 100) - yes, bigger than 66 (+97).
+    Page 1 (newest Apollo contacts first), first 10: Valencia Bradford · Dallas Independent School District; David Lynch ·
+    Pract.us; Bonni Rondinello · PC Richard & Son; Dana Reddick · Principal Financial Group; Marco Lara Hernandez ·
+    Universidad del Valle de México; Kay Chapman · Kay L. Chapman CPA PC; Jennifer Soland · 23rd Group; Salma
+    Abdel-Raheem · University of California, Santa Cruz; David Sak · Hallstar; Rebekah Prior · Whitworth University.
+    Of the 100 on page 1, 4 already have a sales_people row by Apollo id, 96 do not. Page 2 (63 contacts) was not read
+    (one call).
+(2) TODAY'S PULL (visit_pull_runs kind=people, 2026-11-11): status ok · started 14:30:08 UTC (6:30 AM PT) · calls 3 ·
+    credits 0. last_counts: contacts 66 · matched 66 · already_in 66 · people_added 0 · people_parked 0 · skipped 0 ·
+    parked_unfiled 0 (pages 1, capped false, created 0, companies 66). The runs of Nov 4-10 are the same shape (ok, 3 calls).
+(3) SAME LIST: yes. The cached id in sales_settings (resolved Oct 28, name = the code's VISITOR_LIST_NAME, cached count
+    66) is the id this read used, and all 100 contacts returned carry it in label_ids. The label's NAME was not
+    re-resolved (that is a second Apollo call, GET /labels). PAGING: yes - up to MAX_PAGES 5 x 100
+    (visitorPeoplePull.js:19, :104-109, stops at pagination.total_pages); this morning it needed 1 page.
+(4) WHY people_added = 0: no rule stopped them. The pull ran at 6:30 AM PT when the list held 66, all already filed;
+    the 97 contacts were not on the list in that read. It has not run again because it runs once per LA day:
+    visitorPeoplePull.js:47 (today's run is 'ok' and not forced -> done) and :82 ("Visitor people already pulled
+    today"). Only "Pull visitor people now" (force) or tomorrow's run reads the list again.
+    What the filer would do with page 1 right now (its own preview mode, no write): 96 people added, 4 already in,
+    0 parked, 0 skipped; 21 companies matched, 76 NEW employer targets created - every one by the reason
+    us_size_unknown (visitorRecords.js:110-114): the contacts read carries no headcount and no country for these, and
+    an unknown country counts as US (visitorRecords.js:105), so nothing is parked - a Mexican university and a
+    one-person CPA firm would each become a target. There is no cap on records per pull.
+(5) sales_people CREATED TODAY: 0 (64 rows in all).

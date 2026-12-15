@@ -1,0 +1,166 @@
+project-structure-for-campaign-layer-audit-v1 — findings
+Run: 2026-08-19. AUDIT ONLY, no code/schema changes made.
+
+============================================================
+Q1 — REAL CURRENT PROJECT STATE, RIGHT NOW
+============================================================
+5 total rows in `projects` (not 1 — the earlier projects-process-and-ux-
+audit-v1 count is confirmed stale, predating today's ships):
+
+- 2 rows named "test", business_id: null — dead/orphaned test data,
+  every field empty.
+- 1 row named "HumanKind", business_id: null — same shape, empty, an
+  orphaned duplicate of the real business name. Not a real project.
+- c9351181... "Loan Officer Professional Platform" (HomeLover,
+  bc69beab...) — real, created 2026-08-14 per earlier session context,
+  confirmed with one real founding business_intel_entries row filed at
+  creation (content: "# Loan Officer Professional Thesis..."). No
+  project_hook, no outreach_examples. strategy_synthesis currently
+  reflects test content from today's intake-confirm-proxy-timeout-v1
+  verification (already flagged/disclosed in that session's own report;
+  not re-litigated here, out of scope for a read-only audit).
+- 89108d81... "Q3 Jack's Outbound Strategy" (HumanKind, 981b790c...) —
+  real, fully populated: project_hook (real Refilleri-pitch hook text),
+  outreach_examples (1 real item, HomeLover/HumanKind naming aside this
+  is the HumanKind project), outreach_examples_distilled (real, current),
+  strategy_synthesis (real, current), objective/target_type/ask_type
+  all populated with real content, list_id set (linked to a real
+  account list).
+
+So: 2 real, actually-used projects across all 4 businesses (not 1) —
+today's smart-intake-internal-meeting-v1 and project-scoped-outreach-
+examples-v1 didn't create new real projects, they added real depth to
+one of the two that already existed. Zero business_intel_entries rows
+with project_id set exist right now beyond the one founding entry
+noted above (confirmed via a bounded query against exactly these 5
+project ids) — my own testing today created and later cleaned up
+several project-scoped intel entries; none remain.
+
+============================================================
+Q2 — WHAT WOULD "CAMPAIGN" COLLIDE WITH?
+============================================================
+Real collision found: "campaign" is NOT a clean slate. It's already
+used as loose prose for "Project" throughout code shipped THIS
+session:
+- `ProjectGuidanceCard.js:8` / `BusinessDetailPage.js:101` — the
+  Project's own Objective field's placeholder text: "What this
+  campaign is trying to accomplish…"
+- `api/email.js:278,287,293` — PROJECT-SPECIFIC GUIDANCE prompt text
+  literally says "for this campaign specifically" / "this specific
+  campaign" / "for this specific campaign" (3 real occurrences,
+  written today as part of project-scoped-outreach-examples-v1).
+- `api/businesses/shared.js:181,196` — PROJECT_EXAMPLES_SYSTEM_PROMPT
+  and PROJECT_EXAMPLES_SEGMENT_SYSTEM_PROMPT (also written today) both
+  describe their input as "for a specific campaign."
+- Real prior precedent: `supabase/migrations/20260814_influencer_card_
+  v2.sql:14-15` — "Deal/Campaign is explicitly out of scope until a
+  real campaign exists to build against." Campaign-as-a-real-hierarchy-
+  layer was already anticipated and deliberately deferred once before.
+
+If Campaign becomes a real distinct entity, every one of those "campaign"
+= Project usages needs a real re-read: do they mean the new Campaign
+entity now, or were they always meant as "Project" and just used casual
+synonym language? This is real, immediate rename/disambiguation work,
+not hypothetical.
+
+project_id foreign-key surface is wider than the audit prompt's own
+framing assumed - real REFERENCES public.projects(id) exist on 9
+things, not the ~4 named: `accounts`, `team_users`, `frontier`,
+`bdr_assignments`, `handoff_intel`, `sfdc_tokens`, `project_members`,
+`prospects`/`outreach_drafts` (2 tables), plus `business_intel_entries`
+(20260814_project_scoped_intel_and_strategy.sql). Any of these
+inserting a Campaign layer between them and Project needs a real
+decision per table: does campaign_id become a parallel new FK, or does
+it replace project_id as the pointed-to concept somewhere.
+
+Real, non-obvious structural finding: `accounts.project_id` (the
+literal FK column) is NOT how account-project association actually
+works in the live UI. `LinkedProjects.js` (account-card entry point)
+and `EmailModal.js` (generation modal's project picker) both operate
+on `project.list_id` + `account_lists` membership instead - confirmed
+via direct read of both files (`LinkedProjects.js`: `linked =
+projects.filter(p => p.list_id && accountListIds.includes(p.list_id))`;
+`EmailModal.js:92,123-130`: same list_id-based matching, with on-demand
+list creation if a project lacks one). So there are two parallel,
+coexisting account-project association mechanisms today - the real FK
+column and a separate list-based join - and a Campaign layer has to
+account for BOTH, not just the documented FK.
+
+============================================================
+Q3 — FOUNDATIONAL MESSAGING / FILE UPLOAD
+============================================================
+Real, definitive answer: NO file-upload capability handles anything
+beyond CSV, images, JSON, or plain-text transcripts exists anywhere in
+this app today. Every real `<input type="file">` checked directly:
+- `CsvImportModal.js:228`, `UploadsPage.js:195` — `accept=".csv"`
+- `BadgesProfile.js:292,337` — `accept="image/*"` (avatar/logo)
+- `AdminPage.js:1285` — `accept=".json"`
+- `ActionItemsTab.js:599` — `accept="image/*"` (notes image)
+- `CallLogSection.js:126` — `accept=".txt,.vtt,.srt,text/plain"`
+
+Zero hits anywhere in the repo for multer, multipart handling, PDF
+parsing, or PPTX parsing. Smart Intake (`SmartIntakeBox.js`) is
+confirmed the only real free-form-document intake mechanism, and it is
+paste-based plain text only - there is no path from "here is a .pdf or
+.pptx file" to stored content anywhere in this codebase today.
+
+Stated plainly, per the prompt's explicit ask: "paste the deck's text
+content" is achievable today with zero new infrastructure - it's
+exactly what Smart Intake already does (possibly via the internal_
+meeting or company_intel category, depending on framing). "Upload the
+actual deck file" (real .pdf/.pptx binary handling, text extraction)
+is a completely separate, entirely unbuilt piece of infrastructure -
+not a variant of the hierarchy question, a distinct scope decision on
+its own.
+
+============================================================
+Q4 — CONTEXT_PROVIDERS IMPACT
+============================================================
+Real current order, confirmed via direct read of `api/email.js`
+(line numbers of each provider's `name:` key):
+doctrineHard (241) → doctrineDefault (245) → voice (248) →
+companyIntel (250) → companyOutreachRules (257) → accountIntel (273)
+→ project (277) → projectExamples (292) → directive (302) →
+userProfile (308) → voiceExamples (309).
+
+This matches the audit prompt's assumed order exactly - no drift.
+A campaign-level provider's natural insertion point is immediately
+after `projectExamples` (292), before `directive` (302) - keeping
+every layer of "specific-ness" grouped in strictly increasing order
+(platform doctrine → business → account → project → project's own
+examples → campaign → this-one-generation's directive), with directive
+remaining the final, most-specific override exactly as its own existing
+comment already states ("placed after Project so it reads as the most
+specific, most recent instruction").
+
+============================================================
+RECOMMENDATION
+============================================================
+Real current usage is genuinely low (2 real projects, not the "maybe
+more by now" the audit was checking for) - migration/backfill risk on
+the projects table itself is still low, same conclusion the stale
+1-project count would have suggested.
+
+But today's shipped work makes this a measurably bigger lift than it
+would have been yesterday, for three real reasons, not the row count:
+1. "Campaign" already collides with real, freshly-written prose in
+   shipped code (prompts, placeholders, comments) that all currently
+   mean "Project" - real disambiguation work across today's own two
+   SPECs before a Campaign entity could safely exist alongside them.
+2. The project_id FK surface is wider (9 real references) than
+   assumed, and account-project association turns out to run through
+   TWO parallel mechanisms (a literal FK column vs. list_id-based
+   membership) rather than one - a Campaign layer's insertion point
+   needs a real decision against both, not just the FK.
+3. outreach_examples/outreach_examples_distilled (today's ship) and
+   internal_meeting's dual-write path (today's other ship) are both
+   real, live features now built at the Project level specifically -
+   any future Campaign layer needs an explicit decision on whether
+   these inherit down to Campaign, get duplicated, or stay
+   Project-only, none of which existed as a question yesterday.
+
+File-upload/deck capability is confirmed a fully separate, unbuilt
+scope question from the hierarchy question - "paste the text" already
+works via Smart Intake with zero new code; "upload the actual file"
+needs real new infrastructure regardless of how the Campaign hierarchy
+question resolves.

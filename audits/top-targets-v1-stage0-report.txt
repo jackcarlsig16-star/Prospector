@@ -1,0 +1,307 @@
+top-targets-v1 Stage 0 - read-only report (2026-11-13, HEAD 2aabd6e = origin/main)
+Spec: inbox/2026-11-13-1310-top-targets-v1.txt (no REV). 0 Claude, 0 Apollo, 0 writes.
+Live read: scripts/verify/top-targets-v1-stage0.mjs - 7 Supabase GETs on HomeLover, names of companies and counts only.
+Code read: every reader / writer below was searched across api/ and src/; the lines marked [checked] were opened and
+confirmed by hand, the rest are the search's list.
+
+VERDICT: STOP for rulings. Five of the spec's premises do not hold on the real book or in the code (F1-F5), and they
+change what Stage 1's migration and the impact component should be. Nothing was built.
+
+FINDINGS THAT NEED A RULING
+F1 "priority" is NOT a dead legacy field. On employers and partners it is the hand-set priority the intent score
+   honours for 30 days: intentScoreRun.js:148 [checked] turns priority + priority_set_at into the score's override,
+   intentScore.js:155-162 clamps the score into that band. Live today: 12 employers and 21 partners carry a priority;
+   14 open companies have an active clamp, and 5 of today's top 12 sit at exactly 60 because of it (Apple scored 40,
+   shown 60; Ascension 35 -> 60; City of Minneapolis 43 -> 60; ADP TotalSource 44 -> 60; Macy's 55 -> 60). It also
+   orders the Actions list (actionsRoutes.js:162-165) and has UI writers (OpportunityPanel.js:112-121, CompanyFacts.js:150,
+   PartnerCard / PartnerIntel priority selects, priorityActions.js:19-30 where "Not a fit" = priority 4). Hiding it
+   (T3) removes a working control, and T2 says a pin never changes the score - this field does. RULING: does the
+   hand-set priority (a) stay as it is beside the Pin, (b) become the Pin (then pins DO move the band, or the clamp
+   goes), or (c) go, with the 14 active clamps expiring?
+F2 "cohort" is an INDUSTRY label, not a rank: about 50 free-text values on 223 employers (Retail & Hospitality 29,
+   Business & Consumer Services 24, Healthcare & Life Sciences 16 ... down to "test" 1 and "Personal email" 1). It is
+   the only industry most employers carry (186 of 490 open companies have one; Apollo's industry is on 106). Scout's
+   employer search matches on it (scoutEntities.js:33-34) and the master sheet writes it as "Segment"
+   (masterImport.js:418, :450). RULING: keep it as the industry / segment label (like partner category), not retire it?
+F3 The STRATEGIC flag as defined barely discriminates, and it is already scored. Named-by-Brad 193, partner-referred
+   194, Brad / Upside 219: almost the same ~220 companies, 45% of the open book (the Upside list), and the source
+   component already gives them +6 / +12. "source.named" is true on 193 of the 194 referred - it does not separate
+   a named account from the bulk list today. No "target segment" field exists: org_type is employer 226 / membership
+   15, targets kind is employer 199 / partner 38; fit_level (typed) is set on 28 companies. RULING: what is strategic,
+   if not the Upside list? (Candidates that exist: the typed fit_level strong 10 / good 11; the 13 starred employers;
+   the 12 hot partners - i.e. the Pin itself.)
+F4 SIZE and STAGE are already components. fit scores headcount (US 500+ 144 companies, under 200 61, 200-499 8,
+   unknown 217) and stage scores contacted +2 / replied +4 / meeting_set +8. An impact component built from headcount
+   band + stage proximity counts both twice. Headcount is unknown for 299 of 490 open companies (61%); stage
+   proximity is meeting 3, responded 7, contacted 86, cold 394. RULING: impact = only what the score does not have
+   yet (see the three sets), or move size / stage out of fit / stage into impact?
+F5 CLIENT-ADJACENCY has nothing to work with: one client (Momentum Innovative Disability Services, verbal yes) with no
+   industry and no cohort -> 0 hits by Apollo industry, 0 by cohort. Four partners are flagged out as won / pilot
+   (OneDigital, HUB International, Equifax, Upside) - partners, not clients. RULING: leave adjacency out until the
+   Clients table has clients with an industry?
+F6 A sixth ring crashes the window as the code stands, and "impact" is the ELEVENTH component, not the sixth: the
+   score has 10 components (intentScore.js:36); the Map's rings and the window's FitRadar draw 5 of them
+   (prioritiesModel.js:13 RING_ORDER [checked]). FitRadar.js:11 AXIS_LABEL and :18 LABEL [checked] are hard-coded to
+   five; a sixth axis reads LABEL[5] = undefined at :53. scoresRoutes.js:73 [checked] rebuilds components from
+   COMPONENTS, so an unlisted component is dropped from the API; breakdownLines (intentScore.js:186-200) needs a text
+   function per component or it throws on non-zero points. The caps exist twice, kept in step by hand
+   (intentScore.js:23, prioritiesModel.js:14), and intentScore.test.mjs:218-222 requires DEFAULT_WEIGHTS to equal the
+   migration seed exactly - a new cap means the migration seed too.
+F7 The star is ONE control over TWO columns with different history: on a partner it sends the 'hot' signal (event row
+   + undo, partnerSignals.js:143-146, :191-192, undo :216-236); on an employer it PATCHes is_top with no event and no
+   undo (PipelineView.js:177-181 [checked], also PrioritiesView.js:217-221, PeopleCompanyPanel.js:32-36). The server
+   already merges both into row.top (pipelineBoard.js:113, :126 [checked]) with a cap of 25 (TOP_CAP,
+   src/constants/pipelineBoard.js:20). So "Pin IS hot for partners" matches the code, and is_top is the employer half
+   of the same thing. Targets have neither. 13 employers starred + 12 partners hot = 25 = the cap, today.
+F8 Partner TIER feeds a KPI: partnerMetrics.js:93, :103 [checked] - tier1_touched_pct counts tier === '1' (24 partners).
+   Tier also sorts partners (partnerPipeline.js:75-77: priority, then hot, then tier) and goes into the plan-week
+   prompt (weekPlanContext.js:130, :212). No form writes tier - only the imports. T3's "partner tier 1 / priority
+   high -> pinned" would pin 24 tier-1 partners + 8 priority-1 partners (overlapping) on top of the 12 hot ones.
+   RULING: the migration map, and what tier1_touched_pct counts afterwards.
+F9 Partner CATEGORY carries real meaning: 14 numbered channel types on 75 of 79 partners. The code treats it as a
+   type label everywhere (families and colours: partners/partnerTypes.js:5-17, palette.js:114-118; reach steps for
+   categories 2/3/7/8: companySteps.js:10-12; "1." = Current partner, green on the board), and any category at all is
+   +10 vs +5 fit points (intentScore.js:94). It stays a label, as the spec expects.
+
+==============================================================================================================
+(a) / (d) / (e) - READERS AND WRITERS (file:line)
+
+EMPLOYERS (sales_opportunities: cohort, tier, priority, is_top)
+ writers  pipelineRoutes.js:25-29 writable list · :33 cohort · :35, :49 tier '1'-'4' · :48 is_top · :51 priority 1-4 ·
+          :101-103 create · :135-137 PATCH · :183, :200, :267-268 CSV import (cohort, is top; no tier header) ·
+          huddleRoutes.js:102-103, :149 cohort on add-to-pipeline (its client helper has no caller) ·
+          masterImport.js:418, :450, :506-513 cohort (sheet "Segment") + tier · goalsShared.js:84 priorityStamp
+ readers  pipelineRoutes.js:63-71 cohort / is_top filters (no client sends them) · pipelineBoard.js:238, :124, :126,
+          :221, :227, :273, :280, :300 (board row, tier filter, the sheet's Top and Priority Tier columns) ·
+          companyPanel.js:82, :84, :349 · actionsRoutes.js:164-165 (company P orders Actions) ·
+          intentScoreRun.js:58, :148 (the override) · targetsRoutes.js:445 (Copy for Claude: Tier, Top) ·
+          scoutEntities.js:33-34 (cohort) · pipelineRoutes.js:173 CSV template (cohort, tier, is_top)
+ client   OpportunityPanel.js:13, :42 Cohort field · :112-121 Priority select · :45, :154-161 "Top opportunity" ·
+          opportunityPayload.js:7, :10 · PipelineView.js:177-181 star · :290-295, :335, :375 star cell + "Top 25" ·
+          :341, :371 Tier column · :297-307, :340, :384-387 Priority cell / groups · priorities/PrioritiesView.js:217-221 ·
+          PeopleCompanyPanel.js:32-36 · CompanyPanel.js:121, :165-168 · priorityActions.js:19-30 · companyEdits.js:59-63 ·
+          CompanyFacts.js:150 · companyPanelFacts.js:63, :95, :139 · companiesModel.js:31, :38, :46-47, :58, :63-65,
+          :109-113 · CompaniesFilters.js:32-33 (Priority and Tier filters) · constants/pipelineBoard.js:20, :56, :61-66 ·
+          actionsModel.js:110 · constants/salesChannels.js:16-18 · constants/fitLevels.js:8
+ note     no form edits employer tier (imports only); the CSV template has a tier column the importer ignores.
+
+PARTNERS (sales_goals partnership: category, tier, priority)
+ writers  goalsRoutes.js:41, :49 validation (tier includes 'active') · :180, :213 POST / PATCH land ·
+          targetsRoutes.js:88-93, :157 category on promote · masterImport.js:337, :483 tier (:342-345 category is
+          unreachable - the sheet has no Category header) · scripts/import-partners-sheet.js, import-goals-seed.js
+ readers  goalsRoutes.js:141-157 category / tier filters · pipelineBoard.js:236, :111, :113, :116 · companyPanel.js:77, :79 ·
+          actionsRoutes.js:162-163 · intentScoreRun.js:57, :148, :152 · intentScore.js:94 · partnerMetrics.js:32, :93,
+          :103 · weekPlanContext.js:130, :212 · partnerDomains.js:10, :121 · targetsRoutes.js:416 ·
+          scoutEntities.js:28-29 · companySteps.js:10-12 · prompts: callNotesRoutes.js:81, :97, :172,
+          leadUploadRoutes.js:63, :67, partnerResearch.js:144, :148 · matching: intakeAccept.js:76, intakeMatch.js:106,
+          leadUploadMatch.js:35
+ client   PartnersView.js:67, :111-116, :224, :266-267 · partners/PartnerCard.js:21, :71, :76, :119 ·
+          partners/PartnerRow.js:123, :159-160, :164 · partners/PartnerIntel.js:49-50 · partners/AddPartnerForm.js:19, :54,
+          :64 (priority defaults to 1) · partners/PartnerResearch.js:126-128 · partners/WorkflowView.js:179-180, :198 ·
+          constants/partnerPipeline.js:18, :67, :75-77 · HuddlePartners.js:41 · GoalsTab.js:202-204 (CSV) ·
+          constants/partnerDomains.js:114, :123 · TypeChip.js:14-20 · constants/pipelineBoard.js:34, :41 ·
+          companyPanelFacts.js:47, :51 · JourneyStrip.js:70 · tasks/PromotePanel.js:29, :41 · tasks/TargetsList.js:60 ·
+          tasks/IntakeSections.js:78
+
+(e) PARTNER hot
+ writer   partnerSignals.js:143-146 signal 'hot' (:46 in SIGNAL_TYPES; 409 when unchanged) · event row :191-192
+          (meta { hot, prev }) · undo :216-236, drift :242 · NOT writable through PATCH land (goalsRoutes.js:46-48)
+ callers  PipelineView.js:179 · PrioritiesView.js:219 · PeopleCompanyPanel.js:34 · partners/PartnerCard.js:86-87 ·
+          partners/PartnerRow.js:79
+ readers  goalsRoutes.js:157 (?hot=true) · pipelineBoard.js:236, :113 · companyPanel.js:77, :79 · targetsRoutes.js:416 ·
+          goalsApi.js:253 -> HuddlePartners.js:17 · PartnersView.js:36, :48, :116, :269 ("Hot only" filter) ·
+          PartnerCard.js:60, :64 · PartnerRow.js:156 · WorkflowView.js:179 (top list = priority 1 or hot) ·
+          partnerPipeline.js:76 (sort) · activityTimeline.js:56-64 · GoalsTab.js:204 · pipelineBoard.js:273, :300.
+          Scout does not read it (its "hot" is person heat or the P1 band).
+
+(d) A NEW COMPONENT - what has to change
+ server   intentScore.js:18-35 DEFAULT_WEIGHTS (caps :23) · :36 COMPONENTS · :137-148 the components object · :149 the
+          sum · :186-200 breakdownLines · intentScoreRun.js:30-34 mergeWeights, :81 settings read, :186-196 scoreRow
+          (stores components + axes + meta), :209-211 upserts (score_days = score + band only) ·
+          scoresRoutes.js:73 publicRow, :108, :160-168 the one-company read, :216-222 CSV (no component columns) ·
+          companyBrief.js:33 · fitRadar.js:16-41 (the SERVER's six fit axes - a different thing from the window's
+          radar; they drive actions, nothing draws them) · migration seed 20261027_intent_score_v1.sql:57, :63
+ Map      nav 'priorities' -> "Map" salesNav.js:11 · priorities/PrioritiesView.js:254, table at :275 and :301 ·
+          priorities/PrioritiesTable.js:41-63 the column list (two columns read component points: Size pts :57,
+          Engagement :59) · priorities/prioritiesModel.js:13 RING_ORDER, :14 DEFAULT_CAPS, :79-85 ringSpecs ·
+          priorities/DotsChart.js:25, :41 legend, :45 COMPONENT_LABEL (10 names), :58, :78 tooltip, :163 rings ·
+          priorities/QuickMenu.js:32
+ window   goals/FitRadar.js (rendered at CompanyPanel.js:225): 5 axes from RING_ORDER; AXIS_LABEL :11, LABEL :18,
+          the destructure :53
+ tests that fix the count or names: FitRadar.test.js:5-43 · priorities/prioritiesModel.test.js:27-28 ·
+          priorities/PrioritiesView.test.js:15, :92 · CompanyPanelFlow.test.js:85 · intentScore.test.mjs:18, :20, :175,
+          :218-222 · homeloverFlow.test.mjs:117, :121
+
+OTHER FINDINGS
+ O1 The sheet's "Top" column does not round-trip: exported (pipelineBoard.js:273), no importer header - stars are lost
+    on a re-import.
+ O2 Tier enums differ: employers '1'-'4', partners also 'active' (7 partners; = category 1, Current partners).
+ O3 23 live records have no score row (557 live records, 534 scored).
+ O4 Unassigned companies: 355 of 490 open (174 employers, 179 targets). "Mine" as the default view shows Jack 78,
+    Cyrus 54, Seif 3 - and nothing of the 355 until someone owns them.
+ O5 The three sets are added on top of the stored score; a company with an active hand-set priority keeps its
+    clamped score (+0 in the lists below), which is why eight of the top twelve do not move.
+
+QUESTIONS FOR THE PLANNER (rulings before Stage 1)
+ Q1 F1 - the hand-set priority: stay / become the Pin / go.
+ Q2 F3 + F4 - what impact is made of, given size, stage and source are already scored; which set (or none of the
+    three) and the cap. Under all three the top 20 changes by one or two names (Gallagher in; CRED and/or Compass out).
+ Q3 F5 - client-adjacency: out for now?
+ Q4 F7 + F8 - the migration map: is_top 13 -> pinned; partner hot 12 -> pinned (already the same thing); partner tier 1
+    (24) and priority 1 (8) -> pinned or not; the cap of 25 stays or goes ("no cap" in T4); tier1_touched_pct.
+ Q5 F2 + F9 - cohort and category stay as labels?
+ Q6 F6 - the sixth ring: which five stay beside impact on the Map and the radar (the spec's breakdown names
+    heat/engagement · fit · impact · source · recency - not today's five: visits · people · fit · research ·
+    engagement).
+
+==============================================================================================================
+THE NUMBERS (the script's output, verbatim)
+
+rows read: employers 242 (archived 1) · targets 237 · partners 79 (archived 0) · scores 534 · members 3 · score_weights in settings: yes (caps {"fit":15,"pages":10,"stage":10,"people":15,"source":12,"visits":25,"recency":10,"research":10,"engagement":10,"apollo_intent":5})
+
+== (a) LEGACY FIELDS - employers (sales_opportunities)
+cohort: set on 223 of 242 (live rows 222) · values: Retail & Hospitality 29 · Business & Consumer Services 24 · Healthcare & Life Sciences 16 · Associations & Groups 14 · Restaurant 13 · Hotel 12 · Government 11 · Education & Nonprofit 9 · Restaurant / QSR 7 · Gaming / hospitality 6 · Food & Beverage 5 · Manufacturing 5 · Finance & Insurance 4 · Energy 4 · Software & Technology 4 · Airline 4 · Construction 4 · Banking 3 · Energy, Utilities & Telecommunications 3 · Accounting 3 · Automotive 3 · Technology 2 · Agriculture 2 · Entertainment 2 · Food distribution 2 · Biotechnology 2 · Cruise 2 · Food service 2 · Design 2 · Finance 2 · Travel / tech 2 · Restaurant / coffee 2 · Hospitality / food service 1 · Manufacturing / energy 1 · Hospitality 1 · Hotel management 1 · Arts, Entertainment, Recreation 1 · test 1 · Facilities services 1 · Automotive - Commercial 1 · Healthcare 1 · Resort / hospitality 1 · Aerospace 1 · Fitness 1 · Personal email 1 · Arts, entertainment and recreation 1 · Entertainment / hospitality 1 · Entertainment / restaurant 1 · Fitness / franchise 1 · Facilities / healthcare services 1
+tier: set on 221 of 242 (live rows 221) · values: 2 134 · 3 38 · 4 36 · 1 13
+priority: set on 12 of 242 (live rows 12) · values: 1 8 · 2 2 · 3 2
+priority_set_at present on 12 employers (a hand-set priority with a date)
+is_top = true: 13 (live 13) - Bass Pro Shops; IXL Learning; Apple; Flowserve Corporation; Cloudflare; The Peninsula Hotels; Ascension; DaVita; Northrop Grumman; HPI Real Estate Services & Investments; Momentum Innovative Disability Services; Solidcore; City of Minneapolis
+also on the table: org_type employer 227 · membership 15 · covered_lives set on 1
+
+== (a) LEGACY FIELDS - partners (sales_goals, partnership)
+category: set on 75 of 79 (live rows 75) · values: 5. Rental Rewards & Renter Platforms 13 · 4. Mid-Market Benefits Brokers 7 · 1. Current Partners (active) 7 · 2. Perk Marketplaces & Benefit Platforms 6 · 7. HR / Payroll / HRIS Marketplaces 5 · 3. PEOs 5 · 10. HR Research & Thought Leadership 5 · 14. Co-opetition & Housing Counseling 4 · 9. Financial Wellness & EWA 4 · 11. CPA, Tax & Law Firms 4 · 8. Benefits Admin & Enrollment 4 · 6. Enterprise Benefits Consultants 4 · 13. Public Sector & HFAs 4 · 12. Membership Orgs & Unions 3
+tier: set on 77 of 79 (live rows 77) · values: 2 24 · 1 24 · 3 13 · 4 9 · active 7
+priority: set on 21 of 79 (live rows 21) · values: 2 9 · 1 8 · 3 4
+priority_set_at present on 4 partners
+tier x category (live): 1 / 4. Mid-Market Benefits Brokers 7 · active / 1. Current Partners (active) 7 · 2 / 5. Rental Rewards & Renter Platforms 7 · 1 / 2. Perk Marketplaces & Benefit Platforms 6 · 2 / 7. HR / Payroll / HRIS Marketplaces 5 · 1 / 3. PEOs 5 · 3 / 10. HR Research & Thought Leadership 5 · 1 / 5. Rental Rewards & Renter Platforms 4 · 4 / 14. Co-opetition & Housing Counseling 4 · 2 / 9. Financial Wellness & EWA 4 · 3 / 11. CPA, Tax & Law Firms 4 · 2 / 8. Benefits Admin & Enrollment 4 · 2 / 6. Enterprise Benefits Consultants 4 · 4 / 13. Public Sector & HFAs 4 · 3 / 12. Membership Orgs & Unions 3 · 1 / (no category) 2 · 3 / 5. Rental Rewards & Renter Platforms 1 · 4 / 5. Rental Rewards & Renter Platforms 1
+
+== (e) PARTNER hot
+hot = true: 12 of 79 partners (live 12) - BenefitHub (first_email_sent, tier 1); OneDigital (proposal_pilot, tier active); ADP TotalSource (first_email_sent, tier 1); Justworks (replied, tier 1); Gallagher (replied, tier 1); HUB International (live, tier 1); Corestream (first_email_sent, tier 1); Equifax (proposal_pilot, tier active); PerkSpot (first_email_drafted, tier 1); MetLife (first_email_sent); Brown & Brown (meeting_set, tier 1); Upside (live, tier active)
+
+== (b) THE BOOK
+scored records 534 · with a live record 534 · open (not closed, not flagged out as won / pilot, not a duplicate) 490: target 214 · employer 202 · partner 74
+left out: closed 39 · flagged out (won / pilot) 5 · duplicates 0 · hand-set priority active 15
+bands today (open): P1 11 · P2 19 · P3 145 · P4 315 · last computed 2026-11-13T18:39
+
+headcount band (open): 5,000+ 76 · 1,000-4,999 34 · 200-999 20 · < 200 61 · unknown 299
+  employer: 5,000+ 35 · 1,000-4,999 10 · 200-999 4 · < 200 9 · unknown 144
+  target: 5,000+ 30 · 1,000-4,999 24 · 200-999 16 · < 200 49 · unknown 95
+  partner: 5,000+ 11 · 1,000-4,999 0 · 200-999 0 · < 200 3 · unknown 60
+the fit component already scores size: headcount unknown 217 · US 500+ 144 · under 200 61 · partner · 5. Rental Rewards & Renter Platforms 11 · 200-499 8 · partner · 7. HR / Payroll / HRIS Marketplaces 5 · partner · 10. HR Research & Thought Leadership 5 · partner · 14. Co-opetition & Housing Counseling 4
+
+strategic-flag sources (open): named by Brad (source.named) 193 · partner-referred (source_kind partner_referral or a source partner) 194 · Brad / Upside (owner_team upside|both, co-owner Brad, or via Upside) 219 · any of the three 220
+"target segment" candidates on the records: employers org_type employer 226 · membership 15 · targets kind employer 199 · partner 38 · targets suggested_category 4. Mid-Market Benefits Brokers 2 · 6. Enterprise Benefits Consultants 2 · 7. HR / Payroll / HRIS Marketplaces 2 · 9. Financial Wellness & EWA 2 · 12. Membership Orgs & Unions 1 · 2. Perk Marketplaces & Benefit Platforms 1 · fit_level (typed) (none) 462 · good 11 · strong 10 · low 6 · deprioritized 1
+source_kind (open): partner_referral 194 · website 178 · unknown 90 · (none) 14 · homelover_outreach 13 · person_referral 1
+
+stage (open), raw: target:researching 186 · employer:target 87 · employer:contacted 76 · partner:not_started 51 · employer:nurture 38 · target:proposed 28 · partner:first_email_sent 8 · partner:replied 6 · partner:researching 4 · partner:meeting_set 3 · partner:first_email_drafted 2 · employer:responded 1
+stage proximity (regex: meeting|proposal|negotiat|verbal|contract -> meeting; respond|replied|interested -> responded; contact|email|sequence -> contacted; else cold): meeting 3 · responded 7 · contacted 86 · cold 394
+the stage component already scores: contacted +2 76 · first_email_sent +2 8 · replied +4 6 · meeting_set +8 3 · responded +4 1
+
+clients (client_status set, a signed date, or a won stage): 1 - Momentum Innovative Disability Services [verbal_yes, no industry]
+an industry on the record (apollo_firmographics.industry): 106 of 490 open · client industries: none
+client-adjacency hits (open, same industry as a client): 0 - by industry none
+client_status on employers: (none) 240 · verbal_yes 1 · flagged out as won / pilot by the score: OneDigital [partner:proposal_pilot]; HUB International [partner:live]; Equifax [partner:proposal_pilot]; Upside [partner:live]; Momentum Innovative Disability Services [employer:verbal]
+adjacency through the employer cohort field instead: client cohorts none · open employers in the same cohort 0 · open companies with a cohort 186 of 490 (targets and partners have no cohort column)
+hand-set priority (the score's override, 30 days): active on 14 open companies - Plaid P4 (scored 22, shown 14); ADP TotalSource P1 (scored 44, shown 60); Sylvia P2 (scored 1, shown 40); IXL Learning P2 (scored 62, shown 59); Apple P1 (scored 40, shown 60); MetLife P1 (scored 68, shown 68); Macy's P1 (scored 55, shown 60); Norton / Gen Digital (Moneyline) P2 (scored 11, shown 40); Berklee College of Music P3 (scored 58, shown 39); Ascension P1 (scored 35, shown 60); DaVita P2 (scored 37, shown 40); Northrop Grumman P1 (scored 72, shown 72); Solidcore P3 (scored 42, shown 39); City of Minneapolis P1 (scored 43, shown 60)
+
+== (b) TOP 20 TODAY (the stored score, no impact)
+1. Hilton [employer] 78
+2. Flowserve Corporation [employer] 73
+3. Northrop Grumman [employer] 72
+4. MetLife [partner] 68
+5. Mace [employer] 67
+6. Cloudflare [employer] 65
+7. ADP TotalSource [partner] 60
+8. Apple [employer] 60
+9. Ascension [employer] 60
+10. City of Minneapolis [employer] 60
+11. Macy's [employer] 60
+12. IXL Learning [employer] 59
+13. Qubika [target] 56
+14. Total Safety [target] 52
+15. El Camino Health [employer] 50
+16. Amazon Web Services (AWS) [target] 48
+17. URS Corporation, An AECOM Company [target] 47
+18. CRED [target] 43
+19. The Peninsula Hotels [employer] 43
+20. Compass [target] 42
+
+== (b) SET A size-led (cap 12): size {"5,000+":8,"1,000-4,999":6,"200-999":3,"< 200":0,"unknown":1} · strategic {"named":3,"referred":3,"brad":2} (the largest one) · stage {"meeting":2,"responded":1,"contacted":0,"cold":0} · client industry +1
+bands: P1 11 (today 11) · P2 34 (today 19) · P3 166 (today 145) · P4 279 (today 315) · impact points: mean 3.5, at the cap 3, zero 63
+1. Hilton [employer] 78 + 11 = 89 (was #1) · 5,000+, named, contacted
+2. Flowserve Corporation [employer] 73 + 8 = 81 (was #2) · 5,000+
+3. Mace [employer] 67 + 8 = 75 (was #5) · 5,000+, contacted
+4. Cloudflare [employer] 65 + 8 = 73 (was #6) · 5,000+
+5. Northrop Grumman [employer] 72 + 0 = 72 (was #3) · 5,000+, contacted
+6. MetLife [partner] 68 + 0 = 68 (was #4) · 5,000+, contacted
+7. ADP TotalSource [partner] 60 + 0 = 60 (was #7) · 5,000+, named, contacted
+8. Apple [employer] 60 + 0 = 60 (was #8) · 5,000+, contacted
+9. Ascension [employer] 60 + 0 = 60 (was #9) · 5,000+, contacted
+10. City of Minneapolis [employer] 60 + 0 = 60 (was #10) · 1,000-4,999, contacted
+11. Macy's [employer] 60 + 0 = 60 (was #11) · 5,000+, named
+12. IXL Learning [employer] 59 + 0 = 59 (was #12) · 5,000+, contacted
+13. Qubika [target] 56 + 3 = 59 (was #13) · 200-999
+14. El Camino Health [employer] 50 + 8 = 58 (was #15) · 5,000+
+15. Total Safety [target] 52 + 6 = 58 (was #14) · 1,000-4,999
+16. Amazon Web Services (AWS) [target] 48 + 8 = 56 (was #16) · 5,000+
+17. URS Corporation, An AECOM Company [target] 47 + 8 = 55 (was #17) · 5,000+
+18. Gallagher [partner] 41 + 12 = 53 (was #25) · 5,000+, named, responded
+19. The Peninsula Hotels [employer] 43 + 8 = 51 (was #19) · 5,000+
+20. Toshiba Global Commerce Solutions [target] 42 + 8 = 50 (was #22) · 5,000+
+enters the top 20: Gallagher; Toshiba Global Commerce Solutions · leaves: CRED; Compass
+
+== (b) SET B strategic-led (cap 12): size {"5,000+":4,"1,000-4,999":3,"200-999":1,"< 200":0,"unknown":0} · strategic {"named":7,"referred":6,"brad":3} (the largest one) · stage {"meeting":2,"responded":1,"contacted":0,"cold":0} · client industry +2
+bands: P1 11 (today 11) · P2 29 (today 19) · P3 163 (today 145) · P4 287 (today 315) · impact points: mean 3.7, at the cap 3, zero 190
+1. Hilton [employer] 78 + 11 = 89 (was #1) · 5,000+, named, contacted
+2. Flowserve Corporation [employer] 73 + 4 = 77 (was #2) · 5,000+
+3. Northrop Grumman [employer] 72 + 0 = 72 (was #3) · 5,000+, contacted
+4. Mace [employer] 67 + 4 = 71 (was #5) · 5,000+, contacted
+5. Cloudflare [employer] 65 + 4 = 69 (was #6) · 5,000+
+6. MetLife [partner] 68 + 0 = 68 (was #4) · 5,000+, contacted
+7. ADP TotalSource [partner] 60 + 0 = 60 (was #7) · 5,000+, named, contacted
+8. Apple [employer] 60 + 0 = 60 (was #8) · 5,000+, contacted
+9. Ascension [employer] 60 + 0 = 60 (was #9) · 5,000+, contacted
+10. City of Minneapolis [employer] 60 + 0 = 60 (was #10) · 1,000-4,999, contacted
+11. Macy's [employer] 60 + 0 = 60 (was #11) · 5,000+, named
+12. IXL Learning [employer] 59 + 0 = 59 (was #12) · 5,000+, contacted
+13. Qubika [target] 56 + 1 = 57 (was #13) · 200-999
+14. Total Safety [target] 52 + 3 = 55 (was #14) · 1,000-4,999
+15. El Camino Health [employer] 50 + 4 = 54 (was #15) · 5,000+
+16. Gallagher [partner] 41 + 12 = 53 (was #25) · 5,000+, named, responded
+17. Amazon Web Services (AWS) [target] 48 + 4 = 52 (was #16) · 5,000+
+18. URS Corporation, An AECOM Company [target] 47 + 4 = 51 (was #17) · 5,000+
+19. The Peninsula Hotels [employer] 43 + 4 = 47 (was #19) · 5,000+
+20. CRED [target] 43 + 3 = 46 (was #18) · 1,000-4,999
+enters the top 20: Gallagher · leaves: Compass
+
+== (b) SET C balanced (cap 20): size {"5,000+":8,"1,000-4,999":6,"200-999":3,"< 200":0,"unknown":1} · strategic {"named":6,"referred":5,"brad":3} (the largest one) · stage {"meeting":4,"responded":3,"contacted":1,"cold":0} · client industry +2
+bands: P1 11 (today 11) · P2 34 (today 19) · P3 168 (today 145) · P4 277 (today 315) · impact points: mean 4.9, at the cap 0, zero 61
+1. Hilton [employer] 78 + 15 = 93 (was #1) · 5,000+, named, contacted
+2. Flowserve Corporation [employer] 73 + 8 = 81 (was #2) · 5,000+
+3. Mace [employer] 67 + 9 = 76 (was #5) · 5,000+, contacted
+4. Cloudflare [employer] 65 + 8 = 73 (was #6) · 5,000+
+5. Northrop Grumman [employer] 72 + 0 = 72 (was #3) · 5,000+, contacted
+6. MetLife [partner] 68 + 0 = 68 (was #4) · 5,000+, contacted
+7. ADP TotalSource [partner] 60 + 0 = 60 (was #7) · 5,000+, named, contacted
+8. Apple [employer] 60 + 0 = 60 (was #8) · 5,000+, contacted
+9. Ascension [employer] 60 + 0 = 60 (was #9) · 5,000+, contacted
+10. City of Minneapolis [employer] 60 + 0 = 60 (was #10) · 1,000-4,999, contacted
+11. Macy's [employer] 60 + 0 = 60 (was #11) · 5,000+, named
+12. IXL Learning [employer] 59 + 0 = 59 (was #12) · 5,000+, contacted
+13. Qubika [target] 56 + 3 = 59 (was #13) · 200-999
+14. El Camino Health [employer] 50 + 8 = 58 (was #15) · 5,000+
+15. Gallagher [partner] 41 + 17 = 58 (was #25) · 5,000+, named, responded
+16. Total Safety [target] 52 + 6 = 58 (was #14) · 1,000-4,999
+17. Amazon Web Services (AWS) [target] 48 + 8 = 56 (was #16) · 5,000+
+18. URS Corporation, An AECOM Company [target] 47 + 8 = 55 (was #17) · 5,000+
+19. The Peninsula Hotels [employer] 43 + 8 = 51 (was #19) · 5,000+
+20. Alliant Insurance Services [partner] 32 + 18 = 50 (was #56) · 5,000+, named, meeting
+enters the top 20: Gallagher; Alliant Insurance Services · leaves: CRED; Compass
+
+== (c) OWNERS (open companies, the stored band)
+Jack: 78 companies (partner 34 · target 25 · employer 19) · P1 7 · P2 10 · P3 14 · P4 47 · top 5: Flowserve Corporation 73; Northrop Grumman 72; MetLife 68; Cloudflare 65; ADP TotalSource 60
+Cyrus: 54 companies (partner 37 · employer 9 · target 8) · P1 4 · P2 7 · P3 9 · P4 34 · top 5: Hilton 78; Mace 67; Ascension 60; City of Minneapolis 60; IXL Learning 59
+Seif: 3 companies (target 2 · partner 1) · P1 0 · P2 1 · P3 2 · P4 0 · top 5: Compass 42; CrossCountry Mortgage, LLC 35; WTW 35
+Unassigned: 355 companies (target 179 · employer 174 · partner 2) · P1 0 · P2 1 · P3 120 · P4 234
+owned by someone who is not a member: 0 · every live record (scored or not): 557, without a score row 23
+
+network: Supabase GETs 7 · writes 0 · Apollo 0 · Claude 0

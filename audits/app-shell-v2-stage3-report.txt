@@ -1,0 +1,73 @@
+app-shell-v2 Stage 3 - the rulings (W1-W4) + the live run. 2026-11-21. Spec: inbox/2026-11-20-2345-app-shell-v2.txt (no REV)
++ inbox/2026-11-21-1600-app-shell-v2-stage2-rulings.txt. Localhost as the platform owner on the sales workspace.
+
+RUNS
+  scripts/verify/app-shell-v2-stage3.mjs            live: 2 asks sent (cap 2), both passed; the run then stopped on a script
+                                                    step AFTER the asks (finding 6 below) - 22/23
+  scripts/verify/app-shell-v2-stage3.mjs --no-ask   the same steps with the two asks answered in the browser from an invented
+                                                    reply: 43/43 after the fix (0 Claude)
+  scripts/verify/app-shell-v2-stage2-routes.mjs     22/22 Stage 0 destinations, every own read 200 (audits/app-shell-v2-stage3-routes.json)
+  0 Apollo. No write from the browser (every non-GET but the 2 asks aborted; nothing else was tried). The ask route wrote
+  its own 2 usage rows (the daily counter). Sign-in rows kept by rule; last_seen_at restored after every run. restored: yes
+
+THE TWO LIVE ASKS (19:44 PT, $0.014 for the second; the first's cost is on its usage row)
+  1 "who owns metlife"   -> stayed in the panel: "MetLife is owned by Jack · assigned 2026-11-09." · Open MetLife · Keep asking
+                            in Scout · Read: partner.            PNG .screenshots/app-shell-v2/stage3/live-panel-answer-1440.png
+  2 "my overdue to-dos"  -> opened the WINDOW over Today (640 px drawer, no navigation), 40 rows of 170 open, each to-do's
+                            text once per line (the "…, ask Brad… Ask Brad for 15 minutes…" echo is gone).
+                                                                 PNG .screenshots/app-shell-v2/stage3/live-window-1440.png
+  NOT re-run live after two later changes (the cap was spent): finding 6 (focus returns quietly) and finding 13 (the prose no
+  longer lists the rows). Both are covered by tests and the replay only. On the live PNG the first 15 to-dos still show in
+  the prose AND as rows - that is what 13 removes.
+
+WHAT THE LIVE / REPLAY RUN PROVED ON REAL DATA (not on the invented replies)
+  search "met" -> MetLife first, Enter opens its window on Pipeline · "/" and Cmd+K · Esc clears, then closes with focus back
+  · Today badge 59 = the Today read's groups due 51 + top 8 · Needs attention and + To-do from the header · ADMIN group as
+  owner · Marketing route · Connections = Microsoft, Fathom, Apollo, Site visitors, no Google block, no address · nothing
+  small fixed to the right edge on Today, Pipeline, Dashboard, Scout at 1440 or on Today at 390 · 390 bottom tabs + the
+  full-screen search · axe 0 and 0 px on the window, the sheet, the Scout page, the panel.
+  STAND-INS (the /api/me answer rewritten in the browser; no user or role changed - this proves what the shell DRAWS, not
+  what the server allows): a Member has no ADMIN group; a Viewer has no + To-do and no ADMIN, search works, the Scout
+  window opens read-only.
+  ON THE INVENTED THREAD ONLY: the Scout page listing past asks, the 390 sheet, the Viewer's window.
+  NOT RUN IN A BROWSER: a command typed in the field planning its card in the window (Jest only - the plan route is a
+  POST, and a draft command would spend a Claude call outside the cap).
+
+NUMBERED DEVIATIONS / CHOICES (the window has no mockup; numbered against Scout3Answer / Scout3Phone)
+ 1. Rows in the window are stacked cards (the to-do's whole text, then company · owner · due, Open, the row menu), not
+    Scout3's table: at 640 px the table cut the Task column to two words. The Scout page (960 px) keeps the table.
+ 2. No scope pill in the window or on the page (Scout3's bar has one): the shell names no other workspace, so the scope is
+    the open workspace. The answer's header keeps its static workspace chip.
+ 3. The follow-up input is at the bottom of the window (Scout3: the bar on top). It takes the neon ring while focused (it is
+    a Scout field); the drawer's own edge is the plain border, not the popover's neon edge.
+ 4. The drawer starts at the top of the screen, like the Tasks and Needs attention drawers, so while open it covers the
+    header's right side (Needs attention, + To-do, the account). The field stays visible and usable.
+ 5. Not modal at 1440 (no dimmer; the page behind stays live). At 390 it is a modal full-screen sheet, close and input 44 px.
+ 6. FOUND IN THE LIVE RUN, FIXED: closing the window returned focus to the field, which re-opened the Recent panel and its
+    dimmer - the next click on the page was swallowed. Now focus returns with the field's ring on and the panel shut;
+    typing, Down or a click opens it. (The ruling says "returns focus to the field"; it does.)
+ 7. Open on a row closes the window (the record's own window comes next); Open from the row menu leaves it up, as before.
+ 8. The window's input does not search - search is the header's. Enter asks or plans.
+ 9. One drawer at a time: Needs attention or the Tasks drawer opening shuts the Scout window.
+10. On the Scout page EVERY ask from the header goes to the page's thread, short ones included (W2: the field is the
+    composer there); the panel still searches. Nothing asked yet = one line telling you to type in the field at the top.
+11. "Past asks listed" = the day's thread under the answer (last 6, each with reopen) - the existing thread, not a new
+    history. Older days are not kept (unchanged: the thread is per user per LA day).
+12. The star in the field is now a button ("Open Scout"): grey at rest, neon with the field's focus. In the empty panel
+    there is no extra "open the thread" row - the star and "Keep asking in Scout" are the two ways back.
+13. W3, beyond the echo: a to-do LIST answer no longer repeats its rows in the prose - the summary keeps the model's lead
+    ("Here are your overdue to-dos, oldest first:") and the rows carry the to-dos; the "+ n more (in the table)" line goes
+    with them. The thread's memory (answer_md) keeps the full text. Applies only to records whose title is their own
+    text (to-dos). Lost from the prose: "0/2 steps done" beside a to-do. Fixture-tested on the shape the model wrote live.
+14. W4 the Scout star: NOT FOUND. Nothing small is fixed to the right edge on any page of this workspace at 1440 or 390,
+    at 7da0513 or now, and no code draws one (the only star button is the old bar's phone launcher, which a registry
+    workspace never mounts). The floating Tasks tab is removed at both widths. If the screenshot shows a star, which page
+    and width?
+15. The Tasks DRAWER stays: pages' "open tasks" links and quick add still open it. Only its tab is gone. It still re-opens
+    on load if it was left open (its remembered state, unchanged).
+16. D24-D25 against the handoff, now on disk: two things were missing and are added - Esc clears what was typed BEFORE it
+    closes (two presses), and the result count is announced politely ("8 results" / "No results"). The rest matched.
+17. The handoff is committed with this stage (claude/design-app-shell-handoff-2026-11-19.md).
+
+OBSERVED, not changed: the Mac slept mid-run once (19:28, 194 s; pmset log) - reruns used caffeinate -dimsu · MetLife is
+still two records in search (data-cleanup-v1's list).

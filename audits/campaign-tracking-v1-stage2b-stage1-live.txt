@@ -1,0 +1,122 @@
+[3s] PASS K1 employer records 836 · filed to a vertical 148 (Stage 2 read 88) · unclassified 688
+    by vertical: Hospitality 47 · Tech 26 · Financial services 20 · Manufacturing 16 · Healthcare 10 · Retail 10 · Brokers · consultants 4 · Membership 4 · Government 4 · Fitness 3 · Real estate 3 · Wealth · banks · credit unions 1
+    by rule: industry 105 · cohort 43
+    Tech ← information technology & services 25 · telecommunications 1  (26)
+    Financial services ← financial services 14 · insurance 4 · banking 2  (20)
+    Manufacturing ← chemicals 3 · machinery 3 · aviation & aerospace 3 · oil & energy 2 · automotive 2 · defense & space 2 · mechanical or industrial engineering 1  (16)
+    Healthcare ← hospital & health care 10  (10)
+    Retail ← retail 9 · supermarkets 1  (10)
+    Brokers · consultants ← management consulting 4  (4)
+    Hospitality ← hospitality 3 · leisure, travel & tourism 1  (4)
+    Membership ← nonprofit organization management 3 · religious institutions 1  (4)
+    Government ← government administration 4  (4)
+    Fitness ← health, wellness & fitness 3  (3)
+    Real estate ← real estate 3  (3)
+    Wealth · banks · credit unions ← investment management 1  (1)
+    industries still naming no vertical (58 records): higher education 6 · marketing & advertising 5 · construction 3 · environmental services 3 · e-learning 2 · food & beverages 2 · pharmaceuticals 2 · primary/secondary education 2 · law practice 2 · computer & network security 2 · civil engineering 2 · entertainment 2 · electrical/electronic manufacturing 2 · accounting 2 · publishing 2 · veterinary 1 · utilities 1 · legal services 1 · research 1 · investment banking 1 · building materials 1 · medical devices 1 · information services 1 · online media 1 · translation & localization 1 · law enforcement 1 · consumer electronics 1 · packaging & containers 1 · airlines/aviation 1 · music 1
+    partners 79: PEO · platforms via category 37 · Brokers · consultants via category 15 · Partner · other 13 · Membership via category 7 · Government via category 4 · Brokers · consultants via industry 2 · Wealth · banks · credit unions via industry 1
+    the Funnel's approached (466) by vertical now: Hospitality 6 · Wealth · banks · credit unions 2 · Brokers · consultants 11 · PEO · platforms 21 · Membership 3 · Fitness 1 · Retail 4 · Healthcare 2 · Financial services 1 · Tech 3 · Manufacturing 3 · Employer · unclassified 357 · Partner · other 4 · Other · no record 48
+[4s] PASS K2 the 16 campaigns by the rule that files them: code 0 · majority 1 · keyword 14 · typed 0 · unclassified 1
+    "HomeLover 5-Step - Rental Rewards" → UNCLASSIFIED · rule: none fits (no company of it has a vertical) · kind none · engine outbound
+    "HomeLover 5-Step - Fitness Employers / Gyms" → Fitness · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)" → General · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover 5-Step - Retail (A)" → Retail · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)" → General · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover 5-Step - Retail (A/B) Test Executive" → Retail · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)" → General · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "HomeLover 3-Step - SaaS (Analytics HR)" → Tech · rule: name keyword (its name) · kind none · engine outbound   [stored today: unclassified]
+    "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" → Hospitality · rule: majority of its companies (3 of 6 companies) · kind employer · engine outbound
+    "HomeLover 4-Step - SaaS HCOL (A)" → Tech · rule: name keyword (its name) · kind none · engine outbound   [stored today: unclassified]
+    "HomeLover 4-Step - SaaS HCOL (B)" → Tech · rule: name keyword (its name) · kind none · engine outbound   [stored today: unclassified]
+    "HomeLover 3-Step - *RETAIL* (Analytics HR)" → Retail · rule: name keyword (its name) · kind none · engine outbound   [stored today: unclassified]
+    "V2 Retail - HomeLover 5-Step" → Retail · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "V2 Fintech - HomeLover 5-Step" → Financial services · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "VP Total Rewards – Tech – Affordability Opener" → Tech · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+    "V2 Disability Services - HomeLover 5-Step" → Healthcare · rule: name keyword (its name) · kind employer · engine outbound   [stored today: unclassified]
+[4s] PASS K5 sequences in the stored snapshot (2026-11-30, 32 rows) with no send from our mailboxes: 16 would be drafts · filed by code 0 · keyword 4 · unclassified 12
+    draft "HomeLover — Mid-Market Employers (500–5K) 3-Step (Cyrus)" → UNCLASSIFIED · 3 steps · built 2026-11-20 · Apollo says inactive
+    draft "v2 – Warm Visitors – HR & Benefits – 2026-11" → UNCLASSIFIED · 3 steps · built 2026-11-20 · Apollo says inactive
+    draft "Gov Wellness — 20-Min Ask (HomeLover)" → UNCLASSIFIED · 4 steps · built 2026-11-20 · Apollo says active
+    draft "Catch New Benefits Leaders in Their First 90 Days" → UNCLASSIFIED · 5 steps · built 2026-11-18 · Apollo says inactive
+    draft "HomeLover — HR & Benefits Leaders Outreach" → UNCLASSIFIED · 4 steps · built 2026-10-26 · Apollo says inactive
+    draft "Northrop Grummon - HomeLover 5-Step " → UNCLASSIFIED · 5 steps · built 2026-10-22 · Apollo says inactive
+    draft "HomeLover 3-Step Wireless / Cell Phone Companies (Analytics HR) (Cyrus)" → General (name keyword) · 3 steps · built 2026-10-05 · Apollo says inactive
+    draft "Tier 1 Partners - A) Platforms and PEO's (4-Step) (Manual x1)" → PEO · platforms (name keyword) · 4 steps · built 2026-09-30 · Apollo says inactive
+    draft "HomeLover 5 Step - Rental Rewards (Cyrus)" → UNCLASSIFIED · 5 steps · built 2026-09-29 · Apollo says inactive
+    draft "HomeLover 3-Step Hospitality (Hotels/Motels) (Analytics HR)" → Hospitality (name keyword) · 3 steps · built 2026-09-24 · Apollo says inactive
+    draft "HomeLover 5-Step: Wealth Management / Financial Advisors (Cyrus)" → Wealth · banks · credit unions (name keyword) · 5 steps · built 2026-09-04 · Apollo says inactive
+    draft "HomeLover - Employers" → UNCLASSIFIED · 5 steps · built 2026-08-28 · Apollo says inactive
+    draft "HomeLover 5-Step" → UNCLASSIFIED · 2 steps · built 2026-08-27 · Apollo says inactive
+    draft "HomeLover – Warm Referral Cadence" → UNCLASSIFIED · 6 steps · built 2026-08-26 · Apollo says inactive
+    draft "HomeLover – HR & Benefits Buyers Outreach" → UNCLASSIFIED · 6 steps · built 2026-08-25 · Apollo says inactive
+    draft "Target companies researching your category" → UNCLASSIFIED · 6 steps · built 2026-08-25 · Apollo says inactive
+[4s] PASS K3a engine over the 466 approached companies: partner 18 · visitor 17 · outbound-sequence 380 · outbound-other-email 13 · none 38
+    the "none" (38) by first touch: call 38
+    overlaps the order hides: partner referrals that also visited first 1 · visitors whose first touch was a sequence email 4 · other email 12 · a call or meeting 1
+    by kind: employer (outbound · sequence email 329 · visitor 17 · none 16 · partner 11 · outbound · other email 6) | partner (none 22 · outbound · other email 7 · partner 7 · outbound · sequence email 3) | other (outbound · sequence email 48)
+    delivered rows 1143: with a sequence id 1066 · without 77 · typed engines on records today 0
+[5s] PASS K3c meetings the funnel counts: 11 · by source outbound 2 · partner 5 · none 4 · typed 0
+    2026-11-05 · Alliant Insurance Services · logged meeting · source: partner · derived
+    2026-10-27 · Aon · logged meeting · source: partner · derived
+    2026-10-26 · Marsh McLennan Agency · logged meeting · source: partner · derived
+    2026-10-23 · HUB International · logged meeting · source: partner · derived
+    2026-10-23 · Justworks · logged meeting · source: outbound · derived
+    2026-10-22 · Justworks · calendar meeting · source: outbound · derived
+    2026-10-16 · Equifax · logged meeting · source: none derived
+    2026-10-16 · Equifax · logged meeting · source: none derived
+    2026-10-15 · Alliant Insurance Services · logged meeting · source: partner · derived
+    2026-10-15 · Brown & Brown · logged meeting · source: none derived
+    no date · DaVita · stage at Meeting or later · source: none derived
+[14s] PASS the sync: created 16 (drafts 16) · updated 16 · unchanged 0 · not this workspace's 0
+    updated "HomeLover 5-Step - Rental Rewards": engine, verdict
+    updated "HomeLover 5-Step - Fitness Employers / Gyms": engine, verdict, vertical, vertical_via
+    updated "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 5-Step - Retail (A)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 5-Step - Retail (A/B) Test Executive": engine, verdict, vertical, vertical_via
+    updated "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 3-Step - SaaS (Analytics HR)": engine, verdict, vertical, vertical_via
+    updated "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)": engine, verdict
+    updated "HomeLover 4-Step - SaaS HCOL (A)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 4-Step - SaaS HCOL (B)": engine, verdict, vertical, vertical_via
+    updated "HomeLover 3-Step - *RETAIL* (Analytics HR)": engine, verdict, vertical, vertical_via
+    updated "V2 Retail - HomeLover 5-Step": engine, verdict, vertical, vertical_via
+    updated "V2 Fintech - HomeLover 5-Step": engine, verdict, vertical, vertical_via
+    updated "V2 Disability Services - HomeLover 5-Step": engine, verdict, vertical, vertical_via
+    updated "VP Total Rewards – Tech – Affordability Opener": engine, verdict, vertical, vertical_via
+[15s] PASS a second sync changes nothing: created 0 · updated 0 · unchanged 32
+[17s] PASS K4 the list: 16 campaigns · verdicts Partial history 12 · Too small 3 · Keep testing 1 · thresholds 100 contacts · 1 per 100 · 300 contacts (typed: 0) · drafts listed 16
+    Keep testing    "V2 Fintech - HomeLover 5-Step" · 0 replies of 285 contacts - Keep testing · filed Financial services by name · Outbound
+    Too small       "V2 Retail - HomeLover 5-Step" · 0 replies of 53 contacts - Too small · filed Retail by name · Outbound
+    Partial history "HomeLover 5-Step - Fitness Employers / Gyms" · 4 replies · 107 answered of ? delivered - Partial history · filed Fitness by name · Outbound
+    Too small       "VP Total Rewards – Tech – Affordability Opener" · 0 replies of 32 contacts - Too small · filed Tech by name · Outbound
+    Too small       "V2 Disability Services - HomeLover 5-Step" · 0 replies of 10 contacts - Too small · filed Healthcare by name · Outbound
+    Partial history "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)" · 1 reply · 234 answered of ? delivered - Partial history · filed General by name · Outbound
+    Partial history "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" · 0 replies · 87 answered of ? delivered - Partial history · filed Hospitality by majority · Outbound
+    Partial history "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)" · 0 replies · 153 answered of ? delivered - Partial history · filed General by name · Outbound
+    Partial history "HomeLover 3-Step - SaaS (Analytics HR)" · 0 replies · 1 answered of ? delivered - Partial history · filed Tech by name · Outbound
+    Partial history "HomeLover 4-Step - SaaS HCOL (B)" · 0 replies · 3 answered of ? delivered - Partial history · filed Tech by name · Outbound
+    Partial history "HomeLover 5-Step - Retail (A/B) Test Executive" · 0 replies · 56 answered of ? delivered - Partial history · filed Retail by name · Outbound
+    Partial history "HomeLover 3-Step - *RETAIL* (Analytics HR)" · 0 replies · 0 answered of ? delivered - Partial history · filed Retail by name · Outbound
+    Partial history "HomeLover 4-Step - SaaS HCOL (A)" · 0 replies · 0 answered of ? delivered - Partial history · filed Tech by name · Outbound
+    Partial history "HomeLover 5-Step - Retail (A)" · 0 replies · 13 answered of ? delivered - Partial history · filed Retail by name · Outbound
+    Partial history "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)" · 0 replies · 1 answered of ? delivered - Partial history · filed General by name · Outbound
+    Partial history "HomeLover 5-Step - Rental Rewards" · 0 replies · 0 answered of ? delivered - Partial history · filed UNCLASSIFIED by no rule · Outbound
+    drafts: "Catch New Benefits Leaders in Their First 90 Days" → unclassified · "Gov Wellness — 20-Min Ask (HomeLover)" → unclassified · "HomeLover - Employers" → unclassified · "HomeLover – HR & Benefits Buyers Outreach" → unclassified · "HomeLover – Warm Referral Cadence" → unclassified · "HomeLover — HR & Benefits Leaders Outreach" → unclassified · "HomeLover — Mid-Market Employers (500–5K) 3-Step (Cyrus)" → unclassified · "HomeLover 3-Step Hospitality (Hotels/Motels) (Analytics HR)" → Hospitality · "HomeLover 3-Step Wireless / Cell Phone Companies (Analytics HR) (Cyrus)" → General · "HomeLover 5 Step - Rental Rewards (Cyrus)" → unclassified · "HomeLover 5-Step" → unclassified · "HomeLover 5-Step: Wealth Management / Financial Advisors (Cyrus)" → Wealth · banks · credit unions · "Northrop Grummon - HomeLover 5-Step" → unclassified · "Target companies researching your category" → unclassified · "Tier 1 Partners - A) Platforms and PEO's (4-Step) (Manual x1)" → PEO · platforms · "v2 – Warm Visitors – HR & Benefits – 2026-11" → unclassified
+[22s] PASS the rules now: R1, R1, R1, R3, R4 over 13 verticals · R6 silent - "Bonuses not set:…" · bonuses typed 0 of 5
+    1. [R1] A campaign for Hospitality → serves "Hospitality"
+       Because Hospitality has 48 known companies - 1,610,031 employees · 38 unknown - employees at or above the 50th percentile of the 13 verticals (131,838) - and no campaign there has sent since Nov 2026. Live means a send in the last 14 days. A draft exists: “HomeLover 3-Step Hospitality (Hotels/Motels) (Analytics HR)”.
+    2. [R1] A campaign for Brokers · consultants → serves "Brokers · consultants"
+       Because Brokers · consultants has 26 known companies - reach 288,000 (partners) · 8 unknown · employees 816,307 · 3 unknown - employees at or above the 50th percentile of the 13 verticals (131,838) - and no campaign has been filed to it. Live means a send in the last 14 days.
+    3. [R1] A campaign for Manufacturing → serves "Meetings with target accounts"
+       Because Manufacturing has 16 known companies - 384,302 employees - employees at or above the 50th percentile of the 13 verticals (131,838) - and no campaign has been filed to it. Live means a send in the last 14 days.
+    4. [R3] No campaign shape to repeat yet
+       Because none of the 2 campaigns that reached 50 people or more reads Scale: 1 reply per hundred contacts, from 100 contacts up. 12 campaigns with partial history are left out: the people held for them are the ones who answered.
+    5. [R4] Go back to Wealth · banks · credit unions → serves "Wealth · banks · credit unions"
+       Because 2 companies in Wealth · banks · credit unions have been approached and no campaign is filed to it (quiet is 60 days without a send).
+    plan lines R6 would score (a vertical line with a target under a company-wide line with one): Hospitality · Hospitality · 10 of 31 (Meetings with target accounts) | Wealth · banks · credit unions · Wealth · banks · credit unions · 6 of 31 (Meetings with target accounts) | Government · Government · 5 of 31 (Meetings with target accounts) | Brokers · consultants · Brokers · consultants · 5 of 31 (Meetings with target accounts) | PEO · platforms · PEO · platforms · 5 of 31 (Meetings with target accounts)
+[22s] PASS no address in any output
+[22s] PASS writes by this run: 16 draft rows + 16 create events + 16 sync events (declared, kept) · record engines set 0 → 0 - sales_campaigns 16 → 32 · sales_campaign_events 18 → 50 · sales_meeting_sources 0 → 0 · sales_meeting_source_events 0 → 0 · sales_week_goals 470 → 470 · sales_settings 1 → 1
+
+11/11 checks passed · Claude 0 · Apollo 0 · sends 0
+restored: yes (the 16 draft campaigns, their create events and the 16 sync events are kept, declared; nothing else written; no session was opened)

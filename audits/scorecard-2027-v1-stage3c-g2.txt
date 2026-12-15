@@ -1,0 +1,18 @@
+G2 basis print - workspace bc69beab - lives (companies) - tiers as stored today
+week of         (a) A+B added     (b) A+B first   (c) A+B+C added   (c) A+B+C first
+2026-10-19        301,000 (5)      165,707 (10)       318,600 (7)      366,505 (21)
+2026-10-26        523,907 (9)       184,074 (6)      523,907 (11)      343,355 (16)
+2026-11-02       371,373 (11)             0 (0)      401,244 (15)      773,719 (30)
+2026-11-09       517,774 (13)        47,794 (4)      554,695 (15)       81,074 (15)
+2026-11-16       279,773 (14)             0 (0)      279,773 (15)      294,200 (27)
+2026-11-23       590,075 (17)             0 (0)      888,075 (29)      181,900 (24)
+2026-11-30       403,900 (11)             0 (1)      428,660 (20)       13,440 (15)
+2026-12-07       287,974 (13)             0 (0)      292,923 (22)            0 (14)
+avg 7 wk              426,829            56,796           484,993           293,456
+avg 8 wk              409,472            49,697           460,985           256,774
+the file              143,220           143,220           651,000           651,000   (W1 row, 2027-01-04)
+(a) checked against weekMeasures for all 8 weeks: equal.
+visiting companies counted 470 of 615 · A+B 27 (863,148 lives, 1 headcount unknown) · A+B+C 174 (2,535,166 lives)
+once-per-company over the window: A+B first visit Oct 19 - Dec 13: 397,575 lives · A+B+C: 2,054,193 lives
+first visit: 470 of 470 from web_visits.first_visit, 0 fell back to the first pull · first visit before Oct 19: A+B 6 (465,573 lives)
+pulls on file: 45 days, 2026-10-20 -> 2026-12-11 · web_visits rows 1894 · 4 s · restored: yes (0 writes)

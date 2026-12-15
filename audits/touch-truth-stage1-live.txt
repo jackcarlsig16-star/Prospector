@@ -1,0 +1,43 @@
+[3s] before {"sales_targets":249,"sales_opportunities":242,"sales_goals":79,"sales_flow_events":49,"sales_partner_events":247,"sales_week_goals":462,"sales_people":173,"sales_signals":165,"web_visits":1142,"sales_team_email_sends":33,"sales_company_scores":545}
+[6s] Hilton [employer] T1: 35 touches (email 34 · call 1) · last 2026-11-09 email (Apollo) · Cyrus · theirs: opens 2 clicks 0 replies 0 · last signal 2026-11-17 visit
+[6s] Hilton raw: Apollo delivered by account 33 · older Apollo messages by company name 1 · Outlook sent 0 · done to-dos 0
+[6s] PASS Hilton: T1 emails 34 = raw 34; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[7s] Bass Pro Shops [employer] T1: 16 touches (email 16) · last 2026-10-30 email (Outlook) · Jack · theirs: opens 1 clicks 2 replies 0 · last signal 2026-09-14 open
+[7s] Bass Pro Shops raw: Apollo delivered by account 0 · older Apollo messages by company name 6 · Outlook sent 10 · done to-dos 0
+[7s] PASS Bass Pro Shops: T1 emails 16 = raw 16; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[8s] Jack Morton Worldwide [target] T1: 0 touches (none) · last none · theirs: opens 0 clicks 0 replies 0 · last signal 2026-11-19 visit
+[8s] Jack Morton Worldwide raw: Apollo delivered by account 0 · older Apollo messages by company name 0 · Outlook sent 0 · done to-dos 0
+[8s] PASS Jack Morton Worldwide: T1 emails 0 = raw 0; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[9s] PASS batch = single for the three 
+[9s] PASS Hilton and Bass Pro Shops have touches (they read "No touch yet" before) - Hilton 35 · Bass Pro Shops 16 · Jack Morton Worldwide 0
+[9s] PASS no address in any answer 
+[15s] Hilton score row: touches 35 · last touch 2026-11-09 email · Cyrus · last signal visit · days since 11
+[15s] PASS Hilton: the score row's touches and last touch are T1's 
+[15s] Bass Pro Shops score row: touches 16 · last touch 2026-10-30 email · Jack · last signal open · days since 21
+[15s] PASS Bass Pro Shops: the score row's touches and last touch are T1's 
+[15s] Jack Morton Worldwide score row: touches 0 · last touch —  · last signal visit · days since —
+[15s] PASS Jack Morton Worldwide: the score row's touches and last touch are T1's 
+[15s] PASS recompute ran: 545 companies · Needs a touch 31 -> 27 
+[18s] email, top 10: 3. Hilton — Hot 71 · — · Employer · Contacted · Cyrus · Touches 35 · last Nov 9 email · Cyrus
+[18s] PASS Hilton's row says Touches <n> · last …, not "None yet" 
+[18s] email, top 10: 8. Bass Pro Shops — Hot 60 · — · Employer · Target · Jack · Touches 16 · last Oct 30 email · Jack
+[18s] PASS Bass Pro Shops's row says Touches <n> · last …, not "None yet" 
+[18s] PASS email: "Touches" heads all three tables, the legend line is there, no "No touch yet" / "Last touch", no address 
+[18s] PASS email: every "Add →" opens its own company (10 printed rows without a record) 
+[18s] email: 34 visited · 13 new · 25 worth a look · printed rows with touches > 0: 3 · printed rows "None yet": 17
+[integrations] zoom: NOT configured — missing ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+[22s] PASS team-emails state: auto-add cap 25 a day (owner-editable) 
+[26s] FAIL ONE test send to Jack: needs_reconnect · 0 recipient · 10 new rows · 10 worth-a-look rows 
+[28s] PASS the window's record for Hilton carries touches (35) with a first-name-able last touch and their last signal apart 
+[57s] FAIL run error: page.waitForSelector: Timeout 25000ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-center-window] [data-fact="Touches"]') to be visible[22m
+ 
+[61s] session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+[65s] after {"sales_targets":249,"sales_opportunities":242,"sales_goals":79,"sales_flow_events":49,"sales_partner_events":247,"sales_week_goals":462,"sales_people":173,"sales_signals":165,"web_visits":1142,"sales_team_email_sends":34,"sales_company_scores":545}
+
+16/18 checks passed · FAILED: ONE test send to Jack: needs_reconnect · 0 recipient · 10 new rows · 10 worth-a- | run error: page.waitForSelector: Timeout 25000ms exceeded.
+Call log:
+[2m  - wai
+counts moved: sales_team_email_sends 33 -> 34
+restored: yes for every read · kept by declaration: the one auto-added target with its event and re-stamped visit rows, the one test-send row, the recomputed score rows; hk_events / auth_events untouched

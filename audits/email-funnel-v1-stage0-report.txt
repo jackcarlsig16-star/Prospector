@@ -1,0 +1,223 @@
+email-funnel-v1 Stage 0 — READ-ONLY measure on the REAL HomeLover workspace · 2026-11-10 (Tue) · 0 writes · 0 Claude · 0 Apollo
+scripts/verify/email-funnel-v1-stage0.mjs (13 service-key reads, HomeLover only, ~1 s) + two one-off reads (delivered by
+business all-time; sales_email_backfill_weeks completeness). Names, titles and companies only - no address, no phone, no id.
+
+THE FINDING THAT DECIDES F1's DENOMINATOR
+  sales_email_messages is NOT a "delivered" table. api/sales/activitySync.js:19 `STATS = ['opened', 'clicked', 'replied']`
+  (searchMessages, :42-60: a 30-day delivery window, 4 pages × 100 per stat) - a message lands in the table only once Apollo
+  reports an open, a click or a reply on it. Since Oct 26 it holds 47 delivered rows against Apollo's 780 (6 %), and 31 of
+  the 47 have a human open - a "66 % open rate" that is an artefact of the selection, not a funnel step.
+  sales_email_daily_counts IS every delivered message (api/sales/emailCounts.js:70-93 fetchWeek: delivered / bounced /
+  spam_blocked / opened / clicked / replied per LA day × mailbox × sequence × step; every week Oct 12 -> Nov 9 is
+  complete = true in sales_email_backfill_weeks) - but a count only: no contact, no company.
+  sales_sequenced_accounts (api/sales/sequencedAccounts.js:12 firstTouches, written by the same weekly fetch, 0 extra
+  calls) = one row per Apollo account at its FIRST step-1 delivery: 347 companies, 148 first-sequenced since Oct 26. A
+  company reached only by follow-up steps in the window, or by a second contact, is not in the window's set.
+  Jack's "4,209 delivered since Oct 26" matches the ALL-TIME daily-counts total (4,192 since Aug 28, the 17 = today's
+  sends not yet fetched + late opens), not the window: since Oct 26 Apollo delivered 780.
+  Apollo's message search already returns account_id + contact_id on every delivered message the counts step pages
+  through (emailCounts.js:80-86 keys them by day / mailbox / sequence / step and drops the rest) - persisting
+  (apollo_message_id, contact_id, account_id, delivered day) per delivered message would cost 0 extra Apollo calls and
+  give F1a / F1b the denominator the spec describes. That is a schema change - the planner's call.
+
+(a) DELIVERED BOTH WAYS, Oct 26 -> today (LA days; weekends have no sends)
+  day          Apollo daily counts   sales_email_messages rows
+  Mon Oct 26   56                    3
+  Tue Oct 27   53                    3
+  Wed Oct 28   60                    3
+  Thu Oct 29   56                    6
+  Fri Oct 30   62                    4
+  Mon Nov 2    56                    0
+  Tue Nov 3    69                    3
+  Wed Nov 4    93                    4
+  Thu Nov 5    92                    5
+  Fri Nov 6    96                    2
+  Mon Nov 9    87                    10
+  Tue Nov 10   0 (not fetched yet)   4
+  TOTAL        780 (Cyrus's mailbox 523 · Jack's 257)   47 (gap 733 = 94 %)
+  distinct contacts reached (messages table) 44 · distinct company RECORDS reached 6 · companies incl. name-only 34
+  all time: daily counts 4,192 since Aug 28 · messages rows 311 (from Sep 3) · sequenced accounts 347 (from Aug 31)
+
+(b) THE TWO RATES - with each denominator Prospector holds today
+  F1a COMPANY rate, denominator = companies behind the activity-messages rows (record key, else normalised name):
+    since Oct 26  5 of 34 = 14.7 %   Cloudflare · Hilton · MetLife · Northrop Grumman · UPL (name only)
+    last 30 d     5 of 52 = 9.6 %    the same five
+    last 7 d      4 of 22 = 18.2 %   Cloudflare · MetLife · Northrop Grumman · UPL
+    yesterday     1 of 9  = 11.1 %   Northrop Grumman
+    (the backfill rows change none of these)
+  F1a with denominator = companies FIRST sequenced in the window (sales_sequenced_accounts):
+    since Oct 26  0 of 148 visited on/after their first touch; 2 of 148 = 1.4 % visited anywhere in the window
+                  (Intuit, first touch Nov 5 · Plaid, first touch Nov 6 - both visited BEFORE their first email)
+    last 30 d     0 / 2 of 154 · last 7 d 0 of 131 · yesterday 0 of 26
+    all time      5 of 347 sequenced companies have any web_visits row by name (1.4 %) - Seif's ~1.8 % is this shape
+  Reading: the four record companies that visited (Cloudflare, Hilton, MetLife, Northrop Grumman) were sequenced before
+  Oct 26 and are in the window through follow-up steps and opens; the 148 companies first touched since Oct 26 have not
+  visited after the touch. The two denominators answer different questions; the honest window rate needs per-message
+  delivered rows (above).
+  F1b PERSON rate (people emailed in the window whose identified-visitor row merges: same Apollo id, else name + company,
+  api/sales/peopleMerge.js:9 nameKey / :11 mergePeople; identified = sales_people.created_at in the window):
+    since Oct 26  1 of 44 = 2.3 %   Frank Wagner (Global Total Rewards Expert) @ Cloudflare
+    last 30 d     1 of 73 = 1.4 %   the same person · last 7 d 0 of 25 · yesterday 0 of 10
+    63 of the 64 identified visitors merge with no emailed contact (the visitor-person audit's finding holds).
+
+(c) THE OTHER STEPS, the existing rules (two readings: EVENTS in the window · COHORT = messages delivered in the window)
+  human opens  = sales_email_activity open rows where !isBotOpen (api/sales/heatScore.js:63: tracking_service, the bot
+                 agents, else <= 60 s after delivery unless the agent is Gmail)
+  human clicks = click rows where !isAutomated (heatScore.js:74; SCANNER_CLICK_WITHIN_SECONDS = 120, nextBestAction.js:10)
+  replies      = messages.replied with replyAt (api/sales/replyTime.js:4: replied_at, else replied_seen_at); excluded
+                 classes not_interested / unsubscribe (heatScore.js:19 HEAT.excludedReplyClasses) out
+  meetings     = scorecardMath.js:22 countExternalMeetings over microsoft_events (>= 1 external domain, not cancelled,
+                 by Graph created time, iCalUId de-duped)
+                          since Oct 26            last 30 d               last 7 d              yesterday
+  delivered (Apollo)      780                     1,740                   368                   87
+  human opens             42 ev · 34 msgs · 30 ppl  108 ev · 91 · 79       15 ev · 14 · 14       7 ev · 7 · 7
+    bot opens out         1                       4                       1                     1
+    cohort                31 of 47 msgs           62 of 81                13 of 25              7 of 10
+    Apollo "opened"       43                      76                      21                    10
+  human clicks            6 ev · 4 msgs           18 ev · 7 msgs          4 ev · 3 msgs         0
+    scanner clicks out    16                      16                      10                    2
+    cohort                4                       5                       3                     0
+    Apollo "clicked"      12                      13                      8                     2
+  replies arrived         0                       1 (follow_up_question)  0                     0
+    cohort                0                       1                       0                     0
+  meetings booked         4                       7                       3                     0
+  Note the activity rows exist only for the synced (engaged) messages, so opens / clicks as a SHARE of delivered need
+  Apollo's daily "opened" with the human share (scorecardMath.js:7 humanShare - the Pulse / Scorecard method), not a
+  count of rows.
+
+(d) THE MESSAGE -> COMPANY JOIN (api/sales/personActivity.js:72: contact_id -> sales_prospect_state -> opportunity_id =
+  employer record, else goal_id = partner, else the prospect's company text; a contact with no prospect row ->
+  partner_contacts.apollo_contact_id -> its partner. The visit side keys a record as VISIT_TYPE[type]:id and a name as
+  company_key = normName, api/sales/visitJoin.js:7 visitIndex)
+  47 delivered messages since Oct 26: 9 -> opportunity record · 3 -> partner record · 35 -> company name only (28
+  companies, no record) · 0 fail outright (every synced contact has a prospect row with a company).
+  name-only companies: 1 of 28 (UPL) has a web_visits company_key equal to its normalised name - the name path works,
+  the other 27 simply have no visit. Records emailed 6: 4 have a visit row, all 4 by matched_type/id, 0 by name only.
+  The visitor report's own "emailed" test (api/sales/visitReport.js:58 sequencesByCompany) joins the same two sources -
+  prospects' company text + sales_sequenced_accounts names - which is why it can say "in a sequence" for companies the
+  messages table never saw.
+
+(e) BACKFILL FEASIBILITY (F3), Oct 20 -> Nov 10 by LA day: email side = daily-count rows; visit side = a non-backfill
+  web_visits window covering the day (R2)
+  both sides 15 days (every weekday Oct 20-23, Oct 26-30, Nov 2-6, Nov 9) · visit only 4 (Sat Oct 31, Sun Nov 1, Sat
+  Nov 7, Sun Nov 8 - weekend pulls, no sends) · email only 1 (Sun Oct 25: 1 count row, no pull) · neither 2 (Sat Oct 24,
+  today) · 138 backfill rows hidden (the Oct 13-27 backfill) · 2 of 17 live windows span more than a day (Oct 30 -> Nov
+  1 = 3 d, 32 companies; Nov 6 -> 8 = 3 d, 41 companies, merged with the Nov 8 re-pull) - F3's window_days rule applies
+  to those two. The email side of a day row is real for every day since Aug 28; the per-company side is real only from
+  whichever denominator the planner picks (the activity rows from Sep 3, sequenced accounts from Aug 31).
+
+FOR THE PLANNER (the ruling this STOPs for)
+  1. F1's denominator: (i) Apollo's daily delivered (780 - all messages, no company: a rate's numerator cannot reach it);
+     (ii) the activity-messages table (47 - engaged messages only, overstates the rate); (iii) sales_sequenced_accounts
+     (148 first touches - understates: follow-ups and second contacts missing); (iv) persist contact_id + account_id per
+     delivered message from the weekly counts fetch (0 extra Apollo calls, a new table or columns, backfillable for the
+     weeks the fetch re-reads - 2 recent weeks per sync, older weeks on an explicit backfill). The spec's F1 wording
+     assumes (iv)-shaped data; "of the n emails Prospector tracks" with (ii) would say "of the 47 emails that got an
+     open, click or reply", which is not the sentence Seif wants to show.
+  2. Opens / clicks / replies per window: events in the window, or the cohort of messages delivered in the window.
+  3. Backfill per (e): 15 both-sided days since Oct 20; weekend visit windows carry no email side; window_days on 2.
+
+RAW OUTPUT
+email-funnel-v1 Stage 0 · read-only · HomeLover · today 2026-11-10 (Tue) · 509 ms
+rows: daily_counts 761 all time (150 since 2026-10-26) · messages 311 · activity 394 · prospects 213 · partner contacts 114 · records 240 opp / 156 target / 79 partner · web_visit people 64 · web_visits 647 · pull runs 29 · calendar events 19
+
+(a) delivered 2026-10-26 → 2026-11-10, by LA day: day · daily_counts Σ delivered (Apollo, all mailboxes) · sales_email_messages rows (delivered_at) · gap
+    2026-10-26 Mon · 56 · 3 · -53
+    2026-10-27 Tue · 53 · 3 · -50
+    2026-10-28 Wed · 60 · 3 · -57
+    2026-10-29 Thu · 56 · 6 · -50
+    2026-10-30 Fri · 62 · 4 · -58
+    2026-11-02 Mon · 56 · 0 · -56
+    2026-11-03 Tue · 69 · 3 · -66
+    2026-11-04 Wed · 93 · 4 · -89
+    2026-11-05 Thu · 92 · 5 · -87
+    2026-11-06 Fri · 96 · 2 · -94
+    2026-11-09 Mon · 87 · 10 · -77
+    2026-11-10 Tue · 0 · 4 · +4
+    TOTAL · daily_counts 780 (2 mailboxes: Cyrus's mailbox 523 · Jack's mailbox 257) · messages 47 · gap -733 (94.0 % of Apollo's)
+    ALL TIME · daily_counts Σ delivered 4192 since 2026-08-28 (Jack's "4,209 since Oct 26" is this figure's shape, not the window's) · messages rows ever 311 (311 with delivered_at, from 2026-09-03)
+    distinct contacts reached 44 · distinct company records reached 6 · distinct companies incl. name-only 34
+    bounced rows in the same days 0 (delivered_at set and bounced = true - counted above)
+    newest delivered_at in sales_email_messages 2026-11-10T16:42:34.631+00:00 (LA 2026-11-10); newest daily_counts day 2026-11-09
+
+(b) F1a COMPANY rate = companies that got email in the window AND have a visit window overlapping it ÷ companies emailed (record key, else normalised name = company_key); F1b PERSON rate = people emailed whose identified-visitor row merges (same Apollo id, else name + company; identified in the window) ÷ distinct contacts emailed
+  since Oct 26 (2026-10-26 → 2026-11-10): delivered 47 · companies emailed 34 (6 with a record) · visited 5 = 14.7 % · people emailed 44 · identified on site in the window 1 = 2.3 % (merged any time: 1)
+      visited: Cloudflare · Hilton · MetLife · Northrop Grumman · UPL (name only)
+      identified: Frank Wagner (Global Total Rewards Expert) @ Cloudflare
+  last 30 d (2026-10-12 → 2026-11-10): delivered 81 · companies emailed 52 (7 with a record) · visited 5 = 9.6 % · people emailed 73 · identified on site in the window 1 = 1.4 % (merged any time: 1)
+      visited: Cloudflare · Hilton · MetLife · Northrop Grumman · UPL (name only)
+      identified: Frank Wagner (Global Total Rewards Expert) @ Cloudflare
+  last 7 d (2026-11-04 → 2026-11-10): delivered 25 · companies emailed 22 (4 with a record) · visited 4 = 18.2 % · people emailed 25 · identified on site in the window 0 = 0.0 % (merged any time: 1)
+      visited: Cloudflare · MetLife · Northrop Grumman · UPL (name only)
+  yesterday (2026-11-09 → 2026-11-09): delivered 10 · companies emailed 9 (2 with a record) · visited 1 = 11.1 % · people emailed 10 · identified on site in the window 0 = 0.0 % (merged any time: 0)
+      visited: Northrop Grumman
+
+(b2) alternative F1a denominator - sales_sequenced_accounts (347 companies, first step-1 touch; names from Apollo's account): companies FIRST sequenced in the window, visited = a visit window overlapping [first touch day, window end]
+  since Oct 26: first sequenced 148 (0 without a name) · visited on/after their first touch 0 = 0.0 % · visited anywhere in the window 2 = 1.4 %
+      visited on/after first touch: — · anywhere in the window: Intuit (first touch 2026-11-05) · Plaid (first touch 2026-11-06)
+  last 30 d: first sequenced 154 (0 without a name) · visited on/after their first touch 0 = 0.0 % · visited anywhere in the window 2 = 1.3 %
+      visited on/after first touch: — · anywhere in the window: Intuit (first touch 2026-11-05) · Plaid (first touch 2026-11-06)
+  last 7 d: first sequenced 131 (0 without a name) · visited on/after their first touch 0 = 0.0 % · visited anywhere in the window 0 = 0.0 %
+      visited on/after first touch: — · anywhere in the window: —
+  yesterday: first sequenced 26 (0 without a name) · visited on/after their first touch 0 = 0.0 % · visited anywhere in the window 0 = 0.0 %
+      visited on/after first touch: — · anywhere in the window: —
+    all time: 5 of 347 sequenced companies have a web_visits row by normalised name at any time (1.4 %); since Oct 26: 148 first-sequenced
+
+(c) human opens (heatScore.isBotOpen) · human clicks (heatScore.isAutomated, 120 s scanner rule) · replies (replyTime.replyAt; excluded classes not_interested, unsubscribe out) · meetings (scorecardMath.countExternalMeetings over microsoft_events)
+    two readings each: EVENTS IN THE WINDOW (whatever the message's delivery day) · COHORT = messages delivered in the window that ever got one
+  since Oct 26: delivered 47 (Apollo 780)
+      human opens: 42 events in window (34 messages, 30 people; bot 1 out) · cohort 31 of 47 = 66.0 % · Apollo opened 43
+      human clicks: 6 events (4 messages; scanner 16 out) · cohort 4 = 8.5 % · Apollo clicked 12
+      replies: 0 arrived in window [—] → 0 counted · cohort 0 replied → 0 counted = 0.0 % · Apollo replied 0
+      meetings booked (external, by Graph created time): 4
+  last 30 d: delivered 81 (Apollo 1740)
+      human opens: 108 events in window (91 messages, 79 people; bot 4 out) · cohort 62 of 81 = 76.5 % · Apollo opened 76
+      human clicks: 18 events (7 messages; scanner 16 out) · cohort 5 = 6.2 % · Apollo clicked 13
+      replies: 1 arrived in window [follow_up_question 1] → 1 counted · cohort 1 replied → 1 counted = 1.2 % · Apollo replied 1
+      meetings booked (external, by Graph created time): 7
+  last 7 d: delivered 25 (Apollo 368)
+      human opens: 15 events in window (14 messages, 14 people; bot 1 out) · cohort 13 of 25 = 52.0 % · Apollo opened 21
+      human clicks: 4 events (3 messages; scanner 10 out) · cohort 3 = 12.0 % · Apollo clicked 8
+      replies: 0 arrived in window [—] → 0 counted · cohort 0 replied → 0 counted = 0.0 % · Apollo replied 0
+      meetings booked (external, by Graph created time): 3
+  yesterday: delivered 10 (Apollo 87)
+      human opens: 7 events in window (7 messages, 7 people; bot 1 out) · cohort 7 of 10 = 70.0 % · Apollo opened 10
+      human clicks: 0 events (0 messages; scanner 2 out) · cohort 0 = 0.0 % · Apollo clicked 2
+      replies: 0 arrived in window [—] → 0 counted · cohort 0 replied → 0 counted = 0.0 % · Apollo replied 0
+      meetings booked (external, by Graph created time): 0
+
+(d) message → company, delivered 2026-10-26 → 2026-11-10 (47 messages):
+    35 · prospect→company name (no record)
+    9 · prospect→opportunity
+    3 · prospect→partner
+    name-only companies 28; of those 1 have a web_visits company_key equal to their normalised name (so the name path can match a visit): UPL
+    FAIL the join (no company at all): 0 messages, 0 contacts
+    records emailed 6 · with a web_visits row at any time (by record match or name) 4
+    of those: matched by the visit's matched_type/id 4 · by normalised name only 0
+
+(e) backfill per day 2026-10-20 → 2026-11-10: email side = sales_email_daily_counts rows for the day (+ messages rows); visit side = non-backfill web_visits windows covering the day (R2), multi-day windows named
+    2026-10-20 Tue · both · email 99 delivered · visit windows 1 d (27 cos)
+    2026-10-21 Wed · both · email 94 delivered · visit windows 1 d (34 cos)
+    2026-10-22 Thu · both · email 92 delivered · visit windows 1 d (36 cos)
+    2026-10-23 Fri · both · email 95 delivered · visit windows 1 d (30 cos)
+    2026-10-24 Sat · neither · email — · visit windows —
+    2026-10-25 Sun · email only · email 5 delivered · visit windows —
+    2026-10-26 Mon · both · email 56 delivered · visit windows 1 d (13 cos)
+    2026-10-27 Tue · both · email 53 delivered · visit windows 1 d (23 cos)
+    2026-10-28 Wed · both · email 60 delivered · visit windows 1 d (36 cos)
+    2026-10-29 Thu · both · email 56 delivered · visit windows 1 d (19 cos)
+    2026-10-30 Fri · both · email 62 delivered · visit windows 2 d (32 cos)
+    2026-10-31 Sat · visit only · email — · visit windows 2 d (32 cos)
+    2026-11-01 Sun · visit only · email — · visit windows 1 d (15 cos)
+    2026-11-02 Mon · both · email 56 delivered · visit windows 1 d (39 cos)
+    2026-11-03 Tue · both · email 69 delivered · visit windows 1 d (22 cos)
+    2026-11-04 Wed · both · email 93 delivered · visit windows 1 d (64 cos)
+    2026-11-05 Thu · both · email 92 delivered · visit windows 1 d (25 cos)
+    2026-11-06 Fri · both · email 96 delivered · visit windows 3 d (41 cos)
+    2026-11-07 Sat · visit only · email — · visit windows 3 d (41 cos)
+    2026-11-08 Sun · visit only · email — · visit windows 1 d (23 cos), 3 d (41 cos)
+    2026-11-09 Mon · both · email 87 delivered · visit windows 1 d (30 cos)
+    2026-11-10 Tue · neither · email — · visit windows —
+    days both 15 · email only 1 · visit only 4 · neither 2; backfill rows hidden 138; multi-day live windows 2 of 17
+
+0 writes · 0 Claude · 0 Apollo · 666 ms

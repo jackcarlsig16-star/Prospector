@@ -1,0 +1,101 @@
+app-shell-v2 Stage 0 - READ-ONLY inventory, 2026-11-21 (overnight), HEAD b11dd28
+Spec: inbox/2026-11-20-2345-app-shell-v2.txt (no REV).
+MISSING INPUT: claude/design-app-shell-handoff-2026-11-19.md (D1-D37) is not in the repo or on this machine (searched
+claude/, specs/, handoffs/, "Claude outputs/", Downloads / Documents / Desktop). The four mockups in
+specs/design/app-shell/ are present and carry their own notes; the build follows the spec text + the mockups, and every
+place a D-number was the only source is listed as a numbered deviation in the Stage 2 report.
+
+(a) The route table - OBSERVED in a read-only browser on the current shell (scripts/verify/app-shell-v2-stage0-routes.mjs,
+    as the platform owner on the sales workspace, 22 destinations, 0 failed reads, 0 writes; raw:
+    audits/app-shell-v2-stage0-routes.json; before PNGs .screenshots/app-shell-v2/before/). Every destination has an
+    owner (a nav row or tab that reaches it) -> NO STOP.
+    Every sales page also makes the boot set (17 reads): /api/businesses/:id, /api/google/status, /api/me, supabase:accounts, supabase:businesses, supabase:campaigns, supabase:frontier, supabase:projects, …/goals/campaigns, …/goals/members, …/goals/prospect-targets, …/goals/signals, …/goals/suggestions, …/goals/tasks, …/goals/today, …/goals/week, …/huddle/flags.
+    destination | reached today by | its own reads
+  Actions (Today)              | Sales tab "Actions" SalesAnalyticsTab.js:189
+      reads: …/goals/attention, …/goals/land, …/goals/scorecard, …/goals/today/fixes
+  Dashboard › Home             | Sales tab "Dashboard" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:12)
+      reads: …/goals/dashboard, …/goals/explorer, …/goals/explorer/views, …/goals/funnel, …/goals/land, …/goals/pulse, …/goals/scorecard, …/insights
+  Dashboard › Email            | Sales tab "Dashboard" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:12)
+      reads: …/entities, …/goals/explorer, …/goals/explorer/views, …/goals/land, …/goals/pulse, …/goals/scorecard, …/goals/sequence-steps, …/insights, …/metrics, …/runs
+  Dashboard › Scorecard        | Sales tab "Dashboard" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:12)
+      reads: …/goals/land, …/goals/scorecard, …/goals/weekly
+  Dashboard › Sources          | Sales tab "Dashboard" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:12)
+      reads: …/goals/channel-links, …/goals/land, …/goals/scorecard, …/goals/sources, …/goals/sources/funnel
+  Pipeline › Top targets       | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/land, …/goals/scorecard, …/goals/top-targets
+  Pipeline › Companies         | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/land, …/goals/pipeline-board, …/goals/reach, …/goals/scorecard
+  Pipeline › Clients           | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/clients, …/goals/land, …/goals/scorecard
+  Pipeline › Map               | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/compose/status, …/goals/land, …/goals/reach, …/goals/scorecard, …/goals/scores, …/goals/scores/views
+  Pipeline › People            | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/people/activity, …/goals/people/views
+  Pipeline › Partner workflow  | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/land, …/goals/partners/domains, …/goals/scorecard
+  Pipeline › Campaigns         | Sales tab "Pipeline" SalesAnalyticsTab.js:189 + sub-tab :207 (salesNav.js:11)
+      reads: …/goals/land, …/goals/scorecard
+  Settings › Team emails       | Sales tab "Settings" SalesAnalyticsTab.js:191 (salesNav.js:13)
+      reads: …/goals/clients, …/goals/land, …/goals/scorecard, …/goals/team-emails
+  Ideas                        | Sidebar row businessNav.js:21 -> App.js:1283
+      reads: (the sales boot set only)
+  Projects                     | Sidebar row businessNav.js:19 -> BusinessDetailPage.js:802
+      reads: /api/businesses/:id, /api/me
+  Business Intel & Strategy    | Sidebar row businessNav.js:20 -> BusinessDetailPage.js:807
+      reads: (none of its own)
+  Tools                        | Sidebar row businessNav.js:22 -> App.js:1285
+      reads: (none of its own)
+  Admin                        | Sidebar.js:108 -> App.js:1287
+      reads: /api/me
+  Help › Voice Profile         | Sidebar.js:119 (Help row) -> App.js:1280
+      reads: /api/businesses/:id/members, /api/microsoft/status
+  Help › UI kit                | Sidebar.js:120 (Help row) -> App.js:1286
+      reads: (none of its own)
+  User menu › Connections      | Sidebar.js:139 (user menu) -> App.js:1281
+      reads: /api/microsoft/status, …/entities, …/runs
+  All workspaces               | Sidebar.js:84 (native select) -> App.js:1288
+      reads: /api/mailboxes, …/fathom, …/goals/partners/events, …/goals/week, supabase:accounts
+    Also reached today, not pages: Daily digest + Week ahead (Sidebar.js:116-117, a modal), Report a bug (:118, a modal),
+    Profile & badges (:140, a panel), Sign out (:141), View as (:175, a native select, legacy app-role admins only).
+    Pipeline › Campaigns is hidden while the workspace has 0 campaigns (SalesAnalyticsTab.js:195) - the URL lands on
+    Pipeline's default. Explorer is NOT a view: it is the chart on Home and Email (goals/explorer).
+
+(b) What Stage 2 removes or moves
+    src/components/Sidebar.js (208 lines): 178 px panel, native Workspace <select> :77, workspace rows :91, Admin :106,
+      Help row :113-122, user menu :137-143, View-as <select> :175, the phone drawer :190-206. Only App.js:1242 mounts it.
+    salesNav.js TABS :9 + the outer tab row SalesAnalyticsTab.js:185-194 (portaled into #workspace-header-tabs,
+      BusinessDetailPage.js:709) - the strip to remove; SUB_VIEWS :10-14 stay as each page's underline tabs.
+    Today's two buttons: GoalsTab.js:212 (AttentionDrawer) and :213 ("+ To-do" -> the SCOUT_CAPTURE event).
+    Scout today: PersistentScout (App.js:1223) -> ScoutCommandBar, in the workspace header row or above the page.
+    TaskDrawer (App.js:1293) pins a Tasks button over the header's right end.
+    Connections (ConnectionsPage.js:210-218): Google TetherMap :210 = the Google-mailbox module's block (renders for
+      every workspace today, the sales workspace included); Microsoft :211, Apollo :212, Fathom :213 = the sales module's.
+
+(c) Search sources and their cost today
+    companies: scoutIntents.findCompany :80 - 3 reads, ilike on name, limit 5 each (sales_goals partnerships,
+      sales_opportunities, sales_targets). Cheap. No score, no owner in it.
+    people: peopleActivityRoutes.peopleActivity :116 - 10 full-table paged reads (every person table + activity +
+      visits) per call. Too heavy per keystroke -> the search reads the three people tables by ilike with a limit and
+      the heat of only the matched keys (sales_person_activity), the same key rule.
+    to-dos: openTodos.openTodosFor - every open to-do + its steps (2+ reads, up to 500 rows). The search reads open
+      to-dos by ilike on the text with a limit, then applies the same done / snoozed rule to those rows.
+    One search = one parallel read set of 7 limited queries + 3 follow-ups (scores, heat, steps) for the matched ids.
+
+(d) Scout ask (api/scout/ask.js): 200 -> { answer_md, summary, sections: [{ title, count, total, rule, read, rows, line }],
+    items, usage, withheld, cant?, offer?, resolved?, scope, cap: { used, max } }. Q7 reads sections / rows. The
+    counter = business_anthropic_usage rows with call_type 'scout_ask' for the user since LA midnight; DAILY_CAP 40.
+
+(e) The registry that exists: api/scout/registry.js (createRegistry / ensureRegistry); modules are named by path in
+    server.js:417 (SCOUT_MODULES) and each registers from its own folder with appliesTo(business) on a feature flag.
+    The shell entry joins the sales module's registration (api/sales/scoutEntities.js:164); the client reads the same
+    entry from a file in the sales module's own tree.
+
+(f) Dashboard views (salesNav.js:12): Home (overview) · Email (analytics) · Scorecard · Sources. Pipeline tabs (:11):
+    Top targets · Companies · Clients · Map (priorities) · People · Partner workflow · Campaigns (when > 0).
+    Settings (:13): Team emails only. Voice profile is an app page (App.js:1280).
+
+(g) FIX url-params-on-business LANDED with touch-truth T3: App.js:1015-1025 - a ?business=<id> deep link keeps
+    tab / view / open / visitors and consumes only ?business=.
+
+Verdict: no route without an owner -> Stage 1 proceeds. 0 Claude, 0 Apollo, 0 writes; restored: yes (last_seen_at
+restored; 1 sign-in row kept by rule).

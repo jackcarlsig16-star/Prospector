@@ -1,0 +1,43 @@
+app-shell-v2 Stage 2 - the shell UI. 2026-11-21. Spec: inbox/2026-11-20-2345-app-shell-v2.txt (no REV).
+Verified on localhost as the platform owner on the sales workspace, read-only (0 Claude, 0 Apollo, 0 writes).
+  scripts/verify/app-shell-v2-stage2-routes.mjs   22/22 Stage 0 destinations reached through the new shell, every own read 200
+  scripts/verify/app-shell-v2-stage2-states.mjs   47/47: axe 0 on the shell surfaces of every state, 0 px at 1440 and 390,
+                                                  the Viewer state (a browser-side stand-in), the phone, the side-by-sides
+  full suite                                       node 1294/1294 (144 files) · Jest 823/823 (116 suites) · prod build ok
+PNGs: .screenshots/app-shell-v2/stage2/ (sidebyside-Shell / -ShellSearch / -ShellAdmin / -ShellPhone.png + each state).
+
+NUMBERED DEVIATIONS from the four mockups / the spec
+ 1. The design handoff (D1-D37) was not on this machine. Built from the spec text and the mockups; where the spec says
+    "exactly D24-D25" the keys and ARIA are the mockup footer's (Up/Down, Enter, Cmd/Ctrl+Enter, Tab, Esc) on the
+    standard combobox pattern (input = combobox, panel = listbox, groups, options, aria-activedescendant).
+ 2. Phone centre button: neutral border, not neon (the hard line: neon only on the focused field). The mockup draws it neon.
+ 3. Dim text is #8892A0, not the mockups' #6B7480 (the mockup colour fails contrast on the dark ground).
+ 4. Connections cards are the EXISTING cards (Microsoft, Fathom, Apollo with their own controls) in the registry's order
+    plus a new read-only Site visitors card - not the mockup's one-line rows with Manage / Sync now / Pull now buttons.
+    No card shows an address (Microsoft reads "your account", Apollo mailboxes read "Mailbox n"). No Google block.
+ 5. Connections is ALSO in the account menu, for everyone: a Member must be able to reconnect their own Microsoft.
+    The mockup has it under Admin only.
+ 6. The Admin group's items land on today's surfaces, no new page: Team -> Admin › Members & Access (the Admin page keeps
+    its own tab strip), Switches -> Admin › Settings (platform owner only), Recompute -> Pipeline › Map (leaves Settings),
+    Send logs -> Team emails, scrolled to "Last 10 sends".
+ 7. The account menu also holds what the old Sidebar reached and the mockup does not draw: Connections, Profile & badges,
+    Admin (platform owner), UI kit (owner). "View as" (the legacy app-role switch) is NOT carried over.
+ 8. "Try asking" chips: who visited this week · my overdue to-dos · my top targets (asks this workspace answers). The
+    mockup's third chip names a member; no name is hard-coded.
+ 9. The header "+" capture menu (Task · Note · Idea | Add employer / partner / target / person) is replaced by "+ To-do";
+    the C key still opens capture, Pipeline's own "+ Add" still adds records.
+10. The floating Tasks button is hidden on the phone (no room in the top bar); it stays on the desktop's right edge.
+11. The flag-count badge that sat on the old Actions tab is gone; the Today badge is the Today read's own badge (Q9).
+12. Scout's page is the existing Scout bar at the content width under an h1 - the page's own redesign is out of scope.
+13. A command typed in the header ("assign ... to ...") is carried to the Scout page and planned there (the confirm card
+    lives on that page); it is not planned inside the header panel.
+14. People in search also match on their company's name (as the mockup draws), not only their own name.
+15. Workspaces with no registry entry keep their own nav rows (text glyphs) and the Scout bar in the header; the nested
+    Tools sub-row is not drawn (the Tools page has its own picker).
+16. Pages a registry workspace's nav no longer lists (Projects, Business Intel, Tools, Accounts) open for the platform
+    owner at ?business=<id>&page=<projects|overview|tools|accounts>.
+17. Recent holds up to 5 records / asks per viewer; an answer's "Read:" line lists the record kinds the ask read.
+18. The first open of a lazily loaded page (Voice profile, Admin, UI kit) shows "Loading..." for 1-3 s locally, as before.
+
+OBSERVED, not changed: MetLife is on file as two records (shows twice in search) · search answers in ~0.8 s warm, up to
+several seconds on the first call after a server start or while a page's first loads are in flight.

@@ -1,0 +1,108 @@
+STAGE 0 REPORT - actions-v2 (read-only)
+Spec: inbox/2026-11-19-1500-actions-v2.txt (no REV) · HEAD 8be04c5 (remote matches)
+Measured 2026-11-19 on prod HomeLover by scripts/verify/actions-v2-stage0.mjs through the ranking's own functions
+(api/sales/todayRank.js buildToday over openTodosFor + listScores + peopleActivity + visitIndex). Raw output:
+.screenshots/actions-v2/stage0-run.txt. Declared est. 25 s, cap 120 s; actual 2.2 s. Writes 0 · Claude 0 · Apollo 0 ·
+restored: yes (nothing changed).
+
+WHAT THE PLANNER SHOULD READ FIRST
+ 1. 1 of 358 open to-dos carries a person, and 248 carry no company. So the verb is "Next steps" on 267 of 376 team
+    rows (71 %) and 119 of the owner's 173. "Draft email to the person" has a person on ONE row today. The panel's
+    grounded material exists for 53 of the owner's 169 to-dos (a company record); 14 have no ground at all.
+ 2. The five strip has no stored way to point a slot at a to-do. A commitment row's only row pointer is
+    carried_from_id (11 old rows use it for week-to-week carry-over); link_type on a to-do can point AT a commitment
+    but then the to-do loses its company link. "Add to this week's five" needs a ruling or a column (= a migration).
+    NOT BUILT: the add / remove write. Built: the strip reads this week's commitment rows (0 today).
+ 3. origin 'reply' (Q6) is refused by two CHECKs (sales_week_goals_origin_check, sales_todo_events.origin:
+    20261111_todo_events_v1_stage1.sql:34,75). No migration allowed -> reply to-dos are written with origin 'scout'
+    (the card is Scout's); the row still reads as "reply" because its person has an unanswered reply.
+ 4. companyPanel.markContacted (companyPanel.js:434) MOVES A STAGE (employer target -> contacted; a target is
+    promoted to an employer). The spec forbids stage moves, so A3 uses the path Scout's "mark contacted" verb already
+    uses (scoutVerbs.js:182-221): the prospect's status through updateProspectRoute with expect, no stage move.
+    It needs a sequenced person (prospect:<id>) - other people are skipped with the reason.
+ 5. Reply-owed virtual rows: 5 people have replied, 0 have an open to-do on them -> 5 virtual rows (4 the owner's).
+    Only 1 of the 5 sits at a company RECORD, so "Draft reply" is possible on 1; the other 4 get Next steps. Classes:
+    follow_up_question 2 · person_referral 1 · willing_to_meet 1 · left the company / wrong person 1 (is that one
+    "owed"?). One of the five is already status contacted.
+ 6. claude/design-actions-v2-handoff-2026-11-19.md (D1-D43) is not on disk; built from the spec's Q/A text and the
+    five mockups. inbox/ also still holds 2026-10-23-1320-actions-v2-REV2.txt (the October spec, "IN PROGRESS" in
+    STATUS) - a different spec with the same name; this build is pinned to the Nov 19 file as the go said.
+
+DEFAULTS TAKEN (the go said to continue on them)
+ D-1 Overdue fold = 3 (OVERDUE_FOLD). Owner today: 1 due today + 47 overdue -> 3 shown, 44 behind "Show all 47
+     overdue · oldest is 42 d late". Team: 73 overdue, oldest 43 d, median 24 d.
+ D-2 Bulk drop line = 30 days untouched. Team rows in Everything else untouched 30+ days today: 129.
+ D-3 Verb order as written, read so that Find people is reachable: reply owed -> Draft reply · names a call /
+     meeting / demo -> Prep call · a person -> Draft email · a company WITH stored people -> Draft email · a company
+     with none -> Find people · nothing linked -> Next steps. A draft or a brief needs a company record (the Brief is
+     the only intel a draft may use), so a row with no record gets Next steps whatever its text says.
+ D-4 Group 4 is labelled "Waiting on a reply" (Q2), not the mockup's "Reply owed".
+ D-5 Group 1 orders earliest due first (the rule paragraph), not the mockup header's "latest first".
+ D-6 Nine sources (Q4): manual · scout · call_notes · signal · tidy · panel · plan · reply · waiting. Stored origins
+     nudge / carry_over / import / system fold into signal / manual.
+
+(a) THE VERB PICKER ON TODAY'S ROWS (blank = 0 everywhere)
+                 rows   Draft reply  Prep call  Draft email  Find people  Next steps
+   team           376        1          17          53           38          267
+   the owner's    173        1           5          18           30          119
+ Rows: 358 open to-dos (0 snoozed) + 5 virtual replies + 13 waiting. The audit's 342 was Nov 10.
+ Groups (team / owner): Due and overdue 74 / 48 · Pinned or P1 company 15 / 6 · Visited this week 0 / 0 ·
+   Waiting on a reply 17 / 3 · Everything else 270 / 116. "Visited this week" is empty because every visited
+   company's rows already fit group 1 or 2 (8 of the owner's rows have a visit).
+ Chips (owner): Mine 173 · Team 376 · Overdue 47 · Undated 120 · Snoozed 0.
+ Stored origin: call_notes 330 · system 14 · manual 12 · scout 2. Links: none 248 · partner 49 · target 36 ·
+   employer 10 · commitment 6 · metric 6 · Apollo company 3.
+
+(b) GROUNDS ON THE OWNER'S 169 TO-DO ROWS
+ a company record 53 · a score row 42 · a visit in 7 days 8 · a pin 9 · a person 1 · email activity 1 · a heat
+ band 1 · came from a call note 145 · no ground at all 14.
+ NBA rule over the 251 people with email activity: let_run 189 · follow_up_clicked 32 · linkedin_touch 25 ·
+ reply_today 2 · contact_referral 1 · book_meeting 1 · find_contact 1. The rule is evaluated from the stored
+ person summary (sales_person_activity via peopleActivity) - NBA_RULES imported, no second rule set.
+ sales_call_notes has no company column: a note reaches a company only through a to-do's source_note_id.
+
+(c) THE CALL AND THE CAP
+ composeEmail (composeRoutes.js:87): one STANDARD call, callType intent_compose, max_tokens 1200, returns
+ { draft { subject, body, why }, claims, lint, cost_usd, cap }. The system prompt comes from composeSystem
+ (:31) - A8's hook is already that function. Extending it to { steps, draft } = one more key in the JSON contract
+ and the grounds appended to the user turn; the frozen prompt is untouched.
+ Cap: 30 per day (the workspace default; no setting stored) · used today 2.
+
+(d) MARK CONTACTED - see finding 4. Inputs of the no-stage path: contact_id, the status the card showed (expect).
+
+(e) COMMITMENTS · WAITING · VIRTUAL REPLIES
+ Commitments 32 (open 26, done 6): weeks Oct 5 (11), Oct 12 (16), Oct 19 (5); none since; this week 0. plan_id on
+ 10, carried_from_id on 11, link_type on 0. 6 open to-dos link to a commitment. See finding 2.
+ Waiting rows: 13 open, all linked to a partner, none dated, none owned -> they show under Team only.
+ Virtual replies: finding 5.
+
+(f) IMPORTERS OF WHAT A7 REMOVES
+ GoalsSection.js      goals/GoalsTab.js:28 (mount :271)         -> only caller
+ PlanNudge.js         goals/GoalsTab.js:18 (mount :268)         -> only caller
+ PlanWeekDrawer.js    goals/GoalsTab.js:17 (mount :339-344, the "Plan this week" button :242, plans state :87,126)
+ TrackImprove.js      goals/GoalsTab.js:27 (mount :272)         -> only caller
+ ActionsView.js       goals/GoalsTab.js:19 (mount :269) - holds the Tidy band, Kind select, Priority + Why columns
+ ActionSlots.js, actionsModel.js   ActionsView.js:16,18 only (ActionSlots imports actionsModel)
+ todayModel.js        dayTitle stays (GoalsTab.js:29); pipelineMoves goes with GoalsSection
+ Tests that go with them: ActionsView.test.js · PlanWeekDrawer.test.js · TrackImprove.test.js · GoalsTabPlan.test.js
+ Routes after the removal:
+   goals/actions                 no caller left (ActionsView was the only one) - stays until data-cleanup
+   goals/week/plan/* (4)         no caller left (PlanWeekDrawer, GoalsTab)     - stays
+   goals/tidy/run                STILL CALLED: SalesAnalyticsTab.js:166 (page load), tasks/SuggestedList.js,
+                                 AttentionDrawer.js
+   goals/suggestions (+ accept, dismiss)   STILL CALLED: tasks/TaskDrawer.js, tasks/SuggestedStrip.js,
+                                 tasks/SuggestedList.js; snooze / undo lose their only caller (ActionsView)
+   goals/insights                no caller left (TrackImprove)
+   goals/attention               AttentionDrawer.js - rebuilt as the fixes drawer
+
+(g) THE TASKS BADGE
+ tasks/taskGroups.js:29 - "my open to-dos this week + open flags handed to me" (the Tasks drawer's badge).
+ SalesAnalyticsTab.js:89,182 - the flag count on the Actions tab. New read: group 1 + 2 rows for the member
+ (todayRank.badgeCount) - owner today 54, team 89.
+
+QUESTIONS FOR THE PLANNER
+ 1. The five strip's pointer (finding 2).
+ 2. origin 'reply' - a one-line CHECK migration, or keep 'scout'?
+ 3. Is a "left the company" reply owed? Is a person already marked contacted owed?
+ 4. With one person-linked to-do, should the verb fall back to the company's hottest stored person for the draft?
+ 5. The 13 waiting rows have no owner - show them in every member's Today, or Team only (built: Team only)?

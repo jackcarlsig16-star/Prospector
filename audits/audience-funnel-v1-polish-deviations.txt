@@ -1,0 +1,57 @@
+Spec: 2026-11-30-1100-audience-funnel-v1.txt · the design polish · deviations from the seven boards (numbered)
+Boards: specs/design/funnel/*.dc.html · handoffs claude/design-funnel-handoff-2026-11-30.md (D1-D46) and
+design-funnel-audit-handoff-2026-11-30.md (A1-A22) · rulings inbox/2026-11-30-1235-funnel-design-rulings.txt.
+Side by sides: .screenshots/audience-funnel-v1/polish/sidebyside-<Board>.png (board left, built right).
+
+THE FLOW (FunnelFlow)
+ 1. The "Also happened" tiles sit UNDER the flow as a row of four, not in a card to its right (the tab is narrower
+    than the 1440 board once the left nav is in; the row also serves 390).
+ 2. Node labels sit to the right of each node at its top, not centred on the Approached node's height.
+ 3. The hatched unknown block is drawn under the flow's first column, 150 px wide, not attached under the node.
+ 4. Partner flow labels sit beside the nodes on the ribbon, not under the lane.
+ 5. Hover is the browser's own title tooltip on a node or a ribbon (both numbers), not a styled popover.
+ 6. The Approached node does not open a list (the Accounts table below is that list); Visited and Came back do.
+ 7. The "What is missing" strip prints the five GAP KINDS the route counts (audience unknown · touch unknown ·
+    visited, never touched · people without a company · inconsistent visits). The board's "101 with partial history"
+    is a sentence under the strip, not a chip.
+
+THE TABLE VIEW AND THE TAB (FunnelSteps, FunnelTab, FunnelTabPhone)
+ 8. D2 against planner ruling 2: the page prints "23 of 466" and then the share in grey; the board prints no share.
+ 9. Cohort control is All · By month (a month picker) · Range, not one segment per month (D32).
+10. A constituency chip row (transcript ruling A1) and a "By constituency" table are on the tab; neither is drawn.
+11. The control row has two CSV buttons (accounts · roll-up), and on the phone Export / Copy stay visible instead of
+    moving into a "⋯" menu (D37).
+12. Account table (D36): columns are Company · Audience · First touch · Emailed · Visit weeks · Identified · Replied ·
+    Meeting · Stage · Tier. No "Visitors" column (transcript ruling A2 removes it everywhere) and no Client column
+    (a client is marked in the Company cell).
+13. Month-table cells are not buttons (A1 lists them); the flow nodes, the four tiles and the bar-row counts are.
+14. The compact one-row form (D12) is not built: it belongs to the Company plan page, which does not exist yet.
+15. The Gaps panel keeps the Stage 2 shape (a chip per kind, one list at a time) rather than five stacked rows each
+    with an "Affects <number>" line (D23, D24).
+16. Tier settings (D27): no Note or Set-by columns in the table (both are stored); a rule is picked, not free text.
+
+THE AUDIT (FunnelAudit)
+17. Replied has no "Who replied" column: the funnel route carries companies only, never a person (spec landmine).
+18. A Calendar / Logged evidence line does not name who logged it (same rule); it says what was found.
+19. The list shows every row, not four and "4 more".
+20. Undo on a check uses the Activity log's own window (2 minutes for a member's action). After that a new check
+    replaces the old one; there is no "clear" verdict.
+21. A9: an unknown size inside a list is amber text, not a type-it field (typing stays in Gaps › Audience unknown
+    and, for a client, in the client row).
+22. The client card lists clients OUTSIDE the funnel in the table; clients inside it are one line above the table.
+23. The range (A20-A22) is drawn on the headline tile and written on the flow's unknown block. It is NOT drawn per
+    cohort month. "Apollo size bands" is offered and answers "not shown": no size band is stored for a company whose
+    size is unknown, so only the quartile rule can produce a range today.
+
+THE EMAIL (FunnelEmail)
+24. Dark, as every Prospector team email is (the board is white, D13's email colours are not used).
+25. D19: the distinct-visitor tier is not printed greyed - it is hidden (transcript ruling A2, the later ruling).
+26. A "By constituency" table is added (transcript ruling A1); the board has none.
+27. D16: the internal ten-accounts table has Weeks · Identified · Where it stands (stage · first touch · tier), not
+    Weeks on site · Stage · Owner.
+28. The masthead is the shell's eyebrow line ("HomeLover · Investor version"), not a separate masthead block.
+
+NOT VERIFIED IN A BROWSER WITH REAL WRITES
+29. Looks right / Not a meeting / Undo, the estimate rule and the two investor switches need
+    supabase/migrations/20261204_audience_funnel_v1_polish.sql. Until it runs a check answers 503, the settings read
+    none / off, and no estimate is shown. They are covered by node and Jest tests, not by a live click.

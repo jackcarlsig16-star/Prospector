@@ -1,0 +1,39 @@
+[integrations] zoom: NOT configured — missing ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+[18s] PASS D-B: the head carries no page-views note - Hilton EMPLOYER B · Qualified INTENT 68 Pinned hilton.com ↗ ✕
+[18s] PASS D-B: the Page views fact carries the footnote as its ⓘ - PAGE VIEWS Ⓘ 11 this week active 7 of 8 weeks | Page views, not people. Apollo matches visits to a company by its network and can’t count individuals unless it identifies them. Tracking started Oct 16. Identified people are the ones on our Apollo visitor list (last added Nov 13); Apollo may know more.
+[18s] PASS D-B: the footnote is in the window once
+[18s] PASS D-A: the Signals header prints the 7-day figure once, = the newest pull's stored count - Page view · 5 page views · /, /partners/realtors, /careers · Dec 9 · 11 page views in 7 days · in 2 campaigns | DB: 11 page views in 7 days
+[18s] PASS D-A: no page-view row repeats the 7-day figure - 13 page-view rows · 8 signal lines keep their own text
+[18s] PASS D-A: the newest page-view rows = each pull's step in the stored total (web_visits) - window: 5 page views | 1 page view | 2 page views | 1 page view | 1 page view · DB: 5 page views | 1 page view | 2 page views | 1 page view | 1 page view (totals 61 ← 56 ← 55 ← 53 ← 52 ← 51)
+[18s] PASS choice 2: an employer's More leads with Log call - call, source, website, jump, edit, recompute, apollo, deprioritize, lost
+[18s] PASS choice 2: no Book check-in and no They replied in an employer's More
+[18s] PASS hilton-more-1440: axe 0 on the window and what it opened
+[18s] PASS hilton-more-1440: N2 0 px - 0 px
+[19s] PASS choice 6: the Journey confirm is THE confirm card - rows, Confirm ↵ / Cancel esc, no ✕ - Move Hilton to Replied? Move Hilton to Replied? Stage Contacted → Replied dated today Confirm ↵ Cancel esc You can undo it for 2 minutes. | buttons: Confirm ↵, Cancel esc
+[19s] PASS hilton-confirm-1440: axe 0 on the window and what it opened
+[19s] PASS hilton-confirm-1440: N2 0 px - 0 px
+[19s] PASS choice 6: Esc cancels the card and the window stays open
+[19s] PASS choice 6: Scout renders the same component
+[20s] PASS Hilton: the Touches fact = the one reader - TOUCHES 42 · last Dec 4 · Email · Cyrus they viewed pages Dec 9 | reader: 42
+[20s] PASS hilton-1440: axe 0 on the window and what it opened
+[20s] PASS hilton-1440: N2 0 px - 0 px
+[32s] PASS choice 4a: the sheet's Intel is in the Intel section, read-only - Angle · Sequence | ANGLE One contract = housing benefit for every client employer, $0 SEQUENCE Version A
+[32s] PASS choice 4b: Domains is a partner fact = partner_domains - DOMAINS adp.com ▾ | DB: adp.com
+[32s] PASS choice 4b: its control is THE Popover with the domains editor
+[33s] PASS adp-domains-1440: axe 0 on the window and what it opened
+[33s] PASS adp-domains-1440: N2 0 px - 0 px
+[33s] PASS choice 4c: Tasks = the Open to-dos Activity row - Open to-dos 1 did you reach out? Add ▸
+[33s] PASS choice 4d: a partner's More leads with Log touch and has no Log call - touch, referral, referred-client, book, source, jump, recompute, apollo, deprioritize
+[33s] PASS choice 4d: Log touch opens the touch form in a Modal over the window - WHEN TYPE Email Call LinkedIn Meeting Event Other WHO Lydia Schulz Andy Lampo Caroline Buzanoski Courtney Nugent Dominic
+[33s] PASS adp-log-touch-1440: axe 0 on the window and what it opened
+[33s] PASS adp-log-touch-1440: N2 0 px - 0 px
+[34s] PASS choice 8: ADP's Touches fact = the one reader, its status moves not counted - TOUCHES 12 · last Dec 8 · Note they replied Dec 7 | reader: 12 · status moves on file, not counted: 2
+[34s] PASS adp-1440: axe 0 on the window and what it opened
+[34s] PASS adp-1440: N2 0 px - 0 px
+[35s] PASS writes: none reached the server - no write was tried
+[35s] PASS 0 Claude calls - 0 usage rows since the run started
+data requests: 54 (declared 150)
+restored: yes (nothing written)
+
+33/33 checks passed
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 0

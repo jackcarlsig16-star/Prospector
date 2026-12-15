@@ -1,0 +1,60 @@
+read 29 pull runs + 647 web_visits rows in 342 ms (today 2026-11-10, month 2026-11)
+
+(a) ok daily/backfill runs 18 of 29 rows (kinds {"people":11,"daily":17,"backfill":1}; the 'people' kind = the visitor-people pull, not a window) ({"ok":29}); the last 20 - date (weekday) · kind · window · lookback · companies · credits · calls:
+    2026-11-10 (Tue) · daily · 2026-11-09 -> 2026-11-10 (1 d) · 30 companies · 0 credits · 4 calls
+    2026-11-09 (Mon) · daily · 2026-11-08 -> 2026-11-09 (1 d) · 23 companies · 0 credits · 4 calls
+    2026-11-06 (Fri) · daily · 2026-11-05 -> 2026-11-06 (1 d) · 25 companies · 0 credits · 7 calls
+    2026-11-05 (Thu) · daily · 2026-11-04 -> 2026-11-05 (1 d) · 64 companies · 0 credits · 4 calls
+    2026-11-04 (Wed) · daily · 2026-11-03 -> 2026-11-04 (1 d) · 22 companies · 0 credits · 4 calls
+    2026-11-03 (Tue) · daily · 2026-11-02 -> 2026-11-03 (1 d) · 39 companies · 0 credits · 6 calls
+    2026-11-02 (Mon) · daily · 2026-11-01 -> 2026-11-02 (1 d) · 15 companies · 0 credits · 5 calls
+    2026-11-01 (Sun) · daily · 2026-10-30 -> 2026-11-01 (2 d) · 32 companies · 0 credits · 10 calls
+    2026-10-30 (Fri) · daily · 2026-10-29 -> 2026-10-30 (1 d) · 19 companies · 0 credits · 4 calls
+    2026-10-29 (Thu) · daily · 2026-10-28 -> 2026-10-29 (1 d) · 36 companies · 0 credits · 7 calls
+    2026-10-28 (Wed) · daily · 2026-10-27 -> 2026-10-28 (1 d) · 23 companies · 0 credits · 7 calls
+    2026-10-27 (Tue) · backfill · 2026-10-13 -> 2026-10-27 (14 d) · 138 companies · 0 credits · 5 calls
+    2026-10-27 (Tue) · daily · 2026-10-26 -> 2026-10-27 (1 d) · 0 companies · 0 credits · 4 calls
+    2026-10-26 (Mon) · daily · 2026-10-25 -> 2026-10-26 (1 d) · 0 companies · 0 credits · 4 calls
+    2026-10-23 (Fri) · daily · 2026-10-22 -> 2026-10-23 (1 d) · 0 companies · 0 credits · 4 calls
+    2026-10-22 (Thu) · daily · 2026-10-21 -> 2026-10-22 (1 d) · 0 companies · 0 credits · 4 calls
+    2026-10-21 (Wed) · daily · 2026-10-20 -> 2026-10-21 (1 d) · 0 companies · 0 credits · 4 calls
+    2026-10-20 (Tue) · daily · 2026-10-19 -> 2026-10-20 (1 d) · 0 companies · 0 credits · 4 calls
+    credits per run over the last 20: min 0 · avg 0.0 · max 0 · zero-credit runs 18
+    this month (2026-11): apollo_credit_spend across all businesses 0 of 500 · HomeLover visit pulls this month 8 runs, 0 credits
+    two extra runs a week at the avg = +0.0 credits/week, +0/month
+
+(b) windows with window_end >= 2026-10-12 (30 days): 18 ok runs; per window: label · companies · new · returning · Σ visits_7d · Σ unique_visitors_7d
+    Mon Oct 19                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Tue Oct 20                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Wed Oct 21                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Thu Oct 22                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Sun Oct 25                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Mon Oct 26                         ·   0 companies ·   0 new ·   0 returning · 0 visits_7d · 0 visitors_7d
+    Tue–Mon Oct 13–Oct 26 backfill     · 138 companies · 138 new ·   0 returning · 234 visits_7d · 282 visitors_7d
+    Tue Oct 27                         ·  23 companies ·  17 new ·   6 returning · 57 visits_7d · 80 visitors_7d
+    Wed Oct 28                         ·  36 companies ·  24 new ·  12 returning · 83 visits_7d · 110 visitors_7d
+    Thu Oct 29                         ·  19 companies ·   7 new ·  12 returning · 40 visits_7d · 61 visitors_7d
+    Fri–Sat Oct 30–Oct 31              ·  32 companies ·  16 new ·  16 returning · 71 visits_7d · 133 visitors_7d
+    Sun Nov 1                          ·  15 companies ·   4 new ·  11 returning · 40 visits_7d · 109 visitors_7d
+    Mon Nov 2                          ·  39 companies ·  19 new ·  20 returning · 79 visits_7d · 165 visitors_7d
+    Tue Nov 3                          ·  22 companies ·  15 new ·   7 returning · 44 visits_7d · 89 visitors_7d
+    Wed Nov 4                          ·  64 companies ·  34 new ·  30 returning · 120 visits_7d · 234 visitors_7d
+    Thu Nov 5                          ·  25 companies ·   9 new ·  16 returning · 68 visits_7d · 137 visitors_7d
+    Sun Nov 8                          ·  23 companies ·   9 new ·  14 returning · 66 visits_7d · 178 visitors_7d
+    Mon Nov 9                          ·  30 companies ·  13 new ·  17 returning · 81 visits_7d · 182 visitors_7d
+    30-day sums: 466 company-windows · 305 new · 161 returning · 983 visits_7d · distinct companies 306 · busiest Tue–Mon Oct 13–Oct 26 backfill (138)
+    rows in web_visits not matched to any ok run window (seen_from/seen_to/pulled_on mismatch): 181 of 647
+    windows of more than one day in the 30 days: Tue–Mon Oct 13–Oct 26 backfill (14 d), Fri–Sat Oct 30–Oct 31 (2 d)
+
+writes 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)
+unmatched 181 {"2026-10-21 seen 2026-10-21->2026-10-21":34,"2026-11-09 seen 2026-11-06->2026-11-09":41,"2026-10-23 seen 2026-10-23->2026-10-23":30,"2026-10-22 seen 2026-10-22->2026-10-22":36,"2026-10-20 seen 2026-10-20->2026-10-20":27,"2026-10-26 seen 2026-10-26->2026-10-26":13}
+runs with null window: 
+distinct companies all time 324 · first pulled_on 2026-10-20
+2026-10-20 daily 2026-10-19->2026-10-20 (1 d) ok calls 4 created 2026-10-20T17:21 updated 2026-10-20T17:21
+2026-10-21 daily 2026-10-20->2026-10-21 (1 d) ok calls 4 created 2026-10-21T15:59 updated 2026-10-21T15:59
+2026-10-22 daily 2026-10-21->2026-10-22 (1 d) ok calls 4 created 2026-10-22T17:11 updated 2026-10-22T17:11
+2026-10-23 daily 2026-10-22->2026-10-23 (1 d) ok calls 4 created 2026-10-23T17:02 updated 2026-10-23T17:02
+2026-10-26 daily 2026-10-25->2026-10-26 (1 d) ok calls 4 created 2026-10-26T16:12 updated 2026-10-26T16:12
+2026-10-27 daily 2026-10-26->2026-10-27 (1 d) ok calls 4 created 2026-10-27T16:11 updated 2026-10-27T18:34
+2026-10-27 backfill 2026-10-13->2026-10-27 (14 d) ok calls 5 created 2026-10-27T19:32 updated 2026-10-27T19:33
+2026-11-09 daily 2026-11-08->2026-11-09 (1 d) ok calls 4 created 2026-11-09T14:30 updated 2026-11-09T16:53

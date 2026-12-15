@@ -1,0 +1,915 @@
+AUDIT REPORT - homelover-data-model-v1 (REVISION 2 of the audit spec)
+Spec: inbox/2026-11-10-1650-AUDIT-homelover-data-model-REV2.txt REV2 · HEAD 3c19ef4 (remote matches) · run Nov 10, 2026 (PT)
+Read-only: 0 writes · 0 Claude calls · 0 Apollo calls. HomeLover workspace only; the other workspace's tables are not listed.
+
+HOW IT WAS MEASURED
+- Prod reads in process with the service key (the Stage 0 script pattern). Every script loads one guard
+  (scripts/verify/homelover-data-model-v1-lib.mjs): the Apollo and Anthropic keys are removed from the process before
+  any module loads; any request that is not a GET / HEAD to the Supabase host (or the read-only audit_table_schema
+  RPC) throws and is counted. Refused requests across all runs: 0.
+- Scripts (untracked, scripts/verify/homelover-data-model-v1-{inventory,shapes,scout,facts,runs}.mjs):
+    inventory  declared ~700 requests / < 1 MB / ~2 min   actual 524 requests · 19 s
+    shapes     declared ~30 selects / ~3 MB / < 60 s      actual 38 requests
+    scout      declared ~2,500 requests / ~40 MB / ~4 min actual 1,548 requests · 44.8 MB (15 asks x 3 + 11 reads x 3)
+    facts      declared ~60 requests / ~6 MB / < 60 s     actual 43 requests
+    runs       declared ~12 selects + 1 schema GET        actual 17 requests
+  Total ~2,170 requests, ~50 MB read from prod. Nothing came in over 3x its declaration.
+- Wall times are medians of 3, measured from this laptop against prod Supabase, in process (no HTTP route, no model
+  call). On Render the absolute numbers will be lower; the ratios are what to read. One bare select costs ~90 ms here.
+- Code facts (writers, readers, guards) come from reading the tree at 3c19ef4. file:line with a bare filename is
+  under api/sales/. "[n]" after a writer or reader list is the number of call sites found.
+- Times in the inventory are UTC (2026-11-10 17:04 UTC = 9:04 AM PT).
+- People: nobody is named. The three workspace members appear as owner / member 2 / member 3.
+  Companies are named only in drift examples. No address, no phone.
+
+TEN FINDINGS THAT MATTER MOST (details below)
+ 1. The Nov 10 ask lost its to-dos inside Scout, not in the data. parseAsk picks ONE entity (retrieve.js:85, first
+    match in vocabulary order, "tasks" before "prospects"), so the ask became todos + visitors (companies). The todos
+    intent then kept only to-dos whose text contains a leftover word of the question ("pull", "most", "important";
+    scoutIntents.js:81): 342 open read, 0 kept. The pack held 30 company lines and no to-do line.
+ 2. 251 of 342 open to-dos (73 %) have no company link, and 271 have no due date. 319 of 342 came from call-note
+    intake and 318 of those were never touched after creation. Only 76 can be ranked by company score or visits.
+ 3. No plain to-do write leaves an event row or has a server Undo (create, done, reassign, due, drop, delete). Flags
+    are the only to-do writes with history. There is no snooze on a to-do.
+ 4. A company has no single key. The same employer row is "opportunity" in 2 tables and "employer" in 5; partners,
+    employers and targets are three tables; a promoted target keeps no id of its employer (15 of 17 accepted targets).
+    Email -> company resolves by id for 7 of 257 emailed accounts; the rest is name matching.
+ 5. 186 of 388 people have a company NAME only (no record), and 112 partner contacts have no activity or heat row.
+ 6. The stored copies agree today: employees, heat, score, owner, stage, visits and source all matched between the
+    record and its copies (0 differences), because the last score recompute and sync ran after the last edits. Real
+    drift found: 3 companies whose target and employer rows hold different headcounts, and 3 partners whose
+    last_touch_at differs from their latest touch event.
+ 7. Scout re-reads whole tables per ask. A ranked ask pulls 1.1 MB (455 score rows with full components) to return
+    40 lines; the standing context pulls 1.3 MB for 63 lines; a company brief makes 32 requests. Every ask also pays
+    ~211 ms for the glossary (5 requests).
+ 8. Nothing in the sales module learns anything about HomeLover itself. Research, call notes, replies and scores all
+    write per-company rows. The only company-level store (business_profiles + business_intel_entries) was last
+    written Aug 20-21 and no sales feature or Scout intent reads it.
+ 9. Write email knows HomeLover through a six-line default prompt and the per-account research lines. Proof points:
+    0 (sales_settings.compose_rules is empty, sales_collateral has 0 rows, no "proof" doctrine rule). It reads no
+    voice profile.
+10. Every positioning setting (buyer_titles, score_weights, compose_prompt, compose_rules, fit_settings) is editable
+    by SQL only: no route writes them. 25 tables have 0 rows for HomeLover; 3 of them have no code at all.
+
+=====================================================================================================================
+PART A - THE DATA MODEL
+=====================================================================================================================
+
+A1 INVENTORY (112 tables from 149 migrations, other workspace excluded; 108 exist in the DB, 4 were dropped;
+   PostgREST exposes no table that a migration does not create)
+   Columns: table | rows for HomeLover (of all rows) | last write (UTC) | W writers | R readers | Scout reach
+   "Scout intents" = the intents whose reads actually fetched the table in the measured runs (Part B).
+
+-- Sales module, signals, connectors (80 tables) --
+apollo_credit_spend            |                 62 | 2026-11-10 17:11 | W visitorPeoplePull.js:92, headcountRun.js:122 +2 [4] | R visitPull.js:46 [1] | Scout intents: attention, emails
+business_anthropic_usage       |       160 (of 463) | 2026-11-10 23:42 | W api/businesses/shared.js:56 [1] | R weekPlanRoutes.js:109, composeRoutes.js:48 +2 [4] | Scout —
+hl_oauth_clients               | 1 (no business_id) | 2026-11-04 04:52 | W api/hlconnect/oauth.js:80, api/hlconnect/oauth.js:103 [2] | R api/hlconnect/oauth.js:68, api/hlconnect/oauth.js:172 +1 [3] | Scout —
+hl_oauth_codes                 |                  1 | 2026-11-04 04:53 | W api/hlconnect/oauth.js:194, api/hlconnect/oauth.js:229 [2] | R api/hlconnect/oauth.js:227 [1] | Scout —
+hl_oauth_requests              |                  1 | 2026-11-04 05:02 | W api/hlconnect/oauth.js:145, api/hlconnect/oauth.js:146 +1 [3] | R api/hlconnect/oauth.js:157 [1] | Scout —
+hl_oauth_tokens                |                 72 | 2026-11-11 00:11 | W api/hlconnect/oauth.js:204, api/hlconnect/oauth.js:211 +2 [4] | R api/hlconnect/oauth.js:236, api/hlconnect/bearer.js:20 [2] | Scout —
+microsoft_events               |                 19 | 2026-11-09 21:00 | W api/microsoft/graphSync.js:139 (table name in a variable) | R partnerOutlookTouches.js:179, explorerRoutes.js:69 +5 [7] | Scout search: outlook (subjects); intents: email_site, emails
+microsoft_grants               | 1 (no business_id) | 2026-11-11 00:07 | W api/lib/microsoftGrants.js (helper, not traced) | R attentionRoutes.js:173, goalsReportRoutes.js:132 +1 [3] | Scout intents: attention
+microsoft_messages             |               2904 | 2026-11-10 17:04 | W api/microsoft/graphSync.js:139 (table name in a variable) | R partnerOutlookTouches.js:177, replyRules.js:183 +4 [6] | Scout search: outlook (subjects); intents: brief, notes
+microsoft_sync_runs            |                124 | 2026-11-10 17:05 | W partnerOutlookTouches.js:290, partnerOutlookTouches.js:310 +2 [4] | R partnerOutlookTouches.js:318, attentionRoutes.js:174 +2 [4] | Scout intents: attention
+microsoft_sync_state           | 3 (no business_id) | 2026-11-10 17:05 | W api/microsoft/graphSync.js:160 [1] | R api/microsoft/sync-summary.js:21, api/microsoft/graphSync.js:134 [2] | Scout —
+partner_contacts               |                114 | 2026-11-10 21:12 | W visitorPeopleMove.js:30, visitorPeopleMove.js:35 +19 [21] | R visitorPeopleMove.js:25, targetsRoutes.js:394 +18 [20] | Scout search: people; intents: email_site, emails, funnel, people, people_visiting, ranked, standing
+partner_domains                |                 51 | 2026-10-30 19:50 | W headcountRun.js:74, partnerDomains.js:66 +4 [6] | R leadUploadMatch.js:72, partnerApolloCheck.js:49 +9 [11] | Scout —
+research_runs                  |                 47 | 2026-11-10 17:43 | W targetsRoutes.js:114, targetsRoutes.js:116 +4 [6] | R partnerResearch.js:114, partnerResearch.js:216 +3 [5] | Scout intents: attention, brief, funnel, notes, ranked
+sales_cadence_plan             |                  4 | 2026-10-19 20:29 | W goalsRoutes.js:532, goalsRoutes.js:545 +1 [3] | R goalsRoutes.js:519 [1] | Scout —
+sales_call_notes               |                 35 | 2026-11-10 21:12 | W callNotesRoutes.js:254, callNotesRoutes.js:265 [2] | R targetsRoutes.js:74, intakeDeal.js:106 +6 [8] | Scout search: call_notes; intents: brief, notes, standing
+sales_channel_links            |                  5 | 2026-11-10 21:13 | W intakeInsights.js:137, intakeInsights.js:138 +2 [4] | R intakeInsights.js:131, intakeInsights.js:189 [2] | Scout —
+sales_client_events            |                  7 | 2026-11-04 07:13 | W clientFiles.js:90, clientFiles.js:122 +2 [4] | R companyPanel.js:137, clients.js:288 +2 [4] | Scout intents: brief, notes
+sales_client_files             |                  2 | 2026-11-04 03:48 | W clientFiles.js:86, clientFiles.js:120 [2] | R clientFiles.js:36, clientFiles.js:84 +3 [5] | Scout intents: clients
+sales_collateral               |                  0 | —                | W huddleRoutes.js:195, huddleRoutes.js:204 +1 [3] | R huddleRoutes.js:186 [1] | Scout —
+sales_company_score_days       |               6460 | 2026-11-10       | W intentScoreRun.js:211, intentScoreRun.js:220 [2] | R scoresRoutes.js:93, scoresRoutes.js:95 +2 [4] | Scout intents: funnel, ranked, standing
+sales_company_scores           |                455 | 2026-11-10 17:43 | W intentScoreRun.js:209, intentScoreRun.js:217 [2] | R visitorsExport.js:74, companyBrief.js:72 +10 [12] | Scout intents: brief, funnel, notes, ranked, standing, todos, visitors
+sales_email_activity           |                394 | 2026-11-10 17:04 | W activitySync.js:225 [1] | R huddleWeek.js:17, insightRules.js:318 +13 [15] | Scout intents: brief, email_site, emails, funnel, notes, ranked
+sales_email_backfill_weeks     |                 12 | 2026-11-10 14:00 | W emailCounts.js:135 [1] | R emailCounts.js:158, trendRoutes.js:46 [2] | Scout —
+sales_email_daily_counts       |                761 | 2026-11-10 14:00 | W emailCounts.js:123, emailCounts.js:132 [2] | R insightRules.js:315, explorerRoutes.js:65 +6 [8] | Scout intents: emails
+sales_email_delivered          |                828 | 2026-11-10 23:51 | W emailCounts.js:85 [1] | R api/sales/funnelRoutes.js:20 (name in the funnel read list) | Scout intents: email_site
+sales_email_messages           |                311 | 2026-11-10 17:04 | W activitySync.js:217, outlookReplyTimes.js:66 [2] | R reachBulk.js:31, reachCount.js:85 +28 [30] | Scout intents: brief, email_site, emails, funnel, notes, ranked
+sales_events                   |                  1 | 2026-10-01 22:20 | W trendRoutes.js:71 [1] | R trendRoutes.js:59 [1] | Scout —
+sales_flow_events              |                  3 | 2026-11-09 23:58 | W flowEvents.js:20, flowEvents.js:74 [2] | R flowEvents.js:30, flowEvents.js:36 +1 [3] | Scout —
+sales_funnel_days              |                 22 | 2026-11-10 23:51 | W funnelRoutes.js:78 [1] | R funnelRoutes.js:49 [1] | Scout intents: email_site
+sales_goals                    |                 79 | 2026-11-10 21:13 | W targetsRoutes.js:154, targetsRoutes.js:161 +11 [13] | R targetsRoutes.js:64, targetsRoutes.js:391 +37 [39] | Scout search: partners; intents: brief, clients, email_site, emails, funnel, notes, people, people_visiting, ranked, standing, todos, visitors
+sales_huddles                  |                  6 | 2026-10-16 07:34 | W huddleRoutes.js:156 [1] | R huddleLive.js:185 [1] | Scout —
+sales_infra_items              |                  0 | —                | W goalsReportRoutes.js:638, goalsReportRoutes.js:659 +2 [4] | R goalsReportRoutes.js:504, goalsReportRoutes.js:592 +2 [4] | Scout —
+sales_insight_dismissals       |                  0 | —                | W trendRoutes.js:129 [1] | R trendRoutes.js:106 [1] | Scout —
+sales_insights                 |                 44 | 2026-11-10 21:13 | W intakeInsights.js:122, intakeInsights.js:123 +3 [5] | R intakeInsights.js:116, intakeInsights.js:159 +2 [4] | Scout search: insights; intents: standing
+sales_job_slots                | 17 (no business_id) | 2026-11-10 15:00 | W teamEmails/scheduler.js:47, teamEmails/scheduler.js:64 +4 [6] | R attentionRoutes.js:187, teamEmails/clientAlert.js:40 +2 [4] | Scout intents: attention
+sales_lead_uploads             |                  0 | —                | W leadUploadRoutes.js:145, leadUploadRoutes.js:146 +1 [3] | R leadUploadRoutes.js:50 [1] | Scout —
+sales_mailbox_owners           |                  2 | —                | W migration seed only, 20261006_sales_goals_v1_rev4_stage3.sql:144 | R api/mailboxes.js:29, api/learn-voice.js:102 +8 [10] | Scout —
+sales_metric_targets           |                 27 | 2026-10-08 16:10 | W goalsReportRoutes.js:485 [1] | R weekStripRoutes.js:82, dashboardRoutes.js:62 +7 [9] | Scout intents: emails
+sales_metrics_daily            |              12753 | 2026-11-10 17:04 | W sync.js:231 [1] | R routes.js:72, goalsReportRoutes.js:81 [2] | Scout —
+sales_month_goals              |                  0 | —                | W goalsRoutes.js:244, goalsRoutes.js:257 +1 [3] | R goalsRoutes.js:231 [1] | Scout —
+sales_opportunities            |                240 | 2026-11-10 21:12 | W targetsRoutes.js:189, targetsRoutes.js:197 +28 [30] | R targetsRoutes.js:65, targetsRoutes.js:286 +37 [39] | Scout search: employers, clients; intents: brief, clients, email_site, funnel, notes, people, people_visiting, ranked, standing, todos, visitors
+sales_opportunity_events       |                249 | 2026-11-06 23:17 | W DB trigger, 20261001_sales_pipeline_v1.sql:77 | R targetsRoutes.js:425, companyPanel.js:134 +6 [8] | Scout intents: brief, funnel, notes, ranked, todos, visitors
+sales_outreach_campaigns       |                  0 | —                | W outreachRoutes.js:121, outreachRoutes.js:154 +1 [3] | R sourceRoutes.js:74, sourceRoutes.js:116 +7 [9] | Scout intents: attention
+sales_outreach_contacts        |                  0 | —                | W outreachRoutes.js:218, outreachRoutes.js:260 +3 [5] | R outreachRoutes.js:70, outreachRoutes.js:207 +7 [9] | Scout —
+sales_outreach_events          |                  0 | —                | W outreachRoutes.js:221, outreachRoutes.js:412 +2 [4] | R outreachRoutes.js:73, outreachRoutes.js:386 +3 [5] | Scout —
+sales_outreach_steps           | 0 (no business_id) | —                | W outreachRoutes.js:126, outreachRoutes.js:178 [2] | R outreachRoutes.js:66, outreachRoutes.js:166 [2] | Scout —
+sales_outreach_tracks          | 0 (no business_id) | —                | W outreachRoutes.js:125 [1] | R outreachRoutes.js:65, outreachRoutes.js:167 [2] | Scout —
+sales_partner_events           |                226 | 2026-11-10 21:13 | W targetsRoutes.js:169, leadUploadRoutes.js:180 +5 [7] | R targetsRoutes.js:395, targetsRoutes.js:397 +19 [21] | Scout intents: emails, funnel, ranked, todos, visitors
+sales_people                   |                 64 | 2026-10-28 19:59 | W visitorPeopleMove.js:21, visitorPeopleMove.js:22 +9 [11] | R visitorPeopleMove.js:45, visitorPeopleMove.js:54 +15 [17] | Scout search: people; intents: attention, brief, email_site, funnel, notes, people, people_visiting, ranked, standing, todos, visitors
+sales_person_activity          |                223 | 2026-11-10 17:40 | W personActivity.js:114, personActivity.js:120 [2] | R personActivity.js:111, peopleActivityRoutes.js:107 [2] | Scout intents: people, people_visiting
+sales_person_heat_days         |                223 | 2026-11-10 17:40 | W personActivity.js:125 [1] | R peopleActivityRoutes.js:128, peopleActivityRoutes.js:134 +1 [3] | Scout intents: people, people_visiting
+sales_prospect_events          |                 61 | 2026-10-21 22:10 | W huddleFlags.js:77, huddleFlags.js:114 +2 [4] | R huddleLive.js:178, huddleLive.js:179 [2] | Scout —
+sales_prospect_state           |                213 | 2026-11-10 17:04 | W activitySync.js:257, activitySync.js:261 +8 [10] | R replyRules.js:174, personActivity.js:98 +21 [23] | Scout search: people; intents: brief, email_site, funnel, notes, people, people_visiting, ranked, standing
+sales_raw_snapshots            |                217 | 2026-11-10 17:04 | W sync.js:207, sync.js:362 [2] | R api/mailboxes.js:32, insightRules.js:323 +14 [16] | Scout —
+sales_sequence_tags            |                 15 | 2026-11-07 14:00 | W routes.js:190, senderLookup.js:76 [2] | R routes.js:104, routes.js:150 +2 [4] | Scout —
+sales_sequenced_accounts       |                347 | 2026-11-10 14:00 | W sequencedAccounts.js:48, sequencedAccounts.js:61 +1 [3] | R leadUploadMatch.js:70, sequencedAccounts.js:35 +7 [9] | Scout intents: attention, email_site
+sales_settings                 |                  1 | 2026-11-10 17:43 | W visitorPeoplePull.js:33, headcountRun.js:35 +1 [3] | R reachBulk.js:18, reachCount.js:77 +14 [16] | Scout every ask
+sales_signals                  |                104 | 2026-11-10 14:30 | W signalsRoutes.js:139, signalsRoutes.js:162 +5 [7] | R signalsRoutes.js:59, visitReport.js:139 +6 [8] | Scout intents: brief, funnel, notes, ranked
+sales_source_events            |                458 | 2026-11-10 14:30 | W targetsRoutes.js:163, targetsRoutes.js:200 +9 [11] | R sourceRoutes.js:86 [1] | Scout —
+sales_stage_marks              |                  1 | 2026-10-30 16:08 | W stageMarks.js:85, stageMarks.js:96 [2] | R stageMarks.js:84, intentScoreRun.js:75 [2] | Scout intents: brief, funnel, notes, ranked
+sales_suggestions              |                240 | 2026-11-10 17:04 | W tidyRoutes.js:106, tidyRoutes.js:202 +4 [6] | R tidyRoutes.js:135, companyPanel.js:236 +1 [3] | Scout intents: brief, notes
+sales_sync_runs                |                 56 | 2026-11-10 17:05 | W sync.js:61, sync.js:154 +1 [3] | R partnerContactsSync.js:69, sync.js:50 +9 [11] | Scout intents: attention, emails
+sales_targets                  |                156 | 2026-11-10 21:12 | W targetsRoutes.js:140, targetsRoutes.js:299 +20 [22] | R targetsRoutes.js:38, targetsRoutes.js:443 +17 [19] | Scout search: targets; intents: attention, brief, clients, email_site, emails, funnel, notes, people, people_visiting, ranked, standing, todos, visitors
+sales_team_email_changes       |                  4 | 2026-11-04 19:41 | W teamEmails/settings.js:80, teamEmails/settings.js:174 [2] | R teamEmails/settings.js:37, teamEmails/settings.js:157 [2] | Scout —
+sales_team_email_optouts       |                  0 | —                | W NO WRITER IN CODE | R NO READER IN CODE | Scout —
+sales_team_email_recipients    |                  4 | 2026-11-04 19:41 | W teamEmails/settings.js:113, teamEmails/settings.js:133 +3 [5] | R teamEmails/send.js:45, teamEmails/settings.js:124 +1 [3] | Scout —
+sales_team_email_sends         |                 22 | 2026-11-11 00:11 | W teamEmails/send.js:113 [1] | R teamEmails/send.js:95, teamEmails/settings.js:30 [2] | Scout —
+sales_team_email_settings      |                  1 | 2026-11-04 07:42 | W teamEmails/settings.js:73 [1] | R attentionRoutes.js:186, teamEmails/send.js:23 +1 [3] | Scout intents: attention
+sales_tidy_runs                |                 21 | 2026-11-10 17:04 | W tidyRoutes.js:97, tidyRoutes.js:98 [2] | R tidyRoutes.js:79, tidyRoutes.js:136 +1 [3] | Scout intents: attention
+sales_visit_skip               |                  6 | 2026-10-30 19:48 | W visitReport.js:265, visitReport.js:278 +1 [3] | R visitReport.js:135, visitReport.js:249 +5 [7] | Scout intents: funnel, ranked
+sales_week_goal_steps          |                118 | 2026-11-10 21:13 | W huddleFlags.js:64, goalsRoutes.js:424 +4 [6] | R openTodos.js:34 [1] | Scout intents: attention, standing, todos, visitors
+sales_week_goals               |                441 | 2026-11-10 21:13 | W tidyRoutes.js:195, tidyRoutes.js:205 +40 [42] | R tidyRoutes.js:163, huddleWeek.js:41 +35 [37] | Scout search: todos; intents: attention, brief, funnel, notes, ranked, standing, todos, visitors
+sales_week_notes               |                  0 | —                | W goalsRoutes.js:581 [1] | R goalsRoutes.js:567 [1] | Scout —
+sales_week_plans               |                  2 | 2026-10-19 20:40 | W weekPlanRoutes.js:218, weekPlanRoutes.js:230 +1 [3] | R weekPlanRoutes.js:309, weekPlanRoutes.js:325 [2] | Scout —
+sales_week_report              |                  0 | —                | W goalsReportRoutes.js:598, goalsReportRoutes.js:615 [2] | R goalsReportRoutes.js:502, goalsShared.js:92 [2] | Scout —
+sales_week_report_sections     |                 12 | 2026-10-19 20:52 | W goalsReportRoutes.js:539, goalsReportRoutes.js:568 [2] | R goalsReportRoutes.js:503, goalsReportRoutes.js:563 +1 [3] | Scout —
+visit_priority_override        |                  4 | 2026-10-30 19:48 | W fitActions.js:75, fitActions.js:103 +4 [6] | R fitActions.js:40, intentScoreRun.js:72 +3 [5] | Scout intents: brief, funnel, notes, ranked
+visit_pull_runs                |                 29 | 2026-11-10 17:11 | W visitorPeoplePull.js:48, visitorPeoplePull.js:51 +4 [6] | R visitorPeoplePull.js:42, attentionRoutes.js:175 +7 [9] | Scout intents: attention, email_site
+web_visits                     |                647 | 2026-11-10 17:10 | W targetsRoutes.js:118, targetsRoutes.js:120 +6 [8] | R visitorsExport.js:67, fitActions.js:38 +18 [20] | Scout intents: attention, brief, email_site, emails, funnel, notes, people, people_visiting, ranked, todos, visitors
+
+-- Platform tables HomeLover touches (32; legacy account cards, auth, Business Intel) --
+access_log                     | NOT IN THE DB (a migration creates it; a later one dropped it) | code refs: W 0 R 0
+account_business_details       | 23 (no business_id) | 2026-08-26 14:20 | W src/utils/db.js:365 [1] | R src/utils/db.js:351 [1] | Scout —
+account_influencer_details     | 0 (no business_id) | —                | W api/businesses/shared.js:388, api/businesses/shared.js:434 +3 [5] | R src/utils/db.js:313, src/utils/db.js:341 [2] | Scout —
+account_lists                  | 60 (no business_id) | 2026-08-25 20:11 | W api/businesses/intake-confirm.js:69, src/utils/db.js:285 +1 [3] | R src/utils/db.js:446, src/utils/db.js:460 +2 [4] | Scout —
+accounts                       |         66 (of 67) | 2026-08-26 14:30 | W api/businesses/intake-confirm.js:61, api/businesses/shared.js:1005 +8 [10] | R api/businesses/intake.js:42, api/businesses/call-log-reassign.js:26 +15 [17] | Scout search: accounts; intents: standing
+auth_events                    |         6 (of 375) | 2026-10-26 16:20 | W api/me.js:37, api/invites.js:77 +4 [6] | R api/access-log.js:7 [1] | Scout —
+bdr_assignments                | 0 (no business_id) | —                | W src/utils/db.js:558, src/utils/db.js:570 [2] | R src/utils/db.js:548 [1] | Scout —
+business_intel_entries         |         17 (of 42) | 2026-08-20 22:19 | W api/businesses/call-log-reassign.js:36, api/businesses/call-log.js:82 +4 [6] | R api/businesses/call-log-reassign.js:18, api/businesses/shared.js:489 +3 [5] | Scout search: intel; intents: standing
+business_members               |           3 (of 7) | 2026-10-26 16:20 | W api/invites.js:67, api/businesses/members.js:70 +4 [6] | R api/mailboxes.js:22, api/me.js:27 +44 [46] | Scout every ask
+business_profiles              |           1 (of 3) | 2026-08-21 05:04 | W api/businesses/assay-criteria-save.js:19, api/businesses/profile-field-resolve-conflict.js:45 +7 [9] | R api/email.js:194, api/email.js:210 +14 [16] | Scout —
+businesses                     | 4 (no business_id) | 2026-08-18 06:00 | W api/businesses/website-url-save.js:20, api/businesses/create.js:23 +9 [11] | R api/mailboxes.js:25, api/businesses/members-overview.js:8 +26 [28] | Scout every ask
+campaigns                      |                  3 | 2026-08-20 09:42 | W api/campaigns/outreach-examples-save.js:15, src/utils/db.js:695 +2 [4] | R api/email.js:248, src/utils/db.js:732 +2 [4] | Scout —
+frontier                       | 0 (no business_id) | —                | W src/utils/db.js:57, src/utils/db.js:66 +1 [3] | R src/utils/db.js:40 [1] | Scout —
+google_grants                  | 3 (no business_id) | 2026-11-11 00:00 | W api/lib/googleGrants.js (helper, not traced) | R api/lib/googleGrants.js:31 [1] | Scout —
+handoff_intel                  | 0 (no business_id) | —                | W src/utils/db.js:596, src/utils/db.js:608 [2] | R src/utils/db.js:584 [1] | Scout —
+legacy_archive                 |         0 (of 187) | —                | W NO WRITER IN CODE | R NO READER IN CODE | Scout —
+lists                          |           7 (of 8) | 2026-08-20 09:42 | W src/utils/db.js:793, src/utils/db.js:804 +1 [3] | R api/businesses/shared.js:1117, src/utils/db.js:782 [2] | Scout —
+member_list_permissions        | 0 (no business_id) | —                | W src/utils/db.js:866, src/utils/db.js:870 [2] | R src/utils/db.js:852 [1] | Scout —
+outreach_doctrine              | 7 (no business_id) | 2026-08-25 20:54 | W src/utils/db.js:904, src/utils/db.js:921 [2] | R api/email.js:268, api/businesses/shared.js:775 +1 [3] | Scout —
+outreach_drafts                | 0 (no business_id) | —                | W NO WRITER IN CODE | R NO READER IN CODE | Scout —
+plospect_compliance            | 0 (no business_id) | —                | W api/sfdc/sync-compliance.js:92, src/utils/db.js:624 [2] | R api/sfdc/sync-compliance.js:85, src/utils/db.js:527 [2] | Scout —
+profiles                       | 4 (no business_id) | 2026-11-11 00:07 | W api/me.js:21, api/me.js:33 [2] | R api/me.js:28, teamEmails/send.js:30 +1 [3] | Scout —
+project_members                | NOT IN THE DB (a migration creates it; a later one dropped it) | code refs: W 0 R 0
+projects                       |                  3 | 2026-08-21 00:46 | W api/businesses/intake-confirm.js:33, api/businesses/shared.js:720 +7 [9] | R api/email.js:233, api/businesses/intake.js:33 +9 [11] | Scout —
+prospects                      | 0 (no business_id) | —                | W NO WRITER IN CODE | R name literal: scoutEntities.js:105, adapters/prospects.js:3 | Scout —
+sfdc_tokens                    | 0 (no business_id) | —                | W server.js:322 [1] | R api/sfdc/sync-compliance.js:34 [1] | Scout —
+statements                     | NOT IN THE DB (a migration creates it; a later one dropped it) | code refs: W 0 R 0
+team_users                     | NOT IN THE DB (a migration creates it; a later one dropped it) | code refs: W 0 R 0
+voice_profiles                 | 1 (no business_id) | 2026-10-08 23:53 | W src/utils/db.js:388 [1] | R api/businesses/shared.js:677, src/utils/db.js:394 [2] | Scout —
+workspace_invites              |           3 (of 6) | 2026-11-02 16:19 | W api/invites.js:60, api/businesses/member-invites.js:66 +3 [5] | R api/invites.js:22, api/businesses/members-overview.js:10 +2 [4] | Scout —
+workspace_mailboxes            |           0 (of 1) | —                | W no writer found | R api/lib/googleGrants.js:32 [1] | Scout —
+zoom_webhook_events            | 0 (no business_id) | —                | W api/zoom/webhook.js:67, api/zoom/webhook.js:81 +5 [7] | R api/zoom/events.js:11, api/zoom/events-reassign.js:24 [2] | Scout —
+
+A1 notes
+- hl_oauth_clients / _codes / _requests / _tokens are HomeLover's connector (api/hlconnect/); listed per the spec.
+- sales_people: 64 rows, newest write Oct 28, although the daily "people" pull ran ok 11 times through Nov 10. The
+  pull has filed no new person in 13 days. Not investigated here.
+- sales_metrics_daily is the largest table (12,753 rows) with 2 readers (routes.js:72, goalsReportRoutes.js:81);
+  Scout never reads it.
+- sales_suggestions: 240 rows, 238 still "proposed" (217 are set_a_date), 2 ever accepted.
+- business_anthropic_usage for HomeLover: 160 rows; scout_ask 17 rows, $0.2266 in total.
+
+A2 KEYS - how a person links to a company and a company to its signals
+
+Join paths in use (file:line of the implementation)
+  visit -> record        web_visits.matched_type / matched_id, stamped at pull (visitRules.js:88), filled later only
+                         where null (visitMatch.js:20-21, :67). Values: partner / opportunity / target.
+  record -> visit        three implementations: visitIndex (visitJoin.js:9-13), the score runner
+                         (intentScoreRun.js:89-98, :144), the funnel (funnelMath.js:77-88). All try the id first, then
+                         the normalised name. The first two use the latest row per key; the funnel uses every row.
+  company_key            normName(name) || domain (visitRules.js:71). Measured: = normName(company_name) on 647/647.
+  prospect -> company    sales_prospect_state.opportunity_id / goal_id, auto-linked by confirmed partner domain then
+                         normalised name (prospectLinks.js:41-51); else the company text (peopleActivityRoutes.js:44).
+  site person -> company sales_people.company_type + opportunity_id / target_id (peopleActivityRoutes.js:50).
+  partner contact        partner_contacts.goal_id (peopleActivityRoutes.js:55).
+  person merge           same Apollo id, else nameKey = normName(name)|normName(company) (peopleMerge.js:9, :15-17).
+  email -> company       account_id -> sales_opportunities.apollo_account_id, then prospect links, then partner
+                         contact, then normalised name (funnelMath.js:66-76).
+  to-do -> company       sales_week_goals.link_type + link_id (goalsRoutes.js:32, :88-116); a person only on flags
+                         (prospect_contact_id, huddleFlags.js:61).
+  score -> record        sales_company_scores.company_type + company_id; panel key "type-id" (scoresRoutes.js:76).
+
+Measured on prod
+  records                     79 partners · 240 employers (1 archived) · 156 targets (17 accepted, 1 rejected)
+  same name, two tables       17 normalised names exist in two record tables. All 17 are an accepted target plus its
+                              promoted record; 0 are two live records. 1 name sits twice in one table
+                              ("[solidcore]", two employer rows).
+  target -> promoted record   17 accepted targets; promoted_goal_id is set on 2 (partners). The 15 employer
+                              promotions leave no id on the target: the only link back is the name.
+  domain filled               partners 1/79 (company_domain; their domains live in partner_domains, 51 rows) ·
+                              employers 154/240 · targets 120/156
+  Apollo ids                  employers apollo_account_id 12/240 · apollo_org_id 0/240. Partners and targets have no
+                              Apollo id column.
+  visits                      647 rows = 324 companies. Matched 312 rows (target 218 · opportunity 88 · partner 6);
+                              matched id missing in its table 0. Unmatched 335 rows = 221 companies; of those, a
+                              record with the same normalised name exists for 0 and the same domain for 0.
+                              One company is matched to two different records across pulls (American Family
+                              Insurance: target on older rows, partner on newer). One matched company's record name
+                              no longer normalises to its company_key, so the name path would miss it.
+  site people                 64, all linked (opportunity 8 · target 56), 0 dangling.
+  prospects                   213: opportunity_id 24 · goal_id 3 · no record 186 (all 186 carry a company text).
+                              6 of the unlinked sit at a company that IS a record by name (3 of them at Bass Pro
+                              Shops, an employer) - reachable by name, not by id.
+  partner contacts            114, 0 dangling; apollo_contact_id on 84; none of those ids is also a prospect row.
+  People route (the union)    388 people: 202 with a record, 186 with a company name only (heat-size counted 178),
+                              0 with no company. By source: Apollo 213 · Partner 112 · Website 63.
+  activity rows               sales_person_activity 223 (prospect 213 · person 10). 166 people have no activity row
+                              (112 partner contacts, 54 site people). 1 activity row's person is gone.
+  scores                      455 rows, 0 orphans. Records without a score row: 1 archived employer, 19 targets
+                              (18 accepted / rejected).
+  email -> company            828 delivered rows = 257 Apollo accounts. An employer carries that apollo_account_id
+                              for 7 accounts. 64 rows have a prospect row; 16 of those have a record link.
+  sequenced accounts          347: account id = an employer's apollo_account_id for 12; name = a record name for 17.
+  to-do links                 116 rows carry a company link, 0 dangling.
+
+Where two paths disagree, by construction
+  1. Type words. The same employer row is "opportunity" in web_visits.matched_type and sales_week_goals.link_type,
+     and "employer" in sales_company_scores, sales_people.company_type, sales_source_events, research_runs and the
+     panel key. Every join translates by hand (intentScoreRun.js:96-97, companyPanel.js:45).
+  2. Id stamp vs name. matched_id is frozen at pull time; names change (1 case today).
+  3. Latest-row joins (People, score) vs all-row join (funnel).
+  4. Name normalisers. normName (intakeMatch.js:28) is used by 33 files. Others still live: orgKey
+     (opportunityMatch.js:8, employer dedupe and the board), a local normName (weekPlanContext.js:29, no suffix
+     stripping), a local norm (callNotesRoutes.js:99), normalizeName (src/constants/partnerDomains.js:40), normName
+     (src/utils/normAccount.js:6), and SQL sales_norm_name defined twice (20261021_company_panel_v2_links.sql:64
+     folds accents; 20261027_fix_headcount_auto_v1.sql:14 does not; which is live was not checked).
+  5. Three person id spaces: Apollo contact id (prospects, flags), a uuid (site people), another uuid (partner
+     contacts). They meet only through nameKey.
+  6. Prospect owner is an enum (two first names / unassigned, from the sending mailbox); records use member user ids.
+
+Canonical key per entity TODAY and the places that do not use it
+  company   (type, uuid) with type in partner | employer | target. Not used by: web_visits ("opportunity"),
+            sales_week_goals ("opportunity", plus "company" = an Apollo account id), sales_prospect_state (two id
+            columns, no target), sales_people (two id columns, no partner), sales_email_delivered and
+            sales_sequenced_accounts (Apollo account id, then name), accepted targets (name).
+  person    person_key "prospect:<apollo contact id>" | "person:<uuid>" | "contact:<uuid>"
+            (peopleActivityRoutes.js:45-55). Not used by: sales_week_goals (prospect_contact_id, flags only),
+            sales_email_* (contact_id), partner_contacts activity (no person_key row at all).
+  to-do     sales_week_goals.id.
+  visit     (company_key, pulled_on).
+
+A3 REDUNDANCY - the same fact stored twice (two stored copies, not derived columns)
+
+fact          | stored copies                                              | source of truth today            | can drift? | measured today
+------------- | ---------------------------------------------------------- | -------------------------------- | ---------- | --------------
+employees     | record.employees (3 tables) · score components.meta        | the record column                | yes: fill, | record vs meta: 0 of 455 differ.
+              | .employees · sales_sequenced_accounts.employees · the      | (companyPanel.js:67); the Map    | create and | Same company in two tables: 3 differ
+              | accepted target's own copy                                 | reads meta (scoresRoutes.js:81)  | promote do | (Mace: employer 5,000 vs target 8,200;
+              |                                                            |                                  | not await  | Cloudflare: employer 5,200 vs target
+              |                                                            |                                  | a recompute| 7,330). Sequenced vs employer: 0 of 7.
+person heat   | sales_person_activity.heat · sales_person_heat_days ·      | stored (peopleActivityRoutes.js  | yes: only  | activity vs day row: 0 of 223 differ.
+              | live recompute in the person detail and the Huddle         | :107); detail recomputes (:187)  | the Apollo | stored vs People route: 0 of 222.
+              |                                                            |                                  | sync writes| (sync 9:40 AM PT, after the pull)
+intent score  | sales_company_scores · sales_company_score_days            | stored (scoresRoutes.js:102)     | not within | 0 of 455 differ; one computed_at hour.
+              |                                                            |                                  | a run      |
+owner         | record.owner_user_id · employer.owner (text) · score meta  | owner_user_id; the board shows   | yes: PATCH | text vs id: 37 = 37, 0 mismatched.
+              | · assign events · prospect owner enum                      | the text (pipelineBoard.js:124)  | opportuni- | meta vs record: 0 of 455. 53 of 77
+              |                                                            |                                  | ties/:id   | owned partners have no assign event
+              |                                                            |                                  | sets text  | (set by import). The text has 4
+              |                                                            |                                  | alone      | spellings for 2 members.
+stage         | record stage · event tables · score meta.stage ·           | the record                       | partner:   | partner vs last event: 0 of 20.
+              | sales_stage_marks (dates only)                             |                                  | yes (two   | employer vs last event: 0 of 240.
+              |                                                            |                                  | steps);    | meta vs record: 0 of 455. 8 partners
+              |                                                            |                                  | employer:  | past not_started have no status event.
+              |                                                            |                                  | no (trigger)|
+visits_7d     | one web_visits row per pull window (2.0 per company) ·     | the latest row per key           | yes        | meta vs latest row: 0 of 102.
+              | score meta.visits_7d · heat day visit_pts · funnel days    | (visitJoin.js:11)                |            |
+last touch    | sales_goals.last_touch_at · score meta.last_touch_at ·     | score meta for the Map           | yes: undo  | column vs latest touch event: 3 of 16
+              | partner_contacts.last_activity_at                          | (scoresRoutes.js:83)             | ignores it | differ (ADP TotalSource: column Nov 4
+              |                                                            |                                  | (partner   | vs event Nov 2; HUB International:
+              |                                                            |                                  | Signals.js | Nov 4 vs Oct 23). 1 column set with
+              |                                                            |                                  | :228)      | no touch event.
+source        | record.source_kind (+ older source, channel columns) ·     | the record                       | low: edits | record vs latest event: 0 of 455.
+              | sales_source_events · score.source_kind                    |                                  | recompute  | score vs record: 13 "differ" only as
+              |                                                            |                                  |            | empty vs "unknown" (a label, not drift).
+delivered/day | sales_email_daily_counts · sales_email_delivered ·         | funnel: delivered rows; trend:   | yes: counts| counts vs rows: 11 of 12 days equal;
+              | sales_funnel_days                                          | daily counts                     | replace a  | Nov 10 shows 0 vs 48 because today's
+              |                                                            |                                  | week, rows | week was not yet fetched (known).
+              |                                                            |                                  | only upsert| funnel days vs rows: 0 differ.
+
+Also stored twice (not measured): priority (visit_priority_override, records' priority, web_visits.priority);
+Apollo credits (visit_pull_runs.credits, apollo_credit_spend); a pull's window (visit_pull_runs.window_*,
+web_visits.seen_from/seen_to); partner domain (sales_goals.company_domain, partner_domains); company names copied
+into sales_prospect_state.company, sales_sequenced_accounts.name, web_visits.company_name, sales_people.company_name;
+partners carry two status columns (status and pipeline_status).
+Why the copies agree today: the score recompute ran at 17:43 UTC and the Apollo sync at 17:40 UTC, after the last
+edits. The lag paths remain: an owner or stage change runs no recompute, and a visitor pull does not rewrite heat.
+
+A4 STALENESS
+
+Scheduled jobs (LA clock; in-process minute tick on Render, one slot per job per day in sales_job_slots)
+  job                 when (PT)                      function                      writes                                              measured
+  apollo-sync         06:00 daily                    runSync (server.js:1075)      sync runs, raw snapshots, metrics_daily, email      7 slots, all ok,
+                                                                                   messages / activity, prospect state, person         last Nov 10 06:00;
+                                                                                   activity + heat days, daily counts, delivered,      sales_sync_runs
+                                                                                   funnel days, partner contacts, partner stage        cron x14 success
+                                                                                   moves, score recompute
+  visitor-pull        06:30 Mon-Fri (+ weekend       cronPull -> runVisitPull      visit_pull_runs, web_visits, sales_signals,         5 slots, all ok,
+                      when weekend_on; now off)      (teamEmails/jobs.js:29-33)    apollo_credit_spend, auto targets + people,         last Nov 10 06:30
+                                                                                   funnel days, scores
+  team-visitor-email  07:00, same days               visitorEmailJob (jobs.js:64)  sales_team_email_sends (+ a pull if none ran)      5 slots, all ok
+  client-alerts       every tick                     clientAlertsJob (jobs.js:85)  sales_client_events, sales_job_slots                no slot rows seen
+  SFDC compliance     every 6 h, server clock        node-cron (server.js:1045)    not traced                                          -
+  page-load sync      first Sales load of the day    runPageloadSync (sync.js:116) same as apollo-sync when the last good sync is      pageload x2,
+                                                                                   over 20 h old                                       last Nov 1
+  page-load tidy      same page load                 runTidy (tidyRoutes.js:89)    sales_tidy_runs, sales_suggestions                  pageload x19, Nov 10
+
+Refreshed only by a button, a one-off script or SQL (no sync or schedule writes them)
+  microsoft_messages / microsoft_events   Sync button only (manual x108, piggyback on a manual Apollo sync x16, last
+                                          piggyback Oct 23). Last refresh Nov 10 17:05 UTC. Meetings and Outlook
+                                          touches go stale on any day nobody clicks Sync.
+  sales_person_activity / heat days       the Apollo sync only (personActivity.js:114, :125). A visitor pull at
+                                          06:30 does not rewrite heat computed at 06:00.
+  research_runs                           47 of 47 manual. Last Nov 10.
+  voice_profiles                          manual Learn / Teach click. Last learned Oct 8 (25 emails).
+  business_profiles                       manual Generate. Last Aug 20-21.
+  business_intel_entries                  manual entry / research. Newest Aug 20.
+  outreach_doctrine                       Admin tab. Last Aug 25.
+  sales_mailbox_owners                    migration seed (2 rows); no code writer.
+  sales_settings positioning columns      SQL only: buyer_titles, score_weights, compose_prompt, compose_rules,
+                                          fit_settings have no route (saved_views and visitor_filters do).
+  sales_metric_targets                    typed. Last Oct 8.
+  sales_week_plans / cadence / report     typed. Last Oct 19.
+  sales_stage_marks · sales_events        typed. 1 row each.
+
+A5 ACCESS FOR SCOUT
+
+What reaches the context pack, per entity (search = scoutEntities.js:23-88; every line passes cleanText to 700 chars
+and is dropped whole if hasPii finds an "@" or a phone-shaped number, retrieve.js:167-168; pack cap 12,000 chars)
+  partners     name, stage, category, domain, notes (160 chars). Not: owner, fit, source, next_step, angle,
+               watch_outs, do_not_say, champion, target_titles, snooze.
+  employers    name, stage or client status, cohort, owner text, notes (160). Not: fit, objections, next_action,
+               employees, domain, source.
+  targets      name, status, kind, evidence (160). research_notes is searched but not shown.
+  clients      name, client status, covered lives, launch date.
+  people       name, title, company, source word. Search never returns heat or activity; the people intents do
+               (sent / opened / clicked / replied, heat + band, last email, company visits, identified date, buyer).
+               Email addresses, phones and LinkedIn URLs never leave the server.
+  todos        text (200), status, due. Not: owner name, linked company, steps, origin, age.
+  call_notes   title, date, text 240 chars in search; 600 chars in the notes intent with 10 notes or fewer, else 300.
+  insights     text (200), kind, status, why (160). Search only.
+  intel        source, content (240). Search only.
+  accounts     name, web, industry, notes (160).
+  outlook      subject, direction, date, up to 2 external domains; only for a query of 3+ words.
+Intent caps: ranked 40 rows, visitors 40, people 40, people_visiting 25, todos 60, notes 25, clients 40, pulse 80
+lines, brief = all its lines + 8 Outlook subjects, standing = 30 to-dos + 10 notes + 20 companies.
+Measured: hasPii dropped 0 lines and the size cap cut 0 lines in all 15 asks.
+
+HomeLover facts Scout cannot reach today, and the read that would expose each
+  fact                                          rows   existing read that would expose it
+  partner contacts' activity and sequence state 114    partner_contacts.last_activity_at / sequence_status (no heat row)
+  done to-dos, and any to-do history            51     no event rows exist (see list 4); only text search finds a done one
+  waiting-on rows and commitments               13 / 32 goals/actions (actionsRoutes.js:132) reads both; the todos intent does not
+  a to-do's company, owner name and steps       342    openTodos returns them; the intent's text drops them (scoutIntents.js:82)
+  call-note bodies past 600 chars               35     all 35 notes are longer (median 5,583 chars; 208,532 in total)
+  call-note extracts                            18     sales_call_notes.extract: facts 95, decisions 75, waiting_on 34, terms 11
+  research results as a searchable set          47     research_runs.result (reached only inside one company's brief)
+  why a company scored (components)             455    goals/scores rows carry components; the intent prints score, band, rank
+  stage / owner / source history                936    partner events 226, employer events 249, source events 458, flow 3:
+                                                       goals/partners/events and opportunities/movement exist (Pipeline moves)
+  signals and tidy suggestions                  104 / 240  goals/signals, goals/suggestions
+  channel links (who introduced whom)           5      sales_channel_links (written by intake only)
+  client files                                  2      clients reads a count only; clientFiles.js lists them
+  settings values                               1      sales_settings: only the thresholds and buyer titles reach the glossary
+  metric targets, week plans, report sections   27 / 2 / 12  goals/week/plans, the report routes
+  Outlook message bodies                        2,904  not stored: microsoft_messages has subject and domains, no body column
+  outreach drafts                               0      not stored: Write email returns the draft and keeps nothing
+  insight decisions                             0      all 44 insights are open; sales_insight_dismissals is empty
+  what HomeLover is and sells                   -      business_profiles, assay criteria, outreach rules, doctrine, voice
+                                                       profile: none is read by Scout (Part D)
+
+A6 SETTINGS AND LABELS - the verb catalogue is list (4) at the end. Summary: 16 verbs have both Undo and an event
+row, 9 have an event row only, 3 have Undo only, 22 have neither. Verbs that do not exist at all: labels / tags,
+lists / buckets, target archive, employer unarchive, snooze on an employer or target, "not a fit" on a person,
+partner or employer, linking a prospect to an existing record by hand, editing a target's kind, editing buyer titles.
+
+=====================================================================================================================
+PART B - THE READS SCOUT USES
+=====================================================================================================================
+
+B1 PER INTENT (median of 3 buildContext runs as the workspace owner; rows = rows fetched from the DB in one run)
+
+intent           example ask                        ms     requests  rows fetched  KB      -> pack lines  chars   re-derives a stored fact?
+brief            what do we know about <company>     2,338  42        732           147     28             2,915   yes: reads web_visits 3 times (665 rows) and walks
+                                                                                                                  events to rebuild last touch; score meta holds it
+todos            show me my open tasks              675    9         254           155     60             5,194   no; but reads all 164 of mine to keep 60
+visitors         who visited yesterday              1,491  26        178           31      30             4,530   no; N+1 pattern (5 queries each on
+                                                                                                                  sales_week_goals and sales_opportunity_events)
+ranked           top companies by score             680    12        1,038         1,104   40             5,863   no (stored scores); pulls all 455 rows with
+                                                                                                                  components, plus 454 score-day rows
+ranked           hot targets <rep> referred          722    12        1,038         1,104   0              0       same read; 0 rows match today
+people_visiting  hottest people on the site ...     850    17        1,775         498     16             3,772   heat is read stored; the people union and the
+people           who opened our emails              840    17        1,775         498     40             7,352   company + visit join are rebuilt from 8 full tables
+email_site       what's our email to site rate      794    20        3,472         581     4              1,583   yes: recomputes the windows from 6 raw tables;
+                                                                                                                  sales_funnel_days holds the day rows
+emails           how are our emails doing ...       1,019  18        2,525         396     74             4,077   yes: pulse recomputed from daily counts, activity,
+                                                                                                                  messages, visits
+funnel           show me the referral funnel        1,538  36        4,645         2,291   6              840     yes; and the phrase also fires ranked
+                                                                                                                  ("referral" is a source word): two reads for 6 lines
+attention        what needs attention               1,086  24        580           89      8              336     no
+clients          list our clients                   692    9         39            6       1              150     no
+notes            notes about <company>               2,340  43        737           171     33             6,069   fires brief + notes (the name triggers the brief)
+(none)           what should I focus on             1,852  28        1,267         1,346   63             10,931  standing: full score read to keep 20 companies
+glossary alone   (runs before every ask)            211    5         36            -       -              2,113   rebuilt on every ask; changes only when settings do
+
+Fixed cost per ask: the clients ask takes 692 ms while its own read takes 294 ms. About 400 ms is the glossary, the
+workspace lookup and member reads, on every ask.
+
+B2 THE NOV 10 ASK, END TO END
+"pull me 5 most important prospects who are visiting and hot and show 5 most important tasks"
+  parsed            entity todos · band P1 read as an intent band · flag visitors · terms pull, most, important
+                    ("prospects" is a people word, but retrieve.js:85 keeps the first entity that matches and "tasks"
+                    comes first in scoutEntities.js:102-113; "me" is not a "mine" word)
+  intents           todos + visitors
+  reads             openTodos (342 open, cap 60) and visitors for Nov 9 (30 companies)
+  retrieval         2,193 ms (2,241 / 2,081 / 2,193) · 31 requests · 610 rows fetched · 342 KB
+  pack              30 lines · 4,530 chars: employers 5, partners 1, targets 8, unmatched visitors 16. To-do lines: 0.
+  dropped           by hasPii 0 · by the 12,000-char cap 0 · by the todos intent's word filter 60 of 60
+                    (scoutIntents.js:81 keeps a to-do only if its text contains one of the leftover words)
+  system prompt     1,380 chars + glossary 2,113 chars
+  tokens and cost   the logged usage row for that ask (Nov 10 15:42 PT): 3,026 input · 306 output · $0.013668 ·
+                    claude-sonnet-4-6. The other two asks that day: 2,676 / 375 / $0.013653 and 2,673 / 94 / $0.009429.
+  elapsed           the model call's duration is not stored anywhere (the usage row has no duration column). Only the
+                    retrieval time above is measured.
+  So "no to-do records in the context" was true of the pack, and the footer's "openTodos (342 open)" was true of
+  the read. Both came from the word filter. "Five companies, not people" came from the single-entity parse.
+
+B3 CANDIDATE MATERIALISED READS (proposed, not built). "Summary-shaped" = one select of the rows the answer needs,
+run on prod; it is the floor a summary table or view would cost.
+
+case                                    today: ms / requests / rows   summary-shaped: ms / rows   saving
+company brief                           1,537 / 32 / 693              92 / 1                      1,445 ms (94 %)
+visitors for a day                      1,117 / 19 / 138              89 / 60                     1,028 ms (92 %)
+pulse (emails this month)               719 / 12 / 2,488              99 / 83                     620 ms (86 %)
+people + company + visits + heat        515 / 11 / 1,738              89 / 25                     426 ms (83 %)
+standing context                        453 / 10 / 1,227              93 / 30                     360 ms (79 %)
+email -> site funnel                    424 / 14 / 3,435              88 / 22                     336 ms (79 %)
+ranked companies                        362 / 6 / 1,001               96 / 40                     266 ms (73 %)
+to-dos + steps + owner                  347 / 3 / 217                 93 / 60                     254 ms (73 %)
+clients                                 294 / 3 / 2                   99 / 1                      195 ms (66 %)
+needs attention (no summary form)       668 / 18 / 543                -                           -
+referral funnel (no summary form)       703 / 24 / 3,607              -                           -
+Caveat: the brief and visitors comparisons use a single narrow select as the floor; a real summary row would be wider.
+
+Proposals, each with an existing refresh trigger
+  1. sales_company_summary (view or table over sales_company_scores): name, type, stage, owner, band, score,
+     visits_7d, last touch, source, researched, open to-do count, as columns, without the components JSON. Serves
+     brief, ranked, standing, visitors and to-do ranking. Refresh: the existing score recompute
+     (intentScoreRun.js:209), which already writes every one of these into components.meta.
+  2. sales_visit_day_summary: one row per company per pull window with its record, band, stage, owner, people
+     count and new / returning. Refresh: the visitor pull (visitPull.js), where funnel days are already written.
+  3. sales_person_summary: sales_person_activity plus name, title, company, record link, company visits and
+     identified date, including partner contacts. Refresh: writePersonActivity in the Apollo sync, and add the
+     visitor pull (which would also close the heat lag in A3).
+  4. A period summary for pulse (week and month rows). Refresh: the Apollo sync's counts step.
+  5. sales_todo_summary (view): open to-dos with company name, band, owner name and step counts. Refresh: none
+     needed for a view. It is only useful after the to-do link backfill (Part C).
+  Also: build the glossary once per settings change instead of once per ask (211 ms, 5 requests each time).
+
+=====================================================================================================================
+PART C - THE ACTIONS INVENTORY
+=====================================================================================================================
+
+C1 THE TO-DO POPULATION (sales_week_goals: 441 rows = 396 to-dos, 32 commitments, 13 waiting)
+  open to-dos       345 = 342 on the Actions list + 3 open flags. Done 51. Dropped 0.
+  by origin         call notes / intake 319 · seed sheet categories 12 · manual, linked 8 · manual, no link 2 ·
+                    Apollo check 1. Scout "+ Task" rows ("Follow up: ..."): 9 ever, 1 open. Manual, Scout and
+                    company-panel to-dos cannot be told apart in the table except by that text prefix.
+  by owner          the workspace owner 164 · unassigned 118 · member 2 51 · member 3 9
+  by due            no date 271 · overdue 65 · today 1 · this week 4 · later 1
+  overdue age       1-3 d 2 · 4-7 d 11 · 8-14 d 14 · 15-30 d 30 · over 30 d 8 · median 15 days
+  by age            0-7 d 69 · 8-14 d 52 · 15-30 d 152 · over 30 d 69 · oldest 35 days
+  by week_start     this week 47 · earlier weeks 295 (Oct 19: 69 · Oct 12: 67 · Oct 5: 57 · Nov 2: 47 · Oct 26: 43 ·
+                    Sep 28: 12)
+  never touched     auto-created 320, of which 318 were never edited and have no step ticked. Of all 342 open, 339
+                    were never touched after creation.
+  company link      none 251 · partner 44 · target 28 · opportunity 4 · sequenced account 3 · metric 6 · commitment 6
+  linked to         a client 1 · an accepted (already promoted) target 4 · archived 0 · deprioritized 0 · paused 0
+  waiting / commit  waiting 13 open, 0 overdue. Commitments 32 (10 from a plan); the latest week is Oct 19.
+
+C2 EVERY BLOCK ON THE ACTIONS SCREEN (G = src/components/salesAnalytics/goals/; all mounted in G/GoalsTab.js:216-272)
+
+block                 component                     read (route -> handler)                          use evidence, last 30 days                 lost if removed
+Plan nudge            G/PlanNudge.js:14             goals/week/plans -> weekPlanRoutes.js:321        none stored (dismiss is localStorage)      the Mon / Tue prompt only
+To-do table           G/ActionsView.js:42, :308     goals/actions -> actionsRoutes.js:132            34 to-dos done; 3 of 342 open rows edited  the only list of every open to-do
+Today group           actionsModel.js:35, :50       (same read; due <= today)                        none specific                              the overdue / today split
+"Week of" section     G/GoalsSection.js:44          goals/week                                       none specific                              the per-week frame
+Commitments + Focus 5 GoalsSection.js:14, :66       goals/week?kind=commitment                       32 commitments; none since Oct 19          the only view of commitments
+Pipeline moves        GoalsSection.js:71            goals/partners/events, opportunities/movement    a view; 8 partner status events and 8      the week's stage digest
+                                                                                                     employer stage changes exist to show
+Track & improve       G/TrackImprove.js:19          goals/insights -> intakeInsights.js:155          0 of 44 insights ever decided              the only list of insights
+Tasks badge           tasks/TaskDrawer.js:113       goals/week?kind=todo, huddle/flags               none; counts this week only (47) while     the count off the screen
+                                                                                                     Actions lists all weeks (342)
+Needs attention       G/AttentionDrawer.js:112      goals/attention -> attentionRoutes.js:167        manual tidy runs 2 (last Oct 27); manual   the only sync-health panel and
+                                                                                                     Apollo syncs 34 (shared with other buttons) its run buttons
+Plan this week        G/PlanWeekDrawer.js:55        goals/week/plan/propose, /save                   2 plans saved (Oct 14, Oct 19); 3 propose  the only AI ranking and the
+                                                    -> weekPlanRoutes.js:116, :184                   calls; 10 rows carry a plan_id             only way to make Focus 5
+Done / Due controls   G/ActionSlots.js:46, :24      PATCH goals/week/:id -> goalsRoutes.js:330       34 done; due changes are not logged        finishing or re-dating inline
+Tidy group            ActionsView.js:236            goals/suggestions                                2 of 240 suggestions ever accepted         the tidy prompts
+Other: filter row and Unassigned chip (ActionsView.js:199, :282), Later / No date groups, "n done" group, Undo toast,
+row detail, owner select (ActionSlots.js:72), "Paste call notes" in the attention drawer (AttentionDrawer.js:221).
+A dead branch: the "signal" slot at ActionsView.js:135 (the server never emits that kind, actionsRoutes.js:30).
+sales_week_notes has routes (goalsRoutes.js:562-581) and no caller in src; it has 0 rows.
+
+C3 RANKING INPUTS SCOUT ALREADY HAS
+  input               field                                             existing read                           reach on open to-dos
+  due / overdue age   sales_week_goals.due_date; late_days derived      openTodos.js:28; actionsRoutes.js:62    71 of 342 have a date
+  company score/band  sales_company_scores.score, band                  scoresRoutes.js:116 listScores          71 of 342 (P1 3 · P2 2 · P3 25 · P4 41)
+  company visited 7 d web_visits.visits_7d; score meta.visits_7d        scoresRoutes.js:82                      6 of 342
+  person heat         sales_person_activity.heat, heat_band             peopleActivityRoutes.js:107             3 (flags only carry a person)
+  reply owed          sales_email_messages.replied, reply_class         weekPlanContext.js:42                   5 real replies; 4 have no open to-do
+  partner stage       sales_goals.pipeline_status                       actionsRoutes.js:159                    44 partner-linked
+  owner = me          sales_week_goals.owner_user_id                    openTodos.js:29                         224 owned, 118 unassigned
+  No company link: 266 of 342 (251 with no link at all, 12 commitment / metric links, 3 sequenced-account links).
+  26 of those 266 name a record in their text, so a backfill could link them. Join catch: a to-do says "opportunity"
+  where the score table says "employer".
+
+C4 THE CURRENT RULES
+  Needs attention (attentionRoutes.js): no ranking and no cap. It counts stale or failed sources (Apollo and Outlook
+  older than 24 h, :56, :70; visitors and tidy with no ok run today after 10:00, :33, :86) plus overdue to-dos of
+  mine (:178), overdue waiting rows (:179), held moves (:155) and campaign sends / replies (:204). Of the C3 inputs
+  it uses only "overdue" as a test and owner = me.
+  Plan this week (weekPlanContext.js, weekPlanRoutes.js): to-dos from the last 8 weeks, mine, due by week end or
+  undated, sorted by due then created (:86-87); replies waiting from 21 days (:21, :106-118); partners warmest stage
+  first (:135). Caps 60 to-dos, 30 replies, 60 partners, 40,000 chars. The model is told "warm before cold, owed
+  reciprocity before new asks, replies waiting before outreach, meetings this week before next week, overdue before
+  undated" (weekPlanRoutes.js:35); at most 10 proposals, 5 commitments, 10 proposes per user per day.
+  Overlap with C3: Plan this week already uses due date, reply owed, partner stage and owner. Neither rule uses
+  company score, band, heat or site visits. The Actions table sorts by the record's own P1-P4 field
+  (actionsRoutes.js:65, :126), never by sales_company_scores.
+
+C5 WRITE PATHS A REBUILT ACTIONS NEEDS - see list (4), "to-do verbs". In short: done, reassign, due and drop are one
+route (PATCH goals/week/:id, goalsRoutes.js:330) with no Undo route, no event row and no stale-screen guard; snooze
+does not exist; delete is the creator within 2 minutes or an admin (goalsRoutes.js:358-361).
+
+=====================================================================================================================
+PART D - THE COMPANY-CONTEXT LAYER
+=====================================================================================================================
+
+D1 + D2 WHERE HOMELOVER'S OWN CONTEXT LIVES (FACT = typed · DERIVED = a run wrote it · FROZEN = a constant in code)
+
+store                                  rows / size for HomeLover              class     writer                                   read by                                   last write
+business_profiles (narrative)          1 row: vision 279 ch, gtm 541,         DERIVED   generateProfile                          generateAssayCriteria only (shared.js:629) Aug 20
+                                       core_problem 314, products 6,                    (api/businesses/shared.js:616)           and the Business Intel page. No sales
+                                       value_props 4, motto. Empty:                                                              feature, no Scout intent.
+                                       positioning, icp, competitors,
+                                       sub_issues, strategic_philosophy
+business_profiles.assay_criteria       1 object, 3 keys, 2,646 ch             DERIVED   generateAssayCriteria (shared.js:625)    client assay (src/utils/assay.js:262),    Aug 21
+(the business-level fit criteria)      (not hand-edited)                                                                          api/email.js:194, :346
+business_profiles.outreach_rules       1 object, 6 keys, 2,714 ch             DERIVED   generateOutreachRules (shared.js:280)    api/email.js:194, :353                    Aug 20
+business_profiles.sales_methodology    empty                                  FACT      sales-methodology-save.js:19             api/email.js:210                          never
+outreach_doctrine (platform-wide)      7 rules, 9,688 ch: cta 2, tone 1,      FACT      Admin tab, browser write                 api/email.js:268                          Aug 25
+                                       structure 1, grounding 3 (1 inactive);           (src/utils/db.js:904)
+                                       5 hard constraints; "proof" rules 0
+Voice Profile                          voice_profiles: 1 row in the whole     DERIVED   POST /api/learn-voice (Gmail or Outlook  api/email.js:180 only                     Oct 8
+                                       table, per user not per workspace;               sent mail, up to 25; learn-voice.js)
+                                       25 emails, 0 teach edits, 1,886 ch               saved by the browser (db.js:379)
+Write-email proof points               0: sales_settings.compose_rules is     FACT /    no writer in code (SQL only); default    composeRoutes.js:32 via composeLint.js:28 never
+                                       empty and the code default is []       FROZEN    proof_points: [] (composeLint.js:10)
+Write-email prompt                     compose_prompt empty -> the 6-line     FROZEN    DEFAULT_COMPOSE_PROMPT                   composeRoutes.js:53-57                    in code
+                                       default                                          (composeRoutes.js:20-25)
+sales_collateral                       0 rows                                 FACT      huddleRoutes.js:191-217                  listed only; no AI feature                never
+business_intel_entries                 17 (16 company-level), 125,977 ch:     FACT 12 / shared.js:929, :1230; call-log.js:82     generateProfile (shared.js:488); Scout    Aug 20
+                                       manual 12 (7 competitive),             DERIVED 5                                           "intel" entity, keyword search only
+                                       research_site 5
+handoff_intel                          0 rows                                 FACT      src/utils/db.js:596, :608                Calendar / Handoffs pages; per-meeting    never
+                                                                                                                                  prospect intel, not about us
+research_runs                          47 done, 39 companies. Per company,    DERIVED   partnerResearch.js:156, :182             brief lines (companyBrief.js:46), score   Nov 10
+                                       never company-level                                                                        research part (intentScore.js:29)
+Scout glossary (7 lines, 2,113 ch)     built per ask                          DERIVED   scoutEntities.js:124-148                 Scout system prompt (ask.js:76)           per ask
+                                                                              from settings + FROZEN constants
+sales_settings.buyer_titles            12 titles                              FACT      SQL only                                 glossary, reach counts, visitor report    Oct 27 seed
+sales_settings.score_weights           16 keys, 1,241 ch                      FACT      SQL only                                 score runner; glossary (thresholds only)  -
+sales_settings.fit_settings            empty                                  FACT      SQL only                                 fit math (defaults apply)                 never
+sales_settings.visitor_filters         4 keys (US, 500+ ranges)               FACT      visitorPeoplePull.js:33,                 the pulls                                 -
+                                                                                        headcountRun.js:35
+Hard-coded descriptions of HomeLover   see below                              FROZEN    -                                        the prompt that contains them             in code
+
+Hard-coded text that describes HomeLover (api/, tests excluded; "down payment", "homebuying", "employer benefit"
+appear in no prompt)
+  composeRoutes.js:20, :22-23      "plain first emails for a HomeLover account executive"; hook, why HomeLover fits
+  partnerResearch.js:51-52         an employer could offer it to employees; a partner to employers, members, clients
+  partnerResearch.js:69, :71-72    a mortgage or housing benefit counts as a competing perk; why we matter; opener
+  callNotesRoutes.js:49            partner = a channel to many employers or renters; employer = employees get it
+  intakeAccept.js:32               the same framing in a copy-out research prompt
+  companyBrief.js:18               brief labels "Why HomeLover", "Housing perk", "First angle"
+  intentScore.js:29, :42           research weights (housing perk -10, watch-outs -5); hot site pages
+  fitRadar.js:26                   "why HomeLover fits" / "weak fit"
+  visitRules.js:19                 the own-domain rule
+  Legacy prompts that still describe a different seller: api/email.js:468 (only with no businessId),
+  api/lookalike.js:35, api/personas.js:52, api/stealth.js:56.
+
+What each feature includes today
+  Scout          the frozen SYSTEM prompt + date + glossary. Of everything above it carries only the score
+                 thresholds and the 12 buyer titles. No line says what HomeLover is or sells. Standing context = my
+                 open to-dos, 14 days of call notes, companies touched. "intel" and "insights" only by keyword
+                 search when no intent matches.
+  Write email    the default 6-line prompt + hard rules + proof points (0) + the company brief (score, source,
+                 people, the latest research result, to-dos, touches). No voice profile, no profile, no criteria,
+                 no doctrine, no collateral.
+  api/email.js   doctrine, sales methodology (empty), voice profile, assay criteria, outreach rules, project and
+                 campaign guidance. This is the account-card generator, not the sales module's Write email.
+  Research       businesses.name, tagline and website only (partnerResearch.js:47-52, :143).
+  Read by no AI prompt: sales_collateral, handoff_intel, the profile's narrative fields (except through the
+  criteria generator), sales_settings.fit_settings, sales_insights (keyword search only).
+
+D3 WHAT LEARNS TODAY
+  path                    writes                                                                  about HomeLover?
+  Research click          research_runs; headcount / reach / US footprint / domain on the record; no, per company
+                          then a score recompute (partnerResearch.js:156-194)
+  Call-notes intake       sales_call_notes (text + extract); to-dos; facts into per-company       no. sales_insights is
+                          columns (intakeAccept.js:246); sales_insights and sales_channel_links   workspace-level but holds
+                          (intakeInsights.js:122-142); partner notes / events (intakeDeal.js:129) process ideas, not positioning
+  Reply classes           sales_email_messages.reply_class from Apollo (activitySync.js:75); may  no, per message; no reply
+                          move an employer stage (replyRules.js:126)                              text is stored
+  Intent-score parts      sales_company_scores, sales_company_score_days                          no, per company
+  As expected: per-account only, nothing company-level. The one automatic company-level learner is the older
+  Business Intel chain (entries -> generateProfile -> business_profiles), last run Aug 20, read by no sales feature.
+  Per-account tables that hold the learnable material
+    research_runs           47 done (employer 22 · partner 13 · target 12): why_homelover 47 · first_angle 47 ·
+                            positioning 47 · watch_outs 47 · sells_to 46 · titles 47 · a housing perk found 6
+    sales_call_notes        35 notes (Oct 5 -> Nov 10), 208,532 chars; 18 with an extract: facts 95 · decisions 75 ·
+                            waiting_on 34 · terms 11 · track 35 · optimize 32 · companies 146 · people 86
+    reply_class             9 classified of 311 messages: out_of_office 4 · follow_up_question 2 · willing_to_meet 1 ·
+                            person_referral 1 · already_left 1. No "not interested" yet.
+    sales_insights          44, all open: optimize 32 · track 12 (the only two kinds; there is no objection kind)
+    record columns          partners: angle 78 · target_titles 70 · do_not_say 48 · notes 24 · champion 18 ·
+                            watch_outs 17. Employers: notes 237 · objections 1 · champion 1 · competitors 0.
+                            Targets: evidence 156 · research_notes 112.
+
+D4 THE SHAPE A COMPANY-CONTEXT TABLE WOULD NEED (proposed from the data, not built)
+  one row = one thing HomeLover knows about itself
+    id · business_id
+    kind          positioning | proof_point | objection | fit_rule | voice_rule | competitor | segment_insight
+    text          the statement, one idea, plain words
+    source        manual | research | call_note | reply | insight | import
+    source_ref    record it came from: type + id (research run, call note, insight, message, record)
+    scope         whole company, or a segment (employer / partner, category, size band)
+    confidence    stated by a person = high; seen n times = from seen_count
+    first_seen_at · last_seen_at · seen_count
+    status        proposed | kept | retired, with decided_by / decided_at (the sales_insights pattern)
+    is_hard       for voice and fit rules that must never be broken (the outreach_doctrine pattern)
+  Reads that would consume it
+    Scout standing context   a short "who we are" block in the system prompt (today: nothing)
+    Write email              composeSystem (composeRoutes.js:31-32): positioning, proof points, voice rules
+    Company brief            the "Why HomeLover" line (companyBrief.js:18)
+    Fit radar                the industry axis reasons (fitRadar.js:26)
+    Research prompt          partnerResearch.js:47-52, which today knows only the name, tagline and website
+  Seed counts are list (6).
+
+=====================================================================================================================
+THE SIX LISTS
+=====================================================================================================================
+
+(1) DEAD CANDIDATES (listed, not deleted)
+  account_influencer_details     | rows 0 | 0 rows | last write —
+  bdr_assignments                | rows 0 | 0 rows | last write —
+  frontier                       | rows 0 | 0 rows | last write —
+  handoff_intel                  | rows 0 | 0 rows | last write —
+  legacy_archive                 | rows 0 | 0 rows, no reader in code, no writer in code | last write —
+  member_list_permissions        | rows 0 | 0 rows | last write —
+  outreach_drafts                | rows 0 | 0 rows, no reader in code, no writer in code | last write —
+  plospect_compliance            | rows 0 | 0 rows | last write —
+  prospects                      | rows 0 | 0 rows, no writer in code | last write —
+  sales_collateral               | rows 0 | 0 rows | last write —
+  sales_infra_items              | rows 0 | 0 rows | last write —
+  sales_insight_dismissals       | rows 0 | 0 rows | last write —
+  sales_lead_uploads             | rows 0 | 0 rows | last write —
+  sales_month_goals              | rows 0 | 0 rows | last write —
+  sales_outreach_campaigns       | rows 0 | 0 rows | last write —
+  sales_outreach_contacts        | rows 0 | 0 rows | last write —
+  sales_outreach_events          | rows 0 | 0 rows | last write —
+  sales_outreach_steps           | rows 0 | 0 rows | last write —
+  sales_outreach_tracks          | rows 0 | 0 rows | last write —
+  sales_team_email_optouts       | rows 0 | 0 rows, no reader in code, no writer in code | last write —
+  sales_week_notes               | rows 0 | 0 rows | last write —
+  sales_week_report              | rows 0 | 0 rows | last write —
+  sfdc_tokens                    | rows 0 | 0 rows | last write —
+  workspace_mailboxes            | rows 0 | 0 rows | last write —
+  zoom_webhook_events            | rows 0 | 0 rows | last write —
+  Notes on that list
+  - No code at all: outreach_drafts, sales_team_email_optouts, legacy_archive (its 187 rows belong to other
+    workspaces). prospects: 0 rows, no writer, 2 name mentions.
+  - frontier is a CLAUDE.md landmine (deliberate groundwork). Keep.
+  - Routes exist but nobody uses them: sales_week_notes (no caller in src), sales_collateral, sales_month_goals,
+    sales_infra_items, sales_lead_uploads, sales_insight_dismissals, the five sales_outreach_* tables,
+    sales_week_report.
+  - In migrations but already dropped from the DB: access_log, project_members, statements, team_users.
+  - Nearly dead (rows exist, no recent use): sales_events 1 row (Oct 1) · sales_stage_marks 1 · sales_flow_events 3 ·
+    sales_channel_links 5 · sales_huddles 6 (last Oct 16) · sales_cadence_plan 4, sales_week_plans 2 and
+    sales_week_report_sections 12 (all last Oct 19) · sales_metric_targets 27 (Oct 8) · sales_prospect_events (last
+    Oct 21) · sales_suggestions (238 of 240 never decided).
+  - Dead columns: sales_opportunities.apollo_org_id (0 of 240 filled); business_profiles.industries (nothing reads
+    or writes it); sales_week_goals.land_goal_id and month_goal_id (no writer found); sales_goals.status beside
+    pipeline_status.
+  - Dead code: the "signal" slot in ActionsView.js:135.
+
+(2) CANONICAL-KEY RULINGS THE PLANNER MUST MAKE
+  1. One word for an employer row. "opportunity" (web_visits.matched_type, sales_week_goals.link_type) or "employer"
+     (everywhere else)? Scout's action verbs will pass (type, id) pairs, so this must be one vocabulary.
+  2. Promotion. An accepted target and its promoted employer are two rows joined by name (15 of 17 have no id link;
+     3 pairs already hold different headcounts). Add the employer id to the target, or retire the target row on
+     promote?
+  3. Email -> company. The id path resolves 7 of 257 emailed accounts. Is the normalised name the accepted key for
+     email, or should apollo_account_id be backfilled on employers (12 of 240 today) and added to targets?
+  4. People. Three id spaces and 186 people with a company name only. Is person_key the canonical person id for
+     Scout verbs, and may a person exist with no company record?
+  5. Partner contacts. They have no activity or heat row (112 people). Should they get person_key activity rows?
+  6. Name normaliser. normName (intakeMatch.js:28) as the only one; retire orgKey, the two local copies and
+     reconcile the SQL twin (two definitions).
+  7. Partner domain. sales_goals.company_domain (1 of 79 filled) or partner_domains (51 rows) as the source.
+  8. Owner. owner_user_id as the only owner; drop or derive the employer's owner text; replace the prospect enum
+     (CLAUDE.md audit M5).
+  9. To-do -> company. Must a to-do created from call notes carry a link? 319 call-note to-dos exist and the
+     extracts name 146 companies, yet 251 open to-dos are unlinked.
+ 10. Visit match. When a record is renamed or promoted, should older web_visits rows be re-stamped (1 company
+     matched to two records today)?
+
+(3) TOP 5 MATERIALISED READS BY MEASURED SAVING
+  1. Company brief                    1,537 ms -> 92 ms    saves 1,445 ms    sales_company_summary, on score recompute
+  2. Visitors for a day               1,117 ms -> 89 ms    saves 1,028 ms    sales_visit_day_summary, on the visitor pull
+  3. Pulse                              719 ms -> 99 ms    saves   620 ms    period rows, on the Apollo sync
+  4. People + company + visits + heat   515 ms -> 89 ms    saves   426 ms    sales_person_summary, on sync and pull
+  5. Standing context                   453 ms -> 93 ms    saves   360 ms    sales_company_summary + sales_todo_summary
+  Not a table but the cheapest win: cache the glossary (211 ms and 5 requests on every ask).
+
+(4) THE VERB CATALOGUE (A6 + C5). All routes are under /api/sales/:businessId/ behind salesGate (Member for writes).
+    Mark: BOTH = Undo + event row · EVENT = event row only · UNDO = Undo only · NONE = neither.
+
+Company and person verbs
+verb                          | record                  | route                                         | handler                     | extra guard                         | Undo                               | event row                  | mark
+assign owner                  | partner                 | POST goals/partners/:id/signal (assign)       | partnerSignals.js:123       | member check; 409 compare-and-set   | goals/partners/:id/undo (2 min)    | sales_partner_events       | BOTH
+assign owner                  | employer, target        | PATCH goals/company/:type/:id/fields          | companyFields.js:88         | non-Viewer member                   | goals/flow/:id/undo (2 min)        | sales_flow_events          | BOTH
+owner text, team, co-owner    | employer                | PATCH opportunities/:id                       | pipelineRoutes.js:123       | none                                | none                               | none                       | NONE
+owner_team                    | target                  | PATCH goals/company/target/:id                | companyPanel.js:743         | 409 compare-and-set                 | none                               | none                       | NONE
+stage (signal / jump)         | partner                 | POST goals/partners/:id/signal (status)       | partnerSignals.js:110       | expect 409; backward needs a flag   | partner undo                       | sales_partner_events       | BOTH
+advance stage                 | partner                 | POST goals/company/:type/:id/advance          | companyPanel.js:493         | expect 409; forward only            | partner undo                       | sales_partner_events       | BOTH
+advance stage                 | employer                | same                                          | companyPanel.js:493         | expect 409                          | none (client patches back)         | trigger stage_change       | EVENT
+stage (board edit)            | employer                | PATCH opportunities/:id                       | pipelineRoutes.js:123       | backward needs a flag; no expect    | none                               | trigger stage_change       | EVENT
+they replied                  | employer                | POST goals/company/employer/:id/they-replied  | replyRules.js:142           | expect 409                          | flow undo                          | sales_flow_events          | BOTH
+target status                 | target                  | PATCH goals/company/target/:id                | companyPanel.js:743         | 409                                 | none                               | none                       | NONE
+land status                   | partner                 | PATCH goals/land/:id                          | goalsRoutes.js:192          | none                                | none                               | none                       | NONE
+make client                   | employer                | POST goals/clients                            | clients.js:174              | validation                          | goals/clients/undo (2 min)         | sales_client_events        | BOTH
+signed / launched             | client                  | POST goals/clients/:id/signed, /launched      | clients.js:239              | expect_status 409                   | same                               | sales_client_events        | BOTH
+fit level                     | partner, employer, target | PATCH goals/company/:type/:id/fit           | fitActions.js:120           | 409; refused if deprioritized       | flow undo                          | sales_flow_events          | BOTH
+deprioritize + reason         | all three + visitor     | POST goals/company/:type/:id/deprioritize     | fitActions.js:57            | optional expect 409                 | flow undo or bring back            | sales_flow_events          | BOTH
+bring back                    | all three + visitor     | POST goals/company/:type/:id/bring-back       | fitActions.js:93            | 409 if not deprioritized            | flow undo                          | sales_flow_events          | BOTH
+deprioritize (pause)          | partner                 | signal (deprioritize)                         | partnerSignals.js:120       | expect 409                          | partner undo                       | sales_partner_events       | BOTH
+not a fit                     | target                  | POST goals/prospect-targets/:id/reject        | targetsRoutes.js:315        | 409                                 | same route with undo:true          | none                       | UNDO
+not a fit                     | visitor company         | POST goals/visits/priority                    | visitPriority.js:66-84      | visit must exist                    | none (send null)                   | none                       | NONE
+archive / restore             | partner                 | POST goals/land/:id/archive                   | goalsRoutes.js:211          | none                                | reverse call                       | none                       | NONE
+archive                       | employer                | POST opportunities/:id/archive                | pipelineRoutes.js:151       | none                                | none (no unarchive route)          | trigger archived           | EVENT
+category, tier, priority, notes, next step | partner    | PATCH goals/land/:id                          | goalsRoutes.js:192          | none                                | none                               | none                       | NONE
+cohort, tier, priority, notes, next action | employer   | PATCH opportunities/:id                       | pipelineRoutes.js:123       | none                                | none                               | none                       | NONE
+lead source                   | all three               | PATCH goals/source/:type/:id                  | sourceRoutes.js:102         | expect_set_at 409                   | none                               | sales_source_events        | EVENT
+headcount, reach, domain      | all three               | PATCH goals/company/:type/:id/fields          | companyFields.js:88         | allowed keys per type               | none                               | none                       | NONE
+headcount                     | sequenced account       | PATCH goals/companies/:accountId              | goalsReportRoutes.js:427    | none                                | none                               | none                       | NONE
+priority override             | visitor company         | POST goals/visits/priority                    | visitPriority.js:74-84      | visit must exist                    | none                               | none                       | NONE
+visit skip add / remove       | visitor company         | POST / DELETE goals/visits/skip               | visitReport.js:257, :273    | duplicate 409                       | reverse call                       | none                       | NONE
+rank reorder                  | partner                 | POST goals/partners/:id/rank                  | partnersRoutes.js:55        | ids must be this workspace's        | none                               | none (by design)           | NONE
+hot / snooze                  | partner                 | signal (hot, snooze)                          | partnerSignals.js:143, :147 | snooze 1-90 days                    | partner undo                       | sales_partner_events       | BOTH
+not now                       | prospect                | POST goals/company/:type/:id/not-now          | companyPanel.js:528         | none                                | none                               | trigger (prospect events)  | EVENT
+not now (park)                | company                 | same, no contact                              | companyPanel.js:541-550     | none                                | none                               | none                       | NONE
+note                          | partner                 | POST goals/company/:type/:id/note             | companyPanel.js:682         | length                              | partner undo                       | sales_partner_events       | BOTH
+note                          | employer, target        | same                                          | companyPanel.js:673-682     | 409                                 | none                               | none                       | NONE
+log touch / mark contacted    | partner                 | signal (touch); .../contacted                 | partnerSignals.js:72; companyPanel.js:424 | expect 409            | partner undo                       | sales_partner_events       | BOTH
+mark contacted                | employer                | POST goals/company/:type/:id/contacted        | companyPanel.js:459-464     | stage compare-and-set               | none                               | trigger stage_change       | EVENT
+mark contacted                | target                  | same -> contactTarget                         | targetsRoutes.js:250        | -                                   | .../contacted-undo (2 min)         | trigger created            | BOTH
+mark contacted, owner, status, next action, snooze | prospect | PATCH prospects/:contactId            | huddleRoutes.js:40          | optional expect 409                 | a reverse PATCH with expect        | trigger (prospect events)  | BOTH (weak)
+unlink prospect               | prospect                | POST prospects/:contactId/unlink              | prospectLinks.js:70         | none                                | none                               | trigger                    | EVENT
+prospect -> new employer      | prospect                | POST prospects/:contactId/pipeline            | huddleRoutes.js:86          | 409 if already linked               | none                               | trigger                    | EVENT
+promote                       | target                  | POST goals/prospect-targets/:id/promote       | targetsRoutes.js:219        | 409; owner must be a member         | none                               | partner event or trigger   | EVENT
+add to pipeline               | visitor, Apollo company | POST goals/company/add-to-pipeline            | companyPanel.js:630         | -                                   | none                               | as promote                 | EVENT
+book meeting                  | all three               | POST goals/company/:type/:id/book-meeting     | companyPanel.js:389         | none                                | none                               | none                       | NONE
+stage date mark               | all three               | PUT / DELETE goals/stage-marks/:type/:id      | stageMarks.js:78, :91       | locked chain 409                    | none                               | none                       | NONE
+add / delete person           | partner                 | POST / DELETE goals/partners/:id/people       | partnerPeople.js:42, :65    | duplicate 409                       | none                               | none                       | NONE
+sheet update (bulk stage)     | partner                 | POST goals/pipeline-board/update              | sheetUpdate.js:187          | expect                              | partner undo                       | sales_partner_events       | BOTH
+sequence audience             | Apollo sequence         | PUT sequence-tags/:sequenceId                 | routes.js:166               | must be in the latest snapshot      | none                               | none                       | NONE
+Does not exist: labels / tags; lists / buckets; co-owner on a target; target archive; employer unarchive; snooze on
+an employer or target; "not a fit" on a person, partner or employer (a person's archived_at is set only as a side
+effect, visitorPeopleMove.js:33); linking a prospect to an existing record by hand; editing a target's kind;
+editing buyer titles or any other positioning setting.
+Two different partner "deprioritize" verbs coexist: the signal sets pipeline_status = paused; the fit action sets
+fit_level = deprioritized. They write to different event tables and have different undo routes.
+
+To-do verbs (sales_week_goals)
+verb                          | route                                  | handler                         | extra guard                              | Undo                         | event row                 | mark
+create (quick capture, Scout "+ Task", panels) | POST goals/week       | goalsRoutes.js:312              | member; link check; final week 409       | none (delete within 2 min)   | none                      | NONE
+create from call notes        | POST goals/call-notes                  | intakeAccept.js:124, :310       | final week 409; duplicate notes 409      | none                         | none                      | NONE
+create from book meeting / contacted | POST .../book-meeting, .../contacted | companyPanel.js:368        | final week 409                           | none                         | none                      | NONE
+create from a signal          | POST goals/signals/:id/accept          | signalsRoutes.js:80             | 409 if decided                           | goals/signals/:id/undo (10 min) | none                   | UNDO
+create from a tidy suggestion | POST goals/suggestions/:id/accept      | tidyRoutes.js:178               | 409                                      | .../undo (10 min)            | none                      | UNDO
+create from a waiting nudge   | POST goals/waiting/:id/nudge           | waitingRoutes.js:13             | -                                        | none                         | none                      | NONE
+week plan save                | POST goals/week/plan/save              | weekPlanRoutes.js:184           | final week 409                           | none                         | none                      | NONE
+carry over                    | POST goals/week/carry-over             | goalsRoutes.js:388              | unique index                             | none                         | none                      | NONE
+done / undone                 | PATCH goals/week/:id {status}          | goalsRoutes.js:330              | final week 409; no expect                | reverse PATCH only           | none                      | NONE
+snooze                        | does not exist (no field in WEEK_FIELDS, goalsRoutes.js:57-68; the UI's "snooze" picks a new due date)
+reassign                      | PATCH goals/week/:id {owner_user_id}   | goalsRoutes.js:330              | member; final week                       | reverse PATCH only           | none                      | NONE
+due push                      | PATCH goals/week/:id {due_date}        | goalsRoutes.js:330              | final week                               | reverse PATCH only           | none                      | NONE
+drop                          | PATCH goals/week/:id {status: dropped} | goalsRoutes.js:330              | final week                               | reverse PATCH only           | none                      | NONE
+delete                        | DELETE goals/week/:id                  | goalsRoutes.js:353              | creator within 2 min, else admin         | none                         | none                      | NONE
+step add / done / delete      | POST goals/week/:id/steps; PATCH / DELETE goals/steps/:id | goalsRoutes.js:464, :487, :501 | final week            | reverse call                 | none                      | NONE
+flag a prospect               | POST prospects/:contactId/flag         | huddleFlags.js:30               | member; one open flag 409                | DELETE flags/:goalId (2 min) | sales_prospect_events     | BOTH
+reassign / drop / complete a flag | POST flags/:goalId/...             | huddleFlags.js:93, :157, :177   | stale 409                                | none                         | sales_prospect_events     | EVENT
+
+(5) THE ACTIONS INVENTORY FOR THE DESIGNER (C1-C4)
+  1. 342 open to-dos on the list, plus 3 flags, 13 waiting rows and 32 commitments. 51 to-dos were ever done.
+  2. 93 % came from call-note intake (319). Almost none were touched afterwards: 339 of 342 never edited.
+  3. 271 have no due date. 65 are overdue, median 15 days late. Only 6 are due today or later.
+  4. 118 are unassigned. The workspace owner holds 164, the other two members 51 and 9.
+  5. 295 sit in earlier weeks; the Tasks badge counts this week only (47), the list shows all 342.
+  6. 251 have no company link. Only 76 resolve to a record, 71 have a score (5 of them P1 or P2), 6 are at a
+     company that visited in 7 days. A text backfill could link 26 more.
+  7. Only flags carry a person (3). No to-do can be ranked by person heat.
+  8. Completion: 34 done in 30 days, falling by week (12, 11, 7, 4).
+  9. Plan this week: 2 plans ever saved, the last on Oct 19. Commitments stopped the same week.
+ 10. Track & improve: 44 insights, 0 ever decided. Tidy: 240 suggestions, 2 accepted, 217 are "set a date".
+ 11. Needs attention is a sync-health panel with counts. It has no ranking and no caps.
+ 12. Plan this week ranks by due date, replies waiting, partner stage and owner. It never uses company score,
+     band, heat or site visits. Nothing on Actions does.
+ 13. Reply owed: 5 real replies exist; 4 have no open to-do.
+ 14. Writes: done, reassign, due and drop are one PATCH with no history, no server Undo and no stale-screen guard.
+     Snooze does not exist. Delete is limited to 2 minutes or an admin.
+ 15. Origin is not stored. Manual, Scout and panel to-dos are indistinguishable except by a text prefix.
+ 16. If a block were removed, only three would lose a unique capability: the to-do table, the attention drawer's
+     run buttons, and Plan this week (the only way to create Focus 5).
+
+(6) THE COMPANY-CONTEXT INVENTORY (D1-D3) AND PROPOSED SEED COUNTS (D4)
+  Inventory in one view
+    typed by a person (FACT)     outreach_doctrine 7 rules · business_intel_entries 12 manual · buyer_titles 12 ·
+                                 score_weights · visitor_filters · record columns (angle, do_not_say, watch_outs)
+    written by a run (DERIVED)   business_profiles narrative, assay_criteria, outreach_rules (all Aug 20-21) ·
+                                 voice profile (Oct 8) · 5 site-research intel entries · research_runs 47 ·
+                                 call-note extracts 18 · sales_insights 44
+    constants in code (FROZEN)   the Write-email prompt, the research framing, brief labels, research weights,
+                                 hot pages, the Scout system prompt
+    empty                        positioning, icp, competitors, sales_methodology, compose_prompt, compose_rules
+                                 (proof points, banned claims), fit_settings, sales_collateral, handoff_intel
+    Scout reads                  thresholds + buyer titles (glossary); intel and insights by keyword only
+    Write email reads            the frozen prompt + the per-account research lines
+    Learns automatically         nothing at company level
+
+  Seed counts by kind (existing rows that could seed the table)
+    kind              seed rows                                                                          count
+    positioning       business_profiles filled fields (vision, gtm_strategy, core_problem, products,     7 fields
+                      value_props, motto, industry)
+                      business_intel_entries, manual and not competitive                                 5
+                      business_intel_entries from site research                                          5
+                      frozen prompt lines (composeRoutes.js:20-25, partnerResearch.js:51-52)             2 blocks
+    proof_point       compose_rules.proof_points · doctrine "proof" rules · sales_collateral ·           0
+                      marketing_asset intel entries
+    objection         research_runs watch_outs                                                           47
+                      partners: do_not_say 48 · watch_outs 17                                            65
+                      employers: objections                                                              1
+                      negative reply classes (not_interested, not_the_right_time)                        0
+    fit_rule          assay_criteria (fit_signals, disqualifiers, tier_guidance)                         1 object, 3 lists
+                      buyer_titles                                                                       12
+                      score_weights · visitor_filters                                                    2 objects
+                      frozen research weights (intentScore.js:29)                                        1 block
+    voice_rule        outreach_doctrine, active (cta 2, tone 1, structure 1, grounding 2)                6 (5 hard)
+                      outreach_rules (tone, structure, key points, dos, donts, snippets)                 1 object, 6 lists
+                      voice profile (per user, 18 keys)                                                  1
+                      banned claims                                                                      0
+    competitor        business_intel_entries tagged competitive                                          7
+                      research_runs where a housing perk was found                                       6
+                      business_profiles.competitors · employers.competitors                              0
+    segment_insight   sales_insights (optimize 32, track 12)                                             44
+                      research_runs why_homelover 47 · sells_to 46                                       47 runs
+                      partners: angle 78 · target_titles 70                                              78
+                      call-note extracts: facts 95 · decisions 75 · terms 11                             181 items
+                      sales_channel_links                                                                5
+  Reading the counts: the raw material is per-company and plentiful for objections and segment insights, thin for
+  competitors, and absent for proof points. A seed run would have to distil (many per-company lines into a few
+  company-level statements), not copy.
+
+=====================================================================================================================
+NOT VERIFIED (said plainly)
+=====================================================================================================================
+- Which of the two SQL sales_norm_name definitions is live.
+- The SFDC compliance cron's tables; whether api/mailboxes.js writes sales_mailbox_owners; the helper writers for
+  google_grants / microsoft_grants.
+- Why the people pull has filed no new person since Oct 28.
+- The model call's elapsed time for the Nov 10 ask (not stored).
+- Wall times on Render (measured from a laptop).
+- The item counts inside assay_criteria and outreach_rules (sizes only).
+- Use of blocks that leave no trace (Plan nudge, Today group, Tasks badge, opening the attention drawer).
+- Code files not opened by the readers: partnerDomains.js, outreachRoutes.js, clientFiles.js, teamEmails/* beyond
+  jobs.js, leadUploadRoutes.js, most of intakeAccept.js.
+
+restored: yes (nothing was written: 0 inserts, 0 updates, 0 deletes, 0 refused requests; no workspace or user created)

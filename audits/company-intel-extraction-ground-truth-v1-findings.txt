@@ -1,0 +1,485 @@
+AUDIT — company-intel-extraction-ground-truth-v1
+Findings, 2026-08-20. Report only — no code touched, no SPEC written.
+
+═══════════════════════════════════════════════════════════════════════════
+PREREQUISITE CHECK — could not complete as instructed
+═══════════════════════════════════════════════════════════════════════════
+Asked to check "the newest claude/context-handoff-*.md Landmines section
+first." No file matching that path/pattern exists anywhere in this repo —
+confirmed via `find . -iname "*context-handoff*"` (zero results) and
+`find . -type d -iname claude` (zero results, no such directory at all).
+The only handoff docs that exist are `handoffs/*state-of-the-union*.md`
+(9 files, newest is 2026-08-19), which do not contain a "Landmines"
+section in that name.
+
+Rather than skip the three landmine claims silently, I verified each one
+directly against real code instead (see Q2). All three came back
+independently confirmed true. But the source document itself could not be
+located — flagging this rather than guessing where it lives (a different
+repo, a Claude Project doc, a chat artifact outside this checkout).
+
+═══════════════════════════════════════════════════════════════════════════
+Q1 — IS EXISTING CONTEXT-ASSEMBLY REUSABLE?
+═══════════════════════════════════════════════════════════════════════════
+
+VERDICT: Genuinely needs new assembly code. Neither existing system
+assembles business-level content, and neither exposes an extractable
+function. One real reusable data-fetch helper exists (getBusinessProfileSummary)
+covering 2 of 5 needed sources. No prior partial "export this business as
+markdown" work was found anywhere in the repo.
+
+a. buildContextBlock() — CallPrepModal.js:234-267
+   100% account-scoped. Every source in the registry (`buildSources`,
+   CallPrepModal.js:58-183) reads from `acc` (the account object) or
+   `tasks` — account overview, assay signals, personas, call history,
+   MEDPICC, pricing intel, open tasks, recent emails, AE research notes.
+   Zero business-level sources exist in this array. Not a scoping choice
+   that could be flipped — there is no business-level data anywhere in it.
+
+   Provenance labels emitted (9 distinct strings, CallPrepModal.js:63,72,
+   86,102,113,127,144,157,169,178): `WEB (public, verify before relying)`,
+   `PROSPECTOR (account fields)`, `PROSPECTOR (AI-analyzed from public
+   sources)`, `PROSPECTOR`, `CONFIRMED (from logged calls)`, `CONFIRMED
+   (AE-captured discovery)`, `PROSPECTOR (deal model)`, `CONFIRMED
+   (Gmail)`, `AE-PROVIDED (pre-call notes)`.
+
+   Is the labeling mechanism separable? The WRAPPING pattern is trivial —
+   `[${src.provenance}]\n${body}` (lines 242/247/251) is a one-line
+   template, not real logic. The 9 label DEFINITIONS are not separable —
+   they're hardcoded per-source inside `buildSources`, itself a closure
+   over `acc`/`tasks`/`researchText` component state, not exported.
+   Nothing here transfers except the trivial wrapping convention.
+
+b. CONTEXT_PROVIDERS — api/email.js:84-438
+   Five business-level-flavored entries exist: doctrineHard (255-257),
+   doctrineDefault (258-261), voice (262), companyIntel (263-269),
+   companyOutreachRules (270-279). NOT extractable as standalone
+   functions — each is an inline object literal inside the `handler`
+   function body, with `.text` built from local variables
+   (`assayCriteria`, `outreachRules`, `doctrineHard`, `doctrineDefault`,
+   `voiceRules`) that are themselves fetched earlier in the SAME handler
+   via inline Supabase calls gated on request params (`businessId`,
+   `isInfluencer`, `supabase`) — e.g. companyIntel's text depends on
+   `assayCriteria`, fetched at lines 139-145, itself gated on
+   `businessId && !isInfluencer`.
+
+   The underlying DATA SOURCES are trivially identifiable and worth
+   reusing as a reference (`business_profiles.assay_criteria`,
+   `business_profiles.outreach_rules`, `outreach_doctrine` — see Q2), but
+   the TEXT itself is generation-instruction phrasing ("ground the pitch
+   in this, not generic assumptions," "apply these on top of the voice
+   rules above") — prompt framing for an email generator, not a plain
+   content dump. It would need to be rewritten, not reused verbatim, for
+   an LLM-priming export.
+
+c. extractEntityFields — api/businesses/shared.js:771-796
+   Confirmed INPUT-side, ruled out. Takes `rawText` (pasted text, e.g. a
+   deck) and parses it INTO structured project/campaign fields via
+   `extractFieldsSystemPrompt` + `callAnthropic` (max_tokens: 8192),
+   staged through `field_extraction_result` for a diff-preview
+   accept flow (`runFieldExtractionSync`, lines 811-814). This is the
+   exact reverse of "assemble existing fields into text." Not usable for
+   this feature in either direction.
+
+d. AccountCardExtract.js — copy() at line 123, button at line 362
+   `copy()` is 100% local to this component, not a shared util. Signature:
+   `const copy = (key, text) => { navigator.clipboard.writeText(text)... }`
+   (lines 123-128). Confirmed via grep: `navigator.clipboard.writeText`
+   is independently reimplemented in at least 4 places with no shared
+   helper — EmailModal.js:252, AccountCardExtract.js:123-128,
+   FrontierPage.js:145, FrontierEmailPanel.js:118 — each with its own
+   local `copied` state and its own inline clipboard call. A new feature
+   would either add a 5th local copy() or (better, but out of this
+   audit's scope to propose) be the trigger for finally extracting one.
+
+e. Broad sweep — `copy`, `clipboard`, `export`, `download`, `toMarkdown`,
+   `buildContext`, `dump`
+   - `toMarkdown` / `to_markdown`: zero hits anywhere in the repo.
+   - `download(`: one hit, `downloadZoomTranscript` (api/lib/
+     zoomTranscript.js:10) — unrelated, downloads a Zoom recording file.
+   - `buildContext` (not buildContextBlock): two unrelated hits —
+     `buildPricingContext` (PricingPage.js:1376 / PricingChatPanel.js:82,
+     97 — account-level pricing chat context) and a local `buildContext(acc)`
+     in DealTimeline.js:80,443 (account-level, feeds deal-timeline
+     analysis). Neither is business-level.
+   - `dump`: no export/context-assembly hits — only a UI label
+     ("Dump any context here," SmartIntakeBox.js:354, an intake textarea
+     placeholder) and an unrelated code comment.
+   - DealExportModal.js (863 lines) — real, live, has a "📋 Copy / Paste"
+     tab (line 690) and `navigator.clipboard.writeText` (line 643). But
+     it's account/deal-scoped (`accId`, `acc` props), built around
+     `computeRoi`/`applyTemplate` pricing templates (lines 326, 389) — out
+     of this feature's fixed scope (business-level only, not account
+     data), and not reusable for business-level assembly. It IS a real,
+     directly relevant UI precedent for Q4 (a "Copy to clipboard" tab
+     pattern already ships in this app).
+   - getBusinessProfileSummary — src/utils/db.js:1141-1150. Real,
+     exported, genuinely reusable: `supabase.from('business_profiles')
+     .select('assay_criteria, outreach_rules').eq('business_id',
+     businessId).maybeSingle()`. Client-side, no request-context
+     entanglement, no generation framing — just the raw data. Confirmed
+     live and wired: imported and called in EmailModal.js:6,99 for the
+     Advanced panel's Company Intel display. Covers 2 of the 5
+     business-level sources Jack named (assay_criteria, outreach_rules).
+     Does not cover Company Intel prose, projects, or campaigns.
+
+   No prior partial "extract this business as markdown" implementation
+   found anywhere, wired or unwired.
+
+═══════════════════════════════════════════════════════════════════════════
+Q2 — WHAT ACTUALLY IS BUSINESS-LEVEL CONTEXT?
+═══════════════════════════════════════════════════════════════════════════
+
+Real schema, via `node scripts/live-audit.js schema <table>` (live DB
+introspection) plus a real HomeLover row for example values.
+
+COMPANY INTEL — table `business_profiles`, NOT one prose blob. 13
+structured text/jsonb fields split across two write paths:
+  - AI-generation-only (6 fields, only ever written by generateProfile()):
+    vision, positioning, icp, gtm_strategy, competitors, raw_synthesis
+  - Manually-editable (7 fields, each with its own `<field>_edited_manually`
+    boolean, editable via api/businesses/profile-field-save.js):
+    industry, core_problem, sub_issues, products, value_props, motto,
+    strategic_philosophy
+  Real HomeLover example (business_profiles row, business_id
+  bc69beab-effd-452d-9e81-fd652333bb95):
+    vision: "Build HomeLover into a comprehensive 'home intelligence
+    center'..." (280 chars)
+    industry: "Real estate technology / mortgage fintech / homeownership
+    benefits"
+    products: ["HomeLover Platform...", "Brick...", "Employer Partner
+    Program...", "SimpliBorrow...", "Loan Officer Professional Command
+    Center...", "Non-QM Flow..."] (6 items)
+    positioning, icp, competitors, sub_issues, motto,
+    strategic_philosophy: all null for this business right now (real,
+    not a fetch error — HomeLover is a `research_depth: "light"`
+    business, and light-depth research intentionally doesn't populate
+    every field).
+
+outreach_rules — jsonb column on `business_profiles`, one blob with 6
+  named keys: tone, structure, key_points, dos, donts, example_snippets.
+  Real HomeLover value: **null** — not yet generated for this business.
+  (`outreach-rules-generate.js` / AI path, `outreach-rules-save.js` /
+  manual path both write it; HomeLover just hasn't gone through either.)
+
+assay_criteria — jsonb column on `business_profiles`, 3 keys: fit_signals,
+  disqualifiers, tier_guidance. Real HomeLover value: populated, real
+  prose in all 3 (confirmed live during assay-signal-schema-coherence-
+  and-token-budget-v1's Stage 2 verification this session — a real
+  regenerate call at 2026-08-20T18:16:11Z).
+
+Projects scoped to a business — table `projects`, filtered by
+  `business_id`. Real fields carrying meaning: name, objective,
+  target_type, ask_type, project_hook, exclusions, strategy_synthesis,
+  outreach_examples_distilled. HomeLover has 3 real projects ("Loan
+  Officer Professional Platform," "Employers," "Channel Partners") —
+  see Q5 for full real content sizes.
+
+Campaigns scoped to a business — table `campaigns`, filtered by
+  `business_id` (also carries `project_id`). Real fields: name,
+  recipient_description, doctrine, outreach_examples_distilled.
+  HomeLover has 3 real campaigns. One (`Rental Rewards Parters`,
+  id f30686fd-ff19-4ad1-8a3e-956f319b760d) has a `doctrine` field
+  containing what looks like a raw pasted UI/pitch-deck dump (~9,000+
+  chars, table-formatted comparison rows, footer text) rather than a
+  distilled doctrine paragraph — reporting as observed, not fixing;
+  worth knowing this exists as real stored data that a naive dump would
+  include verbatim.
+
+FULL real column set on `businesses` (14 columns — beyond what this
+  audit's fixed scope named):
+    id, name, website_url, tagline, color, owner_email, research_status,
+    research_error, created_at, research_depth, access_code,
+    social_links (jsonb, null for HomeLover), intel_sync_status,
+    intel_sync_error
+  Notably: **no `updated_at` column exists on `businesses` at all** —
+  only `created_at`. `tagline` and `color` are real content fields not
+  named in Jack's scope list (Company Intel/outreach rules/assay
+  criteria/projects/campaigns) — HomeLover's tagline ("A smarter way to
+  buy, sell and refinance a home") is genuinely business-level content
+  that lives outside `business_profiles` entirely.
+
+FULL real column set on `business_profiles` (34 columns) beyond the
+  named fields: `model_version`, `generated_at`, `assay_criteria_updated_at`,
+  `assay_criteria_edited_manually`, `outreach_rules_updated_at`,
+  `outreach_rules_edited_manually`, `field_sources` (jsonb — per-field
+  citation-source ids, real content for HomeLover), 7×
+  `<field>_edited_manually` booleans, `field_conflicts` (jsonb, real but
+  empty `{}` for HomeLover), `emoji` (real value "🏠" for HomeLover —
+  another content field outside the named scope), `industries` (plural,
+  distinct from `industry`, jsonb, **null** for HomeLover — present in
+  schema, currently unused/unpopulated real estate — worth knowing
+  before assuming `industry` is the only such field).
+
+LANDMINE CONFIRMATIONS (verified directly against real code, since the
+source handoff file couldn't be located):
+
+- outreach_doctrine is platform-scope only — CONFIRMED TRUE.
+  api/email.js:196 — `supabase.from('outreach_doctrine').select(...)
+  .eq('active', true)` — no business_id filter anywhere in the query.
+  src/utils/db.js:1096 (`getOutreachDoctrine`) — same, no business
+  scoping. It is NOT part of a per-business dump; including it would
+  leak platform-wide rules into what's supposed to be a business-scoped
+  export.
+
+- voice/voiceExamples is per-AE and localStorage-only — CONFIRMED TRUE.
+  EmailModal.js:208 — `voiceExamples: voiceEnabled ?
+  getActiveVoice(voiceUserName) : ""`. `getActiveVoice`
+  (src/constants/voice.js:29-39) reads `localStorage.getItem(key)` where
+  `key = voiceDocsKey(userName)` = `prospector_voice_docs_${userName}`
+  (voice.js:27) — browser localStorage, keyed by the currently-active
+  AE's name, zero server-side/Supabase persistence. Categorically NOT
+  retrievable as business-level data by any server-side or cross-session
+  export mechanism — it doesn't exist outside the browser that wrote it.
+
+- Project panel is read-only for Company Intel by design — CONFIRMED
+  TRUE, via real stored data (not just code reading). A real campaign's
+  `doctrine` field (HomeLover, "Employers/Employee Benefits" campaign,
+  id 0f715bad-6b40-4126-9085-a0b82138ac05) contains a literal captured
+  UI dump including the text "Inherited from HomeLover\nVoice:
+  conversational tone, 4 traits\nOutreach rules: not set" — confirms the
+  Project panel does render business-level Voice/Outreach-rules context
+  inline, labeled "Inherited from X," matching the read-only-by-design
+  claim.
+
+═══════════════════════════════════════════════════════════════════════════
+Q3 — DO RECENCY TIMESTAMPS ACTUALLY WORK? (HIGHEST RISK)
+═══════════════════════════════════════════════════════════════════════════
+
+SHORT ANSWER: No, not uniformly. Two of the five business-level sources
+have unreliable or entirely absent recency signals. This is a real,
+data-confirmed finding, not inference.
+
+a. Timestamp columns found:
+   - business_profiles.generated_at (NOT NULL, default now()) — one
+     single timestamp for the whole profile-generation event.
+   - business_profiles.assay_criteria_updated_at
+   - business_profiles.outreach_rules_updated_at
+   - projects.updated_at (default now(), same as created_at at insert)
+   - projects.guidance_updated_at (separate, narrower)
+   - projects.strategy_generated_at (separate, narrower still)
+   - projects.outreach_examples_distilled_at (separate, narrower still)
+   - campaigns.updated_at (default now())
+   - campaigns.outreach_examples_distilled_at (separate, narrower)
+   - businesses: NONE. No updated_at-equivalent column exists at all.
+   No database triggers maintain any of these — confirmed via grep
+   across `supabase/migrations/` for TRIGGER statements referencing
+   updated_at (zero hits). Every one of these is maintained (or not)
+   purely by application code remembering to set it on each write.
+
+b. Real write-path trace:
+
+   assay_criteria_updated_at — RELIABLE. Both write paths set it:
+     generateAssayCriteria (api/businesses/shared.js:588-593, AI path)
+     and assay-criteria-save.js:20-23 (manual-edit path).
+
+   outreach_rules_updated_at — RELIABLE. Both write paths set it:
+     generateOutreachRules (api/businesses/shared.js:297-302, AI path)
+     and outreach-rules-save.js:22-26 (manual-edit path).
+
+   business_profiles.generated_at — UNRELIABLE for 7 of 13 Company
+     Intel fields. Only generateProfile() writes this column. The
+     manual-edit path for the 7 editable fields
+     (api/businesses/profile-field-save.js:26-31) updates the field
+     itself plus `<field>_edited_manually` and `field_conflicts` — it
+     never touches `generated_at` or any other timestamp. Edit `motto`
+     today, `generated_at` still shows whenever the profile was last
+     AI-generated, however old that is. Confirmed via code (real
+     write-path read, not assumption); could not additionally
+     demonstrate live on HomeLover specifically because none of its 7
+     manually-editable fields have actually been hand-edited yet (all 7
+     `*_edited_manually` flags are `false` on the real row) — so this is
+     a code-confirmed, not yet data-confirmed-on-HomeLover, finding.
+     Reporting the distinction plainly rather than blurring it.
+
+   projects.updated_at — UNRELIABLE, confirmed with real data, not just
+     code. All 3 of HomeLover's real projects have `updated_at` exactly
+     equal to `created_at`, to the millisecond, despite two of them
+     having genuine later edits:
+       - "Loan Officer Professional Platform": created
+         2026-08-19T17:01:30.751626Z, updated_at identical, yet
+         `strategy_generated_at` is 2026-08-19T20:45:22.648Z — over 3
+         hours later, a real subsequent write that `updated_at` never
+         reflected.
+       - "Employers": created 2026-08-20T06:36:57.858Z, updated_at
+         identical, yet `guidance_updated_at` is
+         2026-08-20T06:39:37.547Z and `field_extraction_result` holds
+         real distilled content — real subsequent edits, invisible to
+         `updated_at`.
+       - "Channel Partners": same pattern (created 09:41:44.023Z,
+         updated_at identical; guidance_updated_at 09:42:51.083Z).
+     Root cause, confirmed via code: none of the three real write paths
+     touch `projects.updated_at` at all —
+     `updateProjectGuidance` (db.js:461-466) sets `guidance_updated_at`
+     instead; `createProject` (db.js:830-849) only gets the column's
+     insert-time DB default; `setProjectListId` (db.js:819-825) doesn't
+     touch it. This column is decorative in practice — it will always
+     read as "created," never as "last touched," for every project in
+     this database.
+
+   campaigns.updated_at — RELIABLE when `updateCampaign()` is the write
+     path (db.js:877-882, explicitly sets it on every call) — confirmed
+     with real data: HomeLover's "Employer Benefits Outreach" campaign
+     shows created_at 06:38:45.940Z, updated_at 06:39:45.993Z, a real
+     ~60s-later distinct value. One caveat: the field-extraction write
+     itself (`runFieldExtractionSync`, shared.js ~813) updates only
+     `field_extraction_status`/`field_extraction_result`, not
+     `updated_at` — so `updated_at` reflects "last committed
+     Accept+Save," not "last activity," which is the correct distinction
+     to know about but not the same failure as projects.updated_at (it
+     does eventually get bumped by the real save step).
+
+c. Real HomeLover values — see (b) above for the specific timestamps;
+   summarized: assay_criteria_updated_at populated and fresh (today);
+   outreach_rules_updated_at null (never generated); generated_at
+   populated (today); all 3 projects' updated_at stuck at creation time;
+   2 of 3 campaigns' updated_at reflects a real later edit, 1 of 3 stuck
+   at creation time (no edit made since creation).
+
+d. Direct statement per the audit's own instruction: timestamps are NOT
+   uniformly reliable. assay_criteria and outreach_rules can be trusted
+   for "what changed lately." Company Intel's 7 manually-editable fields
+   cannot be trusted (silently stale after a manual edit). Project-level
+   recency cannot be trusted at all via `updated_at` — `guidance_updated_at`
+   is a real, working signal but only covers 5 of the project's fields
+   (objective/target_type/ask_type/project_hook/exclusions), not
+   strategy_synthesis, name, color, or list_id changes.
+   `businesses` itself has zero recency signal for any of its own
+   fields (name, tagline, color, social_links). A "what changed lately"
+   feature built on `updated_at` alone would be confidently wrong for
+   roughly half of what it's trying to summarize.
+
+═══════════════════════════════════════════════════════════════════════════
+Q4 — WHERE WOULD THIS LIVE?
+═══════════════════════════════════════════════════════════════════════════
+
+Component: `BusinessDetailPage.js`, rendered when
+`BUSINESS_NAV`'s `id: "overview"` entry (src/constants/businessNav.js:12,
+label "Business Intel & Strategy") is active. The render block is
+`{view === 'overview' && (<>...</>)}`, BusinessDetailPage.js:716-867 —
+not a separate component file, inline in this one.
+
+Existing patterns on this page a new control should match:
+  - `Panel({ title, children })` (BusinessDetailPage.js:35-42) — the
+    real card/section primitive used repeatedly: `padding:"16px 18px"`,
+    `background: C.card`, `border: 1px solid C.brd`, `borderRadius: 8`,
+    uppercase mono title label. Used for "Overview," "Customer &
+    Problem," "Strategy & Market," "Products & Value," etc.
+  - `ProfileFieldBlock` (imported from ./ProfileFieldBlock, rendered
+    ~15 times across lines 781-832) — the field-display primitive:
+    label + value + source citations + hover-highlight + optional
+    editable/conflict/edited-manually state, per field.
+  - `AssayCriteriaCard` and `OutreachRulesCard` (lines 850-867) already
+    render a real `updatedAt` prop each — an existing "last updated"
+    display precedent already lives on this exact page, for 2 of the 5
+    sources this feature would touch.
+  - A real "Last checked {date}" line already exists for the whole
+    profile (line 794-796, `profile.generated_at`).
+  - Outside this page: `DealExportModal.js`'s "📋 Copy / Paste" tab
+    (line 690) is the closest existing "copy to clipboard" UI precedent
+    in the app, though it's account-scoped, not on this page.
+
+Design tokens actually available/imported on THIS page
+(BusinessDetailPage.js:2 — `import { C, mono, PRESET_SWATCH_COLORS }
+from '../constants/colors'`):
+  C = { bg, sur, card, brd, brdM, txt, mut, dim, gold, goldBg, goldBdr,
+  goldTxt, silver, silverBg, silverBdr, tin, tinBg, tinBdr, slag,
+  slagBg, slagBdr, green, red, orange, purple, blue } (constants/colors.js:3-11)
+  Also from the same file: `mono` (monospace font stack, for
+  labels/data/tags), `sans` (Inter, reserved for narrative body/prose
+  text per business-intel-strategy-visual-redesign-v1 — profile field
+  values use this, not mono), `TIER_COLOR`, `PRESET_SWATCH_COLORS`
+  (the 15-color swatch picker business/project creation modals share).
+  `accent` on this page = `business.color || C.gold` (line 639) — this
+  page's real accent convention is per-business color, not a fixed
+  brand color.
+
+  `ROLE.generateAccent` ("#FF8A3D") — confirmed real and live, but it
+  belongs to a DIFFERENT, separate token module
+  (`src/components/accountCard/tokens.js`), used inside the Account
+  Card component tree. It is NOT imported anywhere in
+  BusinessDetailPage.js (confirmed via grep — zero `ROLE.` references,
+  zero `from '.../tokens'` import). A "Generate"-flavored control added
+  to this page would need a fresh import of that token, or would more
+  naturally follow this page's own existing `accent`/`C.gold` convention
+  instead — both real options, not a design proposal.
+
+═══════════════════════════════════════════════════════════════════════════
+Q5 — HOW BIG IS IT REALLY? (real measurement, not estimate)
+═══════════════════════════════════════════════════════════════════════════
+
+Method: concatenated the real Q2 field set (all business_profiles text/
+jsonb fields including assay_criteria/outreach_rules, plus every
+project's name/objective/target_type/ask_type/project_hook/exclusions/
+strategy_synthesis, plus every campaign's name/recipient_description/
+doctrine) for each of the 4 real businesses, via live Supabase queries.
+Character count is exact (`.length` on the concatenated string).
+Token count is the chars/4 rule-of-thumb approximation already used
+elsewhere in this codebase's own comments — not an authoritative
+Anthropic-tokenizer count. No token-counting endpoint is currently
+exposed anywhere in this app (only `/proxy/anthropic/messages` exists,
+no `count_tokens` route) — adding one would be a code change, out of
+this audit's scope, so this is the best real number obtainable without
+one.
+
+  HomeLover:        23,803 chars  →  ~5,951 tokens  (profile + 3 projects + 3 campaigns)
+  Master Magnetics:  9,817 chars  →  ~2,454 tokens  (profile only, 0 projects, 0 campaigns)
+  HumanKind:          8,139 chars  →  ~2,035 tokens  (profile + 1 project, 0 campaigns)
+  Kopi Kita:          6,206 chars  →  ~1,552 tokens  (profile only, 0 projects, 0 campaigns)
+
+HomeLover is the largest of the 4 — real ceiling is ~24K characters /
+~6K tokens for raw field content alone, before any markdown formatting
+overhead (headers, labels, section dividers) that an actual export would
+add on top. This is comfortably within a single clipboard paste as a
+priming message (well under typical chat-input limits), but it is not
+small — a naive full dump of HomeLover today would be a genuinely long
+paste, not a quick one-liner. Master Magnetics is notably large (9.8K
+chars) despite having zero projects/campaigns — its business_profiles
+fields alone (particularly whichever of vision/gtm_strategy/
+raw_synthesis is populated) carry real weight on their own; worth
+knowing the ceiling isn't driven by project/campaign count alone.
+
+═══════════════════════════════════════════════════════════════════════════
+OPEN QUESTIONS FOR JACK
+═══════════════════════════════════════════════════════════════════════════
+
+1. The `claude/context-handoff-*.md` file this audit was told to check
+   first doesn't exist in this repo. Where does it actually live? (A
+   different repo/checkout? A Claude Project doc? Worth knowing so
+   future audits can actually check it instead of independently
+   re-deriving the same landmines from code.)
+
+2. Q3 shows `projects.updated_at` is decorative (always equals
+   created_at, confirmed on all 3 real HomeLover projects) and
+   `business_profiles.generated_at` goes stale the moment any of the 7
+   manually-editable Company Intel fields is hand-edited. Given the
+   fixed decision that recency drives "what changed lately": should the
+   eventual feature (a) fall back to the narrower, real, working
+   timestamps that DO exist per-field (`guidance_updated_at`,
+   `assay_criteria_updated_at`, `outreach_rules_updated_at`, campaign
+   `updated_at`) and just accept there's no single reliable "last
+   touched" signal for name/color/list_id/Company-Intel-manual-edits, or
+   (b) is fixing `projects.updated_at`/`generated_at`'s write paths
+   something you'd rather do first, separately, before this feature is
+   spec'd on top of them?
+
+3. Q5 shows HomeLover's real raw content is ~24K chars / ~6K tokens
+   before formatting. Does a clipboard paste this large still feel
+   right as a single action, or do you want the eventual SPEC to
+   consider truncation rules or a per-section copy option (mirroring
+   DealExportModal's tabbed pattern) instead of one big dump?
+
+4. Q1 found no prior partial work to resume — genuinely greenfield
+   assembly logic, though `getBusinessProfileSummary` (db.js:1141)
+   covers 2 of the 5 needed sources already and is worth reusing
+   outright rather than re-querying. Confirming there's nothing to
+   decide here re: "resume vs. abandoned" since nothing partial exists
+   to resume.
+
+5. One real, oddly-shaped data point surfaced along the way, reported
+   not fixed: HomeLover's "Rental Rewards Parters" campaign has a
+   `doctrine` field that appears to contain a raw pasted UI/deck dump
+   (~9,000+ chars of table rows and footer text) rather than a distilled
+   doctrine paragraph, unlike its sibling campaigns. A naive full-business
+   dump would include this verbatim. Not this audit's job to fix — just
+   flagging it exists as real stored data.

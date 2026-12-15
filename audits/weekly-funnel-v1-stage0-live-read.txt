@@ -1,0 +1,62 @@
+(node:18829) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jackcarlson/Projects/prospector/api/lib/selectAllPages.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jackcarlson/Projects/prospector/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+today 2026-11-19 · this week 2026-11-16 · weeks 2026-08-31 → 2026-11-16
+
+(b) sales_email_daily_counts: 806 rows since 2026-08-31 · first day 2026-08-31 · last day 2026-11-19
+week        days  delivered  hard_bounced  spam_blocked  sent  deliverability  opened  replied
+2026-08-31     6        166             8            64   238          69.7 %      38        1
+2026-09-07     6        391            15            16   422          92.7 %      35        3
+2026-09-14     6        445             7            71   523          85.1 %      40        0
+2026-09-21     6        470             9             5   484          97.1 %      25        0
+2026-09-28     6        482             2             4   488          98.8 %      37        0
+2026-10-05     6        473             5             1   479          98.7 %      34        0
+2026-10-12     6        479             9            11   499          96.0 %      22        1
+2026-10-19     6        481            10             3   494          97.4 %      11        0
+2026-10-26     5        287             5             0   292          98.3 %      19        0
+2026-11-02     5        406             4             3   413          98.3 %      17        0
+2026-11-09     5        251             1             0   252          99.6 %      37        0
+2026-11-16     4        151             1             0   152          99.3 %      20        0
+
+(c) sales_funnel_days: 31 rows · 2026-10-20 → 2026-11-19 · last computed 2026-11-19T14:30:01.454+00:00
+week        rows  both  email  visits  none  delivered  h_opens  h_clicks  co_emailed  co_visited  ppl_ident  replies  meetings
+2026-10-19     6     0      0       4     2          0        0         0           0           0          0        0         1
+2026-10-26     7     4      1       2     0        287       16         2         148           2          0        0         1
+2026-11-02     7     4      1       1     1        406       12         2         259           3          0        0         3
+2026-11-09     7     4      1       1     1        252       28         2         219           2          0        0         0
+2026-11-16     4     3      1       0     0        151       18         2         142           0          0        0         0
+
+(d) sales_metric_targets: 27 rows
+by period|key: month|open_rate 1 · month|outbound_audience 2 · month|sequences_running 1 · month|total_in_sequence 1 · week|outbound_audience 4 · week|sequences_running 5 · week|total_in_sequence 5 · week|meetings_set 4 · week|open_rate 1 · week|partner_meetings 1 · week|partners_first_touched 1 · week|tier1_touched_pct 1
+month  2026-09-01  open_rate                 goal   0.17  actual    —  by —  2026-10-06
+month  2026-09-01  outbound_audience         goal 3850200  actual    —  by —  2026-10-06
+month  2026-09-01  sequences_running         goal     20  actual    —  by —  2026-10-06
+month  2026-09-01  total_in_sequence         goal   4000  actual    —  by —  2026-10-06
+month  2026-10-01  outbound_audience         goal 1000000  actual    —  by Jack  2026-10-07
+week   2026-09-07  outbound_audience         goal 500000  actual    —  by —  2026-10-06
+week   2026-09-07  sequences_running         goal     12  actual    —  by —  2026-10-06
+week   2026-09-07  total_in_sequence         goal   1000  actual    —  by —  2026-10-06
+week   2026-09-14  meetings_set              goal      3  actual    —  by —  2026-10-06
+week   2026-09-14  outbound_audience         goal 2150000  actual    —  by —  2026-10-06
+week   2026-09-14  sequences_running         goal      6  actual    —  by —  2026-10-06
+week   2026-09-14  total_in_sequence         goal   2000  actual    —  by —  2026-10-06
+week   2026-09-21  meetings_set              goal      4  actual    —  by —  2026-10-06
+week   2026-09-21  sequences_running         goal      6  actual    —  by —  2026-10-06
+week   2026-09-21  total_in_sequence         goal   2500  actual    —  by —  2026-10-06
+week   2026-09-28  meetings_set              goal      2  actual    —  by —  2026-10-06
+week   2026-09-28  outbound_audience         goal 1200000  actual    —  by —  2026-10-06
+week   2026-09-28  sequences_running         goal     10  actual    —  by —  2026-10-06
+week   2026-09-28  total_in_sequence         goal   3250  actual    —  by —  2026-10-06
+week   2026-10-05  meetings_set              goal      2  actual    —  by Jack  2026-10-07
+week   2026-10-05  open_rate                 goal  0.135  actual    —  by Jack  2026-10-08
+week   2026-10-05  outbound_audience         goal 1000000  actual    —  by Jack  2026-10-07
+week   2026-10-05  partner_meetings          goal      2  actual    —  by Jack  2026-10-08
+week   2026-10-05  partners_first_touched    goal    100 people  actual    —  by Jack  2026-10-08
+week   2026-10-05  sequences_running         goal     12  actual    —  by Jack  2026-10-08
+week   2026-10-05  tier1_touched_pct         goal      1  actual    —  by Jack  2026-10-08
+week   2026-10-05  total_in_sequence         goal   3500  actual    —  by Jack  2026-10-07
+
+sales_manual_metrics: null rows
+
+writes: 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)

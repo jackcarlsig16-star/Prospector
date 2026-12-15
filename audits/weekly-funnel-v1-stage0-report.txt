@@ -1,0 +1,91 @@
+weekly-funnel-v1 Stage 0 - READ-ONLY report (Nov 19, 2026). Spec: inbox/2026-11-19-0900-weekly-funnel-v1.txt (no REV)
+HEAD 9aedf7d (= origin/main). 0 writes, 0 Claude, 0 Apollo. Live read: scripts/verify/weekly-funnel-v1-stage0.mjs
+(output in audits/weekly-funnel-v1-stage0-live-read.txt). restored: yes (nothing changed).
+
+(a) The Scorecard's reads per row (all in api/sales/goalsReportRoutes.js unless named)
+  In sequence          lastSyncedValue 'prospects_in_cadence' :80, called per week at weekScorecard :178
+  Sequences running    lastSyncedValue 'sequences_active' :80, called at :179
+  Human open rate      humanOpenFor :115 = openStats :88 (sales_email_daily_counts opened / delivered) x humanShareFor
+                       :101 (sales_email_activity opens through scorecardMath.humanShare :7), product scorecardMath.humanOpenRate :13
+  Meetings set         externalMeetings :121 (microsoft_events) -> scorecardMath.countExternalMeetings :22, per week at :221
+  People first-touched partnerMetrics.partnerWeekMetrics :85 -> peopleFirstTouchedInWeek :58
+  Tier 1 touched       partnerMetrics.partnerWeekMetrics :97-105
+  Partner meetings     partnerMetrics.partnerWeekMetrics :104 (moves to meeting_set in the week)
+  Pilot / live         partnerMetrics.partnerWeekMetrics :106 (stage at week end, rebuilt from events)
+  Weekly shape today: every row is already computed per Monday by scorecardWeeks :205 for any list of weeks (the hero
+  route reads 6). All eight are WEEK-shaped only; none takes a from/to window, which the same-point-last-week read
+  needs. The window-shaped twins of the email rows already exist in pulseMath.windowValues :60 (delivered, hard_bounced,
+  spam_blocked, delivered_rate, human_open_rate through the same scorecardMath functions, meetings, first_touched).
+
+(b) sales_email_daily_counts: day, mailbox, sequence_id, step, delivered, hard_bounced, spam_blocked, opened, clicked,
+    replied, updated_at. Deliverability = delivered / (delivered + hard_bounced + spam_blocked) is ALREADY a formula:
+    pulseMath.windowValues delivered_rate :76 (sent :62). 12 weeks, all present (806 rows, Aug 31 -> Nov 19):
+      week     delivered  bounced  blocked  deliverability
+      Aug 31      166        8       64        69.7 %
+      Sep 7       391       15       16        92.7 %
+      Sep 14      445        7       71        85.1 %
+      Sep 21      470        9        5        97.1 %
+      Sep 28      482        2        4        98.8 %
+      Oct 5       473        5        1        98.7 %
+      Oct 12      479        9       11        96.0 %
+      Oct 19      481       10        3        97.4 %
+      Oct 26      287        5        0        98.3 %
+      Nov 2       406        4        3        98.3 %
+      Nov 9       251        1        0        99.6 %
+      Nov 16      151        1        0        99.3 %   (4 days in)
+
+(c) sales_funnel_days: 31 rows, Oct 20 -> Nov 19, last computed Nov 19 14:30 UTC. Weeks with BOTH sides:
+      Oct 19  0 both · 4 visits-only · 2 none   (no delivered rows before Oct 26 - the funnel's own start)
+      Oct 26  4 both · 1 email · 2 visits        delivered 287
+      Nov 2   4 both · 1 email · 1 visits · 1 none   delivered 406
+      Nov 9   4 both · 1 email · 1 visits · 1 none   delivered 252
+      Nov 16  3 both · 1 email                   delivered 151 (to date)
+    So the funnel steps have 3 full weeks + this week, not 12. The day rows' delivered matches the counts table
+    (287 / 406 / 252 vs 251 / 151).
+    Day rows are NOT additive for two steps: companies_visited and people_identified are "emailed in the window AND
+    seen in the window" - a week summed from one-day rows (2 / 3 / 2 / 0) undercounts the week window.
+
+(d) sales_metric_targets: 27 rows, one workspace (HomeLover). Week rows: outbound_audience 4 · sequences_running 5 ·
+    total_in_sequence 5 · meetings_set 4 · open_rate 1 · partner_meetings 1 · partners_first_touched 1 (100 people) ·
+    tier1_touched_pct 1. Month rows: 5 (Sep x4, Oct x1). Weeks: Sep 7 -> Oct 5 only; nothing since Oct 5; no
+    human_open_rate goal yet. Who: the Sep rows have no updated_by (the seed import, Oct 6); the Oct 5 week + the Oct
+    month row are Jack's (Oct 7-8). Live CHECK = the 21 keys of 20261105; RLS s5_read only. sales_manual_metrics absent.
+
+(e) The pulse tiles' week comparisons
+    api/sales/pulseMath.js :22   windows('this_week') = this Monday -> TODAY against FULL earlier weeks
+    api/sales/pulseMath.js :88-92 metric(): delta = last window - the one before it  (partial week vs whole week - the
+                                  "87 sent · 326 less than last week" read)
+    api/sales/pulseMath.js :143  buildEmailPulse already compares to the same weekdays of last week (prevWin) - the
+                                  Email page is right, Home is not
+    src/components/salesAnalytics/goals/PulseTiles.js :8 VS labels ("vs last wk") · :32 deltaOf formats the route's delta
+    src/components/salesAnalytics/goals/HomeView.js :77 the read, :104 the grid
+
+(f) The Explorer Chart: src/components/salesAnalytics/goals/ExplorerView.js :37
+    Chart({ data, show, height, hover, pinned, onHover, onPin, stacked = false, countLine = false })
+    data = { labels: [{ current }], series: [{ kind: 'count' | 'rate', layer, label, color, values, line }] }.
+    Lines: every rate series (when show != 'columns') + count series flagged line: true when countLine is on (:41, :49).
+    No goal line and no hollow-point prop today - Stage 2 adds them (a dotted goal line, the current point hollow).
+
+FORMULA REUSE - nothing blocks; continuing to Stage 1. How each registry row gets its number:
+  delivered · deliverability · human open rate · meetings set · people first-touched  -> pulseMath.windowValues (exported;
+      it calls scorecardMath / the counts sums - the Scorecard's digits for a whole week, and it takes a from/to window)
+  human clicks · replies · companies visited · people identified · email -> site company rate -> funnelMath.funnelWindow
+  partner meetings · tier 1 touched · pilot / live -> partnerMetrics.partnerWeekMetrics (gains an optional window end)
+  in sequence · sequences running -> goalsReportRoutes.lastSyncedValue (exported)
+  top-target pins -> NO formula exists anywhere (the route only counts pins standing now). New, one function.
+  LinkedIn x4 -> sales_manual_metrics, typed.
+
+CHOICES TO CONFIRM (built as stated unless Jack says otherwise)
+  1. Funnel rows are computed with funnelWindow over the week (the function GET goals/funnel uses for this / last week),
+     not summed from sales_funnel_days - the day rows undercount companies visited / people identified (see c).
+  2. Funnel rows read "—" for weeks before Oct 26 (no delivered rows); they are never 0-filled. 12 weeks for the email,
+     meetings and pipeline rows; 4 for the funnel rows today.
+  3. "Human open rate" stays the Scorecard's formula (Apollo opens / delivered x human share). The funnel's cohort
+     human opens / delivered is a different number (Nov 9 week: 28 of 252) and is not a registry row.
+  4. "Replies" = the funnel's counted replies (excluded classes out), so weeks before Oct 26 are "—"; Apollo's replied
+     count in the counts table is not used.
+  5. Top-target pins = pins made in the week (flow): sales_flow_events kind 'pin' not undone + partner 'hot' events
+     with meta.pin = 'pin' not undone. Renewals and reason edits do not count.
+  6. Tier 1 touched stays a row (PIPELINE) - W1's list omits it but it is on the Scorecard today.
+  7. Pace: elapsed share = whole LA days into the week, today included (Mon 1/7 ... Sun 7/7). Same point last week =
+     last Monday through the same weekday.

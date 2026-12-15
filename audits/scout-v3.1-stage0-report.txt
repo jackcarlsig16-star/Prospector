@@ -1,0 +1,71 @@
+scout-v3.1 Stage 0 report - 2026-11-19 - HEAD 06d2420 (origin/main) - read-only, 0 Claude, 0 Apollo, 0 DB reads (code reads + one in-memory probe: scripts/verify/scout-v3.1-stage0.mjs)
+Spec: inbox/2026-11-19-1250-scout-v3.1.txt (no REV)
+
+(a) composeEmail's inputs and how the contact is chosen
+  - api/sales/composeRoutes.js:72 composeEmail(supabase, { businessId, userId, userName, type, id, now, call }) - company-level only.
+  - composeEmail never chooses a contact. The one user message is composeRoutes.js:84: "<brief.markdown>\n\nWrite the first email to <brief.company.name>."
+    The Brief lists the company's people as lines (companyBrief.js:45 "Name — Title (identified visitor)", up to PEOPLE_MAX); the MODEL picks whom to greet from
+    those lines. That is why a draft opened from Danilea's row said "Hi James".
+  - Where a person enters: the user message at :84 (not the system prompt). composeSystem({ prompt, rules, signOff }) at :31 and DEFAULT_COMPOSE_PROMPT at :20
+    stay byte-for-byte as they are - the frozen prompt is untouched.
+  - The frozen prompt says "Never invent ... a name or a title that is not in the Brief". A person from a Scout row may not be one of the Brief's people lines, so
+    the user message hands the recipient over explicitly, as given fact. composeLint.js has no name rule (it checks numbers, banned phrases, word count, dashes,
+    the sign-off), so a named recipient trips nothing.
+  - VERDICT: no prompt change the planner must see. The addition is one sentence in the user message, shown here in full:
+      "Write the first email to <Name>, <Title>, at <Company>. Greet them by their first name, <First>. They are the recipient; the other people in the Brief are not."
+    (title omitted when the person has none). Continuing to Stage 1.
+  - Cost: composeEmail returns cost_usd from the call's own usage (estimateCostUsd(data.usage), :92) - the same usage callAnthropic writes to
+    business_anthropic_usage with callType intent_compose, which is also what the daily cap counts (:46-51).
+
+(b) the thread shape the client sends
+  - src/components/ScoutCommandBar.js:115 scoutApi.ask({ q, scope, thread: threadMessages(turns) }); scoutModel.js:37 threadMessages = the last 3 answered turns as
+    [{ role, content: answer_md, actions? }]. It carries NO row keys - the spec's "already in the thread shape" does not hold.
+  - Row keys reach the server today only on POST /api/scout/plan (body.rows = [{ entity, id, title, company }], actions.js:113).
+  - So C1 needs the ask body to carry the last answer's rows the same way. Stage 1 accepts an optional `rows` on POST /api/scout/ask (same shape and cap as
+    /plan); the client starts sending it in Stage 2. Without it an ask behaves exactly as today.
+
+(c) parseAsk's company-candidate rule vs member first names
+  - api/scout/retrieve.js:96-102: every capitalised token outside CAP_STOP and the vocabulary is a company candidate; the apostrophe is kept in the token.
+  - mergeVocab (retrieve.js:19) merges entities / bands / sources / stems only - the glossary's vocabulary.members (scoutEntities.js) is dropped, so parseAsk
+    never sees a member name.
+  - Probe (three invented members in the vocabulary):
+      "Cyrus's top 5" -> company ["Cyrus's"] · entity null · mine false · intents top_targets + brief + ranked
+      "Cyrus's targets" -> company ["Cyrus's"] · entity targets · mine false · intents brief
+      "Cyrus's tasks" -> company ["Cyrus's"] · entity todos · mine false · intents brief + todos
+      "my top targets" -> company [] · entity targets · mine true · intents top_targets + ranked
+      "show me Cyrus tasks" -> company ["Cyrus"] · entity todos · mine false · intents brief + todos
+    "Cyrus's top 5" runs three reads (top_targets + brief + ranked): the brief looks for a company called "Cyrus's", ranked runs on the word "top".
+    "my top targets" also runs ranked beside top_targets today.
+  - Stage 1: member first names (with or without 's) are member tokens, never company candidates; the ask carries ask.member; top targets / targets / tasks read
+    that member; ranked stands down whenever the top-targets read matches.
+
+(d) the todos intent's row vs applyTodo's needs
+  - Row (scoutIntents.js, todos intent): entity 'todos', id = the to-do's id, row { kind 'task', id, text, due, overdue, owner (mine | another owner |
+    unassigned), owner_user_id, link { entity, type, id, name } | null }.
+  - applyTodo (todoWrite.js:75) needs: todoId (have), patch, kind (done | reassign | due | drop | snooze), expect (field values or updated_at), actor, origin
+    'scout', batchId. The row has no status / snooze_until / updated_at - the plan step loads the to-do fresh (loadTodo) and the act sends expect = the values
+    the card showed (owner_user_id, due_date, snooze_until, status), as the assign verb already does for people. Nothing is missing.
+  - Create: applyTodo({ create }) wants week_start, text, due_date, owner_user_id, created_by, link_type / link_id, person_key - companyPanel.todoOn (:375)
+    already builds exactly that for a record; a task with no record needs the same row without a link.
+  - Undo: undoTodoEvent(eventId) within 2 min, refuses on drift; every row of one card shares batch_id = the plan id.
+  - scoutVerbs today: snooze blocks to-do rows ("isn't available yet", :239); add task opens quick capture (:299); no done / reassign / due / drop for tasks.
+
+(e) ten follow-up phrasings against a fixture answer (5 people + 3 tasks), through today's command resolver (actions.js:56 resolveTargets)
+    "write an email to the second one" · want Meagan Earl · got how=none -> (nothing)
+    "tell me about #3" · want Danilea Cruz · got how=none -> (nothing)
+    "what do we know about her" · want (one row only) · got how=one -> (nothing)
+    "show me their tasks" · want all 5 people · got how=none -> (nothing)
+    "what stage is that company in" · want (one row's company) · got how=one -> (nothing)
+    "snooze those until next week" · want all rows · got how=all -> Dana Mayer + Meagan Earl + Danilea Cruz + Lee Stone + Rae North + Call MetLife benefits lead + Send Hilton the one-pager + Follow up with Northrop
+    "tell me about Danilea" · want Danilea Cruz · got how=none -> (nothing)
+    "what about the Cloudflare ones" · want Dana Mayer + Meagan Earl · got how=named -> Dana Mayer + Meagan Earl
+    "snooze the first task until next week" · want Call MetLife benefits lead · got how=none -> (nothing)
+    "write an email to the last one" · want Rae North (last person) · got how=none -> (nothing)
+  RESULT: 2 of 10 resolve as written ("those", "the Cloudflare ones"). The other 8 need the rule tightened:
+    1. ordinal WORDS ("the second one", "the last one") and "#3" (the "#" form never matched: \b before # fails);
+    2. an ordinal with a noun counts inside that kind ("the first task" = the first TASK, not row 1);
+    3. a partial name = a row's first or last name when exactly one kind of row carries it ("Danilea");
+    4. "their / they" as plural pronouns; "those" on an ask means the rows of the kind the ask is about, not people + tasks together;
+    5. a singular pronoun with several rows is ambiguous -> ask which one (never guess); "that company" on a single person row = that person's company;
+    6. an ask with no rows to point at and an ordinal or "her / him" -> the can't-do "ask for a list first".
+  Stage 1 builds one resolver for asks AND commands with these six rules and tests it on these ten.

@@ -1,0 +1,190 @@
+AUDIT: 2026-10-26-0950-integration-map-audit.txt · HEAD b976e07 (remote matches)
+
+Run 2026-10-26, read-only. 0 outside calls (no Claude / Apollo / Google / Microsoft / Zoom / Salesforce / Hunter / Jina /
+Glean / Databricks request). Live DB: 20 service-key selects of counts, timestamps, flags, roles and ids only, plus
+14 schema RPCs. No address, token, key, contact name or free-text error was selected or printed. auth_events
+untouched. Env var NAMES only; "local .env set/unset" is a weak hint (prod env lives in the Render dashboard).
+restored: yes (nothing written).
+
+HEADLINES
+- 14 outside systems in code (plus Google Fonts / cdnjs assets). Four are live and linked today: Google (2 users),
+  Microsoft Graph (1 user), Apollo (HomeLover), Anthropic (all workspaces). Salesforce, Zoom, Hunter, Glean,
+  Databricks/Gong and Jina have code but 0 stored link rows or no stored state at all; Slack, Resend, MCP have none.
+- There is already a tiny registry (api/lib/integrations.js:10, zoom only) + a startup env check
+  (api/lib/checkCredentials.js:8) - the only "is it configured" source, and it covers one system.
+- Status lives in 7 different tables with 4 different shapes; Google has no status columns at all.
+- Every per-user grant table is RLS-locked (service key only); an admin map must be a server endpoint that returns
+  counts/timestamps, never rows.
+
+==========================================================================================================
+1. INVENTORY (system · category · direction · entry points)
+ System              | Category          | Direction                         | Code entry points
+ Anthropic           | AI                | we call (server)                  | /proxy/anthropic/messages server.js:58; callAnthropic api/businesses/shared.js:22; direct fetches api/lookalike.js:54, meetingprep.js:180, personas.js:42, analyze-voice.js:13, categorize.js:41, stealth.js:100, email.js:500, learn-voice.js:137,187, databricks/gong-enrich.js:76, gong-trends.js:115
+ Apollo              | Sales data        | we call (server)                  | api/sales/apolloClient.js:6 (BASE_URL), allowlist :14-27; sync.js, activitySync.js, visitPull.js
+ Google OAuth/Gmail/ | Mail & calendar   | we call; OAuth callback calls us  | connect api/google/connect.js:35 (accounts.google.com); callback /api/gmail/callback server.js:205 -> api/google/callback.js:33,52; refresh api/lib/googleGrants.js:63; revoke disconnect.js:9; Gmail server.js:146,157,169, gmail-intent.js:30,60, learn-voice.js:12,24, gmail/draft.js:19; Calendar server.js:195; Slides server.js:316,347
+  Calendar/Slides    |                   |                                   |
+ Microsoft Graph     | Mail & calendar   | we call; OAuth callback calls us  | connect/callback/status/check/disconnect/sync server.js:208-214; authority api/lib/microsoftGrants.js:13; Graph api/microsoft/callback.js:48, graphSync.js:13
+ Salesforce          | Sales data        | we call; OAuth callback calls us  | /api/sfdc/auth server.js:217 + callback :238 (login.salesforce.com :235,256); token stored :282; api/sfdc/*.js (instance URL from the caller, api/lib/sfdcInstance.js); compliance cron server.js:787; dev twin src/setupProxy.js:46,70
+ Zoom                | Meetings          | it calls us (webhook); we call    | POST /api/zoom/webhook server.js:429 -> api/zoom/webhook.js:67 (HMAC via api/lib/webhookHandler.js); outbound only via registry api/lib/integrations.js:14-20 + callExternalApi.js; client.js:6 reference only
+ Hunter              | Sales data        | we call (server)                  | api/hunter/find.js:24, domain-search.js:21, account.js:11 (routes server.js:383-385, platformOwnerOnly :32)
+ Jina Reader         | Other (web fetch) | we call (server AND browser)      | api/lib/fetchSiteContent.js:13, email.js:53, personas.js:13,30, stealth.js:24,45; BROWSER src/components/IntelligencePage.js:59 (no key)
+ Glean               | Other (search)    | we call (server)                  | api/glean.js:4,120, glean-people.js:4, meetingprep.js:4 (host from GLEAN_BASE_URL)
+ Databricks (Gong)   | Meetings          | we call (server)                  | api/databricks/gong-calls.js:79, gong-trends.js:6 (routes server.js:386-388, platformOwnerOnly)
+ Supabase Auth + DB  | Storage & auth    | we call (server + browser)        | service client api/lib/authUser.js:10; browser supabase.auth (LoginPage.js:27,43; InvitePage.js:74,94); invite mailer member-invites.js:31
+ Google sign-in      | Storage & auth    | via Supabase Auth                 | signInWithOAuth provider google (LoginPage.js:27) - a separate Google client configured in Supabase, not GMAIL_*
+ Render              | Hosting           | hosts us                          | render.yaml (one web service)
+ Google Fonts, cdnjs | Hosting (assets)  | browser loads                     | src/index.css:1-4, src/hk/hkTheme.js:11; html2canvas src/components/PricingPage.js:770
+ Not built           | Messaging/Other   | -                                 | Slack (listed only, api/lib/integrations.js:3 comment), Resend (catalog entry src/components/AdminPage.js:24), MCP (no dependency or route)
+ Proposed categories fit as above; "Other" holds Jina and Glean.
+
+2. LINK LEVEL (where the link is stored; env NAMES only)
+ Anthropic   platform-wide: ANTHROPIC_API_KEY (server.js:9). Usage attributed per workspace/user in business_anthropic_usage.
+ Apollo      platform key APOLLO_API_KEY (apolloClient.js:74) + per-workspace allowlist SALES_ANALYTICS_BUSINESS_IDS
+             (api/sales/allowlist.js:14; salesGate requireAuth.js:94-101) + per-workspace flag
+             goals_sales (menu only) + per-mailbox owner rows sales_mailbox_owners (business_id, mailbox, user_id).
+             Credit cap platform-wide: MONTHLY_CREDIT_CAP 500 (visitPull.js:21) summed across businesses.
+ Google      per user: google_grants (user_id PK, features[] gmail|calendar|slides) - not per workspace.
+             App env GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REDIRECT_URI / GOOGLE_TOKEN_KEY.
+ Microsoft   per user: microsoft_grants (user_id PK) + per-workspace use flags outlook_voice / outlook_meetings /
+             outlook_reply_times (api/lib/outlookFeatures.js) + sales_mailbox_owners maps mailbox -> workspace.
+             = effectively per user per workspace. Env MICROSOFT_CLIENT_ID / _SECRET / _TENANT_ID / _TOKEN_KEY /
+             _REDIRECT_URI / _AUTHORITY / _GRAPH_URL.
+ Salesforce  platform: one shared server row sfdc_tokens (project_id column, single org) + per BROWSER localStorage
+             sfdc_access_token / sfdc_instance_url / sfdc_synced_at (App.js:243-262). Env SFDC_CLIENT_ID /
+             SFDC_CLIENT_SECRET / SFDC_REDIRECT_URI, SF_ORG / SF_CLI_MODE (CLI mode).
+ Zoom        platform: ZOOM_ACCOUNT_ID / ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET / ZOOM_WEBHOOK_SECRET_TOKEN
+             (integrations.js:13); events matched to a workspace per row (zoom_webhook_events.matched_business_id).
+ Hunter      platform: HUNTER_API_KEY; platform owner only (server.js:32).
+ Jina        platform: JINA_API_KEY (server); browser call keyless.
+ Glean       platform: GLEAN_BASE_URL / GLEAN_API_TOKEN.
+ Databricks  platform: DATABRICKS_HOST / _PATH / _TOKEN / _CALLS_TABLE; platform owner only.
+ Supabase    platform: SUPABASE_URL / SUPABASE_SERVICE_KEY / REACT_APP_SUPABASE_URL / REACT_APP_SUPABASE_ANON_KEY.
+ Render      platform: dashboard (render.yaml declares only NODE_ENV). Basic Auth BASIC_AUTH_ENABLED / _USER / _PASS.
+ Local .env (weak hint): set = ANTHROPIC, APOLLO, GOOGLE_TOKEN_KEY, SALES_ANALYTICS_BUSINESS_IDS; unset = JINA, HUNTER,
+ GLEAN, DATABRICKS, GMAIL_CLIENT_ID, MICROSOFT_*, SFDC_CLIENT_ID, ZOOM_*. Prod must have GMAIL_* and MICROSOFT_*
+ (grant rows exist).
+
+3. WHO IS LINKED TODAY (stored rows/flags; counts + roles)
+ Workspaces: HomeLover flags goals_sales, outlook_voice, outlook_meetings, outlook_reply_times; HumanKind hk_sales;
+   Kopi Kita, Master Magnetics none. Members: HomeLover 1 owner + 2 members (all signed up); HumanKind 1 owner +
+   1 invited member; Master Magnetics 1 owner + 1 member; Kopi Kita 1 owner. Profiles 3.
+ Google      2 grants: the platform owner (owner of all 4 workspaces) with gmail + calendar + slides (since
+             2026-10-02); 1 HomeLover member with calendar only (since 2026-10-05).
+ Microsoft   1 grant: the platform owner, 4 scopes, connected 2026-10-15, last used 2026-10-26 16:21 UTC, no error flag.
+             Sync state 3 folders (sentitems, inbox, calendar) for that user.
+ Apollo      1 workspace (HomeLover) via allowlist (local .env holds 1 id); 2 mailbox owners, both linked to users.
+ Anthropic   usage rows by workspace: HomeLover 92, HumanKind 78, Master Magnetics 19, Kopi Kita 6, none 31.
+ Salesforce  0 sfdc_tokens rows. Browser-held tokens can't be counted server-side.
+ Zoom        0 zoom_webhook_events.
+ Hunter/Jina/Glean/Databricks: no per-user/workspace link; nothing stored.
+
+4. STATUS SOURCE PER SYSTEM (where last success / last error / needs reconnect live)
+ System     | Source (table.column)                                               | Last success (UTC)        | Errors
+ Google     | google_grants.created_at/updated_at only; no last_used, no error;  | grant 2026-10-05 (latest) | none stored; invalid_grant DELETES the row (googleGrants.js:76) = "disconnected" is just absence
+            | /api/google/status returns email + features (api/google/status.js) |                           |
+ Microsoft  | microsoft_grants.last_used_at / error (flag); microsoft_sync_runs  | run 2026-10-26 16:21:58   | 0 of 76 runs with error; grant error flag false
+            | (started/finished/error/trigger), microsoft_sync_state.last_synced  |                           |
+ Apollo     | sales_sync_runs.status/started_at/finished_at/trigger/error_text;  | sync 2026-10-26 16:15:47; | last sync error 2026-10-07; 1 error of 34 runs; mailbox codes in the snapshot (free text excluded,
+            | visit_pull_runs; sales_tidy_runs; mailbox health in the latest      | visitors 16:12:34;        | ConnectionsPage.js:197)
+            | sales_raw_snapshots via /api/sales/:id/entities (server.js:474)    | tidy 16:12:40             |
+ Anthropic  | business_anthropic_usage.created_at (success only, written after   | usage 2026-10-23 22:47;   | call errors are not stored; research_runs.error (0 of 15)
+            | the call, shared.js:56); research_runs.status/error                 | research 2026-10-23 18:54 |
+ Salesforce | browser localStorage sfdc_synced_at / sfdc_needs_reconnect          | none server-side          | none server-side (0 token rows)
+ Zoom       | zoom_webhook_events.received_at/processed/processing_error          | never (0 rows)            | -
+ Hunter, Jina, Glean, Databricks | none (stateless; startup env check covers zoom only)         | -             | -
+ Supabase, Render | none in the app                                                 | -                         | -
+ Note sales_sync_runs triggers now include pageload 1 (2026-10-26) besides manual 30 (+2 partial, 1 error) and test 3;
+ microsoft_sync_runs triggers manual 60 / piggyback 16. Visitor pulls 5 ok, Tidy 8 ok (7 pageload, 1 manual).
+
+5. COST / USAGE METERS
+ apollo_credit_spend     grain per call (business_id, at, la_month, endpoint, credits, balance_*); 5 rows, all
+                         2026-10 HomeLover /mixed_companies/search, 0 credits spent. Cap = monthSpend sum over all
+                         workspaces (visitPull.js:33-35). Admin total: credits per LA month, per workspace, vs 500.
+ visit_pull_runs         per workspace per LA day: calls (20 total), credits (0).
+ sales_sync_runs.counts  per run jsonb incl. apollo_calls (ConnectionsPage.js:194 reads counts.apollo_calls).
+ business_anthropic_usage per call: business_id, user_id (46 of 226 set), call_type (16 kinds; top profile_light 40,
+                         call_tasks 40, intake_classify 33, partner_research 21, influencer_assess 17, profile_full 17),
+                         model, tokens, cost_usd (total $3.558 since 2026-08-13). Admin total: $ per workspace / user /
+                         day / call type. Proxy calls from the browser (/proxy/anthropic) are NOT recorded here (rate
+                         limited in memory only, requireAuth.js anthropicRateLimit).
+ research_runs           per run: tokens + cost_usd ($1.670 over 15, HomeLover).
+ microsoft_sync_runs     per run: pages/seen/stored/skipped/capped/duration_ms; microsoft_messages 2481, events.
+ sales_email_messages    263 Apollo email rows (activity volume, not cost).
+
+6. ADMIN VISIBILITY TODAY
+ Platform owner: GET /api/workspaces/members (server.js:394, platformOwnerOnly) returns every workspace's members WITH
+   email (members-overview.js:20); Admin > Settings WorkspaceFeatures (flags, all workspaces); /api/zoom/events;
+   SFDC/Hunter/Databricks routes (server.js:32).
+ Workspace owner/admin: GET /api/businesses/:id/members (admin-only, ACCESS_PATHS requireAuth.js; returns email,
+   members.js:22-27). No view of other members' Google/Microsoft connections exists.
+ Member/viewer: own status only - /api/google/status and /api/microsoft/status read req.auth.user.id (status.js:4-5);
+   /api/microsoft/sync-summary own mailbox counts; Needs attention drawer (goals/attention) shows the caller's own
+   Outlook line + workspace Apollo/visitors/Tidy/research lines.
+ A map must NOT show: other users' addresses (google_email, account_email, mailbox_email, sales_mailbox_owners),
+   tokens/refresh_token_enc, Apollo free text (inactive_reason / unlink_error_message, ConnectionsPage.js:196-197),
+   sales_sync_runs.error_text / visit_pull_runs.error / microsoft_sync_runs.error / research_runs.error raw text
+   (attentionRoutes.js line() passes error text sliced to 300 chars - fine for the owner's own drawer, not for a map),
+   zoom payload/transcript.
+
+7. DEAD OR HALF-BUILT
+ Zoom        0 events ever; env names unset locally; registry + webhook mounted (server.js:429) but never fired
+             (also audits/zoom-notes-v1-report.txt).
+ Salesforce  0 sfdc_tokens rows; compliance cron server.js:787 has no token to use; crons never fire on this deploy.
+ node-cron Apollo 06:00 (server.js:807) never fired (0 'cron' runs) - expected per landmine, listed for the map.
+ Hunter, Glean, Databricks/Gong: routes mounted, no stored state, env unset locally; prod status unknown (no record).
+ Jina: env unset locally (checkCredentials history says it sat unset before); browser path keyless.
+ Resend: catalog entry only. Slack: comment only. MCP: nothing. google_grants 'slides' feature: 1 user has it.
+
+8. DATA-FLOW EDGES (system -> table(s) written [writer] -> screens that read)
+ Apollo -> sales_raw_snapshots [api/sales/sync.js:204] -> Connections mailboxes (entities route server.js:474)
+ Apollo -> sales_email_messages, sales_prospect_state [activitySync.js:217, :257-261] -> Pipeline People, Actions, heat/replies
+ Apollo (visitors) -> web_visits, apollo_credit_spend, visit_pull_runs [visitPull.js:106, :145] -> Pipeline website channel, Dashboard credits
+ Apollo/Graph -> partner_contacts [partnerOutlookTouches.js:212, intakeDeal.js:158] -> Partner details / company window
+ Graph -> microsoft_messages, microsoft_events, microsoft_sync_state, microsoft_sync_runs [graphSync.js:124-160] ->
+   Actions (partner touches, partnerOutlookTouches.js:177), reply times (outlookReplyTimes.js:66 -> sales_email_messages),
+   meetings, voice samples, campaign reply match (outreachOutlook.js), Connections sync summary
+ Anthropic -> business_anthropic_usage [api/businesses/shared.js:56] -> (no screen found); research_runs
+   [partnerResearch.js:176] -> company window research card; sales_suggestions via Tidy [tidyRoutes.js:106] -> Actions
+ Google -> google_grants [api/google/callback.js] -> Connections/Calendar widget; Gmail drafts -> Gmail only (no table)
+ Zoom -> zoom_webhook_events [api/zoom/webhook.js:67] -> Admin zoom events (/api/zoom/events)
+ Salesforce -> sfdc_tokens [server.js:282] + browser localStorage -> accounts sync (App.js), Admin SFDC tools
+ Supabase Auth -> profiles / auth_events [api/me.js] -> Admin access log (/api/access-log)
+
+9. EXISTING PAGES THAT ALREADY SHOW PART OF THIS (reuse their endpoints)
+ Connections (src/components/ConnectionsPage.js): /api/microsoft/status (:71), /api/microsoft/sync-summary (:72),
+   check/disconnect/sync (:80-93), and per goals_sales workspace /api/sales/:id/entities + /runs?limit=1 (:173-174);
+   Google via the calendar widget / /api/google/status.
+ Admin > Settings WorkspaceFeatures (src/components/admin/WorkspaceFeatures.js:12-17): businesses.features per workspace.
+ Admin > Users / members-overview: /api/workspaces/members (platform owner), MembersAccess (/api/businesses/:id/members).
+ Needs attention drawer: GET /api/sales/:id/goals/attention (attentionRoutes.js SOURCES: apollo, outlook, visitors,
+   tidy, research) - already computes ok / stale / failed / not_connected per source.
+ Admin zoom events: /api/zoom/events. Access log: /api/access-log.
+ Gap: nothing lists Anthropic usage, Google grants across users, or Hunter/Jina/Glean/Databricks configuration.
+
+10. WHAT WOULD MAKE ONE ADMIN ENDPOINT UNSAFE OR SLOW (and the cheapest safe source)
+ - Grant tables are service-key only (RLS on, no policies). Select user_id + features/scopes/timestamps/error-IS-NULL;
+   never refresh_token_enc, never decrypt (getGrant selects the sealed column; don't reuse it for a map).
+ - Addresses sit beside the flags in the same rows (google_email, account_email, mailbox_email): select explicit
+   columns, never '*'.
+ - Large tables: microsoft_messages (2481), sales_email_messages (263), business_anthropic_usage (226, grows per call):
+   use head counts or max(created_at) with order+limit 1, not row scans; anthropic $ totals need a sum - small today,
+   would need a view or rollup later (not decided).
+ - attention route already reads 7 run tables per workspace and caches the held counts 15 min; a map across all
+   workspaces should read only the latest run per source (order+limit 1), not reuse /goals/attention per workspace.
+ - Env "configured" is only knowable server-side; expose booleans (set/unset) from a checkCredentials-style registry,
+   never values.
+ - Apollo: no live ping; status = stored runs only (landmine). Salesforce status is browser-local and invisible to a
+   server map.
+
+OPEN QUESTIONS FOR JACK
+1. Should the map show Salesforce / Zoom / Hunter / Glean / Databricks as "not set up" or hide them?
+2. Is the HomeLover member with only Google Calendar expected (no Gmail)?
+3. Should workspace owners (not just the platform owner) see which of their members are connected (yes/no only)?
+
+RECOMMENDATIONS (NOT DECIDED)
+- One server registry of systems (extend api/lib/integrations.js entries with category, link level, status source) and
+  one platform-owner endpoint returning per system: configured (env booleans), linked counts by workspace/user role,
+  last success / last error timestamps, meter totals - no addresses, no error text.
+- Add a status column to google_grants (last_used_at / error flag) in a later SPEC so Google matches Microsoft.
+- Reuse attentionRoutes' per-source line logic (ok/stale/failed/not_connected) for Apollo/Outlook/visitors/Tidy.
+- Record /proxy/anthropic usage too if the map is to total AI cost (today only server-side calls are metered).

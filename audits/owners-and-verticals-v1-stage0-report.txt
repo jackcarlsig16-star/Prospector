@@ -1,0 +1,58 @@
+owners-and-verticals-v1 Stage 0 - read-only, Dec 10 2026, HEAD f783401. HomeLover. 4,501 rows read (cap 30,000), 0 writes,
+0 Claude, 0 Apollo. Instrument: scripts/verify/owners-and-verticals-v1-stage0.mjs (re-runnable, ~20 s).
+
+(a) ENROLLED cannot be computed per sequence.
+    - partner_contacts (150 rows): sequence_status / sequence_added_at / sequence_finished_at hold the LATEST status of a
+      partner contact only (20 non-null: paused 18, active 2) and no sequence id. Nothing like contact_campaign_statuses
+      is stored for employers' people.
+    - accounts snapshot (1,000 rows): contact_emailer_campaign_ids + contact_campaign_status_tally per ACCOUNT (623
+      accounts, 28 sequences named) - accounts per sequence, and a status tally not split by sequence.
+    - What the sequences snapshot's counters give (52 sequences, lifetime, per sequence): unique_scheduled 234 ·
+      unique_delivered 2,667 · unique_bounced 259 (hard 79) · unique_spam_blocked 180 · unique_opened 330 ·
+      unique_clicked 61 · unique_replied 5 · unique_demoed 3 · unique_unsubscribed 2. No "enrolled / contacts added".
+      Nearest: delivered + bounced + spam_blocked + scheduled = people a step was sent or queued to.
+    => V9 "replies per 100" stays per 100 PEOPLE EMAILED, and the row says so.
+(b) "downloaded_email": in no file (api/ src/ scripts/ supabase/) - not ingested.
+    Outlook mail: microsoft_messages, 2,769 sent rows, user_id (owner) on all, 1 sender. NO account id column: joined at
+    read time by external_domains -> an employer's / target's domain (api/sales/touches.js:133-142). 695 rows reach a
+    known domain, 227 distinct domains. A partner's Outlook mail lands as sales_partner_events touch rows (68; goal_id +
+    by_user).
+(c) estimated_num_employees is not a column. Kept as "employees": sales_opportunities 81 of 243 · sales_targets 274 of
+    674 · sales_sequenced_accounts 112 of 509 · sales_goals.reach_employees 3 of 79.
+(d) Enforced or computed in Today / enrol paths: NOWHERE. check_upside_owned is only the MCP tool
+    (api/hlconnect/tools.js:48, :162). people_per_company (api/sales/peopleFind.js:17, visitorRoutes.js:31, :122) is the
+    visitor people-SEARCH cap (3 people fetched per visiting company), not an enrol rule. No "touched by another owner"
+    or people-per-week rule exists.
+(e) Members: business_members, 4 rows, all signed in - Jack Carlson owner · Cyrus Radjoo member · Seif member · Marina
+    admin. sales_mailbox_owners 4 rows: Jack 2 (homelover.ai, homelover.com) · Cyrus 2 (same two) · Seif 0 · Marina 0.
+(f) Files importing src/constants/verticals.js (the loader replaces each):
+    server: api/sales/accountFunnel.js · accountFunnelRoutes.js · campaignMath.js · campaignRoutes.js · cohort.js ·
+      companyContext.js · companyPanel.js · planMath.js · planRoutes.js · qualification.js · qualificationRun.js ·
+      verticalFill.js (12)
+    browser: src/components/salesAnalytics/goals/CompanyFacts.js · companyPanelFacts.js · VerticalFact.js (3)
+    tests: accountFunnel.test.mjs · campaigns.test.mjs · campaignStage2b2.test.mjs · plan.test.mjs ·
+      qualification.test.mjs · CompanyFacts.test.js (6)
+    verify scripts: campaign-tracking-v1-stage0 / stage1-verticals / stage2 / stage2b-stage1 / -stage2 / -stage3 ·
+      company-plan-v1-stage1 / stage2 (8, historical instruments - left on the code table)
+    buckets.js importers (parser v2): campaignRoutes · campaignMath · scoutIntents · engineMath · engineWrite ·
+      accountFunnelRoutes · meetingSources · campaigns.test.mjs.
+(g) Plan vertical lines: sales_plan_goals.owner_user_id. Seven live lines (2027, company level): Hospitality -> Cyrus ·
+    Real estate -> Seif · Wealth/banks/credit unions, Government, Brokers/consultants, PEO/platforms, Membership -> Jack.
+
+Beyond the letters (found while reading):
+ 1. THE STANDARD IS ALREADY IN APOLLO AND ONLY PARTLY FITS V4's PATTERN. 9 of 53 campaign names hold "CODE | OWNER |":
+      fit   ALL-PARTNER-PARTNER-v1 | JC · ALL-LEAD-COLD-v1 | JC · ALL-LEAD-COLD-v1 | CY                        (3)
+      miss  ALL-LEAD-LOCAL-v1 | JC · ALL-LEAD-LOCAL-v2 | JC · ALL-PARTNER-PEOBRK-v1 | JC · ALL-PARTNER-PEOCH-v1 | JC
+            (TYPE is LOCAL / PEOBRK / PEOCH - not in COLD|WARM|VISIT|SIGNAL|PARTNER|EVENT|REFERRAL)             (4)
+      miss  PRT-LO | JC · PRT-RE | JC   (two-part codes that are not in the legacy 16 either)                   (2)
+    Every one uses ALL - no vertical code yet. Filed by code today: 22 of 53 (all legacy); via code 18 · name 13 ·
+    majority 6 · none 16. Statuses: draft 31 · done 13 · live 7 · paused 2.
+ 2. V8 is already built: campaign-tracking 2b.2 shipped A-2 as api/sales/campaignCredit.js (last delivered touch in the
+    window, Outlook · owner rows, engine fallback) with sales_settings.campaign_attribution_days. api/sales/
+    campaignMetrics.js does not exist yet. Stage 1's V8 = the one dictionary file + the list/hub reading it, not a
+    second attribution.
+ 3. Six CHECK constraints list the 14 vertical keys (records x 3, plan lines, campaigns, company-context segment). A
+    vertical as a row cannot be stored until they become a shape check - in the migration.
+ 4. sales_campaigns.bucket_code's CHECK (^[A-Z]{2,4}(-[A-Z]{2,4})?$) rejects "HOS-PUSH-COLD-v2" - widened in the
+    migration.
+ 5. Stored verticals today (keys the 16 rows must keep): employers 139 · targets 492 · partners 0 · campaigns 37.

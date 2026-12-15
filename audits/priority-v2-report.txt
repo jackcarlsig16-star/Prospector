@@ -1,0 +1,273 @@
+AUDIT priority-v2 — report
+Source: inbox/2026-10-23-1240-priority-v2-audit.txt · HEAD 0e647c2 (remote matches) · Fri Oct 23, 2026
+Read-only: no code, no commits, no writes, no migrations. 0 Claude / 0 Apollo calls.
+Prod reads: HomeLover only, SELECTs, counts printed (833 rows, 2.6 s; cap was 30k rows / 60 s). No names, emails or phones.
+Actions counts come from calling listActions() (the GET goals/actions builder, read-only) against prod.
+
+TL;DR
+- Actions isn't mostly P1 overall: 25 of 215 rows are P1. But ranking puts overdue first and then P1, so the
+  first screen is 5 overdue to-dos followed by 25 P1 rows, and those 25 are almost all one kind:
+  17 website-visit signals, 5 Tidy rows whose company is a P1, and 3 flags.
+- Only 1 of the 17 visit signals is matched to a Pipeline company; the other 16 are unknown companies. 10 of the 19 P1
+  visitors come from one rule ("Employer/contact page plus a repeat visit"), and that rule has no size test, so 9 of
+  those 10 aren't in Apollo's US 500+ set.
+- Priority isn't one number today. There are 6 separate scales: visitor P1–P4, the company P1–P4 field, partner/employer
+  Priority Tier (1–4/active), Hot/Top, person heat band plus next best action, and Focus 5 (ranked by Claude). Actions
+  mixes three of them with hard-coded per-kind defaults.
+- The company P1–P4 field is mostly empty: 59/78 partners and 222/228 employers have none. 17 of the 19 that are set
+  came from the sheet import, not a person. So the inputs that would separate rows (company priority, covered lives,
+  lead source) are empty today.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+A. INVENTORY — where a priority / rank / heat is computed or stored
+────────────────────────────────────────────────────────────────────────────────────────────
+ #  What                         Where (file:line)                          Inputs → output                          Read by
+ 1  Visitor priority P1–P4       api/sales/visitRules.js:100-117 prioritize  noise lists, skip list, liveMatch,       visitPull (stores web_visits.priority
+                                 (labels :17, US 500 filter :11-14,          knownSmall, us_500, visits_7d,           + priority_rule), visitReport, Pipeline
+                                 knownSmall :98)                             unique_visitors_7d, top paths → P+rule   visited column, Dashboard, Tidy
+ 2  Visitor override             api/sales/visitPriority.js:21 effective    visit_priority_override (person) →        visitPull (signal gate), visitReport,
+                                 Visit; table visit_priority_override        override ?? computed (Not a fit = P4)    pipelineBoard, companyPanel, tidyRoutes
+ 3  Visit → signal gate          api/sales/visitPull.js:102-104             effective P1/P2 → sales_signals row,      Actions (signal kind), Signals
+                                 toWebSignal visitRules.js:120              priority written as TEXT in why_now
+ 4  Company priority 1–4         sales_goals.priority, sales_opportunities  typed by a person or the sheet import     pipelineBoard :108/:121, companyPanel,
+                                 .priority (+set_by/at); write via          (targets have none, :132)                 Actions (overrides kind default),
+                                 priorityActions.js:13, goalsShared.js:80                                              comparePartners
+ 5  Priority Tier                sales_goals.tier / sales_opportunities     master sheet "Priority Tier" (1–4,        Partners filter chips, comparePartners
+                                 .tier (masterImport.js:41)                 active) → second, separate scale          3rd key, scorecard "Tier 1 touched"
+ 6  Hot / Top                    sales_goals.hot, sales_opportunities       person toggle                             comparePartners 2nd key, Pipeline Top
+                                 .is_top                                                                               band, Partners "Hot only"
+ 7  Partner order                src/constants/partnerPipeline.js:68-79     sort_rank (hand) > priority > hot > tier  Partners Workflow/board
+ 8  Actions rank                 api/sales/actionsRoutes.js:25-29, 57,      kind default {flag 1, signal 2,           ActionsView (P chip, order),
+                                 61-68, 84, 116, 122-126                     waiting 2, focus 2, tidy 3, campaign 2},  AttentionDrawer counts
+                                                                            TIDY_PRIORITY {visited_no_touch 2,
+                                                                            nudge 2}, Scout ≥80 → 1, web P parsed
+                                                                            from why_now text, campaign reply fixed
+                                                                            1, to-do due ≤ today 2 else 3;
+                                                                            company priority beats all except fixed;
+                                                                            sort overdue → P → due → age
+ 9  Person heat score            api/sales/heatScore.js:8-87                reply class points, click days, opens,    Huddle, People
+                                                                            bot-open rule (60 s), decay 3 d
+10  Heat band Hot/Warm/Cold      heatScore.js:98-132                        score ≥40 / ≥10, human click / real open  Huddle grouping (huddleView.js:94)
+                                                                            in 7 d, reply hot 7 d
+11  Next best action             api/sales/nextBestAction.js:12-46          reply class → close / book / reply /      Huddle "Needs action" order
+                                                                            referral / snooze …; rank = rule index    (huddleView.js:29-33)
+12  Interest strength            api/sales/interestSignals.js:11, 18-46     reply 3 > click 2 > 2+ opens 1 > visit 0  Company panel Interest band, Tidy
+                                                                                                                       interest_follow_up
+13  Tidy rules                   api/sales/tidyRules.js (thresholds :13-21) staleness 7 d (STALE_DAYS), 14 d visit    sales_suggestions → Actions (tidy kind)
+                                                                            no-touch, 5 d flags, 7 d undated
+14  Focus 5                      api/sales/weekPlanRoutes.js:35 (Claude     the model ranks; plan_rank/plan_reason    Actions (focus, fixed default P2)
+                                 prompt "warm before cold …")
+15  Scout score                  sales_signals.score (scoutImport.js:93)    the sheet's Score                          Actions ≥80 → P1 (none in prod now)
+16  Visitor report order         api/sales/visitReport.js:98, 161           P then Upside first                        Visitors report + export
+
+Where two of them disagree (code, then live counts):
+ D1 Visitor P vs company P. A matched partner or employer visit is always P1 (visitRules.js:110-111), whatever the
+    record's own priority. On Actions the signal takes the record's P (actionsRoutes.js:68, `c.priority || priority`).
+    So the same company is P1 in Visitors and Pipeline › Visited but P3 on Actions.
+    Live (matched visitors, last 7 d): visit P1 vs record P1 2 · visit P1 vs record P2 1 · visit P1 vs record P3 1 ·
+    visit P1 vs record none 3 · visit P3 vs record P1 1 (web_visits.matched_type says employer, but the pull scored it as
+    unmatched, so the stored match and liveMatch disagree) · target visits P3/P4 3 (targets carry no P).
+ D2 Housekeeping inherits company P. A Tidy row takes its company's P before its kind default (actionsRoutes.js:57/84),
+    so "Set a date or drop" on a P1 partner's to-do ranks as P1, the same as a reply. Live: set_a_date P1 2, P2 1.
+ D3 Visitor P parsed from text. Actions reads a web signal's P from the why_now string (/^P([1-4])/, :66), so a later
+    override or rescore never reaches signals that already exist.
+ D4 Two scales on partners. Priority Tier (24 T1) and P (6 P1) are both "priority", and they don't match:
+    T1 partners are split P1 5 · P2 7 · P3 2 · none 10.
+ D5 Person vs company. A positive Apollo reply is "Reply today" and Hot in Huddle, but on Actions it only shows up as
+    Tidy interest_follow_up. That kind isn't in TIDY_PRIORITY, so it lands at P3 (tidy default) unless the company has
+    a P. A Seif-campaign reply, by contrast, is fixed at P1 (:116).
+ D6 Upside rule vs no-double-touch. An Upside-owned target visit is P1 "act today" (visitRules.js:112). But Upside owns
+    203/228 employers, and no_double_touch is false on all 78 partners, so check_co_owner never fires
+    (tidyRules.js:86).
+ D7 Two scanner rules. Opens are bots within 60 s (heatScore.js:26); clicks are scanners within 120 s
+    (nextBestAction.js:10, interestSignals.js:10, huddleSignals). Same intent, 3 copies of the number.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+B. TODAY'S DISTRIBUTION — HomeLover, counts only (Oct 23)
+────────────────────────────────────────────────────────────────────────────────────────────
+Pipeline
+  Partners 78 live. Priority: none 59 · P1 6 (import) · P2 7 import + 2 by hand · P3 4 (import).
+    Tier 1 24 · 2 24 · 3 13 · 4 9 · active 7 · none 1. Hot 7. Owner team: none 54 · HomeLover 14 · Upside 9 · both 1.
+    no_double_touch 0. source_kind null 78 (lead-source backfill not applied yet).
+    Stage: not started 57 · researching 3 · drafted 2 · sent 4 · replied 5 · meeting 3 · pilot 2 · paused 1 · live 1.
+    Last touch: never 66 · <7 d 4 · 7–13 d 4 · 14–29 d 3 · 30+ d 1.
+  Employers 228 live (1 archived). Priority: none 222 · P1 3 · P2 1 · P3 2 (all by hand).
+    Tier 1 13 · 2 134 · 3 38 · 4 36 · none 7. Stage: target 85 · contacted 68 · nurture 38 · on hold 36 · responded 1.
+    Owner team: Upside 203 · HomeLover 23 · none 2. covered_lives set on 0 of 228. source_kind: website 3, null 225.
+  Targets 47: researching 11 · proposed 28 · accepted 7 · rejected 1 (no priority column).
+  Size data: typed headcount on 112 of 199 Apollo sequenced accounts. web_visits only holds us_500 (true 24 / false 64).
+
+Website visitors (latest pull per company, last 7 d; 88 companies, 127 rows, 4 pull days)
+  Computed: P1 19 · P2 0 · P3 65 · P4 4. Effective: P1 19 · P3 64 · P4 5 (1 override, set to P4; 0 Not a fit).
+  P1 by rule: Employer/contact page + repeat 10 · US 500+ with 5+ visits or 3+ uniques 6 · matched employer 2 ·
+    matched partner 1.
+  P3 by rule: Size unknown – watch 51 · US 500+ one visit 14. P4: user-only paths 2, ISP/hosting 2.
+  The contact-page rule: 9 of its 10 P1s are not US 500+ (2–4 visits). /employer-partners 9, /contact 2.
+  Size unknown at P3 despite many visits: 6 visits 1, 7 visits 3 (ranked below a 2-visit /contact P1).
+  The 5+ rule fires on 5 visits from 1 visitor (one person reading 5 pages).
+  Top first page: / 16 · /employer-partners 8 · /careers 6 · /for-wealth-managers 6 · /channel-partners 4 ·
+    /partners/realtors 3 · /for-employees 3 · /accessibility 3 … The rules don't use /careers (job seekers) or the
+    partner-audience pages (/channel-partners, /for-wealth-managers, /membership-partners, /partners/*).
+
+Signals: 18 new, all web_visit, all < 7 days old: P1 17 · P2 1; matched to a target 1, an employer 1, nothing 16.
+  Accepted 2. Scout: none in prod.
+
+Actions (215 rows)
+  overdue to-do 5 · P1 25 (signal 17, tidy 5, flag 3) · P2 18 (signal 1, tidy 8, to-do 4, focus 5) ·
+  P3 167 (tidy 107, to-do 60).
+  Tidy proposed 120: set_a_date 103 · reply_task 7 · follow_up 5 · flag_cold 4 · visited_no_touch 1.
+    Their P: set by the company's P on 12 rows (P1 5: follow_up 2, set_a_date 2, reply_task 1), kind default on 108.
+  Why the screen looks all P1: the sort is overdue → P1, so the first ~30 rows are 5 overdue + 25 P1, and 17 of
+    those 25 are visit signals from rule A1-1 (visitor P1 copied straight to Actions). P2–P3 is where all the real
+    work sits (reply tasks, follow-ups), under the visitor rows.
+People / email (30 d): 131 messages delivered, 1 reply (follow-up question). Events 14 d: opens 68, clicks 13
+  (raw, before bot/scanner filtering). Seif campaign: 0 contacts imported yet.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+C. SCENARIOS — what the data shows (counts are HomeLover now; "miss" = current rules miss or rank wrong)
+────────────────────────────────────────────────────────────────────────────────────────────
+ #   Scenario                                              Count now          Today                         Verdict
+ S1  Apollo reply — positive / question / referral         1 (question, 30d)  Huddle Reply today; Actions   MISS (P3 on Actions)
+                                                                              only via Tidy interest (P3)
+ S2  Apollo reply — not interested / unsubscribe           0                  Huddle Close; heat excluded   OK (no company effect)
+ S3  Seif-campaign reply                                   0 (not imported)   Actions P1 fixed              OK
+ S4  Human click, no reply                                 ≤13 raw clicks 14d Huddle Follow up; Interest;   MISS on Actions unless
+                                                                              Tidy interest P3              Tidy proposes it
+ S5  2+ human opens, no click                              (in 68 opens)      LinkedIn touch / Interest     P3 — about right
+ S6  Matched partner/employer visit                        3                  P1 always                     WRONG when record P3 (D1)
+ S7  Upside-owned target/employer visit                    target visits 3    target P1 "act today";        WRONG — conflicts with
+                                                                              employers P1 via match        Brad owning it (D6)
+ S8  Unknown US 500+, repeat (5+ visits / 3+ uniques)      6                  P1                            OK, but 1 is one person
+ S9  Unknown US 500+, 2–4 visits                           0 now              P2                            OK
+ S10 Unknown US 500+, one visit                            14                 P3                            OK
+ S11 /employer-partners or /contact + repeat, size unknown 9                  P1                            WRONG — P2 at most until
+                                                                                                            size known
+ S12 Same, US 500+                                         1                  P1                            OK
+ S13 Size unknown, many visits (6–7)                       4                  P3                            WRONG — below S11
+ S14 Partner-audience pages (/channel-partners, wealth     ~16 first-page     ignored (P3)                  MISS — partner intent
+     managers, realtors, LOs, membership)                  hits
+ S15 Job seekers (/careers)                                6 first-page       P3                            MISS — should be noise
+ S16 Hosting/ISP, own site, user-only paths                4                  P4                            OK
+ S17 Known small (<500) with 1–2 visits                    (headcount on 112  P4                            OK; small with 3+ visits
+                                                           accounts)                                        falls to P3 — fine
+ S18 Partner-referred (Upside/Brad) not yet touched        230 "Upside(Brad)" no priority signal at all      MISS (and source not
+                                                           in preview;                                      backfilled yet)
+                                                           employers Upside 203
+ S19 Replied / meeting set with no open to-do              reply_task 7       Tidy P3 (P1/P2 if company P)  WRONG — should be P1/P2
+ S20 Meeting set, no next step                             0 partners;        n/a                           OK now
+                                                           employers no next
+                                                           action 5
+ S21 Sent, no touch 7+ d (stale by stage)                  follow_up 5;       Tidy P3                       about right; cadence
+                                                           sent 14–29 d 2,                                  is one 7 d for all stages
+                                                           30+ 1
+ S22 Replied but never touched (last_touch null)           3 partners         reply_task                    data gap (touch not logged)
+ S23 Waiting-on overdue                                    in 5 overdue rows  overdue → top                 OK
+ S24 Open to-do with no date (housekeeping)                set_a_date 103     P3 (P1 if company P1)         WRONG when inherited (D2);
+                                                                                                            volume buries the list
+ S25 Flag open / going cold                                3 open, 4 cold     P1 / P3                       OK
+ S26 PEO / HR / broker partner with large reach            PEOs 5, HR/Payroll no reach input (covered    MISS — reach unused
+                                                           5, brokers 7,      lives 0 of 228; partner
+                                                           consultants 4      reach not stored)
+ S27 Imported priority nobody re-checked                   17 partners        sorts and colors as if a      stale — needs a rule
+                                                                              person set it
+ S28 Not a fit (by hand)                                   0                  P4 + skip                     OK
+ S29 Focus 5 commitment                                    5                  P2 fixed                      OK (Claude ranked)
+
+────────────────────────────────────────────────────────────────────────────────────────────
+D. PROPOSAL — one company priority + an item urgency (REVISABLE until Jack/Brad agree)
+────────────────────────────────────────────────────────────────────────────────────────────
+Two numbers, not one. Most of today's wrong rows come from mixing them up:
+  1. COMPANY PRIORITY (P1–P4): how much this company deserves attention this week. It's the same everywhere:
+     Pipeline, Visitors, company panel, signals.
+  2. ACTIONS ORDER = item urgency (by kind) first, then company priority, then due date, then age. Housekeeping never
+     outranks a live conversation just because its company is a P1.
+
+Company score = FIT + INTENT + ENGAGEMENT + RELATIONSHIP + STALENESS (points, then thresholds), with hard rules first.
+  Hard rules (first match wins; shown as the reason):
+    - Override set by a person → that value (expires after N days; Not a fit never expires). Q4
+    - Noise (own site, hosting/ISP, user-only paths, /careers only, skip list) → P4
+    - Positive reply (willing to meet / question / referral / unclassified) in 7 d, or campaign reply → P1
+    - Not interested / unsubscribe → P4 for outreach (the company keeps its stage)
+    - Brad/Upside-owned → capped at P2, reason "Upside owns it — tell Brad" (no double touch). Q1
+  FIT (0–30): US 500+ or typed employees ≥500 +15 · covered lives ≥1,000 +10 (≥5,000 +15) · partner reach category
+    (PEO, HR/Payroll, brokers, consultants, benefits admin) +10 · Priority Tier 1 +5 · known <500 −15.
+  INTENT (0–30, last 7 d, halves after 7 d): visits 1 +3 / 2–4 +8 / 5+ +12 · uniques ≥3 +6 · /employer-partners or
+    /contact +10 · partner-audience page and the company is a partner kind +8.
+  ENGAGEMENT (0–40, 14 d): human click +25 · 2+ human opens +10 (reply is a hard rule above).
+  RELATIONSHIP (0–20): replied / meeting / pilot +20 · sent +8 · partner-referred and never touched +12 · Hot/Top +5.
+  STALENESS (0–15): days since last touch beyond the stage's cadence (sent 7 · replied 2 · meeting 7 · pilot 10 ·
+    researching 7): 1× +8, 2× +15. Paused / live 0.
+  Thresholds: ≥60 P1 · 35–59 P2 · 15–34 P3 · <15 P4. A P1 needs FIT ≥15 or a hard rule, so a single visit from a
+    company of unknown size can't reach P1.
+
+Item urgency on Actions (kind band, then company P inside the band):
+  U1 now: replies (Apollo + campaign), overdue waiting-on, flags < 5 d, meeting/reply with no to-do (reply_task)
+  U2 today: interest follow-up (click / 2+ opens), visited-no-touch, follow-up (stale), campaign sends due, Focus 5,
+    to-dos due ≤ today
+  U3 this week: new website signals, Scout signals, research or drop
+  U4 housekeeping: set a date, duplicate, flag going cold, undated to-dos
+  The chip shows the company P; the order comes from the band.
+
+Per scenario (proposed P, then the one-line reason the UI shows):
+  S1  P1  "Replied with a question 2 d ago"                     S15 P4  "Only /careers — job seeker"
+  S2  P4  "Replied not interested"                              S16 P4  "ISP / hosting / own site"
+  S3  P1  "Replied to Seif's campaign"                          S17 P4  "Under 500, 1–2 visits"
+  S4  P2  "Clicked Step 2 yesterday"                            S18 P2  "Referred by Upside, not touched yet" (P3 if
+  S5  P3  "Opened ×3, no reply"                                         Brad owns it)
+  S6  record's P, +1 step if 3+ visits  "Visited 3× this week"  S19 P1  "Replied 4 d ago — no next step"
+  S7  P2  "Upside owns it — tell Brad (visited 4×)"             S20 P2  "Meeting set — no next step"
+  S8  P1  "US 500+, 8 people visited this week"                 S21 P2/P3  "Sent 16 d ago, cadence 7 d"
+  S9  P2  "US 500+, 3 visits this week"                         S22 P2  "Replied — no touch logged"
+  S10 P3  "US 500+, one visit"                                  S24 P4-band  "Undated to-do, 9 d old"
+  S11 P2  "Employer page ×3, size unknown"                      S26 +FIT  "PEO — large reach"
+  S12 P1  "US 500+ on the employer page ×2"                     S27 import P becomes an override that expires
+  S13 P2  "7 visits this week, size unknown"                    S28 P4  "Not a fit (set by hand)"
+  S14 P2/P3  "Read the channel-partner page ×2"                 S29 P2  "Focus 5 #2"
+
+Inputs: what exists today vs what's missing
+  exists: visits_7d, uniques, top paths, us_500, matched record, owner_team, stage, last_touch (partners; employers
+          via events), hot/top, tier, category, reply class, clicks/opens (with bot rules), campaign replies, overrides
+  thin:   typed employees (112/199 Apollo accounts; employer records none) — company-workflow-v1 W4 headcount
+  empty:  covered_lives (0/228), lead source (backfill not applied: 0 set except website 7), no_double_touch (0/78)
+  missing: partner reach number; override expiry column; stage cadence table; one stored "last touch" for
+          employers/targets (computed per request today)
+
+────────────────────────────────────────────────────────────────────────────────────────────
+E. WHERE IT WOULD LIVE
+────────────────────────────────────────────────────────────────────────────────────────────
+One pure file: api/sales/priority.js
+  companyPriority(company, { visits, interest, campaign, override, now }) → { p, score, reason, parts }
+  itemUrgency(kind, meta) → U1–U4
+  It reads nothing; each caller passes the rows it already loads (same pattern as tidyRules / visitRules).
+  It owns the thresholds, cadences and scanner seconds (one value for D7).
+Callers and what each drops:
+  visitRules.prioritize   → keeps only noise detection + match; drops its P1/P2/P3 ladder (:110-116)
+  visitPull               → signal gate uses companyPriority P1/P2; stores p + reason on web_visits (history)
+  toWebSignal             → stops writing "P1 act today" into why_now; Actions stops parsing it (:66)
+  actionsRoutes           → drops DEFAULT_PRIORITY / TIDY_PRIORITY / SCOUT_P1_SCORE / fixed reply P1 (:25-29, :116);
+                            ranks by itemUrgency → company P → due → age
+  pipelineBoard / companyPanel → show computed P + reason; the stored priority column becomes the override
+  comparePartners         → keeps sort_rank first, then computed P; tier and hot become FIT/RELATIONSHIP inputs
+  tidyRoutes visitedNoTouch → uses company P instead of the raw visit P
+  interestSignals / heatScore → unchanged, they become ENGAGEMENT inputs (heat stays person-level for Huddle)
+  visitReport / Dashboard visitors_by_priority_day → read the stored p (unchanged shape)
+  Migration (later SPEC): override expiry (priority_until) on sales_goals / sales_opportunities /
+    visit_priority_override, plus targets.priority if targets should take an override.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+F. QUESTIONS FOR JACK (Brad where noted)
+────────────────────────────────────────────────────────────────────────────────────────────
+ 1. Upside/Brad-owned companies (203 of 228 employers): when one visits or clicks, should HomeLover see P1 "act
+    today", or P2 capped with "tell Brad"? And should no_double_touch default to on for Upside-owned partners
+    (it's off on all 78)? (Brad)
+ 2. Size bar for P1: is US 500+ / 500 employees the line, and does an /employer-partners visit from a company of
+    unknown size get P2 (proposal) or stay P1 (today: 9 of 10 such P1s)?
+ 3. The 17 sheet-imported partner priorities and Priority Tier 1–4: fold tier into FIT and turn the imported P values
+    into expiring overrides, or clear them?
+ 4. Override expiry: how long until a person's P falls back to computed — 14 d, 30 d, or never (Not a fit never)?
+ 5. Stage cadence (days before a stage counts as stale): sent 7 · replied 2 · meeting 7 · pilot 10 · researching 7 —
+    OK? And should Actions cap P1 at about 10 a day, so the top of the screen stays short?
+
+Not fixed, just listed: D3 (Actions parses visitor P out of why_now text), D5 (interest_follow_up defaults to P3),
+D7 (60 s vs 120 s scanner rules), the matched_type vs liveMatch mismatch (1 visitor), 3 replied partners with no
+logged touch.

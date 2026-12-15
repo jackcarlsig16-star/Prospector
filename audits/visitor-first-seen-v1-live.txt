@@ -1,0 +1,71 @@
+FIX visitor-first-seen-v1 - before / after, read-only, 2026-12-14 (before = 322c1df's code, after = this commit's). 0 writes, 0 Claude, 0 Apollo.
+
+R15 BEFORE
+R15 the counts each surface prints (today 2026-12-14, this week from 2026-12-14)
+  daily email header (window 2026-12-11..2026-12-13): 68 visited · 21 new · 47 returning · 50 worth a look · 12 not counted
+  Home, this week (2026-12-14): Visiting companies 21 · the gauge's visiting_companies 21 · A+B 4 companies, 364,930 lives · A+B+C 6 companies, 364,930 lives
+  Home, last week (2026-12-07): Visiting companies 65 · the gauge's visiting_companies 65 · A+B 15 companies, 294,004 lives · A+B+C 26 companies, 300,323 lives
+  Funnel, 7w (2026-10-26..2026-12-13): visiting 447 · qualified 168 companies, 2,324,318 lives · high intent 28 companies, 864,078 lives · new 394
+  Funnel, week (2026-12-14..2026-12-14): visiting 22 · qualified 6 companies, 364,930 lives · high intent 4 companies, 364,930 lives · new 1
+
+R15 AFTER
+R15 the counts each surface prints (today 2026-12-14, this week from 2026-12-14)
+  daily email header (window 2026-12-11..2026-12-13): 68 visited · 21 new · 47 returning · 50 worth a look · 12 not counted
+  Home, this week (2026-12-14): Visiting companies 24 · the gauge's visiting_companies 24 · A+B 4 companies, 364,930 lives · A+B+C 8 companies, 364,930 lives
+  Home, last week (2026-12-07): Visiting companies 116 · the gauge's visiting_companies 116 · A+B 15 companies, 294,004 lives · A+B+C 45 companies, 300,323 lives
+  Funnel, 7w (2026-10-26..2026-12-13): visiting 463 · qualified 171 companies, 2,360,916 lives · high intent 28 companies, 864,078 lives · new 394
+  Funnel, week (2026-12-14..2026-12-14): visiting 24 · qualified 8 companies, 364,930 lives · high intent 4 companies, 364,930 lives · new 1
+
+R7 (the daily email's per-company figures) and every other reconcile section: identical before and after.
+    shown: Page views: 18 this week · 73 since Oct 16 · active 9 of 9 weeks · identified people: 0 · always-on · no decision maker identified
+    shown: Page views: 15 this week · 151 since Oct 16 · active 9 of 9 weeks · identified people: 2 · always-on · no decision maker identified
+    shown: Page views: 3 this week · 13 since Oct 16 · active 5 of 8 weeks · identified people: 1
+    shown: Page views: 19 this week · 83 since Oct 16 · active 7 of 9 weeks · identified people: 0 · NOT COUNTED (partner track)
+
+G2 BASIS PRINT BEFORE
+G2 basis print - workspace bc69beab - lives (companies) - tiers as stored today
+week of         (a) A+B added     (b) A+B first   (c) A+B+C added   (c) A+B+C first
+2026-10-19        301,000 (5)      165,707 (10)       318,600 (7)      366,505 (21)
+2026-10-26        523,907 (9)       184,074 (6)      523,907 (11)      343,355 (16)
+2026-11-02       371,373 (11)             0 (0)      401,244 (15)      773,719 (30)
+2026-11-09       517,774 (13)        47,794 (4)      554,695 (15)       81,074 (15)
+2026-11-16       279,773 (14)             0 (0)      279,773 (15)      294,200 (27)
+2026-11-23       590,075 (17)             0 (0)      888,075 (29)      181,900 (24)
+2026-11-30       404,830 (12)           930 (2)      428,660 (20)       13,440 (15)
+2026-12-07       294,004 (15)             0 (0)      300,323 (26)            0 (20)
+avg 7 wk              426,962            56,929           484,993           293,456
+avg 8 wk              410,342            49,813           461,910           256,774
+the file              143,220           143,220           651,000           651,000   (W1 row, 2027-01-04)
+(a) checked against weekMeasures for all 8 weeks: equal.
+visiting companies counted 491 of 636 · A+B 28 (864,078 lives, 1 headcount unknown) · A+B+C 180 (2,535,166 lives)
+once-per-company over the window: A+B first visit Oct 19 - Dec 13: 398,505 lives · A+B+C: 2,054,193 lives
+first visit: 491 of 491 from web_visits.first_visit, 0 fell back to the first pull · first visit before Oct 19: A+B 6 (465,573 lives)
+pulls on file: 48 days, 2026-10-20 -> 2026-12-14 · web_visits rows 2000 · 2 s · restored: yes (0 writes)
+
+G2 BASIS PRINT AFTER
+G2 basis print - workspace bc69beab - lives (companies) - tiers as stored today
+week of         (a) A+B added     (b) A+B first   (c) A+B+C added   (c) A+B+C first
+2026-10-19       627,407 (13)      165,707 (10)      807,007 (22)      366,505 (21)
+2026-10-26       704,854 (16)       184,074 (6)      898,133 (33)      343,355 (16)
+2026-11-02       371,373 (11)             0 (0)    1,087,193 (38)      773,719 (30)
+2026-11-09       556,568 (16)        47,794 (4)      699,539 (30)       81,074 (15)
+2026-11-16       279,773 (14)             0 (0)      315,873 (37)      294,200 (27)
+2026-11-23       590,075 (17)             0 (0)    1,017,675 (51)      181,900 (24)
+2026-11-30       404,830 (12)           930 (2)      442,670 (31)       13,440 (15)
+2026-12-07       294,004 (15)             0 (0)      300,323 (45)            0 (20)
+avg 7 wk              504,983            56,929           752,584           293,456
+avg 8 wk              478,611            49,813           696,052           256,774
+the file              143,220           143,220           651,000           651,000   (W1 row, 2027-01-04)
+(a) checked against weekMeasures for all 8 weeks: equal.
+visiting companies counted 491 of 636 · A+B 28 (864,078 lives, 1 headcount unknown) · A+B+C 180 (2,535,166 lives)
+once-per-company over the window: A+B first visit Oct 19 - Dec 13: 398,505 lives · A+B+C: 2,054,193 lives
+first visit: 491 of 491 from web_visits.first_visit, 0 fell back to the first pull · first visit before Oct 19: A+B 6 (465,573 lives)
+pulls on file: 48 days, 2026-10-20 -> 2026-12-14 · web_visits rows 2000 · 2 s · restored: yes (0 writes)
+
+FIRST PULLS (each company's first pull row: stored all-time total vs its 7-day figure)
+exact count 2000 · rows read 2000 · companies 636
+first pulls: total = 7-day 571 · total > 7-day 18 · total < 7-day 47 · either null/0 17
+
+LIVE on localhost as Jack, read-only
+20/20 checks · 32 data requests (declared 40) · 45 s · the browser refused 0 writes · 0 Claude · 0 Apollo · restored: yes (0 writes)
+69/69 · 92 data requests (declared 100) · 56 s · restored: yes (0 writes)

@@ -1,0 +1,24 @@
+status 200 · 3910 ms · today 2026-11-19 · week 2026-11-16 · day 4 of 7 · same point 2026-11-09 → 2026-11-12
+weeks: 08-31  09-07  09-14  09-21  09-28  10-05  10-12  10-19  10-26  11-02  11-09  11-16
+delivered                   166    391    445    470    482    473    479    481    287    406    251    151  | to date 151 · same pt 201 · pace 264 · goal —
+deliverability            69.7%  92.7%  85.1%  97.1%  98.8%  98.7%  96.0%  97.4%  98.3%  98.3%  99.6%  99.3%  | to date 99.3% · same pt 99.5% · pace — · goal —
+human_open_rate           22.9%   8.7%   9.0%   5.3%   7.5%   7.1%   4.6%   2.1%   6.6%   4.2%  14.3%  13.2%  | to date 13.2% · same pt 14.4% · pace — · goal —
+human_clicks                  —      —      —      —      —      —      —      —      2      2      2      2  | to date 2 · same pt 1 · pace 4 · goal —
+replies                       —      —      —      —      —      —      —      —      0      0      0      0  | to date 0 · same pt 0 · pace 0 · goal —
+meetings_set                  0      1      4      0      4      3      0      3      1      3      0      0  | to date 0 · same pt 0 · pace 0 · goal —
+total_in_sequence             —      —      —      —   2051   3290   3340   3411   2109   2724    787    837  | to date 837 · same pt 786 · pace — · goal —
+sequences_running             —      —      —      —      9     10     10     12     12     15     12     13  | to date 13 · same pt 12 · pace — · goal —
+companies_visited             —      —      —      —      —      —      —      —      2      4      3      0  | to date 0 · same pt 3 · pace 0 · goal —
+people_identified             —      —      —      —      —      —      —      —      0      0      1      0  | to date 0 · same pt 1 · pace 0 · goal —
+email_site_company_rate       —      —      —      —      —      —      —      —   3.6%   2.3%   1.6%   0.0%  | to date 0.0% · same pt 2.0% · pace — · goal —
+people_first_touched          0      1      0      0      0     17      7      3      8      8      1      0  | to date 0 · same pt 1 · pace 0 · goal 100
+tier1_touched_pct          0.0%   0.0%   0.0%   0.0%   0.0%  25.0%  29.2%  33.3%  41.7%  45.8%  45.8%  45.8%  | to date 45.8% · same pt 45.8% · pace — · goal —
+partner_meetings              0      0      0      0      0      0      3      0      0      0      0      0  | to date 0 · same pt 0 · pace 0 · goal —
+partners_pilot_live           1      1      1      1      1      1      2      3      3      4      4      4  | to date 4 · same pt 4 · pace — · goal —
+top_target_pins               —      —      —      —      —      —      —      —      —      —      0      3  | to date 3 · same pt 0 · pace 5 · goal —
+linkedin_requests             —      —      —      —      —      —      —      —      —      —      —      —  | to date — · same pt — · pace — · goal —
+linkedin_accepted             —      —      —      —      —      —      —      —      —      —      —      —  | to date — · same pt — · pace — · goal —
+linkedin_replies              —      —      —      —      —      —      —      —      —      —      —      —  | to date — · same pt — · pace — · goal —
+linkedin_posts                —      —      —      —      —      —      —      —      —      —      —      —  | to date — · same pt — · pace — · goal —
+'@' in the body: false
+writes: 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)

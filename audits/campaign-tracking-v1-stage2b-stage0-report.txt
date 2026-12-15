@@ -1,0 +1,174 @@
+campaign-tracking-v1 Stage 2b "plan alignment" - STAGE 0 REPORT (read-only on HomeLover, Dec 1 2026)
+Go: the paste of Dec 1 + inbox/2026-12-01-0105-campaign-tracking-v1-stage2-rulings.txt (D1 and choice 1 deferred; nothing changed).
+HEAD a2361a4 = origin/main. 0 Claude · 0 Apollo · 0 writes · 0 code changes · 0 migrations.
+Reads: one row per table for its columns (18 tables), then about 10,450 rows twice (cap 30,000 a run); the scripts
+ran from the scratchpad and are not in the repo. Names and counts only.
+
+SUMMARY, one line each
+(a) web_visits has NO utm, referrer or landing-source column. top_paths holds page paths and visit counts only
+    (0 of 1,498 rows carry "utm_" or a "?" query). The stored visitor rows are company-level (Apollo's visitor pull).
+(b) Bounce and spam-block are stored only as DAILY COUNTS per mailbox x sequence x step
+    (sales_email_daily_counts.hard_bounced Σ 77, .spam_blocked Σ 178, of 4,554 delivered). Per message:
+    sales_email_messages.bounced is filled on 373 of 373 rows and true on 0; sales_email_delivered has no status column.
+(c) The sequences snapshot keeps all 32 sequences the shared org lists, including the 16 with no send from our
+    mailboxes, with name, active, archived, created_at, num_steps and the unique_* counters. The account search
+    response carries account_stage_id and typed_custom_fields at 0 credits, but our adapter drops both, both are ids
+    (a stage id, field ids), and whether HomeLover's accounts hold values was never measured.
+(d) 362 approached companies have unknown headcount today (the go says 363). Stored rows recover 21 of them
+    (sales_sequenced_accounts.employees; 1 by account id, 20 by name only), 0 conflicts. No other stored column holds a headcount.
+(e) 671 employer records have no industry; 630 of those also have no vertical. Of the 630, stored rows say something
+    for 382: NAICS/SIC in web_visits 143, cohort text 131, a campaign whose name hits a cohort keyword 111. 248 have nothing.
+(f) With fitness, retail, healthcare, tech, manufacturing and financial_services as name keywords, 10 of the 16
+    campaigns would hit one (retail 4, tech 4, fitness 1, financial_services 1); 6 would still hit none.
+(g) A meeting lives in three places and none carries an origin. The first touch keeps its KIND (email, call,
+    meeting, LinkedIn), not "sequence email vs Outlook"; a visit is never a touch; a partner intro is the record's source_kind.
+(h) The drawer's rows are built in api/sales/todayRoutes.js:75 (buildFixes, at most five). Base for the new row:
+    212 matched visiting records were never approached (60 visited in the last 7 days).
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+(a) WEB_VISITS - columns (1,498 rows)
+  id, business_id, company_key, company_name, domain, apollo_org_id, linkedin_url, naics_codes, sic_codes, revenue,
+  headcount_growth{six_month, twelve_month, twenty_four_month}, us_500, first_visit, last_visit, visits_1d, visits_7d,
+  unique_visitors_7d, weekly, top_paths, apollo_intent, intent_score, priority, priority_rule, noise_reason, maybe_user,
+  matched_type, matched_id, pulled_on, created_at, updated_at, seen_from, seen_to
+  No utm_* / referrer / landing / source / campaign column. No headcount column (growth rates and revenue only).
+  The Apollo PEOPLE export (inbox/apollo-visited-people.csv, 66 rows, a file - not a table) has these columns that no
+  stored row keeps: Stage, Lists, Last Contacted, # Employees, Industry, Keywords, Technologies, Annual Revenue,
+  Seniority, Departments. sales_people (173 rows) keeps name, title, location, company_name, company_domain,
+  source_kind, visit_id, apollo_person_id - no industry, keywords or employees.
+
+(c) THE CODE AND THE DOCS IN THE REPO (Apollo was not called)
+  api/sales/apolloClient.js:15   POST /emailer_campaigns/search is on the allowlist
+  api/sales/apolloClient.js:17   POST /accounts/search is on the allowlist
+  api/sales/apolloClient.js:9    MAX_PAGES_PER_CALL = 10 at 100 a page: the accounts snapshot stops at 1,000 rows (it holds exactly 1,000)
+  api/sales/adapters/sequences.js:34-44   kept per sequence: id, name, active, archived, cohort, num_steps,
+                                 is_performing_poorly, created_at and every unique_* field the row carries
+  api/sales/adapters/accounts.js:15-22    kept per account: id, name, domain, num_contacts,
+                                 contact_emailer_campaign_ids, contact_campaign_status_tally - nothing else
+  audits/sales-analytics-apollo-fields-audit-v1-report.md:65   accounts/search returns 72 real fields
+  audits/sales-analytics-apollo-fields-audit-v1-report.md:83   ... account_stage_id:string, source:string, original_source:string
+  audits/sales-analytics-apollo-fields-audit-v1-report.md:88   ... label_ids:array, typed_custom_fields:object
+  audits/apollo-visitors-audit-findings.txt:2   "2 Apollo calls (POST /accounts/search x2, 0 credits)"
+  So: yes, the account search returns the stage and the custom fields at 0 credits. Three limits:
+    1. account_stage_id is an id. The call that names stages is not on the allowlist (apolloClient.js:14-37).
+    2. typed_custom_fields is an object keyed by field id. "Intro source" needs its field id; no allowed call lists
+       custom fields, and the audit recorded the field's type, not whether any HomeLover account holds a value.
+    3. The search is the shared org's, capped at 1,000 accounts a sync (no filter by sequence: accounts.js:39-40).
+
+(f) src/constants/verticals.js AS IT STANDS (a2361a4)
+  VERTICALS (7)   hospitality · real_estate · wealth_banks_credit_unions · government · brokers_consultants ·
+                  peo_platforms · membership
+  KIND            kindOf (line 59): employer record -> employer · partner record -> partner · a target is a partner
+                  when its kind says so or it carries a partner category, else an employer · anything else -> other
+  VERTICAL        verticalOf (line 62), in order: a typed override · a partner by its category (CATEGORY_VERTICAL,
+                  line 44; "Current Partners" never names one) · an employer by its Apollo industry
+                  (INDUSTRY_VERTICAL, line 26) · then the cohort text, hospitality words only (line 71)
+  INDUSTRY -> VERTICAL (line 26)
+    hospitality                  Hospitality · Hotels · Leisure, Travel & Tourism · Restaurants · Gambling & Casinos
+    real_estate                  Real Estate · Commercial Real Estate
+    wealth_banks_credit_unions   Banking · Financial Services · Investment Management · Capital Markets
+    government                   Government Administration · Public Policy · Military · Public Safety
+    brokers_consultants          Management Consulting · Insurance · Human Resources
+    peo_platforms                Staffing & Recruiting
+    membership                   Nonprofit Organization Management · Non-profit · Civic & Social (Organization) ·
+                                 Religious Institutions · Philanthropy
+  SEQUENCE NAME -> VERTICAL (line 39)   hospitality|hotel|motel · peo(s) · broker(s) · realtor(s)|real estate ·
+                  credit union(s)|bank(s)|wealth · government · union(s)|membership
+  api/sales/cohort.js:13-20 COHORT_KEYWORDS (a cohort word, not a vertical): Retail /retail/ · Hospitality
+                  /hospitality|hotel|motel/ · SaaS /saas/ · Car Rental /car rental/ · Fitness /fitness|gym/ ·
+                  Wireless /wireless|cell phone/ · else "Other"
+  The would-be words used for the count below are MINE, for the count only: fitness /fitness|gym(s)/ · retail
+  /retail/ · healthcare /health care|hospital|medical|clinic/ · tech /tech|saas|software/ · manufacturing
+  /manufactur/ · financial_services /fintech|financ|bank(s)|wealth|credit union/.
+  Still none of the six: Rental Rewards · Car Rental & Dealerships · Wireless / Cell Phone (x2) · Hotel / Motels
+  (already Hospitality) · Disability Services.
+
+(g) MEETINGS AND THE FIRST TOUCH - where the code decides
+  api/sales/touches.js:201-223   meetingIndex, the one meeting reader:
+      calendar   microsoft_events (start_at, external_domains, is_cancelled, ical_uid)     no source/origin column
+      logged     sales_partner_events (event = 'touch', touch_type = 'meeting', at)        column `source` exists:
+                 manual | outlook | apollo - how the ROW was written, not where the meeting came from
+      stage      sales_opportunities.stage at meeting or later                             no date, no source
+  api/sales/touches.js:21-24     OUR_KINDS and OUTREACH_KINDS (email, call, meeting, linkedin); opens, clicks,
+                                 replies and visits are THEIRS and never a touch
+  api/sales/accountFunnel.js:89  a company's touches = the outreach kinds only
+  api/sales/accountFunnel.js:141-143   dated = our touches + calendar meetings, sorted; first = dated[0].day
+  api/sales/accountFunnel.js:170       first_touch (the day) AND first_touch_kind (the kind) are both kept
+  Not kept: whether a first "email" was an Apollo sequence step or an Outlook mail (both are kind email), and which
+  sequence it was. A visit before our first touch is the flag inbound_before, not a touch type. A partner intro is
+  not a touch type either: it is the record's source_kind (sales_opportunities / sales_targets / sales_goals
+  .source_kind, .source_partner_id; history in sales_source_events, 935 rows).
+
+(h) NEEDS ATTENTION - the row sources
+  src/components/salesAnalytics/goals/AttentionDrawer.js:207   <TodayFixes> draws "Fix the list"; :208 "Data feeds"
+  api/sales/todayRoutes.js:75    buildFixes: the rows (a failed feed · calls to review · replies with no to-do ·
+                                 to-dos with no owner · no company · no date), worst first, never more than five
+  api/sales/todayRoutes.js:131 + server.js:945   GET goals/today/fixes
+  api/sales/attentionRoutes.js:205-210   the counts that only add to the number on the button (overdue to-dos,
+                                 held Apollo / Outlook moves, outreach sends and replies, funnel gaps)
+  A "visited, untouched n days" row is one more item in buildFixes; it competes for the five slots.
+  Note: attentionRoutes.js:11 still imports campaignActionRows from the outreach routes (0 rows).
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+THE COUNTS AS THE SCRIPT PRINTED THEM (second run; the first printed the same numbers)
+(a) web_visits 1498 rows. non-null: domain 1424 · apollo_org_id 1498 · linkedin_url 1490 · naics_codes 1431 · sic_codes 1384 · revenue 1498 · headcount_growth 1498 · top_paths 1498 · apollo_intent 1498 · intent_score 1498 · matched_id 906 · us_500 1498
+    top_paths shape: [{"path":"/about&gsessionid=uK5jEyv3v8H3D-tupS9zzWDDQ5B4ouhh_jHukGqLg81qHeLBBwsbPQ","visits":1}] · rows whose top_paths hold "utm_" 0 · a "?" query 0 · "ref" 0
+    apollo_intent shape: "low"
+    matched_type: target 723 · none 592 · employer 161 · partner 22
+(b) sales_email_messages 373 rows: bounced non-null 373 · bounced = true 0
+    sales_email_daily_counts 814 rows: delivered Σ 4554 · hard_bounced Σ 77 in 61 rows · spam_blocked Σ 178 in 50 rows · non-null hard_bounced 814 · non-null spam_blocked 814 · first day 2026-08-28 · last 2026-11-25
+    sales_email_activity 474 rows by event: open 391 · click 81 · unsub 2
+    sales_email_delivered 1143 rows: no status column (a row exists only for a delivered email)
+(c) sequences snapshot (2026-11-30): 32 rows · keys id, name, active, cohort, archived, num_steps, created_at, unique_demoed, unique_opened, unique_bounced, unique_clicked, unique_replied, unique_delivered, unique_scheduled, unique_hard_bounced, unique_spam_blocked, unique_unsubscribed, is_performing_poorly, unique_opened_unfiltered, unique_clicked_unfiltered, unique_delivered_open_tracked, unique_delivered_click_tracked
+    with a campaign row 16 · with NO stored send from our mailboxes 16 (kept in the snapshot: yes) · active 5 · archived 0 · created_at non-null 32 · num_steps non-null 32
+    snapshots kept per entity: sequences 80 · accounts 79
+    accounts snapshot: 1000 rows · keys id, name, domain, num_contacts, contact_campaign_status_tally
+    prospects snapshot: n/a rows · keys (address/phone keys not printed) 
+    sales_sequence_tags 17 rows: is_partner 2 · audience employer 15 · channel_partner 2
+(d) approached companies 466 · employers/targets/no-record with unknown headcount 362 (by type: target 311 · name 48 · employer 3)
+    of the 362: a sales_sequenced_accounts row exists for 338 · sales_sequenced_accounts.employees non-null for 21 (joined by account id 1 · by name only 20) · values conflict across rows for 0 · a member record's own employees non-null 0
+    sales_sequenced_accounts overall: 476 rows · employees non-null 112
+    other stored rows with a headcount column: web_visits none (revenue 1498 rows, headcount_growth only) · apollo_firmographics keys industry, founded_year, annual_revenue_printed · accounts snapshot none
+    of the 362, matched to a web_visits row (revenue / NAICS only, no headcount): 4 · with revenue 4
+(e) employer records 836 · no industry stored 671 (opportunities 190 · employer targets 481)
+    of the 671: web_visits.naics_codes for 142 · web_visits.sic_codes for 138 · either 144 (joined by matched record 136 · by domain 7 · by name only 1) · sales_opportunities.cohort text for 172 · in a campaign whose NAME hits a cohort keyword 115 (Car Rental 34 · Retail 53 · Wireless 13 · Hospitality 5 · Fitness 10) · any of the three 423
+    of the 671: apollo_firmographics present but without an industry 0 · a domain stored 231 · sales_sequenced_accounts / sales_people / sales_prospect_state carry no industry, keyword or NAICS column
+    NAICS 2-digit of the 142: 54 26 · 33 14 · 51 14 · 61 14 · 62 13 · 52 10 · 92 8 · 53 6 · 81 6 · 23 4 · 32 4 · 42 4 · 72 4 · 31 3 · 56 3 · 22 2 · 45 2 · 48 2 · 71 2 · 44 1
+    THE 630 (no industry AND no vertical today; the other 41 of the 671 are filed by their cohort text or a typed vertical): NAICS or SIC in web_visits 143 · cohort text 131 (Business & Consumer Services 18 · Restaurant 13 · Government 11 · Associations & Groups 11 · Restaurant / QSR 7 · Healthcare & Life Sciences 6 · Education & Nonprofit 6 · Manufacturing 5 · Airline 4 · Food & Beverage 3 · Accounting 3 · Automotive 3 · Technology 2 · Agriculture 2 · Entertainment 2 · Finance & Insurance 2 · Food distribution 2 · Biotechnology 2 · Cruise 2 · Construction 2 · Energy 2 · Software & Technology 2 · Finance 2 · Restaurant / coffee 2 · Banking 1 · Manufacturing / energy 1 · Arts, Entertainment, Recreation 1 · test 1 · Facilities services 1 · Automotive - Commercial 1 · Healthcare 1 · Energy, Utilities & Telecommunications 1 · Aerospace 1 · Fitness 1 · Personal email 1 · Food service 1 · Entertainment / restaurant 1 · Design 1 · Travel / tech 1 · Fitness / franchise 1 · Facilities / healthcare services 1) · in a campaign whose name hits a cohort keyword 111 · in any campaign 329 · any of NAICS/SIC, cohort text, campaign keyword 382 · none of them 248
+    prospects snapshot payload: object · top keys totalEntries
+(f) the 16 campaigns: name → today's cohort word · today's vertical keyword · would-be keyword
+    "HomeLover 5-Step - Rental Rewards" → cohort Other · vertical-by-name none · filed unclassified · WOULD hit none
+    "HomeLover 5-Step - Fitness Employers / Gyms" → cohort Fitness · vertical-by-name none · filed unclassified · WOULD hit fitness
+    "HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)" → cohort Car Rental · vertical-by-name none · filed unclassified · WOULD hit none
+    "HomeLover 5-Step - Retail (A)" → cohort Retail · vertical-by-name none · filed unclassified · WOULD hit retail
+    "HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)" → cohort Wireless · vertical-by-name none · filed unclassified · WOULD hit none
+    "HomeLover 5-Step - Retail (A/B) Test Executive" → cohort Retail · vertical-by-name none · filed unclassified · WOULD hit retail
+    "HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)" → cohort Wireless · vertical-by-name none · filed unclassified · WOULD hit none
+    "HomeLover 3-Step - SaaS (Analytics HR)" → cohort SaaS · vertical-by-name none · filed unclassified · WOULD hit tech
+    "HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)" → cohort Hospitality · vertical-by-name hospitality · filed hospitality · WOULD hit none
+    "HomeLover 4-Step - SaaS HCOL (A)" → cohort SaaS · vertical-by-name none · filed unclassified · WOULD hit tech
+    "HomeLover 4-Step - SaaS HCOL (B)" → cohort SaaS · vertical-by-name none · filed unclassified · WOULD hit tech
+    "HomeLover 3-Step - *RETAIL* (Analytics HR)" → cohort Retail · vertical-by-name none · filed unclassified · WOULD hit retail
+    "V2 Retail - HomeLover 5-Step" → cohort Retail · vertical-by-name none · filed unclassified · WOULD hit retail
+    "V2 Fintech - HomeLover 5-Step" → cohort Other · vertical-by-name none · filed unclassified · WOULD hit financial_services
+    "V2 Disability Services - HomeLover 5-Step" → cohort Other · vertical-by-name none · filed unclassified · WOULD hit none
+    "VP Total Rewards – Tech – Affordability Opener" → cohort Other · vertical-by-name none · filed unclassified · WOULD hit tech
+    would-be hits: fitness 1 · retail 4 · healthcare 0 · tech 4 · manufacturing 0 · financial_services 1 · none 6 of 16
+(g) microsoft_events 24 rows (not cancelled 24 · distinct meetings 23) · no source/origin column (organizer and attendee fields only)
+    sales_partner_events 255 rows: touch rows 67 by touch_type email 57 · meeting 9 · other 1 · meeting touches 9 · source column over all rows: manual 210 · outlook 43 · apollo 2 · over meeting touches: manual 9
+    sales_opportunities at stage meeting or later 2 of 241 live (a stage, no date, no source)
+    funnel: companies with a meeting 8 by source logged 7 · stage 1 · calendar 1
+    first touch kind over the 466 approached: email 420 · call 44 · meeting 2 · the record's source_kind over the same: homelover_outreach 330 · no record 48 · partner record 28 · website 22 · not set 15 · partner_referral 11 · unknown 11 · person_referral 1
+    inbound before our first touch (a visit first): 18 of 466
+(h) matched, non-noise visiting records 242 · never approached 212 (visited in the last 7 d 60 · 14 d 86 · 30 d 156) · approached, visited in the last 30 d after our last touch and untouched for 7+ d 13 · 14+ d 11 · 30+ d 5
+    unmatched visiting companies (no record): 258 · noise rows 99
+
+rows read about 10451 (cap 30,000) · writes 0: web_visits 1498 → 1498 · sales_sequenced_accounts 476 → 476 · sales_opportunities 242 → 242 · sales_targets 632 → 632 · sales_campaigns 16 → 16 · sales_campaign_events 18 → 18 · sales_week_goals 470 → 470 · no count moved
+restored: yes (nothing was written; no session was opened; Claude 0 · Apollo 0)
+
+NOTES ON THE COUNTS
+  · (d) is 362, not 363: the Funnel's "audience unknown" gap as it reads today.
+  · (d) 338 of the 362 have a sales_sequenced_accounts row, but only 112 of that table's 476 rows carry a headcount.
+  · (e) the join to web_visits is by matched record for 136 of 144, by domain 7, by name only 1.
+  · (e) NAICS is a code: no NAICS -> vertical table exists in the repo, so the 143 are a source, not yet an answer.
+  · (h) "never approached" = a matched, non-noise visiting record that is not in the account funnel.

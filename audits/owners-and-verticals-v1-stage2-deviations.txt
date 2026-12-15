@@ -1,0 +1,99 @@
+owners-and-verticals-v1 Stage 2 - what was built, against the four boards (specs/design/owners-verticals/*.dc.html), the
+handoff (O1-O30) and the rulings (Dec 10 1:35 PM Part 2, Dec 11 10:00 AM). Numbered; "as drawn" is not listed.
+Side by side: .screenshots/owners-and-verticals-v1/stage2/sidebyside-{Verticals,Owners,Mine,MinePhone}.png
+Live read: audits/owners-and-verticals-v1-stage2-live.txt (60/60, read-only, real HomeLover data)
+
+EVERY PAGE
+ 1. The boards draw a breadcrumb and no Settings list ("Board 5's work"). Built inside today's Settings frame: its list is
+    on the left (Verticals in Workspace, Owners in Admin · Owner), the frame's own "Settings" heading is hidden on these two
+    pages. So the content is about 930 px wide at 1440, not 1,160.
+ 2. The dot grid is the kit's DotGrid in the top-right of the title area (the kit's one-per-page rule), not a full-bleed
+    grid fading out under the title.
+ 3. The confirm card is the kit's ConfirmCard (accent edge, "Confirm ↵ / Cancel esc") in a bare Modal. The board draws a
+    neutral card with a round "Move". The words are the board's ("Move Retail lead to Cyrus?").
+ 4. Member colours come from MEMBER_COLORS by join order (Seif #4FB0C6, Marina #B07CC6); the board draws Seif #4FD1C5.
+    K24 holds: a member colour appears only as a round dot; no section colour is used on these pages.
+
+SETTINGS › VERTICALS
+ 5. Column widths flex (the board's are fixed for 1,160 px). The rules line wraps to a second line where it does not fit;
+    nothing is clipped. A long label is clipped with its full text as the tooltip.
+ 6. The rules line says "1 industry" / "1 word" in the singular.
+ 7. A typed play / promise / fit is a quiet button that opens the modal on that field (the board draws only "— Set ▸").
+ 8. In the modal, picking the value that is already picked clears it (back to not set). Not drawn.
+ 9. Rules are tokens with a ✕ each, not a dotted list with "[more]". The stored rules keep three sides (any kind /
+    employers only / partners only); a token typed here is filed under the vertical's own kind, an existing one keeps its
+    side (shown in its tooltip and its remove label). Changing Kind moves the vertical's own-kind tokens with it.
+10. Save and Archive show the confirm card INSIDE the modal (the kit never stacks a modal on a modal); Cancel returns to
+    the form with what was typed.
+11. Reorder: drag ⋮⋮ onto a row, or Arrow up / down on the handle; on a phone ↑ ↓. Each move asks with the confirm card
+    before it is written (the board says only "Undo on every change").
+12. A code typed or changed here becomes Prospector's own (dashed tag + ＊) until the Apollo standard lists it.
+13. For a member the page is read-only: no ＋ Vertical, no Set, no Edit, no handle, and "No lead" is plain text (Owners
+    is the owner's page). The board draws the owner only.
+14. "Archived: 0" is plain text; with one or more it is a link that unfolds the rows with "Bring back".
+15. No board exists for Verticals at 390: built as stacked rows (label · code · kind / play · promise · fit / lead · rules).
+
+SETTINGS › OWNERS
+16. Four member columns (Jack · Cyrus · Seif · Marina) after Unassigned: every member of the workspace is a column. The
+    board draws three.
+17. Nothing is seeded: all 16 verticals and all 8 responsibilities stand in Unassigned (the board draws the plan's seven
+    leads). Jack's drag sitting is the bar 5.
+18. The lifted chip is the browser's own drag image (HTML drag and drop, no new dependency), not the tilted accent-edged
+    chip with a shadow. The faint dotted chip where it came from and the ONE dashed slot ("Drop to make <name> lead") are
+    as drawn.
+19. A lead dragged onto Unassigned shows "Drop to leave <vertical> with no lead" and unassigns it. Not drawn. A drop on a
+    member is always lead (Q4); a support chip cannot be dragged.
+20. The chip menu's "Make lead ▸" and "Add support ▸" open their member list inside the same popover (‹ goes back);
+    "Unassign" names the column's member and is off in Unassigned.
+21. NOT BUILT: "labels editable" for the responsibilities. Stage 1 has no route that writes responsibility_labels; the
+    section's scope line reads "the plan's engines and channels". The eighth label is "Partner intros" (ruling 11), the
+    board's "Partners · Brad intros".
+22. Initials are data, never a list in code: the mapped pairs are the settings map's (none today); the "Not a member yet"
+    row lists the initials found in sequence names that no member answers to - today CY · JC, because nothing is mapped
+    yet - not the board's CL · FS · MK · SS, which appear when a sequence carries them. Claire is not a member, so she
+    has no column; her initials will stand on that row.
+23. "Add ▸" in the Initials head (type the initials, pick a member) is added, so JC and CY can be mapped before a
+    sequence carries them.
+24. Mapping initials is Stage 1's one PUT (it writes a settings event); the page asks with the confirm card first and
+    Undo puts the previous value back. There is no /plan → /act pair behind it.
+25. Hygiene "Open ▸" opens the rows in place (up to 25 names, "and n more"), not a filtered list on another page: no such
+    filtered list exists for these six counts. "Use lead" is in the opened plan-lines list, as O17 says (confirm card,
+    Undo).
+26. A hygiene count of 0 is grey, not amber, and its "Open ▸" is off.
+27. The column head reads "n lead · n support" when a member supports something.
+28. 390: the columns stack; every chip is its menu (a bottom sheet); no drag.
+
+THE HUB
+29. The app has no path router: the hub is ?tab=mine, not /mine. The nav item is the member's first name, second from the
+    top.
+30. "Meetings this week" prints the member's calendar meetings (the Home pulse's count, owner = the member) and "no goal
+    per member yet": the Scorecard's goals have no member column. The board draws "n of goal".
+31. "Active opportunities" = Proposal/Pilot · Verbal · Contract (campaign-tracking's own definition), owner = the member.
+    "Signed" = signed this year, owner = the member. "Lives" = the employees of those companies.
+32. Campaigns: a campaign whose name carries no standard code is a row of its own under its name (most of today's are);
+    a family shows its last two versions. The measure is "n per 100" (replies per 100 people emailed); a partial campaign
+    reads "n of n held".
+33. The verdict words are the six the server holds (Scale · Keep testing · Stop or rewrite · Too small · Partial history ·
+    Draft). "Inconclusive" and "done" are in ruling (ii)'s list and in no code.
+34. Next: a suggestion that names no vertical goes to whoever holds Outbound (R2, R3) or Inbound visitors (R5).
+35. Today's queue = Today's own rows (to-dos, replies owed, waiting, reviews) whose company stands in one of the
+    member's verticals; Today has no "enrol" row. The two rules are amber flags, as drawn. Eight rows, then "and n more ·
+    Open Today ▸".
+36. Visiting rows say "untouched" (never approached), "untouched since our last touch", "in a campaign" or "approached"
+    (touched, in no campaign). The footnote under the list is the visitor glossary's own.
+37. Pipeline uses the real stage names (Target · Contacted · Responded · Meeting · Proposal/Pilot · Verbal · Contract ·
+    Launched), not the board's placeholders. NOT BUILT: a click opens Pipeline › Companies but does not filter it to
+    owner + stage - that page reads no such filter from a link.
+38. Hygiene: "Companies in these campaigns with no vertical" (the board's "in his verticals with no vertical" names no
+    set); "Over n people emailed at one company this week"; "Touched by two owners inside n days". n = the two Settings
+    values (empty = 30 and 3; no page edits them yet).
+39. With no vertical held the panels say so in one line each. Not drawn.
+40. 390: the shell's own top bar stays (workspace, Needs attention, ＋); the member switch sits beside the title, 44 px.
+    The board draws it in the top bar. Each of the six rows opens the kit's Modal as a sheet.
+41. No Content section (ruling Q6). No rainbow edge anywhere.
+
+FOUND, NOT FIXED
+42. Every sales page nests one <main> inside the shell's <main> (axe: landmark-main-is-top-level, landmark-no-duplicate-
+    main). Older than this stage; axe here is run on each page's own section and reads 0.
+43. The hub's one read takes about 5 s on a warm server and 9 s on a cold one (localhost). Most of it is the two plan
+    years the suggestions read.

@@ -1,0 +1,66 @@
+AUDIT: 2026-10-28-0945-cloudflare-visitor-person-audit.txt · HEAD 90179f8 (remote matches)
+visitor-person-missing-v1 - why Frank Wagner (Cloudflare) isn't on Cloudflare's record; are visitor people counted right
+Run 2026-10-28, READ-ONLY on HomeLover: stored rows only (service-key selects, ~12 single-table reads, each < 1,000 rows),
+0 Apollo, 0 Claude, no list pull, no writes. Names: Frank Wagner and company names only.
+
+ROOT CAUSE (one line)
+Promoting a target moves its research runs and web visits to the new record but NOT its people: moveTargetData
+(api/sales/targetsRoutes.js:110-118, called from promoteToEmployer :191 and the partner path :164) never touches
+sales_people. Frank Wagner was filed correctly onto the Cloudflare TARGET by the visitor-people pull; ~16.5 h later that
+target was promoted to an EMPLOYER, and the employer's window (companyPanel.js:181 reads sales_people by opportunity_id)
+has no one. The "what we already know" theory (HOSTING regex / skip list / Not a fit) is NOT what happened here.
+
+1. Frank Wagner - every row
+   - sales_people 2712e627…: company_type 'target', target_id 4abb3d11… (Cloudflare target), source_kind 'web_visit',
+     not archived, created 2026-10-28 00:02:03 UTC (the visitor-people list pull, visit_pull_runs 2026-10-28 kind people
+     status ok, 3 calls, 0 credits).
+   - partner_contacts: 0 rows (100 rows total). sales_prospect_state: 0 rows naming him or Cloudflare. web_visits:
+     person-level rows aren't stored there; 0 company rows for Cloudflare (301 visits total).
+   - Nothing dropped him. He sits on the accepted target the employer was made from.
+2. Cloudflare in Pipeline
+   - target 4abb3d11…: created 2026-10-28 00:02 UTC by the same pull (a new employer target, website source); status
+     accepted, decided 2026-10-28 16:39:23 UTC (promoted).
+   - employer 423d22af…: created 2026-10-28 16:39:24 UTC from that target (its notes carry "from target 4abb3d11…"),
+     stage target, not archived.
+   - Skip list: no Cloudflare row (4 skip rows total, none HOSTING-named). visit_priority_override: none. web_visits: 0.
+   - Scores: employer 21 · P3, people component 0 (0 people); the ACCEPTED target is still scored, 14 · P4, people
+     component 6 pts (1 person = Frank). The person's points land on the wrong row.
+3. HOSTING regex (api/sales/visitRules.js:19-20) is applied in ONE place: prioritize() :106, called only by the
+   company-level visit pull (api/sales/visitPull.js:109). The person path (visitorPeoplePull.js -> mapContacts ->
+   fileVisitedPeople) never calls it. A person at Cloudflare is never treated as hosting noise.
+4. Skip list / Not a fit and people
+   - Skip list: fileVisitedPeople (api/sales/visitorRoutes.js:183) counts the company as skipped and `continue`s BEFORE
+     the people loop - its identified people are neither filed nor parked, nothing is stored (they're re-read on every
+     daily pull and would file once the company leaves the list). The comment says "its people wait"; nothing records them.
+   - Not a fit (visit_priority_override.not_a_fit): not read by the filer at all - people still file / park.
+5. HomeLover visitor people by outcome (stored rows)
+   - Last list pull (2026-10-28): 66 contacts, 66 companies, 66 matched, 0 created, 0 parked, 0 skipped companies,
+     66 already in (with_email 54 - addresses are never stored).
+   - sales_people web_visit (live): 58 on targets, 6 on employers, 0 parked, 0 archived.
+   - Dropped people: not countable from stored rows (skipped companies' people are not stored; last pull skipped 0
+     companies). Skip-list companies at a HOSTING-regex name: 0. Parked people at a HOSTING-regex company: 0.
+6. Charting - the "people" component vs stored visitor people
+   - Top 10 + Cloudflare: Hilton 0/0 · Flowserve 0/0 · ADP TotalSource (partner) 0/0 · Apple 1/1 · Ascension 1/1 ·
+     Northrop Grumman 1/1 · HPI Real Estate 1/1 · City of Minneapolis 0/0 · IXL Learning (employer) 0/0 ·
+     IXL Learning (target) 0/0 · Cloudflare employer 0/0 · Cloudflare target 1/1.
+   - All 347 scored employers / targets: input = stored count, 0 disagree. The count is right per row - the problem is
+     WHICH row: people on an accepted target score that target, not the record that replaced it.
+   - Two gaps in the rule itself (intentScoreRun.js:80-86): (a) only sales_people with opportunity_id / target_id count
+     - a PARTNER's identified visitors (partner_contacts) score 0; (b) ACCEPTED targets are still gathered and scored
+     (intentScoreRun.js:114, :145 filter only status !== 'rejected') - 11 of 11 accepted targets carry a score row.
+   - People stranded on an accepted target today: 2 (both web_visit) - Cloudflare -> employer 423d22af, Calpine ->
+     employer a552dd4c.
+7. Parked people and later records
+   - Live parked rows: 0, so nothing to re-link today.
+   - A parked row re-links only by hand: "Add" in People search -> addRecordFromPerson (visitorRoutes.js:229) moves every
+     parked sibling onto the new / matching record. Nothing re-links parked rows automatically when a matching record
+     appears later, and the company window never shows parked rows (companyPanel.js reads by target_id / opportunity_id
+     / goal_id only).
+
+RECOMMENDATIONS (not decided)
+R1 moveTargetData also moves sales_people (target_id -> opportunity_id / company_type employer; to partner_contacts for a
+   partner) inside the existing undo; one-off backfill for the 2 stranded people (Cloudflare, Calpine).
+R2 The scorer drops accepted targets (they live on as the promoted record) - or folds them into it.
+R3 Decide whether a partner's identified visitors (partner_contacts with a web-visit source) count toward "people".
+R4 Skip-listed companies: store their people as parked (or log a count) instead of dropping them silently.
+R5 Auto re-link parked people when a record with the same normName appears (create / promote / add-to-pipeline).

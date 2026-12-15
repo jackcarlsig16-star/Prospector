@@ -1,0 +1,73 @@
+[integrations] zoom: NOT configured — missing ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+mode: send (one test, prod) · today 2026-12-11 · closed week 2026-11-30
+before: sales_weekly_targets 63 · sales_weekly_actuals 32 · sales_weekly_events 3 · sales_week_goals 488 · sales_team_email_sends 58
+[14s] PASS GET weekly-targets/monday = 200: week 2026-11-30 · closed true
+[14s] PASS the six gauges are the gauges route's closed week, cell for cell - G1 0/— none · G2 403,900/— none · G3 110/— none · G4 —/— none · G5 0/— none · G6 0/— none
+[14s] PASS nine measures, the ninth named - First meetings 0 (read) · Covered lives signed 0 (read) · Emails delivered 110 (read) · Fortune 500 reached No list yet (live) · High-intent lives 403,900 (read) · Replies 0 (read) · LinkedIn tasks 150 (imported) · Accounts emailed 75 (read) · New employers reached 20 (read)
+[14s] PASS has_target = whether the week's row sets one (row Actual) - has_target false
+[14s] PASS the decision is the row's - "none typed"
+[14s] PASS the bottleneck = the first red gauge left to right (none without a target) - none
+[14s] PASS engine targets = the settings rows (NULL = 3 · 1.5 · 1.5) - Visitors 0/3 · 7 sent · 0 replied | Outbound 0/1.5 · 41 sent · 0 replied | Partners 0/1.5 · 18 sent · 0 replied | Warm 0 · 0 sent · 0 replied
+    sent by engine 66 vs Emails delivered 110 (read; the difference is mail to companies with no record key or delivered after the week was written)
+[14s] PASS red runs: the settings row's weeks, closed weeks only - 2 weeks through 2026-11-30 · none red
+[19s] PASS Needs attention carries the same red items (stored rows only) - 0 item(s) · n 53
+[22s] PASS GET monday?week=2026-12-07 = 200 - closed false · has_target false · 0 first meeting(s) · bottleneck none
+[22s] PASS the email for the week of Dec 7 builds, holds no address, and prints gauges only with a target set - "This week vs target · week of Dec 7 — no target set" · 848 chars
+    | This week vs target · week of Dec 7
+    | The week so far, read now · targets: Actual
+    | 
+    | No target is set for this week: the gauges are not printed.
+    | 
+    | ACTUALS
+    | First meetings: 0 · Covered lives signed: 0 · Emails delivered: 222 · Fortune 500 reached: No list yet · High-intent lives: 287,974 · Replies: 2 · LinkedIn tasks: Not typed · Accounts emailed: 144 · New employers reached: 34
+    | 
+    | MEETINGS BY ENGINE
+    | Visitors: 0 / 3 meetings · 10 sent · 0 replied
+    | Outbound: 0 / 1.5 meetings · 90 sent · 1 replied
+    | Partners: 0 / 1.5 meetings · 18 sent · 1 replied
+    | Warm: 0 meetings · 0 sent · 0 replied
+    | 0 first meetings in the week
+    | 
+    | THE BOTTLENECK
+    | No target is set for the week, so no gauge can be read against one
+    | 
+    | ONE DECISION
+    | none typed
+    | 
+    | Open Home › Overview: https://prospector-chtj.onrender.com/?tab=dashboard&view=home
+    | Internal: do not forward. Prospector · HomeLover
+[22s] PASS amendment 3: the daily row prints only when a target is set in either week - not printed (no target set this week or last)
+[22s] PASS a week that has not started is refused
+[36s] PASS 1440: the panel made ONE monday read - 1 reads
+[36s] PASS 1440: the panel sits under the 2027 targets strip
+[36s] PASS 1440: the engine rows are the body's - visitor red · outbound red · partner red · warm none
+[36s] PASS 1440: the bottleneck is the body's - none
+[36s] PASS 1440: the decision line is the body's - none
+[36s] PASS panel 1440: axe 0 (colour-contrast included)
+[36s] PASS panel 1440: N2 0 px - 0 px
+[36s] PASS panel 1440, decision open: axe 0 (colour-contrast included)
+[36s] PASS panel 1440, decision open: N2 0 px - 0 px
+[36s] PASS the decision field opens for the owner and Cancel leaves the line as it was
+[48s] PASS 390: the panel made ONE monday read - 1 reads
+[48s] PASS 390: the panel sits under the 2027 targets strip
+[48s] PASS 390: the engine rows are the body's - visitor red · outbound red · partner red · warm none
+[48s] PASS 390: the bottleneck is the body's - none
+[48s] PASS 390: the decision line is the body's - none
+[48s] PASS panel 390: axe 0 (colour-contrast included)
+[48s] PASS panel 390: N2 0 px - 0 px
+[63s] PASS FIXTURE (two red weeks injected in the browser): the drawer shows one named row - TeamG3 red two weeks: name a fixEmails delivered this weekName a fix ▸
+[63s] PASS attention drawer with the red row: axe 0 (colour-contrast included)
+[63s] PASS attention drawer with the red row: N2 0 px - 0 px
+[63s] PASS "Name a fix" opens Quick capture with the gauge named (nothing saved) - Fix for G3 Emails delivered (red two weeks running): 
+[74s] PASS Settings › Team emails: the Monday report row, its switch the row's (ships OFF) - monday_on false
+[79s] PASS prod serves Stage 3: GET monday?week=2026-12-07 = 200 - 0 first meeting(s)
+[82s] PASS prod Team emails: Monday switch OFF · sender ready true · the sender is the signed-in owner true
+[86s] PASS PROD test send: HTTP 200 · status sent · recipients 1 · week 2026-12-07 · subject "This week vs target · week of Dec 7 — no target set"
+[86s] PASS the send log's newest row: kind monday · test true · recipients 1 · sent (kept)
+[86s] PASS the switch is still OFF after the test
+[87s] PASS writes by this run: 0 actual row · 0 event · 1 send-log row - sales_weekly_targets 63 → 63 · sales_weekly_actuals 32 → 32 · sales_weekly_events 3 → 3 · sales_week_goals 488 → 488 · sales_team_email_sends 58 → 59
+    non-GET refused in the browser: 0
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+41/41 checks · 85 browser data requests (declared 200) · 87 s · Claude 0 · Apollo 0 · sends 1
+restored: yes but for the declared kept writes (one send-log row)

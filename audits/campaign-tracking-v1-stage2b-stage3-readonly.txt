@@ -1,0 +1,35 @@
+[integrations] zoom: NOT configured — missing ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+[4s] PASS GET goals/campaigns as Jack: 16 campaigns · 28 drafts · every row carries a verdict, an engine and its delivery words · none says Partial history
+[5s] PASS filing by hand · “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms”: the list says Fitness via code · by hand Fitness via code - its name starts with [EMP-FIT], and the code table files EMP-FIT under Fitness · verdict “Scale · 4 of 107 held” · Outbound
+[5s] PASS filing by hand · “[EMP-FIN] V2 Fintech - HomeLover 5-Step”: the list says Financial services via code · by hand Financial services via code - its name starts with [EMP-FIN], and the code table files EMP-FIN under Financial services · verdict “0 replies of 285 contacts - Keep testing” · Outbound
+[5s] PASS filing by hand · “HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)”: the list says Hospitality via majority · by hand Hospitality via majority - 6 of its 6 companies are Hospitality (half or more, no tie) · verdict “Too small · 0 of 87 held” · Outbound
+[5s] PASS filing by hand · “HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)”: the list says General via majority · by hand General via majority - 34 of its 37 companies are General (half or more, no tie) · verdict “Keep testing · 1 of 234 held” · Outbound
+[7s] PASS TEN companies filed Financial services from the Fintech sequence's name (of 179 such fills), for Jack's eye: Tienda Pago · Flex · TTV Capital · Accubits Technologies Inc · Dash Solutions · ClarityPay · CorServ · Commercial Bank of California · Prometeo · MIC Global
+[12s] PASS R6: “Bonuses not set: the owner types the five evidence bonuses in Settings › Funnel model, and the bucket scores appear.” (Jack has not typed the five bonuses)
+    R3: Repeat the shape of “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms” in Hospitality · rows that say a draft exists: R1 Hospitality · R1 Brokers · consultants
+[13s] PASS the 1440 rulings, DRY RUN: the new cohort and NAICS rows would file 38 more employer records (cohort 27 · naics 11) · 1 name-filed records now have a stronger source · would still be unclassified 60 · no rule: cohort text 24 · NAICS 1
+    re-derive “AutoNation”: General (campaign name) → General (cohort Business & Consumer Services)
+[15s] PASS the Gaps card's two lines: cohort text with no vertical rule · 24 | NAICS sector with no rule · 1
+[36s] PASS Pipeline › Campaigns @ 1440: axe 0 · sideways scroll 0 px · page errors 0 · no address · 16 verdicts = 16 campaigns · the strip “Built, not sent · 28” (true) · chips Outbound · 15, Partner · 1
+[36s] PASS Campaigns @ 1440: every row prints its verdict (true) · the strip lists the 28 drafts · the R6 block reads “R6 · bucket score · the plan’s share plus the evidence bonusBonuses not set: the owner typ”
+[39s] PASS the drawer of “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms” @ 1440: axe 0 · sideways scroll 0 px · page errors 0 · no address · “▲ScaleScale · 4 of 107 held · on held rows” · Delivery 37 hard bounces · 87 spam-blocked of 782 delivered · tiers vertical · from the Apollo industry / vertical · derived from the campaign name
+[39s] PASS the drawer @ 1440: the verdict is the list's (true) · the delivery pair is the route's (true) · the credit line carries the opportunity definition (true)
+[56s] PASS Pipeline › Campaigns @ 390: axe 0 · sideways scroll 0 px · page errors 0 · no address · 16 verdicts = 16 campaigns · the strip “Built, not sent · 28” (true) · chips Outbound · 15, Partner · 1
+[56s] PASS Campaigns @ 390: every row prints its verdict (true) · the strip lists the 28 drafts · the R6 block reads “R6 · bucket score · the plan’s share plus the evidence bonusBonuses not set: the owner typ”
+[59s] PASS the drawer of “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms” @ 390: axe 0 · sideways scroll 0 px · page errors 0 · no address · “▲ScaleScale · 4 of 107 held · on held rows” · Delivery 37 hard bounces · 87 spam-blocked of 782 delivered · tiers vertical · from the Apollo industry / vertical · derived from the campaign name
+[59s] PASS the drawer @ 390: the verdict is the list's (true) · the delivery pair is the route's (true) · the credit line carries the opportunity definition (true)
+[72s] PASS Settings › Funnel model @ 1440: axe 0 · sideways scroll 0 px · page errors 0 · no address · 15 rows
+[72s] PASS Settings rows: Verdict · too small under: 100 contacts · Verdict · scale at: 1 replies per 100 contacts · Verdict · stop from: 300 contacts · Attribution window: 30 days · Visitor window: 7 days · Untouched after a visit: 2 days · R6 bonus · proven: not set · R6 bonus · untested: not set · R6 bonus · too little data: not set · R6 bonus · keep testing: not set · R6 bonus · not working: not set
+[85s] PASS Settings › Funnel model @ 390: axe 0 · sideways scroll 0 px · page errors 0 · no address · 15 rows
+[103s] PASS Needs attention @ 1440: axe 0 · sideways scroll 0 px · page errors 0 · no address · reviews: 10 calls to review | visited_never: Visited, never approached · 65 in 7 days | visited_since: Visited since our last touch, untouched ≥ 2 days · 15 | unowned: 127 to-dos have no owner | unlinked: 255 to-dos have no company
+[103s] PASS Needs attention: “Visited, never approached · 65 in 7 days” opens /?tab=pipeline&view=companies&attention=visited_never · “Visited since our last touch, untouched ≥ 2 days · 15”
+[119s] PASS Needs attention @ 390: axe 0 · sideways scroll 0 px · page errors 0 · no address · reviews: 10 calls to review | visited_never: Visited, never approached · 65 in 7 days | visited_since: Visited since our last touch, untouched ≥ 2 days · 15 | unowned: 127 to-dos have no owner | unlinked: 255 to-dos have no company
+[121s] PASS Companies ?attention=visited_never: the filter chip reads “Visited, never approached · 65 in 7 days” (true) · page errors 0
+[134s] PASS Dashboard › Email, By member @ 1440: axe 0 · sideways scroll 0 px · page errors 0 · no address · Delivery · 34 hard bounces · 82 spam-blocked of 2,002 delivered | Delivery · 19 hard bounces · 16 spam-blocked of 1,971 delivered | Delivery · 53 hard bounces · 98 spam-blocked of 3,973 delivered · Inbound: contacted within 48 h · 0 of 17 this week. Counted 
+[134s] PASS the Email page: a delivery pair per member (3) with counts and a base, no rate · “contacted within 48 h · 0 of 17 this week” printed (true)
+[134s] PASS the read-only browser refused every write it was not handed (0 refused)
+[135s] PASS writes by this run: none · scout usage rows 78 → 78 (0 Claude calls) - sales_campaigns 44 → 44 · sales_campaign_events 84 → 84 · sales_flow_events 679 → 679 · sales_meeting_sources 0 → 0 · sales_meeting_source_events 0 → 0 · sales_week_goals 470 → 470 · sales_settings 1 → 1
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+28/28 checks passed · Claude 0 (cap 1) · Apollo 0 · sends 0
+restored: yes (nothing else written; the sign-in row is kept by rule)

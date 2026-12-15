@@ -1,0 +1,215 @@
+SCOUT-V3 STAGE 0 - REPORT (read-only)
+Spec: inbox/2026-11-10-1620-scout-v3.txt · rulings inbox/2026-11-10-1700-data-model-rulings.txt (K1-K10) · HEAD f609b66
+Run 2026-11-10 as the workspace owner on HomeLover. 0 writes · 0 Claude · 0 Apollo. One live read-only run
+(scripts/verify/scout-v3-stage0.mjs: 26 requests, guard refused 0); everything else is code reading with file:line.
+Source for (a): the audit's verb catalogue (audits/homelover-data-model-v1-report.txt list 4), each row re-read in code.
+All sales routes are /api/sales/:businessId/... behind salesGate (Member for writes). Names / titles / companies only.
+
+THE SHORT VERSION
+ 1. Only ONE of the six verbs maps cleanly to "one route with its own Undo and event row": assign (all three company
+    types). The other five need a ruling each before Stage 1 (list at the end).
+ 2. Spec facts that are not true in the code: "Not a fit = archived_at" (it is the prospect's status 'dead');
+    "Draft email opens a draft" (on a person it copies a bundle to the clipboard; the other path is a Claude call);
+    "mark contacted" is not one write (up to four, one of them a stage move or a new employer record).
+ 3. sales_prospect_state HAS snooze_until (D6's first branch applies) but nothing reads it for the People table or
+    Scout, and 0 of 213 rows have it set. Only 31 of 40 people rows are prospects; the other key kinds have no field.
+ 4. People have an owner field, but it is the two-name enum of audit M5 / ruling K8, not a member id. D5 stands.
+ 5. The parser never splits. Both audit findings confirmed at the same lines. A D2 separator split finds the parts in
+    6 of 10 asks; 3 need the "different clause" rule; and the to-do word filter still returns 0 AFTER a correct split.
+ 6. Two Copy-for-Claude builders exist; the Brief's (companyBrief.js:63) is the pattern, neither covers a person.
+ 7. Plan / undo state needs NO table for assign. The task verbs cannot meet S1 ("the same event rows the manual path
+    writes") because the manual path writes none - that is todo-events-v1, drafted in (e).
+
+=====================================================================================================================
+(a) THE D3 VERBS - route, guard, Undo, event row
+=====================================================================================================================
+ASSIGN - clean
+ partner   POST goals/partners/:id/signal { type:'assign', owner_user_id } (server.js:973)
+           route partnersRoutes.js:14 (member check :17-22) -> applyPartnerSignal partnerSignals.js:206, plan :123
+           guard  no `expect` for assign (expect covers status / deprioritize / touch only, :106); same owner -> 409
+                  "already assigned to them" (:139) = D8's "skipped" row; the write is compare-and-set on the keys
+           Undo   POST goals/partners/:id/undo { event_id } (server.js:974, partnersRoutes.js:27) ->
+                  undoPartnerSignal partnerSignals.js:217: the partner's LATEST event only, 2 min (:47), drift check
+           event  sales_partner_events 'assign', meta.prev + meta.to_owner; the undo writes an 'undo' row
+ employer, PATCH goals/company/:type/:id/fields { owner_user_id } (server.js:877) -> editCompanyFields
+ target    companyFields.js:88; guard: the owner must be a Member; NO stale-screen guard (the update is unconditional)
+           and no 409 when the owner is unchanged (it writes, logs nothing) - the plan must mark "already" itself
+           Undo   POST goals/flow/:id/undo (server.js:895) -> undoFlow flowEvents.js:59: 2 min (:11), drift check
+           event  sales_flow_events kind 'assign' with prev / set (logFlow flowEvents.js:18); reply carries event.id
+           note   an employer assign also writes the owner TEXT column (K8 says derived - data-keys-v1)
+ person    D5: the person's company. Live: 20 of 40 people rows have NO company record (K4) -> no assign for them.
+
+ADD TASK - no Undo, no event row
+ POST goals/week (server.js:793) -> createWeekGoalRoute goalsRoutes.js:312; guard: field validation, checkLink,
+ final week 409. link_type on disk is 'opportunity' for an employer (LINK_TYPES goalsRoutes.js:32) - K1's alias.
+ Undo: none on the server. Today's screens undo by DELETE goals/week/:id (goalsRoutes.js:353; the creator within
+ 2 min, else admin) - a hard delete, which the spec's landmines forbid from Scout. The other reverse write is
+ PATCH { status:'dropped' } (leaves a dropped row). Event row: none. A to-do has no person column.
+
+MARK CONTACTED - a compound write, not one
+ POST goals/company/:type/:id/contacted { contact_id?, person?, touch_type? } (server.js:882) -> markContacted
+ companyPanel.js:424. It needs a company record. In one call it can write:
+   1 the prospect's status -> 'contacted' (companyPanel.js:439; the DB trigger logs sales_prospect_events)
+   2 partner: a touch signal with expect (:443) -> partner event, may move the stage forward
+     target:  contactTarget targetsRoutes.js:250 -> a NEW employer record at Contacted (:447)
+     employer at stage 'target': stage -> 'contacted', compare-and-set (:461); trigger logs stage_change
+   3 always a DONE to-do "Contacted <name>" (todoOn companyPanel.js:368) - no event row
+ Undo: no server Undo for the whole. Today the browser replays up to four calls (companyReach.js:26-47): partner undo
+ · employer stage patched back with allow_backward · the to-do set to 'dropped' · the prospect's status patched back;
+ a target uses POST goals/prospect-targets/:id/contacted-undo (targetsRoutes.js:274, 2 min).
+ A person with no company record: only PATCH prospects/:contactId { status:'contacted' } (huddleRoutes.js:40).
+ Conflict with the spec: steps 2 are a stage move / a new record - "no stage moves from Scout".
+
+NOT A FIT - a status, not archived_at; prospects only
+ person    PATCH prospects/:contactId { status:'dead' } (server.js:767) -> updateProspectRoute huddleRoutes.js:40
+           guard  optional expect { field: value } -> 409 when changed since (:67-75)
+           Undo   the reverse PATCH { status: <before>, expect: { status:'dead' } } (PersonDetail.js:55-59)
+           event  the DB trigger -> sales_prospect_events (the "who" it stores is the member's sign-in address,
+                  huddleRoutes.js:66 - never to be shown in a Scout line)
+           only for key kind prospect: (31 of 40 live rows). contact: and person: keys have no path
+           ("No archive for this source yet", PersonDetail.js:70). Live today: 1 of 213 prospects is 'dead'.
+ company   target only: POST goals/prospect-targets/:id/reject (server.js:819, targetsRoutes.js:315), Undo = the
+           same route { undo:true, reopen }, no event row, and it DROPS the target's open to-dos. Partner /
+           employer: does not exist (Deprioritize is the nearest).
+
+DRAFT EMAIL - two different things today
+ On a person (PersonDetail.js:42-46): GET goals/copy-bundle (server.js:901, targetsRoutes.js:458) + the playbook
+ prompt copied to the clipboard - "paste it into Claude". No write, no draft opens, needs a company record.
+ On a company (Priorities): POST goals/compose/:type/:id (server.js:870, composeRoutes.js:72) = ONE Claude call
+ (callType intent_compose) that opens the Write email panel. Neither sends. Nothing to undo in either.
+
+SNOOZE
+ task      does not exist. "Snooze" in the UI = PATCH goals/week/:id { due_date } (goalsRoutes.js:330): no expect,
+           no Undo route, no event row; reverse = PATCH the old date.
+ person    sales_prospect_state.snooze_until EXISTS (date). Written by PATCH prospects/:contactId (huddleRoutes.js:39
+           , :53) and by Not now (companyPanel.js:522: status 'not_now' + 7 days). Read ONLY by the Huddle
+           (huddleLive.js:107, and only when status = 'not_now') and the week plan. The People table and Scout's
+           people reads do not look at it. Live: set on 0 of 213. Event: the same trigger. Reverse PATCH with expect.
+ company   D6 says Deprioritize with reason "Snoozed until <date>": the reason is an enum of six
+           (src/constants/fitLevels.js:13-16) - it has to be reason 'other' + that text as the note (max 200).
+           POST goals/company/:type/:id/deprioritize (server.js:886, fitActions.js:57): optional expect 409, 409 if
+           already deprioritized; Undo = flow undo; event sales_flow_events 'deprioritize'. Nothing wakes it on the
+           date - Bring back is by hand. A PARTNER also has a real snooze (signal 'snooze', 1-90 days,
+           partnerSignals.js:147, Undo + event) - two candidates for one verb.
+
+Marks: assign BOTH (Undo + event) · add task NONE · mark contacted MIXED (no single Undo) · not a fit person BOTH
+(weak: trigger event, reverse PATCH) · draft email no write · snooze: task NONE, person BOTH (weak), company BOTH.
+
+=====================================================================================================================
+(b) SNOOZE FIELD AND PERSON-LEVEL OWNER (live schema + counts)
+=====================================================================================================================
+ sales_prospect_state: 22 columns · snooze_until yes · owner yes (text enum, huddleRoutes.js:20 - the M5 enum; 2
+ distinct values on 213 rows, none unassigned) · no owner_user_id. So: a person-level owner exists only as the enum
+ K8 retires; D5 (assign = the company's owner) is right for v3.
+ 213 prospects: new 200 · contacted 11 · dead 1 · claimed 1. Linked to an employer 24 · a partner 3 · neither 186.
+ People read (7 days): 40 rows = 31 prospect: keys (11 with a company record, 20 without) + 9 person: keys (visitor
+ people, all with a record) + 0 contact: keys (partner contacts are not in this read - K5).
+ sales_week_goals: 33 columns · no snooze column · no origin column (only source_note_id).
+ sales_flow_events: 12 columns · no origin column (meta is json - an origin can ride there without a migration).
+ sales_partner_events.source is CHECKed to manual / outlook / apollo (20261007_partner_touch_log_v1.sql:19) - a
+ 'scout' source needs a migration; meta does not.
+
+=====================================================================================================================
+(c) parseAsk TODAY - the Nov 10 ask + 9 multi-part phrasings
+=====================================================================================================================
+Confirmed: retrieve.js:85 takes the FIRST entity in vocabulary order (todos is first, scoutEntities.js:102);
+scoutIntents.js:81 keeps a to-do only when its text contains a leftover word. There is no splitter: parts found = 1
+for every ask. "D2 split" = this script's own split on the spec's listed separators, then today's parser per part.
+
+ #  ask                                                       today (1 part)            D2 split -> intents per part
+ 1  pull me 5 most important prospects who are visiting and   entity todos · todos +    2: people_visiting | todos
+    hot and show 5 most important tasks                       visitors (companies)
+ 2  who are our hottest prospects at Cloudflare and what's    brief + people            not split (bare "and")
+    due this week
+ 3  show me hot targets and also my open tasks                todos only                2: ranked | todos
+ 4  who visited yesterday; what needs attention               visitors + attention      2: visitors | attention
+ 5  1. top companies by score 2. people who opened our        todos + people            3: ranked | people | todos
+    emails 3. tasks due this week
+ 6  list our clients then show the referral funnel            funnel + clients          2: clients | ranked + funnel
+ 7  what's our email to site rate and who replied this week   people + email_site       not split (bare "and")
+ 8  pull the intel on Northrop Grumman and show my tasks      brief + todos             2: brief | todos
+    for them
+ 9  which partners did we touch last week and which targets   ranked (partners only)    not split (bare "and")
+    are hot
+ 10 hottest people on the site this week and the companies    people_visiting           not split - and it is one part
+    they work for
+
+What the split alone does NOT fix (each is a Stage 1 item):
+ - The to-do word filter. Part "5 most important tasks" -> terms [most, important] -> 343 open, 60 read, 0 kept.
+   "tasks due this week" -> term [due]. The separators themselves leak as terms ("also", "then").
+ - No count is parsed ("5") and "important" has no rule for tasks or people.
+ - Asks 2, 7, 9 need D2's "two intents whose words don't share a clause" rule; ask 10 must stay whole.
+ - Ask 8 part 2 "my tasks for them": the pronoun does not carry the company from part 1.
+ - Ask 1 part 1 reads "hot" as a heat band (correct) but the whole ask reads it as intent band P1.
+ - Ask 6 part 2: 'ranked' also matches "referral funnel" (the source word) - two intents for one part.
+ - Whole-ask entity is wrong in 4 of 10 (asks 1, 3, 5, 8: todos wins by list order).
+
+=====================================================================================================================
+(d) THE COPY-FOR-CLAUDE BUILDERS
+=====================================================================================================================
+ 1 The Brief (the pattern the spec names): briefLines api/sales/companyBrief.js:27 -> briefMarkdown :63 ->
+   companyBrief :67 (GET goals/brief/:type/:id, server.js:862). Lines { ref B1.., kind, text }, cleanText per line.
+   UI: BriefCard.js:13-15 copies brief.markdown. Scout's brief intent already calls it (scoutIntents.js:59-66).
+   Gaps vs D10: company types only (no person), no 6,000-char cap, no whole-pack hasPii gate, no call / note
+   excerpts section. Also: when a company has no score row it RECOMPUTES and stores one (:73-76) - a write on a GET.
+ 2 The record bundle: copyBundle api/sales/targetsRoutes.js:458 (GET goals/copy-bundle, server.js:901; partner /
+   employer / target builders :390, :421, :442). cleanText on every string, then hasPii on the whole markdown ->
+   refused with code bundle_pii (:466-469) - this is D10's gate, already written. UI: CopyForClaude.js:13.
+ Recommendation: D10's pack = builder 1's lines + builder 2's whole-pack gate; a new person header is the only new read.
+
+=====================================================================================================================
+(e) PLAN / UNDO STATE, AND WHAT todo-events-v1 MUST ADD
+=====================================================================================================================
+No table needed for v3's company verbs. Reasons:
+ - A plan writes nothing and lives 2 minutes: an in-memory map on the one server process (plan_id -> user, workspace,
+   verb, rows with the "from" value seen). A restart loses open cards -> "Plan expired · ask again". No harm.
+ - Undo handles already exist and are already durable: the flow event id and the partner event id. Both undo routes
+   re-check the window (2 min, the 10 s is the client's) and drift on the server. /act returns them per row; /undo
+   calls the same routes. A batch Undo = one call per row (the partner route allows only the latest event per
+   partner, which holds for a batch of distinct partners).
+ - The origin "scout" can ride in sales_flow_events.meta and sales_partner_events.meta with no migration.
+What cannot be met without todo-events-v1: S1's "every act/undo writes the same event rows the manual path writes"
+for add task, task snooze, the done to-do inside mark contacted, and D4's "the writer logs single-row confirms" for
+task cards. There is nothing to write to, and the only create-Undo is a hard delete.
+
+Draft - what todo-events-v1 must add for Scout's task verbs (said, not built):
+ 1 sales_todo_events: one row per create / done / undone / reassign / due / drop / snooze / unsnooze / link, with
+   todo_id, before + after (the changed fields only), actor user id (never an address), origin, at, undone_at,
+   undone_by, batch_id (so a Scout batch undoes as one).
+ 2 origin on the to-do AND on each event: manual · scout · call_notes · signal · tidy · panel · plan. Scout's
+   "+ Task" rows are told apart today only by a "Follow up:" text prefix.
+ 3 ONE writer function every to-do write goes through (the routes at goalsRoutes.js:312 / :330, todoOn
+   companyPanel.js:368, intake, signals, tidy, nudge, carry-over) - the applyPartnerSignal pattern: no event, no change.
+ 4 Server Undo by event id: POST goals/week/events/:id/undo, 2-min server window (10 s on screen), drift check,
+   writes an 'undo' event. Undo of a create = status 'dropped' with origin kept, not a delete.
+ 5 expect on PATCH goals/week/:id (409 when the row changed since the screen read it) - there is none today.
+ 6 A real snooze_until (date) on the to-do, hidden from the open lists until that day, distinct from due_date; the
+   Tasks badge, Actions and openTodos read it the same way.
+ 7 K9: a company link at call-note intake + the one declared backfill (26 linkable); and a person link
+   (person_key, K4) so "Follow up with <name>" can be found and ranked by heat.
+ 8 The readers: the week strip / ledger read these events (today a to-do change is invisible there).
+
+=====================================================================================================================
+RULINGS NEEDED BEFORE STAGE 1
+=====================================================================================================================
+ R1 Mark contacted: (i) the person's status only, (ii) the full compound write incl. the forward stage move / the
+    target -> employer record, with a server-side four-step Undo, or (iii) (ii) for partners and employers and
+    "can't do" for targets. The spec's "no stage moves" and "one route" both break under (ii).
+ R2 Not a fit = the prospect's status 'dead' (prospect: keys only; other people -> can't-do with the reason)?
+ R3 Draft email = the clipboard bundle (0 AI, today's person button) or the Write email panel (1 Claude call,
+    companies only)? If the second: it is a cost per click outside the 40-ask cap.
+ R4 Add task Undo before todo-events-v1: 'dropped' (leaves a row) or the existing delete (breaks "no deletes")? Or do
+    the task verbs wait for todo-events-v1 (the rulings file calls it a prerequisite)?
+ R5 Task snooze before todo-events-v1: the due push with a reverse PATCH and no event, or wait?
+ R6 Person snooze: write snooze_until - and must People / Scout then hide the person until the date (nothing reads it
+    today)? Non-prospect people fall back to the "Follow up with <name>" to-do (which needs R4).
+ R7 Company snooze: Deprioritize with reason 'other' + note "Snoozed until <date>" (no auto-wake, pulls the company
+    out of lists and rescoring), or the partner's real snooze signal for partners?
+ R8 Employer / target assign has no stale-screen guard: accept for v3 (the plan re-reads at /act and skips a row
+    whose owner changed), or add `expect` to the route in Stage 1?
+ R9 A person with no company record (20 of 40 live): assign and mark contacted -> can't-do "no company record"; add
+    task -> an unlinked to-do. Confirm (K4).
+ R10 Plan store in memory, origin in event meta, no migration - confirm.
+
+NOT MEASURED: the model's behaviour on a sectioned pack (0 Claude this stage); partner contacts in the people read
+(0 rows in the 7-day window); the DB trigger's own text for sales_prospect_events (read from the route comment only).

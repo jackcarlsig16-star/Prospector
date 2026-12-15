@@ -1,0 +1,76 @@
+week 2026-12-07 – 2026-12-13 (today 2026-12-13) · target rows 63 · actual rows 32 · web_visits rows 1,968 · visiting companies 65 (A 2 · B 12 · C 12 · NQ 39 · untiered 0) · this week's row: Actual · basis NULL
+1440: 23 data requests on load (before 23) · 1 heavy (before 1)
+[16s] PASS 1440: ONE heavy read - the strip's two rows, the panel and the visiting companies share GET goals/weekly-targets/monday - 1
+[16s] PASS 1440: no data request added by the page (before 23) - 23
+[17s] PASS 1440: whole-page PNG home-1440.png (as it opens: 15 rows, Diagnostics collapsed) - 1440 x 2931
+[17s] PASS the year row: First meetings, High-intent lives and Emails delivered = Σ of the stored actuals over the weeks that carry a target + this week, against Σ of the file's targets (recomputed from the rows) - Y2 — of — (0 wk) · Y5 — of — (0 wk) · Y6 — of — (0 wk)
+[17s] PASS the year row: Covered lives = Σ covered lives signed, against the file's "Covered lives to date" for this week - — of —
+[17s] PASS the year row: Fortune 500 and Strategic partners read the file's to-date columns for this week - F500 No list yet of — · partners 0 of —
+[17s] PASS the year's end and the quarter line are the file's rows - Q4 2027 2,400,000 · Q1 2027 255,000
+[17s] PASS High-intent lives: grey while J-4 is open (basis NULL) on both rows - no colour, no share - G2 none · Y5 none
+[17s] PASS visiting companies: n and every row = the companies recomputed from the pull rows, tier A → B → C → NQ → untiered then page views - route 65 rows 65 vs DB 65
+[17s] PASS n = the High-intent lives gauge's own visiting-company count - gauge 65
+[17s] PASS no address or phone in the read
+[17s] PASS 1440: the header reads "2027 targets · week of Dec 7 · to date" and nothing more - 2027 targets · week of Dec 7 · to date
+[17s] PASS 1440: one outlined box, two rows of six dials (week G1-G6, "2027 to date" Y1-Y6), no filled card
+[17s] PASS 1440: every weekly face = the read: the number, "of n" + the colour word (or "no target" / capacity / "No list yet"), the fill clamped, the tick at 90 % - G1 0 no target | G2 293,074 no target | G3 257 of 300 capacity | G4 — No list yet | G5 0 no target | G6 0 no target
+[17s] PASS 1440: every "2027 to date" face = the read - Y1 — no target | Y2 — no target | Y3 — No list yet | Y4 0 no target | Y5 — no target | Y6 — no target
+[17s] PASS 1440: no "Also this week", no legend sentence, no mono lines on a face
+[17s] PASS 1440: the quarter line is the file's - Q1 ends Mar 31 · 255K covered lives
+[17s] PASS 1440: the dials sit in rows of six or three - 6 a row
+[17s] PASS 1440: Enter on a dial's info mark opens the built Popover (anchored) with the former lines: the figure, the base, last week, Replies, Accounts emailed, LinkedIn, the definition - Emails delivered this week: 257 · no target set ¦ 257 of 300 · week's capacity (30 a day × 2 senders × 5) ¦ 1 bounced · 1 spam ¦ Last week: 110 · no target set ¦ Replies 2 ¦ Accounts emailed 173 ¦ LinkedIn tasks Not typed · Type ▸ ¦ Apollo emails delivered in the week, as Prospector stores them.
+[18s] PASS 1440: the open Popover: axe 0
+[18s] PASS 1440: Esc closes it and hands focus back to the mark
+[18s] PASS 1440: the legend lives behind the header's info mark - 2027 targets ¦ Green from 90 % of the target · amber from 50 % · red under it. The tick on each ring is the green line. ¦ This week’s targets: Actual. ¦ Last week is the closed week of Nov 30 as written. ¦ 2027 to date sums the weeks that carry a target in the file.
+[18s] PASS 1440: D7 order - 2027 targets · This week vs target · Visiting companies · Insights · Diagnostics · Explorer · the lists
+[18s] PASS 1440: the panel keeps Meetings by engine and The bottleneck; the decision sits at its foot - Meetings by engine | The bottleneck
+[18s] PASS 1440: "One decision" is one button until typed (then the line + Edit) - Type the decision
+[18s] PASS 1440: "No target is set…" is printed at most once on the page - 1
+[18s] PASS the button opens the one-line form (Cancel: nothing is saved)
+[18s] PASS 1440: "Visiting companies this week · 65", scope "ignores Period" with the Map link - Visiting companies this week · 65 · ignores Period · All 65 on the Map ▸
+[18s] PASS 1440: the first 15 rows, in the read's order, and "Show all 65" - 15 rows · Show all 65
+[18s] PASS 1440: one click shows all 65 - no paging, no scroll box, nothing read again; the foot line and the footnote stay once - 65 rows · 0 requests
+[18s] PASS 1440: tier A → B → C → NQ on the screen - A → B → C → NQ
+[18s] PASS 1440: Diagnostics is collapsed by default - "Diagnostics · 8 reads ▸", no tile drawn - Diagnostics · 8 reads ▸
+[18s] PASS 1440: one click opens the eight tiles as they were, and the member's choice is kept (localStorage, per member) - sent,delivered_rate,human_open_rate,reply_rate,meetings,visitors,first_touched,email_site
+1440: strip words 175 -> 95
+[18s] PASS 1440: the strip's visible word count falls (before 175) - 95
+[18s] PASS 1440: axe 0 on Home › Overview, all rows shown and Diagnostics open (colour-contrast included)
+[18s] PASS 1440: N2 0 px - 0 px
+[19s] PASS 1440: closed again, the key is gone
+390: 23 data requests on load (before 23) · 1 heavy (before 1)
+[30s] PASS 390: ONE heavy read - the strip's two rows, the panel and the visiting companies share GET goals/weekly-targets/monday - 1
+[30s] PASS 390: no data request added by the page (before 23) - 23
+[30s] PASS 390: whole-page PNG home-390.png (as it opens: 15 rows, Diagnostics collapsed) - 390 x 5480
+[30s] PASS 390: the header reads "2027 targets · week of Dec 7 · to date" and nothing more - 2027 targets · week of Dec 7 · to date
+[30s] PASS 390: one outlined box, two rows of six dials (week G1-G6, "2027 to date" Y1-Y6), no filled card
+[30s] PASS 390: every weekly face = the read: the number, "of n" + the colour word (or "no target" / capacity / "No list yet"), the fill clamped, the tick at 90 % - G1 0 no target | G2 293,074 no target | G3 257 of 300 capacity | G4 — No list yet | G5 0 no target | G6 0 no target
+[30s] PASS 390: every "2027 to date" face = the read - Y1 — no target | Y2 — no target | Y3 — No list yet | Y4 0 no target | Y5 — no target | Y6 — no target
+[30s] PASS 390: no "Also this week", no legend sentence, no mono lines on a face
+[30s] PASS 390: the quarter line is the file's - Q1 ends Mar 31 · 255K covered lives
+[30s] PASS 390: two dials a row - 2 a row
+[30s] PASS 390: Enter on a dial's info mark opens the built Popover (a sheet on the phone) with the former lines: the figure, the base, last week, Replies, Accounts emailed, LinkedIn, the definition - Emails delivered this week: 257 · no target set ¦ 257 of 300 · week's capacity (30 a day × 2 senders × 5) ¦ 1 bounced · 1 spam ¦ Last week: 110 · no target set ¦ Replies 2 ¦ Accounts emailed 173 ¦ LinkedIn tasks Not typed · Type ▸ ¦ Apollo emails delivered in the week, as Prospector stores them.
+[31s] PASS 390: the open Popover: axe 0
+[31s] PASS 390: Esc closes it and hands focus back to the mark
+[31s] PASS 390: the legend lives behind the header's info mark - 2027 targets ¦ Green from 90 % of the target · amber from 50 % · red under it. The tick on each ring is the green line. ¦ This week’s targets: Actual. ¦ Last week is the closed week of Nov 30 as written. ¦ 2027 to date sums the weeks that carry a target in the file.
+[31s] PASS 390: D7 order - 2027 targets · This week vs target · Visiting companies · Insights · Diagnostics · Explorer · the lists
+[31s] PASS 390: the panel keeps Meetings by engine and The bottleneck; the decision sits at its foot - Meetings by engine | The bottleneck
+[31s] PASS 390: "One decision" is one button until typed (then the line + Edit) - Type the decision
+[31s] PASS 390: "No target is set…" is printed at most once on the page - 1
+[31s] PASS 390: "Visiting companies this week · 65", scope "ignores Period" with the Map link - Visiting companies this week · 65 · ignores Period · All 65 on the Map ▸
+[31s] PASS 390: the first 15 rows, in the read's order, and "Show all 65" - 15 rows · Show all 65
+[31s] PASS 390: one click shows all 65 - no paging, no scroll box, nothing read again; the foot line and the footnote stay once - 65 rows · 0 requests
+[31s] PASS 390: tier A → B → C → NQ on the screen - A → B → C → NQ
+[31s] PASS 390: Diagnostics is collapsed by default - "Diagnostics · 8 reads ▸", no tile drawn - Diagnostics · 8 reads ▸
+[31s] PASS 390: one click opens the eight tiles as they were, and the member's choice is kept (localStorage, per member) - sent,delivered_rate,human_open_rate,reply_rate,meetings,visitors,first_touched,email_site
+390: strip words 175 -> 95
+[31s] PASS 390: the strip's visible word count falls (before 175) - 95
+[31s] PASS 390: axe 0 on Home › Overview, all rows shown and Diagnostics open (colour-contrast included)
+[31s] PASS 390: N2 0 px - 0 px
+[32s] PASS 390: closed again, the key is gone
+[43s] PASS 1440 FIXTURE (browser-only, invented targets): green, amber, red, grey and the basis state drawn; axe 0 on the colours; N2 0 px - green,basis,amber,red,grey,amber,amber,green,red,grey,basis,green 
+[54s] PASS 390 FIXTURE (browser-only, invented targets): green, amber, red, grey and the basis state drawn; axe 0 on the colours; N2 0 px - green,basis,amber,red,grey,amber,amber,green,red,grey,basis,green 
+[55s] PASS nothing written: the settings row, every target row (decision and updated_at), the actuals, events and targets counts are as before
+[55s] PASS no write was tried from the browser
+69/69 · 92 data requests (declared 100) · 55 s · restored: yes (0 writes)
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1

@@ -1,0 +1,96 @@
+fathom-notes-v1 Stage 0 report — read-only — 2026-11-19
+Spec: inbox/2026-11-19-1730-fathom-notes-v1.txt (no REV) · HEAD d28d1f4 (remote matches)
+Cost: 0 Claude · 0 Fathom API calls (docs pages only) · 0 Apollo · 1 Supabase read (36 rows, metadata) · 0 writes. restored: yes (nothing changed)
+
+(a) EXTRACTION BOUNDARY — not callable without a request today
+  api/sales/callNotesRoutes.js:152 extractCallNotesRoute(req, res) holds the whole extraction inline (lines 159-195):
+  dedupe by noteHash (162-164), context() (165), the prompt lists (166-173), callAnthropic (175-179, userId = req.auth.user.id,
+  callType 'call_tasks'), parse (181-184), toIntake/enrichIntake (185), scrubExtract (187), toInsights (189), reply (190-195).
+  Stage 1 has to lift 159-195 into a plain function (supabase, { businessId, userId, text, callDate, title, sourceType,
+  sourceLabel }) that the route and the webhook both call. No behaviour change for the paste path.
+  Signed extract: api/sales/intakeDeal.js:90-99. sig = HMAC-SHA256(SUPABASE_SERVICE_KEY, `${hash}:${JSON(extract)}`), hash =
+  noteHash(text) (callNotesRoutes.js:34). It exists only because the paste path's extract travels through the browser. A
+  server-side Fathom extract is written straight to the row and needs no signature.
+  FINDING 1 — what is stored is only `extract` = the model's raw reply, scrubbed (intakeDeal.js:81). The review screen needs
+  proposals (toProposals), matched intake (toIntake + enrichIntake), insights and recent_accepts, all computed against the
+  workspace at extract time and NOT stored. Opening a review on a stored note therefore needs a new read route that rebuilds
+  them from note.extract (0 Claude; the functions are pure + DB reads).
+  FINDING 2 — the accept route INSERTS the note (callNotesRoutes.js:273-275), returns 409 on a duplicate hash (276) and DELETES
+  the note if acceptIntake fails (284). A Fathom note already exists when the member accepts, so F7 needs an "accept existing
+  note" path: no insert, no delete on failure, 409 if accepted_at is already set. The spec's "accepted_at set by acceptIntake"
+  does not cover this.
+  FINDING 3 — MAX_CHARS is 120 000 on both routes (callNotesRoutes.js:26); the column allows 200 000
+  (20261007 migration:19). F4's summary + action-items text will be far under either.
+
+(b) REVIEW UI
+  src/components/salesAnalytics/tasks/CallNotesPanel.js:83 — the one component for paste → review → accept. Mounted from
+  capture/QuickCapture.js:158 (Note mode) and tasks/TaskDrawer.js:248. Props: businessId, members, lookup, links, onClose,
+  onCreated, onShowCalls, onFiled. It has NO note-id prop: it always starts in 'notes' mode with an empty textarea, extract()
+  at :118 calls goalsApi.extractCallNotes, accept at :131 calls goalsApi.createFromCallNotes with the full text.
+  It cannot open on an existing note today. Stage 2 needs: a noteId prop that skips the paste step, loads the rebuilt
+  review (Finding 1) and accepts through the existing-note path (Finding 2). GET goals/call-notes/:id (callNotesRoutes.js:298)
+  returns text only, members only.
+
+(c) TOKEN STORAGE — new table, as F1
+  There is no generic oauth_tokens table. microsoft_grants / google_grants are OAuth-shaped and one row per user
+  (api/lib/microsoftGrants.js:48 onConflict 'user_id'); hl_oauth_tokens / the hk MCP tables hold hashed bearer tokens
+  (20261103 migration:50). None fits a pasted key per member per business → sales_fathom_connections as written.
+  api/lib/tokenCrypto.js:5 tokenSealer(envName) takes ONE env var per provider (32 random bytes, base64).
+  NEEDS JACK: a new env var FATHOM_TOKEN_KEY on Render and in local .env before Stage 2's connect.
+
+(d) req.rawBody — available, but two auth gates sit in front
+  server.js:22 express.json verify sets req.rawBody on every route (20 MB limit). Good as is.
+  A new /api/fathom/webhook/:token is blocked twice until exempted:
+   - api/lib/requireAuth.js:11-14 EXEMPT (regex list) — sessionAuth on all /api (server.js:29). Add one POST regex.
+   - api/basicAuth.js:6 EXEMPT_PATHS is a Set of EXACT paths and its comment says additions need Jack's OK. A tokened URL
+     cannot be an exact match; it needs a prefix test. Only matters while BASIC_AUTH_ENABLED is not 'false'.
+  The route is wired by hand in server.js (esHandler string path, like server.js:600 for Zoom).
+
+(e) FATHOM API REFERENCE (developers.fathom.ai, read 2026-11-19) — differences from the spec in CAPS
+  POST /webhooks — required: destination_url (uri), triggered_for (ARRAY of: my_recordings · shared_external_recordings ·
+   my_shared_with_team_recordings · shared_team_recordings — NOT own/shared/both). Flags: include_transcript,
+   include_summary, include_action_items, include_crm_matches (default false; at least one true). THERE IS NO INVITEES
+   FLAG. Response 201: id, url, secret ("whsec_…"), created_at + the flags. THE SECRET IS RETURNED → F2's
+   paste-the-secret fallback is not needed. Whether the secret can be read again later: not stated.
+  DELETE /webhooks/{id} → 204, 404 if gone.
+  GET /meetings — params: created_after, created_before, cursor, recorded_by[], teams[], meeting_type,
+   calendar_invitees_domains[], calendar_invitees_domains_type (all | only_internal | one_or_more_external),
+   include_summary, include_transcript, include_action_items, include_crm_matches, include_highlights.
+   THERE IS NO limit PARAM (F1's "GET /meetings?limit=1" does not exist; Test = GET /meetings with no includes, one call).
+   Response: items, next_cursor, limit. PAGE SIZE IS NOT STATED (the spec says 10; F9's "≤ 5 calls for ≤ 50" rests on it).
+   recording_id is an INTEGER.
+  Auth X-Api-Key, base https://api.fathom.ai/external/v1. Limits: 60 calls / 60 s; 30 / 60 s for /meetings with
+   include_summary or include_transcript (can drop to 5 / 60 s); 429 carries Retry-After.
+  Signature: headers webhook-id, webhook-timestamp, webhook-signature (space-delimited, version-prefixed); content
+   `${id}.${timestamp}.${body}`; key = base64-decode after "whsec_"; HMAC-SHA256 → base64; constant-time; 5 min. Matches F3.
+  NOT STATED in the pages read: that the event fires exactly once per meeting, any retry policy, webhook-id reuse on
+   retry. F3's two dedupes cover it either way.
+  NOT READ: the webhook payload page (api-reference/webhook-payloads/new-meeting-content-ready). The spec's payload
+   field list was not re-checked against it; the Meeting schema on GET /meetings matches the spec's list field for field.
+
+(f) acceptIntake INPUTS
+  api/sales/intakeAccept.js:126 acceptIntake(supabase, { businessId, userId, note, ctx, intake, insights, taskRows, week,
+  category }) — note is the row object (id, title, call_date…). It is called once, callNotesRoutes.js:280. accepted_at is
+  one update on note.id after it returns.
+  FINDING 4 — the 36 existing notes are all accepted pastes. The migration must backfill accepted_at = created_at, or every
+  one with an extract (19) appears on Today as "Review call notes" the moment F7 ships.
+
+(g) COUNTS (live, one read)
+  sales_call_notes: 36 rows, one workspace, all source_type 'call'; 19 carry an extract, 17 do not (older than the extract
+  column or unsigned). First 2026-10-07, last 2026-11-19. Pasted per week (Mon): Oct 5: 8 · Oct 12: 7 · Oct 19: 9 ·
+  Oct 26: 4 · Nov 2: 4 · Nov 9: 3 · Nov 16: 1.
+  Cap sizing: the busiest pasted WEEK was 9, so 10 extractions a DAY is far above anything observed. How many calls a week
+  Jack actually records in Fathom is not in the data — question for Jack.
+
+QUESTIONS FOR RULINGS
+ 1 Finding 1+2: add GET goals/call-notes/:id/review (rebuild from the stored extract) and an accept-existing-note path
+   (POST goals/call-notes/:id/accept), both Stage 1 server work? Recommended: yes — F7 cannot work without them.
+ 2 Finding 4: backfill accepted_at = created_at for existing rows in the migration? Recommended: yes.
+ 3 triggered_for: ["my_recordings"] only (= the spec's "own")? Recommended: yes.
+ 4 Test call = GET /meetings (no includes, first page) since limit does not exist? Recommended: yes.
+ 5 Backfill (F9): page size is not documented. Keep the hard stop at 5 calls and report "n pulled, more exist" if
+   next_cursor is still set, instead of promising 50? Recommended: yes.
+ 6 FATHOM_TOKEN_KEY: Jack creates it on Render + local .env (a pasteable command comes with Stage 1's report).
+ 7 basicAuth exemption: OK to change the exact-path Set to also pass POST /api/fathom/webhook/<token> (prefix)?
+ 8 Calls a week Jack records in Fathom → keep fathom_extract_cap at 10 a day?
+ 9 Read the webhook payload page before Stage 1 (one more docs read, 0 API calls)? Recommended: yes, at Stage 1 start.

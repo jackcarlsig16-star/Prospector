@@ -1,0 +1,45 @@
+[3s] PASS route: 466 approached · visited 23 · came back 11 · identified 16 · replied 5 · meeting 8 · client 0 · no '@' · no distinct-visitor field
+[3s] PASS evidence (A-6): every meeting company carries a reason (8: calendar 1 · logged 7 · stage 1) and every reply its kind (5; 0 with no stored reply date, shown as "date not stored")
+    Alliant Insurance Services · logged · 2026-10-15 · A meeting touch logged by the team | A meeting touch logged by the team
+    Aon · logged · 2026-10-27 · A meeting touch logged by the team
+    Brown & Brown · logged · 2026-10-15 · A meeting touch logged by the team
+    DaVita · stage · no date · Stage is Meeting or later; no dated meeting found
+    Equifax · logged · 2026-10-16 · A meeting touch logged by the team
+    HUB International · logged · 2026-10-23 · A meeting touch logged by the team
+    Justworks · calendar + logged · 2026-10-22 · An external calendar meeting with an attendee at the record’s domain | A meeting touch logged by the team
+    Marsh McLennan Agency · logged · 2026-10-26 · A meeting touch logged by the team
+    reply: 9Round Kickboxing Fitness · 2026-09-09 · person_referral
+    reply: Barry's · 2026-10-01 · willing_to_meet
+    reply: Enterprise · 2026-10-01 · follow_up_question
+    reply: Powerhouse Gym · 2026-09-10 · already_left_company_or_not_right_person
+    reply: Solidcore · 2026-10-13 · follow_up_question
+[3s] PASS overlaps (rule 9): of the 11 that came back 5 had a person identified · 1 of 8 meetings and 0 of 5 replies also visited · partner counts per step (rule 8): visited 3 · came back 1 · meeting 7 of 28
+[3s] PASS clients (A12): 0 in the funnel · 1 tracked outside it (Momentum Innovative Disability Services: employees 650)
+[3s] PASS model settings: rule none · investor estimate false · name clients false · PENDING (the polish migration has not run) · estimate none shown
+    rule 4 - the largest audiences that came back (9): Hilton 182,000 · MetLife 46,000 · Flowserve Corporation 16,000 · Autodesk 15,000 · UFP Industries 13,800 · Cloudflare 5,200 · Berklee College of Music 2,600 · Life Church 1,800 · Master Magnetics, Inc. 69
+    rule 5 - visited, never touched, after the new records: 446 · gaps {"audience_unknown":376,"touch_unknown":50,"visited_untouched":446,"people_no_company":48,"inconsistent":13}
+[20s] PASS funnel @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[20s] PASS the flow: 6 nodes · 6 ribbons · "Visited after we reached out: 23 of 466 companies · 620,802 employees" · the unknown block "363 companies, size not knownnot in the 3,430,157 · not to scale" · page order flow → tiles → table view → partner → missing → months → accounts
+[20s] PASS the headline: "3,430,157 known · the floorEmployer audience approachedemployees at 75 of 438 employers · 363 unknown" · the tiles: A person identified on the site16 of 466 · 3.4%337,792 emplo | Replied5 of 466 · 1.1%audience known for 1 of 5See the 5 ▸ | Meeting8 of 466 · 1.7%78,000 employees · partner reach 288,0 | Client0 of 466 · 0.0%+ 1 client outside this funnelSee the c · Gaps 5
+[33s] PASS funnel-audit-meeting @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[33s] PASS audit list: "Meeting · the 8 companies" · 8 rows = the route's 8 · 0 of 8 checked · 8 Looks right buttons (none clicked)
+[46s] PASS funnel-client @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[46s] PASS client card: "Client · 0 in this funnel · 1 tracked, outside it" · 1 rows · 0 with the red Missing field
+[61s] PASS funnel @ 390: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[61s] PASS 390: the flow is desktop-only (0 drawn) · 4 outcome tiles
+[75s] PASS settings-funnel-model @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[77s] PASS email internal @ 640: N2 0 px · no address · the outside client named
+[79s] PASS email investor @ 640: N2 0 px · no address · counts only · no link · the outside client is a count, not named · no estimate
+[81s] PASS side by side: sidebyside-FunnelFlow.png
+[84s] PASS side by side: sidebyside-FunnelSteps.png
+[86s] PASS side by side: sidebyside-FunnelTab.png
+[88s] PASS side by side: sidebyside-FunnelTabPhone.png
+[90s] PASS side by side: sidebyside-FunnelGaps.png
+[92s] PASS side by side: sidebyside-FunnelAudit.png
+[95s] PASS side by side: sidebyside-FunnelEmail.png
+[95s] PASS writes: 0 - sales_flow_events 81 → 81 · sales_funnel_tiers 0 → 0 · sales_targets 632 → 632 · sales_week_goals 469 → 469 · sales_team_email_sends 46 → 46 · sales_opportunities 242 → 242
+[95s] PASS non-GET refused in the browser: 0
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+26/26 checks passed · Claude 0 · Apollo 0 · sends 0
+restored: yes (nothing written; the sign-in row is kept by rule)

@@ -8,17 +8,18 @@ Prospector is a React SPA (Create React App) deployed on Render, built as a sale
 
 | Command | What it does |
 |---|---|
-| `/ship-prospector [msg]` | `npm run build` → `git add -A` → commit → `git push origin main` |
-| `/deadcode ComponentName` | Scan component for dead code, list candidates, remove on approval |
-| `/audit` | Security/quality audit |
-| `/spec` | Implements a spec file |
-| `/split` | Split a large component into smaller ones |
-| `/panel` | Scaffold a new intel panel |
-| `/wire` | Wire up a new API route end-to-end |
-| `/cleanup` | Repo-wide dead-file/duplicate-logic/scratch-artifact hygiene pass — reports findings and waits for approval before removing anything. Opt-in only, run manually when Jack wants a pass — never runs automatically. |
-| `/verify <stage>` | Runs the sales unit suites one at a time (4-min cap each), then `scripts/verify/<stage>.*` if it exists, under the Testing rules; prints counts + the restored line |
+| `/go <inbox-file> [REVn] [hash]` | Orient for a pinned go in one screen: HEAD, origin, tracked tree, the named inbox file + newer-REV check, RESUME, only the item's STATUS lines |
+| `/suites [all \| sales \| changed \| <file ...>]` | The suite sweep through `scripts/run-suites.sh` (one file a command, 240 s cap, a red file re-run alone, one tally line) — never a fresh runner |
+| `/live <spec-stage> [--free] [--cap <s>] [--paid <n>]` | The read-only live check: scaffolds `scripts/verify/<spec-stage>.mjs` from `scripts/verify/_template.mjs` + `scripts/verify/lib/` on first use, then runs it |
+| `/board <spec> <board.dc.html>` | Side-by-side PNGs of the build against its board at 1440 and 390, plus the numbered deviations file |
+| `/counts <spec> before\|after` | Requests and visible words per screen, before and after a stage; the delta table |
+| `/migration <spec-stage>` | The migration file, the COPY THIS block, the proof query and expected rows, then STOP for Jack's pasted rows |
+| `/closeout <item> "<subject>" <file ...>` | Close a stage: undef lint, size check, build, suites green on this tree, newer-REV check, named-file commit, push, ls-remote, STATUS, RESUME, the report skeleton |
+| `/clean report \| bar5 <item> \| stale` | Repo clutter: the read-only table; the bar-5 close of one item (the only deleting step); stale screenshots and dead verify scripts on a typed yes |
 
-Always run `/ship-prospector` to deploy. Never push without building first.
+Kept from before: `/deadcode ComponentName`, `/check-imports`, `/split`.
+
+Always run `/closeout` to deploy. Never push without building first, and never `git add -A` (the tree holds hundreds of untracked files).
 
 ---
 
@@ -117,7 +118,7 @@ Always set `max_tokens` explicitly on every AI call. Never omit it.
 ## Landmines — intentionally-unused code, do not "clean up"
 
 Zero callers is **not** sufficient evidence of dead code. Check this list before
-marking anything safe-to-remove in a `/cleanup`, `/deadcode`, or audit pass.
+marking anything safe-to-remove in a `/clean`, `/deadcode`, or audit pass.
 
 - **`src/utils/db.js:550-566`** — `subscribeToAccounts`, `subscribeToFrontier` are deliberately unwired groundwork for future multi-user support. Inert by design, not dead code. Already flagged once by a dead-code scan; do not remove on zero-caller evidence alone. (`subscribeToTeamUsers` was removed with the `team_users` table in prospector-auth-v1 Stage 6, by Jack's decision.)
 - **`api/zoom/client.js:6`** — `getZoomAccountUser` is a deliberate reference implementation proving the `oauth2_server_to_server` authType works against a real Zoom endpoint (`external-api-foundation-v1`). Unused by design; keep.
@@ -169,7 +170,7 @@ Adopted 2026-10-01. Jack's planning chat (Claude in Cowork) writes files directl
 - `todo/STATUS.txt` — the living status sheet; you update lines in it as work lands. `todo/RESUME.txt` — your
   ≤15-line restart note, overwritten at every stage close-out. Both gitignored.
 
-**At the start of every session, and whenever Jack says "check inbox" or runs `/inbox`:**
+**At the start of every session, and whenever Jack says "check inbox":**
 1. `ls inbox/` — if empty, say so in one line and carry on.
 2. Read every file, oldest first by filename. Also read `todo/STATUS.txt`.
 3. Summarize what's waiting (one line per file) and start on the oldest, following BUILD DISCIPLINE as normal: stop after every stage and report; Jack replies "go".
@@ -194,9 +195,9 @@ there, STOP and report the mismatch in ≤5 lines. Otherwise state "HEAD <hash>,
 Never `git add` todo/ or inbox/.
 
 **Done = bar 5.** An item is finished only when Jack says "bar 5 ok <item>" after clicking through on prod. Then,
-and only then: STATUS line → DONE (recent) with hash + date + any deliberate trade-off; a real SPEC is copied to
-`specs/` under its kebab-case name; `rm inbox/<that-file>`; say in one line what you deleted. A pushed stage, a
-green verify run or a bundle check is NOT done. Superseded REV files are moved by the planner, not by you.
+and only then, via `/clean bar5 <item>`: STATUS line → DONE with hash + date + any deliberate trade-off, moved to
+`todo/STATUS-done.txt`; a real SPEC is copied to `specs/`; rm the item's spec AND its rulings files from `inbox/`;
+say in one line what you deleted. A pushed stage, a green verify run or a bundle check is NOT done. Superseded REV files are moved by the planner, not by you.
 
 **Rules:**
 - Only ever delete files inside `inbox/`, and only ones you finished. Never delete a file that's half-done, blocked or waiting on Jack — update STATUS instead and leave it.
@@ -235,6 +236,7 @@ Standing rules for every sales spec — specs don't need to repeat them.
 - Mark each item in_progress when you start it and completed the moment it's done. Never batch updates at the end.
 - Every status reply starts with a one-line progress bar: `[####------] 4/10 — <current step>`.
 - Never mark a step done before its check passes. Never mark "verify" done before "restored: yes".
+- The stop-and-ask card has one shape: what was found · what was spent · 2–4 options, the recommended one first.
 
 ## Stage report + session budget
 

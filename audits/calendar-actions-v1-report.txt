@@ -1,0 +1,237 @@
+AUDIT: 2026-10-21-1810-calendar-actions-audit.txt · HEAD 0f88857 (remote matches)
+Read-only, 2026-10-21 evening PT. Code read at 0f88857 (one read-only pass on the Command Center + Google side, my own
+on the Outlook / sales side). Prod reads: HomeLover, counts and timestamps only, read-only SELECT with the service key;
+no event titles, attendee names or addresses were read into this report - domains were matched in memory and only the
+counts are here. 0 Claude, 0 Apollo, 0 Microsoft Graph, 0 Google calls. Builds on audits/workflow-context-v1-report.txt
+("WC" below) - sections A5 (meetings), D (nav), E (sync), F5 / F10 (proposals) are cited, not repeated.
+
+Planner reading confirmed, not decided: "a separate tab to the left" = an item in the workspace's left panel
+(src/constants/businessNav.js BUSINESS_NAV :7-15, rendered Sidebar.js :90-101), next to Sales & Marketing. Which calendar
+feeds it is Q1 below: today the Command Center reads Google (live) and Sales reads Outlook (stored).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+A. COMMAND CENTER INVENTORY
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Mount: BusinessDetailPage.js :796-800 = SmartIntakeBox + BusinessCommandCenterTab; App.js :1321 passes sharedAccounts
+(= localStorage prospector_accounts, App.js :127-135/:166) and sharedTasks (prospector_tasks, :299-315). The file's own
+header (BusinessCommandCenterTab.js :14-23) calls Goals / Calendar / Brief "genuinely per-user/global" and labels them
+"🌐 Shared across all businesses" (:32, shown :72 and :77); Deal Alerts and Diamonds are business-scoped. Selecting a
+workspace always lands here (App.js :994 default, :1011, :1236-1242 selectBusiness).
+
+HomeLover prod facts the blocks run on: legacy accounts rows for HomeLover 66 (none with a last_touched_at); projects 3;
+business_intel_entries 17 (newest 2026-08-20); handoff_intel 0 rows in the whole table; Google grants: both HomeLover
+members have one (features gmail+calendar+slides for one, calendar only for the other; last updated Oct 2 / Oct 5);
+business_anthropic_usage (last 200 calls for HomeLover, newest 2026-10-22 00:42 UTC): call_tasks 25, profile_light 22,
+assay_criteria 7, intake_classify 7, partner_research 5, week_plan 3, project_strategy 3, project_field_extraction 3,
+import_mapping_classify 2, outreach_rules 1, campaign_field_extraction 1 - no brief / week-ahead / scout / call-prep
+entries (those go straight to /proxy/anthropic from the browser and are not logged per business).
+
+Block                | What it shows (file:line)                                   | Data source                                   | Works for HomeLover today?                      | Sales already covers                               | Call
+SmartIntakeBox       | free-text intake, auto-files or asks "Detected: X → Y", 6 destinations (SmartIntakeBox.js :177, :352-357, :14-21) | POST /api/businesses/:id/intake (:206 → api/businesses/intake.js; classifyIntake MODELS.FAST shared.js :1075); writes projects / accounts / account_lists / business_intel_entries (intake-confirm.js :33-119) | Yes, on the legacy model: 7 intake_classify calls on record; 17 intel entries, none since Aug 20 | Tasks drawer › Paste notes (tasks/CallNotesPanel.js :108/:120 → callNotesRoutes.js, MODELS.STANDARD, 25 call_tasks calls on record) and QuickCapture (:122) do the same job on the sales tables; the two never reference each other (0 grep hits) | MOVE into Actions as the "needs attention" drawer's paste box only if it learns the sales destinations (partner / employer / target / to-do); otherwise DROP for sales workspaces and keep it on non-sales workspaces. "Intelligence" kept: company_intel → business_intel_entries → profile resynthesis is the one piece that produces insight (Business Intel & Strategy reads it) - it belongs with Business Intel, not with Actions.
+Today's Goals        | 5 daily counters + editable targets, "Scout:" nudge (TodayGoals.js :16, :8-14, :27-35) | localStorage prospector_daily_<date> (App.js :443-448, utils/stats.js :15-18), prospector_daily_targets (:18/:64); nudge reads legacy accounts + tasks | Counts only move when the legacy flows call stats.js - the sales screens never do; effectively zero for HomeLover | GoalHero (goals/GoalHero.js :9-13) + ScorecardTable = weekly goals from sales tables | DROP (per-browser counters nobody feeds).
+Calendar             | Today / This week / Queue tabs, countdown, attendee chips, Call Prep, Pre-Call Research (CalendarWidget.js :83, :465) | LIVE Google: /proxy/gcal/events (:115; server.js :189-200); legacy accounts/tasks props; localStorage prospector_cal_labels / _cal_links / _queue_accepted / _debrief_* / _staged_accounts; Supabase handoff_intel (db.js :584/:608 - 0 rows on prod); writes legacy tasks (source 'calendar', :219-232); CallPrepModal MODELS.STANDARD + Gmail search (CallPrepModal.js :303, :213-214); PreCallResearchPanel MODELS.STANDARD (:26-30) | Reads Jack's Google calendar live (calendar grant present); matches attendees to the 66 legacy accounts by title / domain root / name (:252-268) - never to partners, employers or people | Nothing for Google; Outlook meetings only as a Scorecard count (outlookMeetings.js) | MOVE to the calendar tab - the widget's day/week/countdown/attendee-chip shell is the right starting shape; its matchers and Call Prep must be re-pointed at the sales tables (C).
+Brief (Morning)      | Gmail brief items (BriefPanel.js :177, BriefItems.js :71) | /proxy/gmail/messages newer_than:2d (DailyDigest.js :82-96, up to 21 Gmail calls) → /proxy/anthropic MODELS.STANDARD max_tokens 1500 (:156-161); eager on app open (App.js :1048-1067); cached prospector_morning_brief_<date>; Draft Email MODELS.FAST (BriefItems.js :53-57) | Runs every app open for a user with the gmail feature (one of two HomeLover members); not logged per business, cost invisible | None name-for-name; Actions is the "what wants a click" list without Gmail | MOVE into the Actions "needs attention" drawer ONLY if Gmail (Google) is the chosen mail source (Q1); with Outlook it is already covered by Outlook moves / touches. Otherwise DROP.
+Brief (Weekly)       | Call Prep (live gcal Mon-Fri :220), EOW Commitments + Deadlines (utils/weekAhead.js :161 → MODELS.STANDARD max_tokens 800 :218-224, cached per ISO week, auto-built Mondays App.js :1070-1071); "+ Task" → legacy tasks (:293-308) | Google calendar + Gmail sent per domain (weekAhead.js :117-131) | Runs for the gmail+calendar member | Week plan (weekPlanRoutes.js) covers "what this week" on sales data | MOVE the "Call Prep for this week" idea to the calendar tab (C); DROP the Gmail-derived commitments (the sales Week plan + waiting-on rows are the same facts from our own tables).
+Deal Alerts          | ≤5 accounts 90+ d idle, ≤3 at 60-89 d, score ≤ 2 (BusinessCommandCenterTab.js :103-116, :55-60; staleness.js :3-4) | getAccountsForBusiness → accounts by business_id (db.js :197-201) | 66 legacy accounts, none ever touched → the thresholds fire on import age, not on contact | Tidy follow_up / flag_cold (tidyRules.js :39-43, :93) in Actions + Tasks drawer, on sales tables | DROP (duplicate of Tidy on the wrong table).
+Diamonds in the Rough| ≤5 Gold / Silver not yet worked or Gold 60+ d stale (:118-135, :62-67) | same accounts read | Same 66 accounts; tiers come from the legacy assay | Pipeline priorities P1-P4 (priorityActions.js) + Tidy visited_no_touch (:108-117) | DROP; if the "Gold not worked" idea is wanted, it is a Pipeline filter (Top / priority / no touch), not a block.
+(not here)           | WeekAheadPanel mounts only in DailyDigest (DailyDigest.js :422; drawer App.js :1330); IntentFeed only on FrontierPage (:634, unreachable - WC D) | - | - | - | DROP with the Daily digest (WC D).
+
+"The intelligence" Jack wants to keep, measured on HomeLover data: the only blocks that produce insight from data that is
+alive today are (1) the Calendar's countdown + attendee → record match (once re-pointed at sales records) and (2) the
+Gmail brief IF Gmail is the mail source. Today's Goals, Deal Alerts and Diamonds run on a 66-row legacy list nobody
+touches; SmartIntake's intel path last wrote an entry on Aug 20. The sales tables already carry the live versions
+(Actions, Tidy, People heat, the Interest band).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+B. CALENDAR SOURCES, SIDE BY SIDE
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+                         | Google (Command Center)                                         | Outlook (Sales)
+Grant / scope            | calendar.readonly (api/lib/googleGrants.js :9) + gmail.modify (:8) + presentations (:10), asked one feature at a time (connect.js :26-31); features derived from what Google returns (callback.js :47) into google_grants.features (migration 20261002 :10-20) | Calendars.Read + Mail.Read + openid + User.Read (prod microsoft_grants.scopes; 1 grant row = one person's Microsoft account)
+Who is connected (HL)    | 2 of 2 members have a Google grant: one gmail+calendar+slides (Oct 2), one calendar only (Oct 5) | 1 Microsoft grant; sales_mailbox_owners has 2 rows / 2 users for HomeLover but only 1 user's calendar has ever stored events
+Stored or live           | LIVE on every render: /proxy/gcal/events (server.js :189-200) → calendars/primary/events?timeMin&timeMax&singleEvents=true&orderBy=startTime&maxResults=50 (:195). Nothing stored except derived caches (localStorage prospector_digest_<date>, week-ahead per ISO week, handoff_intel rows, staged research) | STORED: microsoft_events (migration 20261008 stage2 :44-69, + created_at_graph stage4b :15): graph_id, ical_uid, mailbox_email, organizer_email, external_emails, external_names, external_domains, subject (≤500), start_at, end_at, is_cancelled, synced_at, created_at_graph; unique (user_id, graph_id); gin index on external_domains; RLS on, anon/authenticated revoked (:71-72) - the server reads it with the service key
+Window                   | Day view = the viewed day ± navigation (CalendarWidget.js :132-136/:185-190); week view Mon-Fri of this week, Sat/Sun jump to next (:149-157); Brief Weekly / weekAhead Mon-Fri (BriefPanel.js :218-220, weekAhead.js :83-85); DailyDigest today (:275-280). Nothing looks more than one week ahead | calendarView/delta from now − 30 d (CALENDAR_BACK_DAYS graphSync.js :14) to now + 60 d (CALENDAR_FORWARD_DAYS :15, startUrl :80-83); delta link resumes (:131-158); cap 200 events per run (CAPS :17) then capped=true and resume next run
+Which calendar           | primary only (:195)                                              | the signed-in person's default calendar (/me/calendarView)
+Upcoming 14 days         | yes, live, if someone opens the widget; no store to query        | yes from the table: 2 events in the next 14 days on prod (15 stored in all; 5 in the last 14 d; 0 cancelled); last calendar run 2026-10-21 16:00 UTC (9 seen, 3 stored, 1 page, not capped); 15 calendar runs total; sync_state last_synced_at 16:00 UTC for all three folders
+Attendees → company      | attendees[].email / displayName / self read (:72/:162/:671-672); matched to LEGACY accounts by title / domain-root / name (:252-268, fuzzyMatchAccount :71-81; BriefPanel matchEventToAccount :122-141; DailyDigest :287-299); "Internal" = @REACT_APP_COMPANY_DOMAIN (appConfig.js :6) | external_domains[] stored after dropping own-domain and consumer domains (externals graphSync.js :40-46: skip 'internal' when no external address, 'personal' when every domain is a consumer domain); matched to partners by confirmed partner_domains only (partnerOutlookTouches.js buildIndex :20-22, matchPartner :27-30; outlookMeetings.js :8-10 "never guessed")
+Recurring events         | expanded to instances (singleEvents=true)                        | delta gives instances; the same meeting on two calendars shares ical_uid and is counted once (outlookMeetings.js :13-16)
+All-day events           | DROPPED everywhere by the start.dateTime check (CalendarWidget.js :160/:245, BriefPanel.js :223, DailyDigest.js :285, weekAhead.js :90) | stored like any event (start/end from e.start/e.end, utc :63); nothing flags them (no isAllDay column) - the sales readers would count a day-long block as a meeting
+Cancellations            | excluded by Google's default (showDeleted unset); ev.status never read | is_cancelled stored (:72); outlookMeetings skips them (:29)
+Organizer                | only as an Internal-label fallback (:283-285)                   | organizer_email stored (never shown)
+Response status (accepted / declined) | never read                                    | not selected
+Read without a new grant | YES (calendar.readonly already granted for both members)        | YES (Calendars.Read; one member)
+Write (create / update an event) | would need a NEW scope (calendar.events or calendar), a consent re-prompt, a change to GOOGLE_FEATURES and the google_grants.features CHECK + featuresFromScope .every() (googleGrants.js :15-18, migration :13), and a new POST route; the UI copy promises read-only (CalendarWidget.js :417). No write is proposed | would need Calendars.ReadWrite on the Microsoft app registration + re-consent (CLAUDE.md: no Outlook sends; the grant is read-only). No write is proposed
+Run / error log          | none; proxies return JSON or 500 (server.js :139-200); 409 needs_google when ungranted, invalid_grant deletes the grant (googleGrants.js :76/:85-92); CalendarWidget maps errors to noauth / notEnabled / scopeerror / autherror / error with Retry / Connect / Re-authorize (:113-125, :397-431); Brief / Digest / weekAhead swallow to [] or console (BriefPanel.js :223-225, DailyDigest.js :282, weekAhead.js :87-89) | microsoft_sync_runs one row per folder with error text (WC E4); Connections shows "Last synced …" and folder errors; piggyback failures console only (WC E4)
+Reaches Sales today      | no (0 grep hits for calendar / gcal / google under src/components/salesAnalytics and api/sales)          | yes: outlookMeetings.js → Scorecard / Weekly report "from Outlook: n" (goalsReportRoutes.js :162-173, :286-292; goalsUi.js :163-166); partnerOutlookTouches.js :255 meeting → touch 'meeting' + stage meeting_set on confirmed domains, held for an OK
+Cost of a read           | 1 Google call per widget render / brief / digest / week-ahead (plus up to 21 Gmail calls per brief and 3 per domain for the week-ahead) | 0 external calls: the table is read; the sync itself is 1 Graph page per 200 events, manual or piggyback (WC E4)
+
+Side-by-side verdict for "an extension of the Google calendar, but just better": the Outlook store already has the
+shape a connected calendar needs (stored events with external domains, a 60-day forward window, cancellations, a run
+log, 0 calls to read) and it is what Sales matches today; the Google path has the UI shape (day / week, countdown,
+attendee chips, prep) but no store, a one-week horizon, no all-day events and matchers aimed at the legacy accounts.
+Neither can show accepted / declined. Neither can write (and nothing here proposes a write).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+C. "INTELLIGENTLY CONNECTED"
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Matching an event to a record - the matchers that exist (reuse, don't rewrite):
+  1 Confirmed partner domains: partnerOutlookTouches.js buildIndex :20-22 + matchPartner :27-30 (one partner per
+    domain; two partners on one meeting = ambiguous, skipped - outlookMeetings.js :8-10). Prod: 21 confirmed domains on
+    21 partners (of 78 live).
+  2 Known contact addresses: the same index carries partner_contacts emails (buildIndex { contacts }) - personOf :40
+    names the attendee from partner_contacts; the audit kept addresses out of the report, so only the mechanism is noted.
+  3 People links: sales_prospect_state has an email column and goal_id / opportunity_id (WC C: 13 people linked to
+    employers, 0 to partners) - an attendee address → prospect → record is a lookup the Interest band already relies on
+    for messages (interestSignals.js) but no calendar code does.
+  4 Employer / target names: sales_opportunities has NO domain / website column (prod columns checked) - employers can
+    only be matched by name against the event subject or the attendee's company via a person link; intakeMatch.js
+    normName :27-33 + nameMatches :38 + resolveCompany :58 are the name matchers (partner > opportunity > account >
+    target order, SOURCES :55).
+  5 Research domain: research_runs.result.domain / partner_domains from research (PartnerDomains.js) - a domain seen in
+    research but not yet confirmed must not match (confirmed=false = dismissed, landmine).
+  6 Day-level dedupe: touchDedupe.js :9-12 (Outlook vs Apollo touches on one LA day) is the pattern for "one meeting,
+    one fact" when both calendars are connected.
+How many of the next 14 days' events would match today (prod, in memory, domains only): 2 stored events in the window,
+  both with an external domain, 0 match a confirmed partner domain, 0 ambiguous, 0 cancelled, 0 day-long. Of the 15
+  stored events over all, the Scorecard path has been matching since Oct 8 (the Weekly report's "from Outlook" counts).
+  So on today's data the calendar tab would show 2 upcoming external meetings with no record behind them - the matcher
+  is sound (matched meetings exist in past weeks), the coverage gap is partner_domains (21 of 78) and the absent
+  employer domain column.
+What a matched event could show, all from the company window's existing detail read (GET goals/company?type=&id=,
+  companyPanel.js companyDetail :252-296): stage, Last touch (WC A3 readers), the Interest band for the attendee if they
+  are a linked person (interest :129/:185), open to-dos and waiting-on rows, notes & touches, Intel (research_runs
+  latest done), signals & visits, people. Nothing new has to be computed; the window's cards are the content.
+Which existing actions it could offer, by record type: Draft email in Claude = prep (CompanyActions.js :62-67,
+  companyPanelModel.js playbookPrompt - frames by type only, WC B3); Intake after the call (Tasks drawer › Paste notes,
+  CallNotesPanel.js; Intake already logs touches + to-dos + decisions + waiting-on); Book meeting (companyPanel.js
+  bookMeeting :326-350 - text + to-do, never next_meeting_at); Mark contacted (markContacted :356-380 → touch / done
+  to-do / person status); Research (one Claude call, capped). For an unmatched event: "Add to pipeline" (the window's
+  existing create path, companyPanel.js :452 defaults kind employer - WC B gap 4) or "Link to <record>" (the Google
+  widget's prospector_cal_links idea, as a stored link on the event row instead of localStorage).
+To-dos and waiting-on on the same calendar: sales_week_goals carries due_date + owner + link (kind todo) and waiting rows
+  carry due_date (kind waiting). Prod today: 10 open to-dos due in the next 14 days, 24 overdue, 152 open with no date,
+  0 open waiting rows with a date (7 waiting rows exist, all undated). So a calendar of "what's due" is mostly empty
+  until dates are set - which is what Tidy's set_a_date rule nags about (49 + 28 + 8 of those in the last four runs).
+  Events, to-dos and waiting rows share: a day, a record (link_type/link_id ↔ matched goal_id/opportunity_id), an owner;
+  they can be one day-list keyed on record.
+What the meeting facts should become (WC A5 DUP-8, WC F5): a matched calendar event IS the meeting. next_meeting_at
+  (exists, no UI writer, 0 on prod) is filled from the next future matched event; the Scorecard's meetings_set reads
+  booked (created_at_graph in week, outlookMeetings.js :36) and held (end_at in week and past, :34) with the typed
+  number as an override only when no calendar is connected; "Book meeting" keeps setting next_step + a to-do until the
+  invite appears, then the event replaces the to-do. Stage: meeting_set stays a held Outlook move (never automatic from
+  a calendar hit; applyPartnerSignal with expect, confirmed domains only - landmine).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+D. ACTIONS AS THE MAIN SCREEN
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Default already: salesNav.js DEFAULT_TAB = 'actions' (:13); readNav falls back to it (:45-47), so Sales & Marketing opens
+on Actions unless the URL carries ?tab=. But the WORKSPACE opens on Command Center (App.js :994/:1011/:1240) - Jack
+clicks twice to reach Actions. Making Actions "the main thing" = businessPage default 'sales-analytics' when goals_sales
+is on (Sidebar.js :57 gate), with Command Center removed from BUSINESS_NAV.
+Where a "needs attention" drawer opens from: the frame row already holds Actions' tools (GoalsTab.js :308-340: the day
+  title, the Who switch, week nav, Plan this week). A "Needs attention (n)" secondary button there (R6) opening a right
+  drawer (SidePanel.js is the shared shell; the Tasks drawer is its sibling at App.js :1325) keeps N2 (fixed-height
+  frame row) and the main list untouched. On the phone the same button sits in the filter row.
+What goes in the drawer (n = its count; empty = the button says "All clear"):
+  - the Sync status lines (WC F10: Apollo email sync · Outlook · Website visitors · Tidy · Research, last <when> · OK /
+    stale / failed, with Sync now / Sync Outlook / Pull now / Tidy now beside each) - today Apollo would read "stale 6 d";
+  - overdue waiting-on (today 0 dated, so empty until Intake dates them) and overdue to-dos (24 today) - the overdue
+    rows stay in the main list too; the drawer only counts them;
+  - the Command Center blocks kept per A: the paste box (SmartIntake re-pointed, or the drawer's Paste notes link) and,
+    if Gmail is the mail source, the morning brief items; Deal Alerts / Diamonds / Today's Goals do not move;
+  - held Outlook / Apollo moves waiting for an OK (ApolloMoves.js :58, OutlookMoves.js :83 - today they live under
+    Partner workflow › Apollo moves, two clicks from Actions).
+What stays in the main Actions list: exactly what is there (signals, Tidy, waiting, to-dos, flags, Focus 5), with WC F3's
+  fold of the housekeeping Tidy kinds. Nothing from the Command Center enters the ranked list.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+E. NAVIGATION
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Today (businessNav.js :7-15): Command Center · Sales & Marketing (goals_sales) · Accounts · Projects · Business Intel &
+Strategy · Ideas · Tools. Proposed: Calendar (new, goals_sales) · Sales & Marketing · Accounts · Projects · Business
+Intel & Strategy · Tools; − Command Center (folded into Actions' drawer); Ideas → a small bottom-left button (Jack
+3:13 PM; WC D: localStorage-only, shared across workspaces - Q4).
+What each removal / addition touches (counts, file:line):
+  Command Center removal: App.js businessPage default and the two setBusinessPage('command-center') calls (:994, :1011,
+    :1240) → 'sales-analytics' when goals_sales, else the first nav item; BusinessDetailPage.js :694 (wideView) and
+    :796-800 (the render) ; businessNav.js :8. No URL carries the view (only ?business= and the sales ?tab/?view -
+    WC D), so no deep link breaks. Verify scripts that name it: 2 files, 8 lines - shell-facelift-v1-stage2.cjs (:4, :19
+    VIEWS list, :97/:108/:112 screenshots, :189 "no identity line on Command Center") and task-drawer-v1-stage2.cjs
+    (:101 "Tasks handle shown on a non-sales workspace page", :125 screenshot) - both would need their first-screen
+    expectation changed. The three Command Center AI paths (classifyIntake, CallPrep, PreCallResearch) stop being
+    reachable from a sales workspace; nothing else imports BusinessCommandCenterTab (grep: BusinessDetailPage only).
+  Calendar tab addition: one BUSINESS_NAV entry gated on goals_sales + a BusinessDetailPage view + a component; reads
+    microsoft_events (server route needed - the table is RLS-locked to the service key) and sales_week_goals; no new
+    grant for Outlook reads; Google reads would reuse /proxy/gcal/events (live) or need a store (B).
+  Ideas → button: Sidebar.js :94 badge + NavRow; App.js :1076-1083 unread count; APP_LEVEL_VIEWS 'ideas'
+    (businessNav.js :23) stays so the page still renders from the button; 0 verify scripts reference Ideas.
+  Legacy pages (WC D) are unaffected - they were already unreachable.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+F. PROPOSALS (≤8, ranked; no code)
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ F1 Actions is home. Jack: "I want Actions to be the main thing." Change: a sales workspace opens on Sales & Marketing ›
+    Actions (App.js :994/:1011/:1240 default → 'sales-analytics' when goals_sales); Command Center leaves BUSINESS_NAV.
+    Files: App.js, businessNav.js, BusinessDetailPage.js :694/:796, Sidebar.js; 2 verify scripts' first-screen
+    expectations. Data: none. Risk: none to partner writes; non-sales workspaces keep Command Center (gate). Size S.
+ F2 The "needs attention" drawer. Jack: "a drawer or something that opens up if there's anything that's needed."
+    Change: a "Needs attention (n)" button in Actions' frame row opening a SidePanel with the WC F10 sync lines (+ their
+    manual buttons), overdue counts, held Apollo / Outlook moves, and the paste box; "All clear" when empty. Files:
+    GoalsTab.js tools, a new goals/attention route aggregating GET /runs, /microsoft/sync-summary, /visits/status,
+    /suggestions.last_run, apollo/outlook moves dry-runs, ActionsView.js, SidePanel.js. Data: the run tables (WC E).
+    Risk: none to writes (the drawer only links to existing controls). Size M.
+ F3 Calendar tab on Outlook first. Jack: "the calendar on a separate tab to the left … connected to meetings, upcoming
+    schedule and tasks." Change: a Calendar nav item (goals_sales) showing day / week / next-14 from microsoft_events
+    (stored, 0 calls) merged with dated to-dos and waiting rows, each event matched by confirmed partner_domains →
+    partner_contacts address → prospect link → name; a matched event shows the company window's cards and offers Draft
+    email (prep), Intake after the call, Mark contacted, Book meeting; unmatched offers Add to pipeline / Link. Files:
+    businessNav.js, BusinessDetailPage.js, a new CalendarTab under salesAnalytics (reusing CalendarWidget's day/week/
+    countdown shell), a GET goals/calendar route (service-key read of microsoft_events + sales_week_goals), matchers from
+    partnerOutlookTouches.js / intakeMatch.js. Data: microsoft_events (15 rows today, 60 d ahead, 1 of 2 members),
+    sales_week_goals. Risk: no grant change (Calendars.Read), no writes, no stage moves (meeting_set stays a held Outlook
+    move); the second member's calendar needs a Microsoft grant. Size L.
+ F4 Google as a second calendar source, stored not live - only if Q1 says Google or both. Change: a google_events table
+    mirroring microsoft_events (external_domains, start/end, cancelled, created time), filled by the existing
+    /proxy/gcal reader on page load with a ran-today guard (crons never fire), window now − 30 / + 60 d, singleEvents,
+    all-day kept with a flag; the tab reads both tables through the same route and dedupes by the day + domain set
+    (touchDedupe pattern) when one meeting is on both calendars. Files: api/google (a sync), a migration, the calendar
+    route. Risk: read-only (calendar.readonly already granted for both members); Google quota; no write scope. Size M.
+ F5 The event IS the meeting (WC F5, placed here because the calendar tab is where it lands). Change: next_meeting_at =
+    the next matched future event; Scorecard meetings_set / held read from the calendar match with the typed number as an
+    override only when no calendar is connected; Book meeting's to-do closes when the invite appears. Files:
+    outlookMeetings.js, goalsReportRoutes.js, companyPanel.js bookMeeting, ScorecardTable.js, PartnerStatus.js. Risk:
+    Scorecard history; meeting_set stage still only via the held Outlook move. Size M.
+ F6 Re-point the prep. Jack: "an extension of the Google calendar, but just better." Change: the calendar tab's "Prep"
+    on a matched event = Draft email in Claude with the WC F7 perspective (the attendee as the person, the record's
+    stage / last touch / Interest / Intel / waiting-on) - replacing CallPrepModal + PreCallResearchPanel (two Claude
+    calls on legacy accounts, Gmail search). Files: CompanyActions.js draftEmail, companyPanelModel.js playbookPrompt,
+    the calendar tab. Risk: PII scrub on attendee names (hasPii). Size S after WC F7, M before.
+ F7 Fold the live intelligence, drop the rest. Change: SmartIntake's company_intel → business_intel path moves to
+    Business Intel & Strategy (its reader); Deal Alerts, Diamonds, Today's Goals, the Gmail brief, Week-ahead and the
+    Daily digest are removed from sales workspaces (WC D merge/remove calls) - their jobs are Tidy, priorities, GoalHero,
+    Actions and Outlook moves on the sales tables. Files: BusinessCommandCenterTab.js, SmartIntakeBox.js, DailyDigest.js
+    mount App.js :1330, BriefPanel.js, TodayGoals.js, staleness.js. Risk: non-sales workspaces still want some of it -
+    gate on goals_sales rather than delete. Size M.
+ F8 Ideas → bottom-left button, per-workspace store. Jack 3:13 PM. Change: Sidebar bottom-left button with the unread
+    badge; the store moves from localStorage prospector_golden_nuggets to a per-business table (shared with Cyrus,
+    survives a browser change); QuickCapture keeps writing it. Files: Sidebar.js :94, App.js :293-294/:1076-1083,
+    IdeasPage / GoldenNuggetsTab.js, nuggets.js, a migration. Risk: none to sales writes. Size S (button) + M (table).
+
+Found, not fixed
+  - Both HomeLover members hold a Google calendar grant but only one holds a Microsoft grant: the Outlook calendar tab
+    would start with one person's calendar.
+  - Google calendar readers drop all-day events and never read responseStatus; Outlook stores day-long blocks as
+    meetings with no flag.
+  - handoff_intel has 0 rows; the Calendar widget's Queue tab and debrief triggers run on it and on localStorage.
+  - The morning brief and week-ahead run Claude on every app open for the gmail member and are not logged per business.
+  - sales_opportunities has no domain column, so employers can only be matched to events by name or via a linked person.
+  - 152 of 187 open to-dos have no date; 7 waiting rows, none dated - a "what's due" calendar is thin until Intake /
+    Actions set dates.
+
+Questions for Jack (≤4)
+  1 Which calendar is the source for the tab: Outlook (what Sales matches today; one of you is connected), Google (both
+    of you are connected; no store yet), or both merged? F3 assumes Outlook first, F4 adds Google.
+  2 Should a matched upcoming meeting set next_meeting_at and the Scorecard's "meetings set" on its own (F5), with the
+    typed number as an override only - or stay a count shown beside the typed one, as today?
+  3 Mail source for the "needs attention" drawer: Outlook moves / touches (already in Sales) or the Gmail morning brief
+    (Command Center today)? The answer decides whether the brief survives F7.
+  4 Ideas: keep it per browser behind the bottom-left button, or move it to a per-workspace table so Cyrus sees it?

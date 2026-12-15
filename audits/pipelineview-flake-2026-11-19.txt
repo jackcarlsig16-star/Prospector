@@ -1,0 +1,129 @@
+PipelineView.test.js flake - captured 2026-11-19 ~11:33 PT, the file run ALONE (weekly-funnel-v1 Stage 2 tree, load average 6.8, suite 72 s).
+3 of 42 failed, all three the SAME way: 'Exceeded timeout of 5000 ms for a test' (no assertion line - the test never got to one).
+193 jsdom console.errors 'Error: AggregateError' from xhr-utils.js dispatchError (a real XHR to localhost refused) run through the whole file, passing tests included.
+
+  ✓ groups and counts come from the rows: P1-P4 in order, then No priority; words from PRIORITY_WORD in the pill hue; the row bar stays the stage band (597 ms)
+  ✓ P3, P4 and No priority start collapsed, P1 / P2 open; a toggle is remembered under prospector_pipeline_groups (1302 ms)
+  ✓ one filter row: type, team, owner, search; the channel counts follow the filters; Clear resets all (461 ms)
+  ✓ active-filter line: only while something narrows the set; "Showing n of N · sorted by …"; each chip removes its one filter; Clear all (780 ms)
+  ✓ CHANNEL_ICON: a glyph on every channel chip and in the Channel cell (glyph + word); a channel with 0 is dashed and last (102 ms)
+  ✓ channel buttons: All = records; Apollo outbound shows the Apollo-only company; ?channel= opens on that channel (351 ms)
+  ✓ one line per company: aligned cells, record id on hover, sort by Due inside a band (746 ms)
+  ✓ ★ the star is the pin for a partner and an employer alike (one route); the star fills (983 ms)
+  ✓ no cap (top-targets-v1 Q4): a 26th star pins like any other (738 ms)
+  ✓ click-through: every row but a signal opens the company panel; Open full card goes to the record (partner card, Tasks, Companies week, employer panel) (4108 ms)
+  ✓ + Add ▾ › Employer opens a blank panel; save creates through the route and reloads; a reuse says so (1204 ms)
+  ✓ page actions: TABLE (Columns) · SHEET (Export · Update, full old text as name + title) · + Add; a Viewer gets no SHEET and no + Add (332 ms)
+  ✓ priority cell: read-only for Members too - the level's tag, no select (28 ms)
+  ✓ expired pin: a hollow star, never filled - Renew or Unpin from its menu and from the company window (2323 ms)
+  ✓ Viewer: stars are read-only; employer and partner open the read-only panel (no action bar, no ★ / note / Next) (1341 ms)
+  ✓ a window opened from Top targets goes back there when it closes (ruling of Nov 18); a window opened from a Companies row stays; the same target does not reopen on the next visit (800 ms)
+  ✓ a window opened from a People row goes back to People when it closes (ruling of Nov 19) (344 ms)
+  ✓ the company window's pin control is the star's (ruling of Nov 18): the menu, Unpin -> the done line with Undo (the partner undo route); Pin asks for the reason and sends it with expect (4660 ms)
+  ✕ panel: header chips; body from GET goals/company; Add note goes through the company note route; ★ through the hot signal; Add to-do links the record with owner + due and offers Undo (5296 ms)
+  ✓ visitor row: Research first asks to add the company as a target, adds it, then researches the new target; a No writes nothing (681 ms)
+  ✓ stage: the journey's next node sends the status signal with expect and moves the row (Undo = partner undo); nothing beside the track, no Next: in DECIDE; Jump back confirms and sends allow_backward; Esc / backdrop close and flash the row (1639 ms)
+  ✓ employer at Target: the journey has no primary (Mark contacted is REACH's); a later node advances with expect + to; Jump back confirms and sends allow_backward; DECIDE › Deprioritize… opens the reason sheet; no Fit chip (1602 ms)
+  ✓ Export joint sheet fetches the .xlsx for the current filters and saves it; a refusal shows (443 ms)
+  ✓ Next step cell on a partner row: click -> input prefilled; Enter saves through updatePartner once and updates the row; the click never opens the panel (118 ms)
+  ✓ Esc cancels with no call and the old text; unchanged blur writes nothing; an employer Next step goes through next_action (372 ms)
+  ✓ employer Due: a date input; a change saves next_action_date; clearing saves null; Tab from Next step opens Due (168 ms)
+  ✓ partner Due is read-only (a dash until a next meeting is set); target and Apollo cells are text; a Viewer gets no editors (143 ms)
+  ✓ a failed save reverts the cell and shows the message; sorting is not re-applied while a cell is edited or saving (302 ms)
+  ✓ Type column: pills with the partner type; sorting Type groups partners by type, then employers and targets (1924 ms)
+  ✓ priority is read-only on a partner and an employer: who set it stays on the tag; nothing writes (175 ms)
+  ✓ priority on a visitor: the pull's score as a read-only tag; targets have none (651 ms)
+  ✓ Viewer: priority is text, no dropdown (41 ms)
+  ✓ columns: the chooser hides a column and the choice and the last sort are remembered (1251 ms)
+  ✓ Has open to-do and Overdue filter on the row counts; the cells show them, red when overdue (541 ms)
+  ✓ interest band: the strongest signal in bold with its date; Follow up + Not now only (Not now snoozes the person); Book meeting is REACH's and sets the next step; the People row carries the pill (2839 ms)
+  ✓ Viewer: the band shows the signal but no buttons; the facts row and the cards still render; no edit row (1315 ms)
+  ✓ visitor: facts are Priority · Source · Last visit; no editable fact; the band shows the signal only - the one Add to pipeline is the Actions row's (company-workflow-v1 W2) (1142 ms)
+  ✓ + Add ▾: five menu items (Employer · Partner · Target · Person · Client), the only primary on the row; Esc closes; Arrow keys move (1408 ms)
+  ✓ Person: name, title, company typeahead (board records + parked names), LinkedIn - no email or phone field; a picked record posts { type, id }; the window opens on its People card; a new company posts the name and toasts Pipeline › People (2113 ms)
+  ✕ Target: name + kind picker + website posts createTarget; the new row is highlighted and its window opens; Partner: the existing Add partner form (dupe check) from the menu (11440 ms)
+  ✕ search first: the first control after the Filter label is the search box (width 220, "Search companies"); "/" focuses it, but not while typing in another field (11214 ms)
+  ✓ T2: ?window= filters the Companies list to the trend window's companies whatever the channel; the chip names the window; an unknown window is dropped, never a dead filter (1468 ms)
+
+  ● panel: header chips; body from GET goals/company; Add note goes through the company note route; ★ through the hot signal; Add to-do links the record with owner + due and offers Undo
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Use jest.setTimeout(newTimeout) to increase the timeout value, if this is a long-running test."
+
+      478 | });
+      479 |
+    > 480 | test('panel: header chips; body from GET goals/company; Add note goes through the company note route; ★ through the hot signal; Add to-do links the record with owner + due and offers Undo', async () => {
+          | ^
+      481 |   setup();
+      482 |   fireEvent.click(await screen.findByRole('button', { name: 'Gallagher' }));
+      483 |   const panel = within(screen.getByRole('dialog', { name: 'Gallagher' }));
+
+      at Object.<anonymous> (src/components/salesAnalytics/goals/PipelineView.test.js:480:1)
+      at TestScheduler.scheduleTests (node_modules/@jest/core/build/TestScheduler.js:333:13)
+      at runJest (node_modules/@jest/core/build/runJest.js:404:19)
+      at _run10000 (node_modules/@jest/core/build/cli/index.js:320:7)
+      at runCLI (node_modules/@jest/core/build/cli/index.js:173:3)
+
+  ● Target: name + kind picker + website posts createTarget; the new row is highlighted and its window opens; Partner: the existing Add partner form (dupe check) from the menu
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Use jest.setTimeout(newTimeout) to increase the timeout value, if this is a long-running test."
+
+      938 | });
+      939 |
+    > 940 | test('Target: name + kind picker + website posts createTarget; the new row is highlighted and its window opens; Partner: the existing Add partner form (dupe check) from the menu', async () => {
+          | ^
+      941 |   setup();
+      942 |   await screen.findByText('Solidcore');
+      943 |   goalsApi.pipelineBoard.mockImplementation(() => Promise.resolve([...ROWS, APOLLO, row('Zeta Target', 'target', 'light')]));
+
+      at Object.<anonymous> (src/components/salesAnalytics/goals/PipelineView.test.js:940:1)
+      at TestScheduler.scheduleTests (node_modules/@jest/core/build/TestScheduler.js:333:13)
+      at runJest (node_modules/@jest/core/build/runJest.js:404:19)
+      at _run10000 (node_modules/@jest/core/build/cli/index.js:320:7)
+      at runCLI (node_modules/@jest/core/build/cli/index.js:173:3)
+
+  ● search first: the first control after the Filter label is the search box (width 220, "Search companies"); "/" focuses it, but not while typing in another field
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Use jest.setTimeout(newTimeout) to increase the timeout value, if this is a long-running test."
+
+      963 |
+      964 | // FIX pipeline-quick-fixes-v1 B - the search is the first control in the filter row; "/" focuses it when nothing else is being typed into.
+    > 965 | test('search first: the first control after the Filter label is the search box (width 220, "Search companies"); "/" focuses it, but not while typing in another field', async () => {
+          | ^
+      966 |   setup();
+      967 |   await screen.findByText('Solidcore');
+      968 |   const group = screen.getByRole('group', { name: 'Filters' });
+
+      at Object.<anonymous> (src/components/salesAnalytics/goals/PipelineView.test.js:965:1)
+      at TestScheduler.scheduleTests (node_modules/@jest/core/build/TestScheduler.js:333:13)
+      at runJest (node_modules/@jest/core/build/runJest.js:404:19)
+      at _run10000 (node_modules/@jest/core/build/cli/index.js:320:7)
+      at runCLI (node_modules/@jest/core/build/cli/index.js:173:3)
+
+Test Suites: 1 failed, 1 total
+Tests:       3 failed, 39 passed, 42 total
+Snapshots:   0 total
+Time:        72.336 s
+Ran all test suites matching /src\/components\/salesAnalytics\/goals\/PipelineView.test.js/i.
+
+First console.error block:
+  console.error
+    Error: AggregateError
+        at Object.dispatchError (/Users/jackcarlson/Projects/prospector/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:63:19)
+        at Request.<anonymous> (/Users/jackcarlson/Projects/prospector/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+        at Request.emit (node:events:521:24)
+        at ClientRequest.<anonymous> (/Users/jackcarlson/Projects/prospector/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:121:14)
+        at ClientRequest.emit (node:events:509:28)
+        at emitErrorEvent (node:_http_client:109:11)
+        at Socket.socketErrorListener (node:_http_client:593:5)
+        at Socket.emit (node:events:509:28)
+        at emitErrorNT (node:internal/streams/destroy:170:8)
+        at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+        at processTicksAndRejections (node:internal/process/task_queues:90:21) undefined
+
+      at VirtualConsole.<anonymous> (node_modules/jsdom/lib/jsdom/virtual-console.js:29:45)
+      at Object.dispatchError (node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:66:53)
+      at Request.<anonymous> (node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+      at ClientRequest.<anonymous> (node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:121:14)

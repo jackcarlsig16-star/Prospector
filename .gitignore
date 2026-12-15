@@ -24,8 +24,14 @@ yarn-debug.log*
 yarn-error.log*
 .vercel
 
-# Local-only Claude Code slash commands (verify, stubs, migrate-storage, etc.)
-.claude/commands/
+# Suite runner outputs (scripts/run-suites.sh): the last green tree, the log, a real red's output.
+.suites-last
+.suites.log
+.suites-red-*.out
+
+# Audit run data (row snapshots). The audits/*.txt reports ARE committed, with the stage that wrote them.
+audits/*-apply-*.json
+audits/*-before.json
 
 # assay-legacy-fintech-data-cleanup-v1 backups — contain real account data
 .backup-legacy-fintech-*.json

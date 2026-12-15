@@ -1,0 +1,176 @@
+AUDIT: 2026-11-03-1550-homelover-flow-audit-REV2.txt · HEAD e5b34a7 (remote matches)
+Read-only. 0 Claude / 0 Apollo / 0 Outlook-Gmail calls. Prod reads: HomeLover only, counts + company names, 2,625 + 430
+rows in ~5 s (scope declared: ~20 selects, cap 90 s). No person names, emails or phones selected or printed (owner
+values are the workspace members' first names). Read 2026-11-03 ~4:20 PM PT.
+
+======================================================================================================================
+Q1  THE FLOW AS BUILT (record kind -> table / state -> screen -> button -> write)
+----------------------------------------------------------------------------------------------------------------------
+Web visitor      web_visits (one row per company per LA pull day; priority P1-P4 from api/sales/visitRules.js:103-109)
+                 Screen: Pipeline › Companies, channel "Website visitors" (PipelineView.js) + VisitorReport.js; Map.
+                 Pull: POST goals/visits/pull (server.js:801, api/sales/visitPull.js), fired on page load once a day.
+Visitor record   company panel type 'visitor' (api/sales/companyPanel.js PANEL_TYPES :31). No row of its own.
+                 Button "Add to pipeline ▾" (CompanyActions.js:188) -> addToPipeline companyPanel.js:605 ->
+                 insertCompanyRecord: to = target | partner | employer (creates the row, matches the visits).
+                 Setup strip "Research - adds it as a target" (CompanyStepsStrip.js runResearch) = add as target + research.
+Target           sales_targets.status proposed | researching | accepted | rejected (companyPanel.js:43; targetsRoutes.js).
+                 Screen: company panel (type target), Tasks › Targets list (TargetsList.js), Pipeline row.
+                 Buttons: Promote ▾ -> promoteTarget targetsRoutes.js:216 (partner = sales_goals not_started; employer =
+                 sales_opportunities stage 'target'; target -> accepted; research runs, visits, people follow);
+                 Not a fit -> rejectTarget targetsRoutes.js:312; NEW (Stage 2, e5b34a7) Mark contacted / the Progress bar's
+                 primary -> markContacted companyPanel.js:405 -> contactTarget targetsRoutes.js:247 = promote to employer
+                 + stage 'contacted' + done to-do on the employer; Undo = undoContactTarget targetsRoutes.js:271.
+Employer         sales_opportunities.stage target -> contacted -> responded -> meeting -> proposal_pilot -> verbal ->
+                 contract -> launched; side lanes lost / nurture / on_hold (pipelineStages.js:7-11). Trigger logs every
+                 stage change (sales_opportunity_events). Screen: company panel + Progress bar, Pipeline row.
+                 Buttons: Progress bar primary -> advanceStage companyPanel.js:472 (expect = stage on screen); segment =
+                 PATCH opportunities (allow_backward on confirm); Mark contacted (target -> contacted only).
+Partner          sales_goals.pipeline_status not_started -> researching -> first_email_drafted -> first_email_sent ->
+                 replied -> meeting_set -> proposal_pilot -> live; paused off-path (partnerPipeline.js:44-58). Every move
+                 is applyPartnerSignal (partnerSignals.js) with expect.
+Visitor -> employer today: visitor window -> Add to pipeline ▾ -> Employer = 3 clicks (lands at Target), or visitor ->
+target (2 clicks) -> Mark contacted (1 click, lands at Contacted). Visitor -> target -> Promote ▾ -> Employer = 5.
+Prod: targets 135 (researching 92, proposed 28, accepted 14, rejected 1; channel website_visit 85, import 28,
+call_note 22). Employers live 237 (target 89, contacted 72, nurture 38, on_hold 36, responded 1, verbal 1;
+employer 222 / membership 15). Partners live 78 (not_started 54, replied 6, researching 5, first_email_sent 4,
+meeting_set 3, proposal_pilot 2, first_email_drafted 2, live 1, paused 1).
+
+Q2  RESEARCH + ASSIGN
+----------------------------------------------------------------------------------------------------------------------
+Research on a visitor / target / record = company research: POST goals/company/:type/:id/research (server.js:848) ->
+runCompanyResearchRoute api/sales/partnerResearch.js:251 (one Claude call with web search, a research_runs row,
+5/company/day cap). Apollo people = "Check Apollo" -> checkCompanyApolloRoute api/sales/partnerApolloCheck.js
+(server.js:849). Intent = scoring (Q3), not research. clientAssay (src/utils/assay.js, per-account, framework
+Accounts) and generateAssayCriteria (business-level, api/businesses/assay-criteria-generate.js) are NOT used anywhere in
+the HomeLover sales module (0 references under src/components/salesAnalytics or api/sales).
+Owner: owner_user_id on sales_targets / sales_opportunities / sales_goals (partner owner changes only via the Assign
+signal). Set by: add/promote (ownerOrCaller companyFields.js - picked member, else the target's, else the caller),
+Setup "Owner" step (CompanyStepsStrip setOwner), Map QuickMenu Assign (QuickMenu.js:33), company facts. Separate team
+field owner_team homelover | upside | both (OwnerPill.js).
+Prod owners - open targets: unassigned 102, Jack 15, Cyrus 3. Employers: unassigned 203, Jack 27, Cyrus 7.
+Partners: Jack 38, Cyrus 38, unassigned 2. Members: 1 owner + 2 members.
+
+Q3  INTENT (who and how many visited)
+----------------------------------------------------------------------------------------------------------------------
+web_visits carries per company per pull: visits_7d, unique_visitors_7d, top_paths, first/last visit, priority,
+matched_type/id (signals_v1_stage3 migration). Named visitor people = sales_people source_kind 'web_visit' (moved with
+the record: visitorPeopleMove.js). Intent score: api/sales/intentScore.js scoreCompany :129, bandFor :51 (P1-P4);
+run = intentScoreRun.js recomputeScores :182 -> sales_company_scores. Shown: IntentFact in the window head
+(CompanyPanel.js:94), Map dots / table "Intent" column (priorities/PrioritiesTable.js:36, DotsChart.js).
+Prod: 442 visit rows over 12 pull days (latest 2026-11-03); 225 companies in 7 d = 225 in 30 d (pulls start ~Oct 21);
+new companies today 19, new in 7 d 130; 7-d rows matched: none 243, target 31, employer 26, partner 2; latest pull
+P1 10 / P2 3 / P3 24 / P4 2; rows with unique_visitors_7d 302 of the 7-d rows. Named visitor people 64 (on targets
+56, on employers 8). Intent scores 430 (employer 236, target 116, partner 78): P1 8, P2 13, P3 73, P4 336; last
+computed 2026-11-03 22:24 UTC.
+
+Q4  PRIORITY TODAY
+----------------------------------------------------------------------------------------------------------------------
+Three P1-P4 scales live side by side:
+ a. Record priority 1-4: sales_goals.priority, sales_opportunities.priority (sales_ia_v2_stage1.sql:42-51) and
+    visit_priority_override.priority (:55-62). Words PRIORITY_WORD { 1 Act today, 2 This week, 3 Watch, 4 Noise }
+    (src/constants/salesChannels.js:17). Set: CompanyFacts.js:97 (Priority fact), OpportunityPanel.js:118, Pipeline
+    filter PipelineView.js:287; groups Pipeline by it (PipelineView.js:347-353). Read: companyPanelFacts.js:57.
+ b. Visit priority P1-P4 per pull (web_visits.priority, visitRules.js:103-109), overridable per company
+    (visitPriority.js setVisitPriority :44, effectiveVisit :23). VisitorReport.js:55/172/192 "Act today" section;
+    visitReport.js:41 "Reach out today" / "Reach out this week" on signals.
+ c. Intent band P1-P4 (sales_company_scores.band, intentScore.js:51) - the Map's bands, same PRIORITY_WORD
+    (priorities/DotsChart.js:6).
+ "Hot · Reach out today" = src/utils/assignHelper.js:10 - the framework Frontier/assign helper, not the sales module.
+ Importance vs when: every scale names levels by time ("Act today / This week"), so "how much we want them" and
+ "when to act" share one number; Actions has its own time bands now / today / week / housekeeping
+ (actionsRoutes.js:20-27, itemUrgency).
+ Prod: employers priority set 10 of 237 (1:6, 2:2, 3:2); partners 20 of 78 (1:7, 2:9, 3:4); visit overrides 4
+ (P4 x2, not a fit x2). "Deprioritized with a reason": no reason field exists for priority; lost_reason exists on
+ employers but is set on 0; Not a fit (visit override / target reject) carries no reason text; parked employers 74
+ (nurture 38, on_hold 36) without a reason.
+ MACE: target "Mace" accepted (promoted) -> employer "Mace" stage contacted, owner Cyrus, priority null, not parked;
+ its two web_visits rows (P1, P3) are matched to nothing (matched_type null); no override, no not-a-fit. Nothing
+ records that it was deprioritized.
+
+Q5  REACH-OUT COUNTING
+----------------------------------------------------------------------------------------------------------------------
+Where a touch to a person is recorded: Apollo sequence sends sales_email_messages (per contact_id, delivered_at);
+sales_prospect_state.status contacted | booked (Huddle / People / flags); partner touches sales_partner_events
+(event touch, contact_names[]; Outlook-detected ones source 'outlook', partnerOutlookTouches.js); campaign sends
+sales_outreach_events (outreachOutlook.js); done to-dos "Contacted <name>" (sales_week_goals). Nothing joins these
+into "n people reached at this company" today; it can be computed per company from those four sources (people known =
+prospect_state linked + partner_contacts or sales_people).
+Sample (3 companies with the most known people): partner Access Development known 12 / partner-touch people 1 /
+Apollo-emailed 0; partner Justworks 11 / 10 / 0; employer 24 Hour Fitness 11 known / 11 Apollo-emailed / 0 marked
+contacted. Companies with any recorded reach: 24 of 315 live partners + employers.
+
+Q6  REPLIES
+----------------------------------------------------------------------------------------------------------------------
+Detection: Apollo replies (sales_email_messages.replied, reply_class from Apollo; activitySync.js:75/179);
+outlookReplyTimes.js:4-66 writes replied_at only (from the synced inbox, metadata). partnerOutlookTouches.js:1-11:
+a mail to a matched partner = an email touch (fact); stage moves are proposals - Sent and in-thread Replied auto-apply
+in the daily step (:115, :126), a cold reply or a meeting waits for an OK (:141); every move via applyPartnerSignal
+with expect (:195, :255-257, :273). Context read: subject + direction + addresses only (auto-reply subjects skipped
+:23/:105); no body. Employers: no reply -> stage move anywhere (Outlook or Apollo); campaigns record replies on the
+campaign contact only (outreachOutlook.js:5-14). quick-actions h ("Reply -> Replied") is in
+todo/held/2026-10-28-1305-quick-actions-automation-v1.txt (parked), not built.
+Prod: Apollo replied messages 5 (replied_at known 3; classes follow_up_question 2, person_referral 1,
+willing_to_meet 1, already_left_company_or_not_right_person 1). Partner events by source: manual 159, outlook 25,
+apollo 1 -> Outlook touches 24, Outlook status moves 1. Employer stage changes in 30 d: 4.
+
+Q7  CLIENTS
+----------------------------------------------------------------------------------------------------------------------
+Won / client states: employer stages contract, launched (pipelineStages.js:7-9); partner 'live'. Deal fields on
+sales_opportunities: est_value, covered_lives, expected_close, expected_launch, decision_makers, champion, notes
+(sales_pipeline_v1.sql:25-54); "Terms:" lines parsed out of notes (companyPanel.js:46, :319). No client table, no
+agreements / contract-date / fee columns, no document table, no Supabase storage bucket use anywhere (0 storage.from
+calls in api/ or src/). The framework Accounts have relationship_type incl. a client value
+(20260818_accounts_relationship_type.sql:22) - not the sales module.
+Prod: employers at contract or launched 0; partners live 1; est_value set 0; covered_lives set 1; expected_launch 1.
+
+Q8  QUICK ACTIONS (Map + company panel)
+----------------------------------------------------------------------------------------------------------------------
+Map QuickMenu (priorities/QuickMenu.js): Brief (read); Write email (one Claude call, never sends, daily cap; locked
+for Upside no-double-touch); Research :48 (one Claude call); Assign :33 (partner = Assign signal, else
+editCompanyFields owner_user_id) - NO Undo; Add task :38 (to-do due today, Undo deletes); Not a fit :43
+(visit override not_a_fit + recompute, Undo clears); Open (window).
+Company panel: Progress bar (NEW: primary next stage / More side lanes / jump; Undo on each); Actions row
+CompanyActions.js - Note, To-do, Contact, Draft email (copy for Claude), Book meeting (next step + to-do; Undo), Mark
+contacted (Undo), Research, Check Apollo, Next: <stage> (Undo), Add to pipeline ▾, Promote ▾, Not a fit (Undo);
+Setup strip steps (Research, Confirm site, Size & type (Undo), Owner (Undo), First touch); Interest band Book
+meeting / Mark contacted / Not now.
+Owner display: OwnerPill shows the TEAM (HomeLover / Upside / Both + co-owner), not the member; the Map table / dots
+show no owner column (PrioritiesTable.js:29-41). "Mine / Cyrus / other / unassigned" is derivable from
+owner_user_id + the members list (both already on the client: QuickMenu members, FilterBar.js:43 owner filter), no
+color for it today; MEMBER_COLORS (palette) exists for members.
+
+Q9  NEWEST VISITORS (map-new-visitors-v1 Stage 0 inputs at e5b34a7)
+----------------------------------------------------------------------------------------------------------------------
+Still match: salesNav.js:11 ['priorities','Map']; api/sales/visitReport.js; goals/VisitorReport.js; visitPull.js;
+intentScore.js / intentScoreRun.js; visitorRecords.js; visitorRoutes.js. One drift: the visit routes are now
+server.js:801-805 (spec says 800-801; a route was added above them in Stage 2). Counts for its sanity number: new
+companies today 19, new in the last 7 d 130 (first web_visits row in range).
+
+Q10 ACTIONS vs PIPELINE vs MAP
+----------------------------------------------------------------------------------------------------------------------
+Actions (ActionsView.js; GET goals/actions = listActions actionsRoutes.js:135) lists kinds signal | tidy | waiting |
+todo | flag | focus | campaign (:25), each banded now / today / week / housekeeping (:20, :61, :129). Sources:
+sales_week_goals (todo / commitment / waiting), sales_prospect_state flags, sales_signals new, sales_suggestions
+proposed (Tidy), campaign steps.
+Prod now: 298 items - tidy 208, signal 50, todo 37, flag 3; bands housekeeping 221, week 55, today 13, now 9; 100
+carry a company and all 100 of those are in the Pipeline. Open signals 50 (all web_visit). Tidy suggestions:
+set_a_date 188, reply_task 7, follow_up 5, flag_cold 4, interest_follow_up 2, visited_no_touch 1, research_or_drop 1.
+Duplicates: web_visit signals (50) = the same visiting companies the Map / Website visitors channel show; Accept /
+Not a fit on them mirror the panel's Add / Not a fit; to-dos also show in the panel's To-dos card and the Tasks
+drawer. Only on Actions: Tidy suggestions (208, mostly set_a_date), flags (3), waiting-on rows, campaign steps, the
+banding. Recommendation - not decided: signals could live as a "new" state on Map / Pipeline rows and Tidy could
+become a per-row hint, leaving Actions as my to-dos + waiting + flags; nothing chosen.
+
+Q11 SEIF'S DAILY SUMMARY
+----------------------------------------------------------------------------------------------------------------------
+Exists: the daily "Website visitors" report as a SCREEN only - GET goals/visits/report and /export (server.js:804-805,
+api/sales/visitReport.js:10-15), built from web_visits on request. No email, Slack or any delivery; no schedule; nobody
+receives it today. The visit pull runs on page load (once per LA day per browser), not on a cron. HomeLover's only
+cron is the 6 AM Apollo sync (server.js:983) and it already passes timezone 'America/Los_Angeles' (server.js:1003),
+so the FIX homelover-cron-dst premise should be re-checked; the 6-hourly SFDC compliance cron (server.js:963) is
+framework. The HK minute tick is the unrelated workspace's scheduler and doesn't run HomeLover jobs.
+
+======================================================================================================================
+Noted while reading (not asked; not fixed): the Map QuickMenu Assign has no Undo while every other quick action
+does; Mace's visits aren't matched to the Mace employer (name match didn't link them); 203 of 237 employers and 102
+of 120 open targets have no owner; 0 employers have lost_reason despite 74 parked.

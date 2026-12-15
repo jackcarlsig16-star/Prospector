@@ -1,0 +1,19 @@
+status 200 · days 30 · today 2026-11-10 · since 2026-10-20 · windows 16
+  Tue Oct 20                27 =   0 new +  27 returning · 62 visits_7d
+  Wed Oct 21                34 =   0 new +  34 returning · 99 visits_7d
+  Thu Oct 22                36 =   0 new +  36 returning · 132 visits_7d
+  Fri Oct 23                30 =   0 new +  30 returning · 90 visits_7d
+  Mon Oct 26                13 =   0 new +  13 returning · 56 visits_7d
+  Tue Oct 27                23 =  17 new +   6 returning · 57 visits_7d
+  Wed Oct 28                36 =  24 new +  12 returning · 83 visits_7d
+  Thu Oct 29                19 =   7 new +  12 returning · 40 visits_7d
+  Fri–Sat Oct 30–31         32 =  16 new +  16 returning · 71 visits_7d
+  Sun Nov 1                 15 =   4 new +  11 returning · 40 visits_7d
+  Mon Nov 2                 39 =  19 new +  20 returning · 79 visits_7d
+  Tue Nov 3                 22 =  15 new +   7 returning · 44 visits_7d
+  Wed Nov 4                 64 =  34 new +  30 returning · 120 visits_7d
+  Thu Nov 5                 25 =   9 new +  16 returning · 68 visits_7d
+  Fri–Sun Nov 6–8           64 =  28 new +  36 returning · 143 visits_7d · merged 2
+  Mon Nov 9                 30 =  13 new +  17 returning · 81 visits_7d
+summary {"windows":16,"companies":297,"company_windows":509,"new":186,"returning":323,"visits_7d":1265,"busiest":{"label":"Wed Nov 4","start":"2026-11-04","companies":64}}
+writes 0 · Claude 0 · Apollo 0 · restored: yes (read-only)

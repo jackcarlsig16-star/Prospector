@@ -1,0 +1,62 @@
+[14s] PASS every figure equals its source read (29 of 29)
+[14s] PASS 1440: the five boxes print the route’s counts - 1,512 · 447 · 3 · 2 · 0
+[14s] PASS 1440: the boxes sit in one row, the two inputs in one box
+[14s] PASS 1440: one measured tag, three model tags naming the plan file - measured | model · from the plan file | model · from the plan file | model · from the plan file
+[14s] PASS 1440: five lives stages, the amber rule between the second and the third
+[14s] PASS amber is the rule and a deals count of 0 only - rule rgb(242, 181, 68) · deals rgb(233, 236, 240)
+[14s] PASS no "Inconsistent visits", no distinct-visitor word, four gap lists
+[14s] PASS the gaps come from the same read
+[14s] PASS on load: one funnel-in-out read, no account-funnel read - 13 data requests
+[15s] PASS 1440: axe 0 on Home › Funnel (colour-contrast included)
+[15s] PASS 1440: N2 0 px - 0 px
+[15s] pick Window › This week
+[18s] PASS This week: the window is this week to date and the boxes follow it - 12 emails · 22 visiting
+[19s] pick Window › 2027 pace
+[22s] PASS 2027 pace: the column is the file’s row for this week - row Ramp · qualified 0
+[22s] pick Window › 7 weeks
+[25s] pick Filter by person › Jack
+[28s] PASS Who: Jack narrows the read to one member - emails 782 of 1512 · visiting 22 of 447
+[28s] pick Filter by person › Team
+[32s] PASS the approached companies open on demand with their own read, and say nothing of distinct visitors
+[44s] PASS 390: the boxes stack with the rate and its tag on each arrow; the lives table is rows
+[45s] PASS 390: axe 0
+[45s] PASS 390: N2 0 px - 0 px
+[49s] PASS side-by-side FunnelInOut
+[51s] PASS side-by-side FunnelInOutPhone
+
+FIGURE · PRINTED · SOURCE READ · ROWS · CHECK
+Emails delivered · 1,512 · sales_email_delivered count, delivered_day in the window · 1512 rows · equal
+Visiting companies · 447 · web_visits by company: page views added on a pull, or first visit, in the window; partner track, non-US, exclusions out · 2000 visit rows · 636 companies · 491 counted · equal
+Qualified · 168 · 2.32M lives · loadQualItems tiers A, B, C of the visiting companies; lives = stored headcount · 636 tier rows · equal
+High intent · 28 · 864K lives · loadQualItems tiers A, B · 28 companies · equal
+New a week · 56 · web_visits.first_visit (else first pull) in the window ÷ weeks · 394 companies ÷ 7 · equal
+Where the two meet · 3 + 17 + 14 + 413 · accountFunnel company (touches.js fold) of each visiting company × its first visit · 526 approached companies · equal
+First meetings · 3 · weeklyTargets.firstMeetings over the window = Σ the gauge G1’s read for each closed week · weeks 2 + 0 + 0 + 1 + 0 + 0 + 0 · equal
+Deals · 2 · sales_opportunities: stage Proposal/Pilot, Verbal or Contract, not archived, not signed · 243 employer rows · equal
+Customers · 0 · 0 covered lives · weeklyTargets.toDateReads (G6): signed clients × employees + strategic partners at Live × typed lives · 0 signed clients · 0 of 0 strategic partners at Live · equal
+Q1 target · 255K · sales_weekly_targets: Covered lives to date on the Q1-end row · W13 · week of 2027-03-29 · equal
+Year-end target · 2.4M · sales_weekly_targets: Covered lives to date on the last row · W52 · equal
+Rate: visiting companies qualify · 38 % · measured: qualified ÷ visiting companies · 168 of 447 · equal
+Rate: qualified lives high intent · 37 % · measured: high-intent ÷ qualified lives · 864078 of 2324318 · equal
+Rate: high-intent lives meet · 70 % · model: Σ “Lives in first meetings” ÷ Σ “High-intent lives” of the targets file · 52 of 63 weeks · equal
+Rate: lives in first meetings sign · 33 % · model: Σ “Covered lives signed: direct” ÷ Σ “Lives in first meetings” · 52 weeks · equal
+Rate: signed lives register · 3.7 % · model: Σ “Registered users” ÷ Σ “Covered lives signed: total” · 52 weeks · equal
+Lives: Qualified employer audience · 2.32M · 168 cos · as Qualified above · 168 companies · equal
+Lives: High-intent audience · 864K · 28 cos · as High intent above · 28 companies · equal
+Lives: In first meetings (model) · 605K · high-intent lives × the file’s meet ratio · model · equal
+Lives: Expected to sign (model) · 197K · … × the file’s sign ratio · model · equal
+Lives: Registered users (model) · 7.3K · … × the file’s register ratio · model · equal
+Concentration · 57 % · Hilton 21 % · high-intent lives at companies with 100K+ staff ÷ high-intent lives; the largest named · 3 companies · equal
+New qualified lives this week · 0 · first visit in this week, tiers A, B, C · 0 companies · equal
+New high-intent lives this week · 0 · first visit in this week, tiers A, B · 0 companies · equal
+This week: Emails delivered · 12 · weeklyTargets.weekMeasures.emails_delivered (the strip’s read) · week of 2026-12-14 · equal
+This week: New employers reached · 0 · weeklyTargets.weekMeasures.new_employers_reached (the strip’s read) · week of 2026-12-14 · equal
+This week: First meetings · 0 · weeklyTargets.weekMeasures.first_meetings (the strip’s read) · week of 2026-12-14 · equal
+This week: Replies · 0 · weeklyTargets.weekMeasures.replies (the strip’s read) · week of 2026-12-14 · equal
+This week: Covered lives signed · 0 · weeklyTargets.weekMeasures.lives_signed (the strip’s read) · week of 2026-12-14 · equal
+This week: Emails delivered (box) · 12 · sales_email_delivered count, this week to date · 12 rows · equal
+
+requests on load at 1440: before 14 -> after 13 (after: /api/me, /api/google/status, /rest/v1/businesses, goals/attention, goals/funnel-in-out, goals/land, goals/week, goals/scorecard, /api/businesses/:id, goals/today, goals/members, goals/campaigns/meta)
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+20/20 checks · 32 data requests (declared 40) · 52 s · the browser refused 0 writes · 0 Claude · 0 Apollo · restored: yes (0 writes)

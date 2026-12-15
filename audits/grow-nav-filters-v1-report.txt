@@ -1,0 +1,227 @@
+AUDIT REPORT — grow-nav-filters-v1  (inbox/2026-10-28-2240-grow-nav-filters-audit.txt)
+HEAD 2f3abaf (= origin/main). Read-only. 0 Claude, 0 Gmail, 0 Apollo. Prod reads: counts / distinct values on HumanKind
++ one timed GET of the brands list. No contact names, addresses or email content below.
+Note: FIX hkos-inbox-list-width is built and verified (12/12 live, full suite green) but NOT pushed - the commit/push was
+refused by the session's permission check and waits on Jack. Line refs into src/hk/screens/InboxScreen.js and
+src/hk/hkTheme.js describe the working tree with that FIX applied.
+
+=== HEADLINE FINDING (outside the 10 questions, found answering Q4) ===
+Grow › Brands "All" (and every unfiltered Brands / Pipeline load) returns HTTP 500 on prod.
+- Prod GET /api/hk/<HumanKind>/brands as Jack: 500 in 953 ms.
+- Same handler in-process against the real DB: query {} -> 500 "Bad Request"; {view:'all'} -> 500; {owner:'me'} -> 200, 29 rows.
+- Cause: api/hk/brandsRoutes.js:21 primaryNames() sends every listed brand id in ONE .in('brand_id', ids) URL; with
+  952 live brands (sheet import, 950 rows) the request is too long and Supabase answers 400 -> fail() -> 500.
+  Same pattern, small today: api/hk/opsRoutes.js:21 (sponsor periods, 68 ids).
+- Fix direction: not decided (chunk the ids, or select contacts by business_id and join in JS).
+
+=== 1. NAV TODAY ===
+- Items: src/hk/hkScreens.js:4-21 HK_SCREENS — today, inbox, replies, drafts, pipeline, brands, sponsors, review,
+  activity (module email), settings (no module, divider). Reserved, never rendered: creators, dms (module creators),
+  segments (nonprofits_press), campaigns, sourcing (campaigns_sourcing), reports (sponsor_ops) :14-19.
+- Screens: src/hk/HkScreen.js:78-111 — Today TodayScreen :80 · Inbox InboxScreen :81 · brand detail BrandPage :82 ·
+  Drafts :83 · Replies :84 · Brands BrandsScreen :85-91 · Pipeline = BrandsScreen with `pipeline` :93 · Sponsors :94 ·
+  Review :95 · Activity :96 · Settings sub-nav :97-110 (Members/Modules inline :40-76 + Pitch/Followups/Digest/Connections).
+- Routes: parseHkHash hkScreens.js:37-46, hkHash :48; two-way sync HkShell.js:20, :68-82; App.js:1020-1024 opens the
+  first hk_sales workspace when a #hk/ link loads.
+- Badges (HkShell.js:101, drawn HkChrome.js:45 when > 0):
+  Drafts = GET /gmail/status hk_touches state='drafted', workspace-wide incl. ig_dm (api/hk/gmailRoutes.js:326, :332).
+  Replies = hk_replies handled=false, workspace-wide, snoozed counted (gmailRoutes.js:327, :332).
+  Inbox = `unread` of the first inbox page (InboxScreen onUnread; inboxRoutes.js) — 0 until Inbox opens in the session.
+  Today = todayBadge(digest.counts) from GET /jobs/today (TodayScreen.js:22; runner.js:186-196; digest.js:45) —
+  workspace-wide; ignores the owner toggle while the Today screen itself filters by owner.
+- Phone: TabBar HkChrome.js:160-174 = Today, Replies, Drafts, Brands + More (hkScreens.js:31); no badges on the tab bar.
+  More sheet HkChrome.js:176-195 = Inbox, Pipeline, Sponsors, Review, Activity, Settings + Back to Prospector, Sign out.
+- Module gating: visibleScreens hkScreens.js:26-29; HK_MODULES src/constants/hkModules.js:4-11 (only `email` on);
+  shell.js:41 returns the constant (hk_settings.modules is never read for nav); parseHkHash rejects reserved ids :40.
+- Owner toggle (Me / each signed-up member / All): ownerOptions hkScreens.js:51-54; Segmented HkChrome.js:23-25; side
+  nav top on desktop (HkShell.js:157), under the phone top bar (:151); seeded from hk_member_prefs.owner_filter
+  (HkShell.js:40, shell.js:39), saved via PATCH /me/prefs (HkShell.js:104-107; opsRoutes.js:170-181).
+  Honored by: Today (client filter, TodayScreen.js:24, :56-60), Brands + Pipeline (owner query param,
+  BrandsScreen.js:41), Replies (seeds its Owner select, RepliesScreen.js:18, :26), Activity (actor param,
+  ActivityScreen.js:19). Ignored by: Inbox, Drafts, Sponsors, Review, Settings.
+
+=== 2. PER SCREEN (route -> tables · filters/tabs/sort/search · row actions) ===
+- Today: GET /jobs/today (jobsRoutes.js:38 -> runner.js:186), GET /replies?handled=false&owner=all
+  (gmailRoutes.js:277), GET /drafts (:104) · hk_brands, hk_touches, hk_replies, hk_contacts, hk_job_runs, hk_events
+  (3 days), hk_settings, business_members · sections Urgent / Replies waiting / Drafts to review (email) / Follow-ups
+  with no draft / DM text ready; owner toggle + snooze filter client-side; no search/sort · actions: Open in Gmail, Copy
+  command, Mark handled, Set status, Snooze; Preview/Discard; Retry draft, Skip touch; Copy DM, Mark DM sent, Skip;
+  owner-role Sync now / Run daily check (TodayScreen.js:85-171).
+- Inbox: GET /inbox/threads (inboxRoutes.js:136), /inbox/threads/:id (:199), link, track, ignore, PATCH brands/replies,
+  POST analyze · hk_brands, hk_touches, hk_replies, hk_ignored_senders, google_grants, hk_domain_intel, hk_settings +
+  live Gmail · lanes Needs you / Brands / Other / Sent / Drafts (InboxScreen.js:21), Gmail search, Refresh, Load more,
+  J/K · actions Reply in Gmail, Copy command, Mark handled; strip: Link, Track, Ignore/Stop, Set status, Analyze.
+- Replies: GET /replies?handled&label&owner&from (gmailRoutes.js:277-297) · hk_replies, hk_brands, hk_touches · Label,
+  Owner, Handled, From date; sortable brand/label/received; no search; snoozed NOT hidden · bulk Mark handled; drawer
+  Open in Gmail, Copy, Label, Set status, Snooze, Assign to me, Mark handled/Reopen (RepliesScreen.js:47-81).
+- Drafts: GET /drafts (no params) + /drafts/:id, lint, DELETE · hk_touches (drafted), hk_brands, hk_contacts · Kind,
+  Sender, Lint, Age — all client-side (DraftsScreen.js:26); sort brand/kind/age; no owner, no search · Open in Gmail,
+  Preview, Re-lint, Discard, bulk Discard.
+- Pipeline: GET /brands?view=all&q&owner (BrandsScreen.js:41) then drops candidate/passed/skipped/sponsor client-side
+  (PIPELINE_HIDDEN :18) · no views tab, no Add; one flat group although the subtitle says "by stage" (HkScreen.js:125).
+- Brands: same route · fixed views my_open/unclaimed/overdue/local/all (BrandsScreen.js:13), search (250 ms debounce
+  :44, :80), owner from toggle; client sort on 11 columns (:56-73) · bulk Claim/Release/Set status/Mark DNC (:83-95),
+  + Add brand. (Unfiltered load currently 500s — see headline.)
+- Sponsors: GET /sponsors (opsRoutes.js:15-29) · hk_brands, hk_sponsor_periods · two fixed blocks; no filter/search/
+  sort/owner · Add sponsor (owner), periods, Add DNC, Remove block.
+- Review: tabs Possible duplicates / Imports / Data warnings (ReviewScreen.js:11) · /review/duplicates (opsRoutes.js:70,
+  O(n²) pairs :59-68), /review/warnings (:112), /imports* · Merge left/right, Not a duplicate, import New/Commit/Undo.
+- Activity: GET /activity?actor&action&from&to (opsRoutes.js:116-129, every page read then sliced to 500) · hk_events +
+  allBrands · Actor, Action prefix, Brand (client-side name match :26; the server's brand param unused), dates ·
+  read-only. Gap: ACTIONS/WORDS (:8-9) omit reply_* and touch_* events.
+- Settings: GET/PATCH /settings (owner), confirm-stats, test-digest, PATCH /gmail/signature, GET/DELETE /inbox/ignore,
+  POST /sync · hk_settings, hk_member_prefs, hk_ignored_senders.
+- SAME RECORDS, DIFFERENT FILTERS:
+  * Brands vs Pipeline vs Sponsors — all liveBrands(hk_brands); Pipeline = Brands view=all minus 4 statuses
+    client-side; Brands "All" also holds the sponsor/DNC rows Sponsors shows; DNC keeps its status so it can sit in
+    Pipeline. BrandPicker (screens/BrandPicker.js:18) uses the same route.
+  * Replies vs Today (Urgent + Replies waiting) vs Inbox Needs you — Today and Replies share GET /replies (Today hides
+    snoozed + applies the toggle; Replies does neither); Inbox Needs you is live Gmail for the caller, its Mark handled
+    patches the same hk_replies row (inboxRoutes.js unhandled_reply_id). The Slack digest uses the same open-reply rule
+    (digest.js:29).
+  * Drafts vs Today (Drafts to review + DM text ready) vs Inbox Drafts lane — Drafts/Today/badge share hk_touches
+    drafted; Today splits email from ig_dm; the Inbox Drafts lane is the caller's Gmail DRAFT label instead.
+  * Badges vs screens — Drafts/Replies badges are workspace-wide while the screens narrow by owner.
+
+=== 3. FILTER FIELDS — real counts on HumanKind (prod, Oct 28 ~11 PM) ===
+Brands: 952 live (+7 archived).
+- status: candidate 633 · sent 106 · claimed 70 · sponsor 68 · drafted 42 · final_sent 19 · bumped 9 · replied 4 ·
+  meeting 1 (signed/passed/skipped 0)
+- relationship: prospect 884 · sponsor 54 · founding_partner 14 · do_not_contact 0
+- segment: sponsor_brand 885 · press 32 · podcast 30 · nonprofit 5 (creator/university 0)
+- category: none 752 · National CPG 179 · Chicago 7 · Founder 7 · Wellness 7  (5 values; free text)
+- niche: none 952 · size_band: none 952 · is_local: false 952 · city: none 952   -> these four are EMPTY today
+- owner: unclaimed 923 · Jack 29 · Pete 0 · unclear (owner_unclear) 0; owner_hint (sheet import): pete 673 · jack 28 ·
+  none 251 (Pete has not signed up, so his 673 stay unclaimed)
+- source: import 950 · user_supplied 2
+- email touches sent: 0 -> 943 brands · 1 -> 9 · 2 -> 0 · 3 -> 0
+- has a contact with an address: 169 brands (176 of 1,307 contacts carry one)
+- has a reply: 1 brand · reply label: new_thread 1
+- has Analyze intel: 0 (hk_domain_intel 0 rows; the Stage 3 test row was deleted by its restore) · has a domain: 52
+- next_due_at in the past: 96 (of 115 with one set)
+- created last 7 days: 952 · last 30 days: 952 (everything came in with the Oct 27 sheet import)
+- with ≥1 sponsor period: 68
+Replies: 1 total · label new_thread 1 · handled true 1 · urgent false 1.
+Drafts (hk_touches state=drafted): 0 — kind / lint states: none to count.
+Touches: 9 total · kind cold 5, outside 4 · state sent 9 · channel email 9 · created_by system 9.
+Columns available (migrations): hk_brands supabase/migrations/20261026_hkos_data_foundation_v1.sql:14-45 (+ owner_hint,
+20261027_hkos_sheet_import_v1.sql:4-5); hk_replies :102-121 (+ urgent, gmail_connect_v1.sql:47); hk_touches :76-98
+(lint_passed is the only lint field). List rows carry LIST_FIELDS only (api/hk/hkShared.js:58) + primary_contact_name.
+
+=== 4. SERVER-SIDE FILTERING ===
+No Grow list route filters in SQL: each reads every row (selectAllPages / unbounded) and filters in JS; none accepts
+sort or paging except Inbox (Gmail pageToken/limit) and jobs/runs (fixed 20).
+- GET /brands (api/hk/brandsRoutes.js:26-44): view my_open|unclaimed|overdue|local|all (VIEWS :12), q (normalized
+  name, domain, alias :40), owner me|all|<uuid> (:32-33), status (:34), segment (:35). The client sends view, q, owner.
+- GET /replies (gmailRoutes.js:276-290): handled all|true|(else false), label, from, to, owner (by brand owner).
+- GET /drafts (gmailRoutes.js:104-119): no params. GET /activity (opsRoutes.js:115-125): actor, action prefix, brand,
+  from, to; sliced to 500. GET /sponsors, /review/*, /jobs/today, /imports: no params.
+- GET /inbox/threads (inboxRoutes.js): tab, q (≤200), pageToken, limit, refresh.
+- Browser-side: Pipeline status exclusion, all Drafts filters, Today owner + snooze, Activity brand-name match, Inbox
+  lanes, DataTable column sort everywhere.
+- Prod count + timing: 952 live brands; GET /brands (unfiltered) = HTTP 500 in 953 ms (headline). In-process timings:
+  {owner:'me'} 200 in 320 ms (29 rows); unfiltered fails in ~460 ms.
+
+=== 5. SEARCH TODAY ===
+- ⌘K palette: screen labels only (HkChrome.js:198-227, match :201; keys HkShell.js:85-91; desktop pill "Jump to a
+  screen" HkChrome.js:155, HkShell.js:161).
+- Brands box: server-side name / domain / alias (brandsRoutes.js:40), never contacts (placeholder BrandsScreen.js:80);
+  BrandPicker reuses it.
+- Activity: client-side brand-name substring (ActivityScreen.js:26, :43).
+- Inbox: Gmail q on the caller's own mailbox (inboxRoutes.js; on the Brands lane prefixed into the from:() chunks,
+  inboxRules.js:115-126).
+- Replies, Drafts, Sponsors, Review: no search.
+- No single place searches brands + contacts + replies by name; contacts are not searchable anywhere.
+
+=== 6. SAVED STATE ===
+- hk_member_prefs: business_id, user_id, avatar_slot (1-4), owner_filter (me|all|uuid, default me), created_at,
+  updated_at (data_foundation_v1.sql:210-219) + signature_text (gmail_connect_v1.sql:41-44) + last_seen_at
+  (20261028_visual_nav_cleanup_v1_w2.sql:6). Writers: owner_filter PATCH /me/prefs (HkShell.js:106); avatar_slot seeded
+  on first /shell (shell.js:73-76, never sent by the UI); last_seen_at every GET /shell (shell.js:54, :63-66);
+  signature_text PATCH /gmail/signature.
+- localStorage (per browser): prospector_hk_sync_<business>_<user> (hkSync.js:3), prospector_hk_wotd (HkChrome.js:122),
+  prospector_hk_inbox_images (inboxPrefs.js:3), prospector_hk_inbox_strip (inbox/IntelCard.js:13),
+  prospector_hk_inbox_list_w (InboxScreen.js:29, list-width FIX).
+- Saved views: none. Brands' five "views" are hard-coded (BrandsScreen.js:13); lane/tab/search/filters/sort are
+  component state that resets on navigation. (Sales has saved views in sales_settings.saved_views; Grow does not.)
+
+=== 7. DEEP LINKS THAT MUST KEEP WORKING ===
+- #hk/today|inbox|replies|drafts|pipeline|brands|sponsors|review|activity|settings; #hk/settings/<pitch|followups|
+  digest|connections|members|modules>; #hk/brands/<id> (/^[0-9a-f-]{8,64}$/i) — hkScreens.js:37-48 (the :34 comment is
+  stale: lists only members/modules). Nothing else is addressable (no lane, view, filter or thread id).
+- Slack digest: no links, plain text only (api/hk/jobs/digest.js:66-87, e.g. "(Review)", "(Settings > Pitch)" :78-79).
+- Today: onGo('settings','pitch') TodayScreen.js:72, onGo('review') :185, onOpenBrand -> #hk/brands/<id>.
+  Activity: onOpenBrand (ActivityScreen.js:30).
+- Copy Claude command copies TEXT: `hk reply <brand>` (TodayScreen.js:102, RepliesScreen.js:33, InboxScreen.js),
+  `hk <kind> <brand>` (TodayScreen.js:154), `hk batch 15` (:181).
+- External: Gmail URLs for the caller's own mailbox only (gmailRoutes.js:25, gmailMime.js:46, inboxPrefs.js:12,
+  BrandPage.js:114); brand domain link BrandPage.js:72.
+- No ?open= param in Grow; the only query landing is ?business=<id> for accepted invites (App.js:1015-1019).
+
+=== 8. SHARED PIECES ===
+- Not used under src/hk today: src/ui/Chip.js ActiveFilterLine / ActiveFilterChip / ToggleChip; src/ui/FilterSelect.js
+  variant="pill"; src/ui/Tabs.js level="sub". Grow uses its own `Chip` (BrandsScreen.js:16, `hk-chip hk-chip--<tone>`)
+  and raw `<select className="ui-input ui-input--sm hk-filter">` (Replies :47-49, Drafts :53-56, Activity :37-42).
+- Used: Tabs (main level) BrandsScreen.js:78, BrandPage.js:94, ReviewScreen.js:49, InboxScreen.js, ImportsPanel.js:120;
+  DataTable BrandsScreen.js:104, RepliesScreen.js:58, DraftsScreen.js:64, ActivityScreen.js:49, ImportsPanel.js:122 —
+  all with one group, no collapsible groups / renderDetail / owned sort / dense / pinUnder. DataTable has NO column
+  chooser (the only one is hand-built in src/components/salesAnalytics/goals/PipelineView.js).
+- Icons src/ui/icons.js (16 px box, 1.5 stroke): IconDots, IconBars, IconTable, IconIntent, IconSize, IconActivity,
+  IconHeightCompact, IconHeightStandard, IconHeightTall, IconRings, IconTrend, IconRefresh, IconSearch, IconLabel,
+  IconStar, IconExternal, IconMore, IconClose, IconPlus, IconPencil, IconMail, IconCalendar, IconCheck, IconPause,
+  IconArrowRight, IconPeople, IconMap, IconFlow, IconMegaphone, IconSource, IconGlobe, IconSend, IconLink, IconPhone,
+  IconTarget, IconRadar, IconUpload, IconGrid, IconColumns, IconDownload, IconTodo, IconClock, IconCaret.
+  src/hk/HkMarks.js PATHS (:5-21, 24 px box, 2 stroke): today, inbox, replies, drafts, pipeline, brands, sponsors,
+  review, activity, settings, chevron, search, more, plus, lock (+ Sprout, Avatar).
+- Grow tokens/classes: tints --hk-tint-{green,mustard,orange,blue,lilac,grey,block}(+ -text) hkTheme.js:25-28;
+  --hk-radius-chip :30; --hk-member-1..4 :32; .hk-chip tones :117-124; .hk-chip__x :174-175; .hk-filter :187 (phone
+  :192); .hk-nav__badge :56; --ui-* re-pinned under .hk-theme :34-38.
+- Kit classes under .hk-theme: .ui-tab font only (:39, :134; no .ui-tabs--sub rule); DataTable .ui-table-box / th / td /
+  .ui-table__sort (:129-131; nothing for groups or .ui-list); .ui-input :132; .ui-btn :39-40, :133; .ui-seg :41.
+  NO rules for .ui-chip or .ui-filter — they would inherit colors via the --ui-* pins only (untested under .hk-theme).
+
+=== 9. PHONE ===
+- compact = (max-width: 899px) in App.js:1003 (not 760). Inbox has its own 759 / 1099 px breakpoints
+  (InboxScreen.js:66-68: phone / drawer / split).
+- Shell (HkShell.js:140-153): top bar Sprout, "Grow", New (icon), sync pill, word pill, avatar; no workspace menu or
+  search pill (⌘K handler still active); owner toggle under the top bar; TabBar fixed bottom, 5-column grid
+  (hkTheme.js:105-107), content padding-bottom 104 px (:101); More sheet portaled (HkShell.js:173; hkTheme.js:108-111).
+- Filters: .hk-filter flex 1 1 45% (hkTheme.js:192); toolbar tabs + search full width (:163-164).
+- DataTable compact cards: Brands no checkboxes (no bulk, BrandsScreen.js:105-109); Replies cards open the drawer, no
+  bulk (RepliesScreen.js:59); Drafts cards only Open in Gmail (DraftsScreen.js:65); Activity cards (:50). Today gets
+  `compact` but only CSS differs (hkTheme.js:227-228); Sponsors takes no `compact`; Review passes it to ImportsPanel only.
+- More sheet holds: Inbox, Pipeline, Sponsors, Review, Activity, Settings, Back to Prospector, Sign out.
+
+=== 10. WHAT WOULD BLOCK ONE "WORKSPACE" VIEW WITH FILTERS ===
+- Different loaders and shapes: brandRow (/brands), replyRow + brand (/replies), touchRow + age/mine/url (/drafts),
+  Today's digest payload (no_draft lives only in the last daily-check run's jsonb, runner.js:186-196), Sponsors'
+  two-list + periods, Review's O(n²) duplicate pairs (opsRoutes.js:59-68), Activity events (cap 500), Inbox live Gmail
+  rows that exist only for the caller (no DB rows to join; 120 s in-process cache). No route returns a union; no
+  server-side paging or sort; every list loads the whole table.
+- Scale: the unfiltered brands list already fails at 952 rows (headline) — any "one list" view needs that fixed first.
+- Permissions: hkGate GET viewer / other member (api/lib/requireAuth.js:122-123); canEdit = member (HkScreen.js:79);
+  NewMenu member (HkShell.js:134); Members management admin (HkScreen.js:41); Inbox member even for GET
+  (inboxRoutes.js member()); owner-role for settings PATCH (opsRoutes.js:139), sponsor period removal (:48), sponsor /
+  founding / prospect relationship (brandsRoutes.js:148), claiming/releasing another's brand (:142-143), discarding
+  another's draft (gmailRoutes.js:159), daily-check / sync-all / test-digest (jobsRoutes.js:18, 32, 57), import
+  commit/undo (importRoutes.js:100, 161).
+- Viewer gaps today: Drafts, Replies and Today get no canEdit — a viewer sees Discard, Re-lint, Mark handled, Snooze,
+  Set status (server 403s); the Replies checkbox column always renders (RepliesScreen.js:35).
+- Gmail links are per caller (`mine`, gmailRoutes.js:117, :295); other members' rows read "In <name>'s inbox".
+- Inbox Gmail budget: PAGE_SIZE 25, META_BATCH 10, CACHE_MS 120000 (inboxRoutes.js); units gmailClient.js:12-13
+  (threads.get 40/120 full, messages.get 20, messages.list 5, history.list 2; Google cap 6,000/user/min); a row = one
+  20-unit messages.get; Brands lane ≤ 75 metadata gets (inboxRules.js BRANDS_META_MAX), from:() chunks ≤ 1,200 chars;
+  thread open / Analyze = 120 units; quota retry 1.5 s then last-good list (retry_after_ms 60000); list-width FIX
+  auto-fills one extra page (measured 930 units for a two-page load). Inbox cannot be blended into a filtered workspace
+  list without spending Gmail units on every load.
+
+=== RECOMMENDATIONS (all not decided) ===
+- not decided: fix the brandsRoutes.js:21 oversized .in() before any nav consolidation (Brands is down for "All").
+- not decided: move brand filters into the route (status / relationship / segment / owner / due) with server paging —
+  the facets with real spread today are status, relationship, segment, owner/owner_hint, category (5 values),
+  has-contact-address (169), next-due-past (96), sponsor periods (68); niche, size_band, is_local and city are empty.
+- not decided: one search that covers brands + contacts + replies (contacts are unsearchable today).
+- not decided: make badges honor the owner toggle, or label them workspace-wide.
+- not decided: reuse the kit pieces (ActiveFilterLine, FilterSelect pill, Tabs sub) only after adding .hk-theme rules
+  for .ui-chip / .ui-filter / .ui-tabs--sub.
+- not decided: give Drafts / Replies / Today canEdit so Viewers stop seeing write buttons.

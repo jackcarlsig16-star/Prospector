@@ -1,0 +1,145 @@
+AUDIT zoom-notes-v1 — can a Zoom call land in Prospector as call notes for Intake, without pasting?
+Run 2026-10-23 at HEAD 4c42739 (= origin/main). READ-ONLY: code reads + prod SELECTs (counts / timestamps / status /
+lengths only). 0 Zoom, 0 Claude, 0 Apollo, 0 Outlook calls. No transcript text, topics, names or addresses below.
+Env vars are named only, never valued.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+A. IS IT LIVE?  — No. The code is complete; nothing has ever arrived on prod.
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Prod (read 2026-10-23):
+  zoom_webhook_events            0 rows ever (no event types, no received_at, 0 processed, 0 errors, 0 transcript_text,
+                                 0 matched to a business, 0 HomeLover, 0 filed to a call log)
+  business_intel_entries          0 rows with call_platform = 'zoom' (0 call-log entries of any platform)
+  sales_call_notes (HomeLover)    24 notes, all source_type 'call', all pasted by hand (newest 2026-10-23)
+  The code comments say "confirmed live" in Aug (zoom-meet-auto-ingest-v1 Phase 0) - those test rows are gone, and no
+  real meeting has reached the table since.
+
+What the code needs (names only):
+  ZOOM_WEBHOOK_SECRET_TOKEN   signature check (webhook.js :17-34) + the url_validation echo (:39-50). Missing = every
+                              event 401s and validation 400s.
+  ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET   Server-to-Server OAuth (api/lib/integrations.js :12-23,
+                              token https://zoom.us/oauth/token) for the participants report.
+  Local .env: none of the four is set. Render: the code can't tell (render.yaml lists only NODE_ENV; the rest live in the
+  dashboard) - Jack checks Render › Environment for the four names.
+
+Zoom app the code assumes: ONE Server-to-Server OAuth app with an Event Subscription (webhook) on
+  recording.completed + recording.transcript_completed, POST https://prospector-chtj.onrender.com/api/zoom/webhook
+  (server.js :427; exempt from login in requireAuth.js :12 - Zoom signs its own requests). Scopes the code relies on:
+  cloud_recording:read:recording:admin (transcript download is by the event's 24 h download_token, client.js :21 note) and
+  report:read:list_meeting_participants:admin (participants, client.js :17-24 - the webhook carries no attendee list).
+Zoom account settings it depends on: Cloud recording ON, "Create audio transcript" ON (the TRANSCRIPT file is what
+  transcript_completed carries), recording on for the meetings that matter (auto-record or by hand). No transcript = the
+  event errors "No TRANSCRIPT file" (webhook.js :86).
+
+Render / sleeping instance: webhookHandler.js answers 200 before processing (:31), and the URL-validation echo is cheap -
+  but a sleeping free instance takes tens of seconds to wake, past Zoom's 3-second validation window. render.yaml sets
+  no plan, so the code can't tell whether prod sleeps. If it does: validation (done once, when the endpoint is saved in
+  Zoom) can fail and needs a retry while the app is awake; real events are retried by Zoom, so a cold start mostly costs
+  a delay, not a loss (not verified on this account).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+B. WHERE A TRANSCRIPT GOES TODAY vs WHERE IT SHOULD GO
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Today (webhook.js :74-140): store raw event -> download VTT -> parseVttToTranscript (zoomTranscript.js :26-41: drops
+  header / cue numbers / timestamps, keeps "Speaker: line") -> transcript_text saved on the event row -> participants
+  report -> resolveZoomAttribution -> fileCallLog (call-log.js) writes business_intel_entries (source_type 'call',
+  call_platform 'zoom', call_participants) + classifyIntake (one Claude call) files company / project intel and
+  account activity on the LEGACY accounts. Seen in Business Intel & Strategy › CallLogSection; unmatched events wait in
+  Admin › Zoom Events (platform owner only, events.js / events-reassign.js).
+  It never reaches Sales: no sales_call_notes row, no Intake review, no to-dos / touches / people / decisions.
+
+Where it should go: sales_call_notes + the Intake review (callNotesRoutes.js extract -> review -> intakeAccept.js), the
+  same as a paste, so a person ticks what lands.
+Can transcript_text feed the extract as-is?
+  - Size: the extract takes up to 120,000 characters (callNotesRoutes.js :23, 413 above that). A one-hour call's
+    speaker-labelled transcript is typically ~40-70k characters - fits; long calls can pass the cap (no prod sample to
+    measure: 0 transcripts stored).
+  - Output: max_tokens 8192 (:172). A long call with many items can hit "more than fits in one pass - split them" (:176).
+    A transcript can't be split by hand the way pasted notes are - the import needs to send the first pass and say so,
+    or chunk by time.
+  - Speaker labels: kept ("Name: line") - the extract can attribute who said what; that also means names sit in the
+    stored text (sales_call_notes.text, same as a paste today).
+  - Dedupe: the extract refuses an exact repeat by text hash (findNote :158-159) - a transcript and a hand-pasted summary
+    of the same call have different text, so both would go through (see E).
+What the review screen needs: a "From Zoom · <date> · <duration> · <n> participants" header (topic shown on screen only,
+  never logged), source_type 'zoom' (today's SOURCE_TYPES :30 has no 'zoom'), a link back to the stored event id, and the
+  matched company from C pre-selected; the extract itself is unchanged (same single Claude call, MODELS.STANDARD).
+  sales_call_notes has no column for the Zoom meeting id today (columns: id, business_id, title, call_date, text, hash,
+  created_by, created_at, source_type, source_label, extract).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+C. ATTRIBUTION
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Today (zoomAttribution.js): participant email domains -> Tier 1 a business's own website_url (exactly one) -> Tier 2 a
+  LEGACY account's data.web domain across all businesses (exactly one); else held unmatched (no_participant_emails /
+  no_match / multiple). It never looks at partners, employers, targets or people.
+Should match Sales records with the matchers that already exist (calendar-actions-v1 report C):
+  1 confirmed partner_domains -> partner (partnerOutlookTouches.js buildIndex / matchPartner; two partners on one
+    meeting = ambiguous, skipped - outlookMeetings.js :8-10);
+  2 known partner_contacts addresses -> that partner (same index);
+  3 sales_prospect_state addresses -> the person's goal_id / opportunity_id;
+  4 meeting topic vs record names with intakeMatch.js normName / resolveCompany (employers have no domain column, so a
+    name or a person link is their only route);
+  5 never an unconfirmed research domain (confirmed=false = dismissed).
+  The business is the workspace whose Zoom account it is (one Zoom account = HomeLover today) - the Tier 1/2 business
+  guess is not needed for Sales; the company match is a proposal Intake shows, not a write.
+Internal-only meetings (every participant on our own domain or a member's address) -> an "internal" note with no
+  company (Intake still proposes to-dos / decisions). Today's code would hold those as no_match.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+D. AI COMPANION SUMMARIES
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Nothing in the repo handles summaries: the webhook drops every event but the two recording ones (webhook.js :57-61) and
+  no code or doc here names a summary event or scope. Can't tell from code + repo docs. Zoom's public developer docs
+  describe a meeting-summary webhook (meeting.summary_completed) and a "get meeting summary" API behind a summary read
+  scope, available when AI Companion summaries are on - unverified for this account/plan.
+If it exists for Jack: ADD, don't replace. A summary is short and already structured (good for Intake's token budget, no
+  split error) but loses who-said-what and exact commitments; the transcript stays the source. Option: send the summary
+  to the extract when present, keep the transcript attached for "show me where".
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+E. DUPLICATES
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Zoom note + the same call pasted by hand = two notes today (different text, so the hash check misses). Key a Zoom note by
+  zoom_meeting_uuid (unique per business); on paste, warn when a Zoom note exists for the same call_date + matched record
+  ("a Zoom note for this call came in at <time> - review that one instead?"); at Accept, Intake's 24 h warning (REV5,
+  recent_accepts) already flags a second accepted note on the same partner.
+Outlook meeting + the Zoom call = ONE meeting (workflow-context F5 "meetings are one fact"; F1 "one contact record per
+  fact"): match on start time (±15 min) + overlapping attendee domains, the same day-level pattern as touchDedupe.js
+  :9-12; the Zoom note attaches to the existing meeting/touch instead of logging a second touch. A Zoom recording also
+  sends two events per meeting (recording.completed then transcript_completed) - only the second carries a transcript;
+  keying by uuid keeps that one note.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+F. PROPOSALS (ranked)
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+1 Turn the existing pipe on and prove it (S). Jack sets the Zoom settings + the four env vars on Render, adds the event
+  subscription, sends one test meeting; Admin › Zoom Events shows it. No code. Risk: webhook secret = the only guard
+  (already HMAC + timing-safe); confirm Render stays awake for validation.
+2 Route Zoom transcripts to Sales Intake (M). For goals_sales workspaces, a transcript_completed event creates a PENDING
+  intake item (not a sales_call_notes row yet) - "From Zoom · date · n participants" in the Tasks drawer; one click runs
+  the same extract (1 Claude call, ~$0.02-0.10 by length) and opens the same review; Accept writes as today. Keep the
+  legacy Call Log filing off for these workspaces (no double Claude call). Risk: PII - transcripts already sit in
+  zoom_webhook_events.transcript_text and would be copied into sales_call_notes.text; never into logs, reports, fixtures
+  or screenshots; delete-on-request path needed. Cost: only when a person clicks.
+3 Sales attribution (M). Swap Tier 1/2 for the Sales matchers in C (partner_domains, partner_contacts, prospect links,
+  names); internal-only meetings -> "internal". Pre-select the match in the review; never write on a guess.
+4 Dedupe keys (S). sales_call_notes gains zoom_meeting_uuid (unique per business) + source_type 'zoom'; paste-side warning
+  for same day + record; Outlook meeting fold-in when calendar-tab-v1 lands. Needs a migration.
+5 Long-call handling (S). Over 120k chars or a max_tokens stop: run the first pass, tell the reviewer what was cut, offer
+  "read the rest" as a second explicit click (second Claude call shown with its cost).
+6 AI Companion summaries (M, after Jack confirms they're on). Subscribe the summary event; use the summary for the extract
+  when present, keep the transcript as the source.
+
+Zoom settings Jack must turn on: Cloud recording; "Create audio transcript"; auto-record (or record by hand) for sales
+  calls; the S2S OAuth app with the two scopes above + the event subscription (+ the summary event/scope for 6).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+QUESTIONS FOR JACK (≤3)
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+1 In Zoom › Settings › Recording: are Cloud recording and "Create audio transcript" on, and are AI Companion meeting
+  summaries on?
+2 Are ZOOM_ACCOUNT_ID / ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET / ZOOM_WEBHOOK_SECRET_TOKEN set on Render, and is the Render
+  service on a plan that doesn't sleep?
+3 Which calls should come in automatically - every recorded meeting, or only ones with an external participant (internal
+  Jack + Cyrus calls skipped)? And after Seif moves to Zoom, his account too (a second S2S app or the same account)?

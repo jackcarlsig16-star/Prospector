@@ -1,0 +1,100 @@
+(node:3902) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jackcarlson/Projects/prospector/api/lib/selectAllPages.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jackcarlson/Projects/prospector/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+read 2359 rows in 722 ms (prospects 201, sales_people 64, partner_contacts 113, web_visits 617, activity 213, messages 299, events 380)
+stored activity computed_at: 2026-11-10T06:56:13.788+00:00
+
+people (merged, the table's rows): 375; with any signal (email rows or a visit) 212; stored heat rows 213; signal but no stored row 0
+
+(a) TODAY - stored sales_person_activity (what the table shows): {"cold":150,"warm":49,"hot":13}
+    recomputed now with the current rules: {"cold":150,"warm":49,"hot":13} (stored != recomputed: 0)
+    lowest hot 10 · highest warm 108 · warm rows above the lowest hot: 40
+    hot today (13) - heat · reply age (seen | delivered-only) · last click (any / human) · last open · last visit · bracket today:
+       68  Cristina Torres (Equinox) · reply none · click 21 d / 21 d · open 21 d · visit — · bracket hot
+       48  Paulina Niedzwiecki (Ross Stores, Inc.) · reply none · click 57 d / 57 d · open 59 d · visit — · bracket hot
+       48  Danilea Mayer (Cloudflare) · reply none · click 11 d / 11 d · open 11 d · visit 2 d · bracket hot
+       46  Paola Ball (Cloudflare) · reply none · click 11 d / — · open 11 d · visit 2 d · bracket hot
+       46  James Curcio (Cloudflare) · reply none · click 11 d / — · open 11 d · visit 2 d · bracket hot
+       46  Meagan Earley (Cloudflare) · reply none · click 11 d / — · open 11 d · visit 2 d · bracket hot
+       45  Gautam Mahesh (24 Hour Fitness) · reply none · click 48 d / 48 d · open 48 d · visit — · bracket hot
+       26  Frank Wagner (Cloudflare) · reply none · click — / — · open 5 d · visit 2 d · bracket warm
+       23  Rob Carbonell (Fundbox) · reply none · click 4 d / 4 d · open 4 d · visit — · bracket warm
+       23  Supriya Bahri (Roblox) · reply none · click 3 d / 3 d · open 3 d · visit — · bracket warm
+       14  Angela Tillman-Turner (Hilton) · reply none · click — / — · open 5 d · visit 4 d · bracket warm
+       14  Jan Coppola (Hilton) · reply none · click — / — · open 18 d · visit 4 d · bracket warm
+       10  Sarah Pierce (UPL) · reply none · click — / — · open 4 d · visit 3 d · bracket warm
+    warm today with heat >= 40 (4):
+      108  Crystal Pringle (Solidcore) · reply 27 d · click — · open 6 d · visit —
+      105  Shannon Hudson (9Round Kickboxing Fitness) · reply 61 d · click — · open — · visit —
+      103  Emma Papworth (Barry's) · reply 39 d · click — · open 67 d · visit —
+      103  Samuel Courtnell (Enterprise) · reply 39 d · click — · open 62 d · visit —
+
+(b) ONE SCALE (H1 fade per family by its newest signal, H2 band = bracket 40 / 10) on 212 people with a signal
+    B0 = today's points with today's fade (reply never fades, clicks/opens x0.5 after 3 d) but band = bracket only:
+      {"cold":158,"warm":43,"hot":11} · of today's 13 hot: stay hot 7, drop Angela Tillman-Turner 14, Jan Coppola 14, Frank Wagner 26, Rob Carbonell 23, Supriya Bahri 23, Sarah Pierce 10; newly hot Emma Papworth 103, Samuel Courtnell 103, Shannon Hudson 105, Crystal Pringle 108
+    S1 gentle: x1.0 for 0-7 d, x0.5 to 30 d, then x0.25
+      {"cold":150,"warm":50,"hot":12} · max 68 · top 5 68 65 48 46 46 · of today's 13 hot: stay 7, drop 6; newly hot 5
+      stay: Cristina Torres 68, Danilea Mayer 48, Paola Ball 46, James Curcio 46, Meagan Earley 46, Rob Carbonell 45, Supriya Bahri 45
+      drop: Angela Tillman-Turner 28 warm, Frank Wagner 28 warm, Jan Coppola 26 warm, Paulina Niedzwiecki 24 warm, Gautam Mahesh 23 warm, Sarah Pierce 19 warm
+      newly hot: Crystal Pringle 65, Mariah Huffman 45, Sara Rountree 45, James Simpson 45, Allan Brown 45
+    S2 middle: x1.0 for 0-3 d, x0.5 to 14 d, then x0.25
+      {"cold":158,"warm":50,"hot":4} · max 48 · top 5 48 46 46 46 34 · of today's 13 hot: stay 4, drop 9; newly hot 0
+      stay: Danilea Mayer 48, Paola Ball 46, James Curcio 46, Meagan Earley 46
+      drop: Cristina Torres 34 warm, Frank Wagner 26 warm, Paulina Niedzwiecki 24 warm, Gautam Mahesh 23 warm, Rob Carbonell 23 warm, Supriya Bahri 23 warm, Angela Tillman-Turner 14 warm, Jan Coppola 13 warm, Sarah Pierce 10 warm
+      newly hot: none
+    S3 steep: x1.0 for 0-3 d, x0.5 to 10 d, then x0.1
+      {"cold":187,"warm":25} · max 28 · top 5 28 28 28 28 26 · of today's 13 hot: stay 0, drop 13; newly hot 0
+      stay: none
+      drop: Paola Ball 28 warm, Danilea Mayer 28 warm, James Curcio 28 warm, Meagan Earley 28 warm, Frank Wagner 26 warm, Rob Carbonell 23 warm, Supriya Bahri 23 warm, Cristina Torres 14 warm, Angela Tillman-Turner 14 warm, Jan Coppola 12 warm, Paulina Niedzwiecki 10 warm, Sarah Pierce 10 warm, Gautam Mahesh 9 cold
+      newly hot: none
+    the hot-today people under each schedule (today · B0 · S1 · S2 · S3):
+      Cristina Torres: 68 · 68 · 68 · 34 · 14
+      Paulina Niedzwiecki: 48 · 48 · 24 · 24 · 10
+      Danilea Mayer: 48 · 48 · 48 · 48 · 28
+      Paola Ball: 46 · 46 · 46 · 46 · 28
+      James Curcio: 46 · 46 · 46 · 46 · 28
+      Meagan Earley: 46 · 46 · 46 · 46 · 28
+      Gautam Mahesh: 45 · 45 · 23 · 23 · 9
+      Frank Wagner: 26 · 26 · 28 · 26 · 26
+      Rob Carbonell: 23 · 23 · 45 · 23 · 23
+      Supriya Bahri: 23 · 23 · 45 · 23 · 23
+      Angela Tillman-Turner: 14 · 14 · 28 · 14 · 14
+      Jan Coppola: 14 · 14 · 26 · 13 · 12
+      Sarah Pierce: 10 · 10 · 19 · 10 · 10
+    the >= 40 warm-today people under each schedule (today · B0 · S1 · S2 · S3):
+      Crystal Pringle: 108 · 108 · 65 · 33 · 18
+      Shannon Hudson: 105 · 105 · 30 · 30 · 15
+      Emma Papworth: 103 · 103 · 26 · 26 · 11
+      Samuel Courtnell: 103 · 103 · 26 · 26 · 11
+    reply family: 5 people with points; age of newest signal {"0-3":0,"4-7":0,"8-14":0,"15-30":1,"31+":4,"none":0}
+    click family: 40 people with points; age of newest signal {"0-3":2,"4-7":4,"8-14":4,"15-30":3,"31+":27,"none":0}
+    open family: 200 people with points; age of newest signal {"0-3":4,"4-7":15,"8-14":13,"15-30":50,"31+":114,"none":4}
+    visit family: 19 people with points; age of newest signal {"0-3":7,"4-7":9,"8-14":3,"15-30":0,"31+":0,"none":0}
+
+(c) replied_seen_at coverage: {"replied_messages":5,"with_replied_seen_at":5,"with_replied_at":3,"neither":0,"excluded_class":0,"unclassified":0}
+    people with a reply 5; whose newest counted reply has a seen time 5; delivered-only none; excluded-only (not_interested / unsubscribe) 0
+    reply_class on replied messages: {"willing_to_meet":1,"follow_up_question":2,"person_referral":1,"already_left_company_or_not_right_person":1}
+
+(d) source enum - raw sales_people.source_kind (live rows): {"web_visit":64}; with visit_id 0, with upload_id 0
+    the table's row source (peopleRows -> SOURCE_WORD, first source): {"Apollo sequence":201,"Identified visitor":63,"Partner contact":111}
+    all sources on a row (a person can carry several): {"Apollo sequence":201,"Identified visitor":64,"Partner contact":111}; multi-source rows 1 {"Apollo sequence + Identified visitor":1}
+    SOURCE_WORD keys: {"prospect":"Apollo sequence","visitor":"Identified visitor","contact":"Partner contact","hand":"Added by hand","upload":"Upload"}
+
+writes 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)
+
+(e) importers of scoreProspect / huddleSignals / heat_band (person heat; hk_* heat_band readers are HumanKind BRAND heat, a separate scale, out of scope)
+  api/sales/personActivity.js:1,28-29,44   the writer: scoreProspect + huddleSignals -> sales_person_activity.heat / heat_band / last_signal_at (why dropped; detail route recomputes live)
+  api/sales/peopleActivityRoutes.js:8,78,89,92,95,172   People route: reads heat / heat_band off the stored row (sort by heat, Hot chip count, heat_rule for the footnote); personDetailRoute liveHeat -> summarizePerson -> { score, band, why }
+  api/sales/huddleRoutes.js:6,79,106   GET /huddle (server.js:758, still wired): scoreProspect per prospect + ...huddleSignals spread onto the row (heat_band, last_human_signal, bot_opens); sorts by score; stale uses HEAT_BANDS.recentDays
+  api/sales/huddleLive.js:5,103   GET /huddle/live (server.js:760): scoreProspect only, fed to nextBestAction; no band
+  api/sales/intentScoreRun.js:4,121   company intent score: scoreProspect().score = the hottest prospect per company + last_signal_at as a touch; no band
+  api/sales/weekPlanContext.js:5,111   week plan: scoreProspect(msgs, []) fed to nextBestAction for reply rows; no band
+  api/sales/nextBestAction.js:26-40   consumes scored.badges (opens, possible_bot_open) - no band, counts human clicks itself
+  api/sales/scoutIntents.js:53   heatFilter: a band word on a people ask filters rows by p.heat_band (the People route's rows)
+  api/sales/scoutEntities.js:4,138   glossary line spells the current rule from HEAT_BANDS (hot = score >= 40, a human click in 7 d, or the company on the site...)
+  src/components/salesAnalytics/people/peopleTableModel.js:3,14,31,96   heatRule() footnote text (names the Huddle), Hot chip = r.heat_band === 'hot', CSV 'Heat band' column
+  src/components/salesAnalytics/people/PeopleTable.js:26,146,161,182,240   heat cell data-heat-band + title "the Huddle's band", Hot chip title, the data-heat-footnote paragraph
+  src/components/salesAnalytics/people/PersonDetail.js:96-102   pinned card: detail.heat.score · band + why lines
+  src/components/salesAnalytics/huddleView.js:75,94   Huddle screen filters + company grouping by p.heat_band (BAND_ORDER)
+  tests: src/components/salesAnalytics/huddleView.test.js, people/PeopleTable.test.js, people/peopleTableModel.test.js (+ api node suites for heatScore / personActivity)

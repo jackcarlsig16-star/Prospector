@@ -1,0 +1,46 @@
+email-funnel-v1 Stage 1 — the declared backfill + the live read-only check on the REAL HomeLover workspace · 2026-11-10
+Rulings applied: R1 delivered persisted per message (sales_email_delivered, written by the weekly counts fetch), R2 rates on
+delivered only (the engaged-only 14.7 % and the first-touch 0 of 148 appear nowhere), R3 cohort steps, R4 the day table
+from Oct 20 with sides_present + window_days, R5 the email's tables ship because delivered reaches Oct 26, R6 "the funnel
+starts Oct 26" is said in the email, the route and Scout. Migration run by Jack (proof: 10 + 15 columns, rls true,
+policies 1, anon false, addresses 0).
+
+THE BACKFILL (scripts/verify/email-funnel-v1-stage1-backfill.mjs, APPLY=1, 2026-11-10 15:51 PT; the JSON record is
+audits/email-funnel-v1-stage1-backfill-apply-2026-11-10T23-51-22-122Z.json)
+  declared: weeks Oct 26 (287 delivered per the counts table), Nov 2 (406), Nov 9 (87) · expected 11 calls (9 delivered
+  pages + 2 balance reads) · cap 20 · credits expected 0
+  actual: 12 Apollo calls (10 × /emailer_messages/search, 2 × balance) · balance 7,683 → 7,683 = 0 credits · 12 s
+    week Oct 26: 3 calls · 287 rows (Oct 26 → Oct 30) · week Nov 2: 5 calls · 406 rows (Nov 2 → 6) · week Nov 9: 2 calls ·
+    135 rows (Nov 9 → 10, today's 48 included) · every week complete
+  sales_email_delivered: 828 rows · 735 contacts · 828 with an account id · first day 2026-10-26 · last day 2026-11-10
+  per LA day the rows EQUAL the counts table's delivered on every fetched day (56 · 53 · 60 · 56 · 62 · 56 · 69 · 93 ·
+  92 · 96 · 87); Nov 10 holds 48 rows the counts table has not fetched yet (the next sync fetches the week again)
+  sales_funnel_days: 22 rows, Oct 20 → Nov 10 · sides: both 9 (every weekday Oct 26-29, Nov 2-5, Nov 9) · email 3
+  (Fri Oct 30, Fri Nov 6, today - no pull window ends on them) · visits 7 (Oct 20-23 before the delivered rows start,
+  Sat Oct 31 = the 2-day window, Sun Nov 1, Sun Nov 8 = the 3-day Fri-Sun window with window_days 3) · none 3 (Sat
+  Oct 24, Sun Oct 25, Sat Nov 7)
+
+LIVE (scripts/verify/email-funnel-v1-stage1.mjs, 14/14, as Jack through a spawned server.js with the Anthropic / Apollo
+keys blanked, 0 writes, the owner session released + last_seen_at restored)
+  GET goals/funnel: ready true · delivered_since Oct 26 · series 22 days · 400 on an unknown window key
+  ROUTE = RAW (an independent re-count: delivered from the delivered rows AND the counts table; opens / clicks / replies
+  re-judged from the raw rows; meetings from microsoft_events):
+                 delivered  people   companies (no record)  visited          identified   opens  clicks  replies  meetings
+    yesterday    87         87       66 (61)                1 = 1.5 %        0 = 0.0 %    7      0       0        0
+      Mon Nov 9                                             Northrop Grumman
+    last 7 d     416        405      178 (166)              5 = 2.8 %        0 = 0.0 %    13     3       0        3
+      Nov 4-10                                              Cloudflare · Hilton · MetLife · Northrop Grumman · UPL
+    last 30 d    828        735      217 (202)              7 = 3.2 %        2 = 0.3 %    31     4       0        7
+      Oct 12-Nov 10 (= since Oct 26)                        + Intuit · Plaid
+    the counts table's Σ for the fetched days = the rows: 87 · 368 · 780
+  BUILDER = ROUTE = SCOUT to the digit: the email's three tables carry "3.2 % · 7 of 217 companies" and delivered 416 /
+  828; Scout's email_site items read "company rate 3.2 % = 7 of 217 companies emailed visited the site in the window
+  (202 without a record) · person rate 0.3 % = 2 of 735 people …"; no address in the route, the email or the items.
+  EMAIL rendered at 640 / 390 (.screenshots/email-funnel-v1/stage1-email-{640,390}.png + .html + .txt): the three
+  tables above the stat tiles, no sideways overflow, every width a %.
+  Reading: "without a record" is high (202 of 217) because a sequenced company becomes a Pipeline record only when
+  someone files it; the name path still matches the visit side (UPL, Intuit, Plaid matched by name).
+
+THE ONE TEST SEND: not from here (no Microsoft keys locally) - PROD_SEND=1 node scripts/verify/email-funnel-v1-stage1.mjs
+once Render is Live on this commit = exactly one POST team-emails/test through prod (one Graph send to the sending
+mailbox + one sales_team_email_sends row); it asserts funnel = 3 tables in the reply.

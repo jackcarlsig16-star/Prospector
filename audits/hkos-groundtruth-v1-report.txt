@@ -1,0 +1,477 @@
+AUDIT: hkos-groundtruth-v1 REVISION 4 · HEAD 4c42739 (remote matches)
+
+Run 2026-10-25. Read-only: no code, schema, env, Render or data changes; no commit. Env var NAMES only; no row
+contents, no email addresses. Live DB: 135 count/schema/policy queries over 2 bounded passes (service key, head
+counts + audit_table_schema/audit_table_policies RPCs) + 8 anon-key head counts. restored: yes (nothing written).
+Code sweeps were split across 4 read-only sub-agents; their load-bearing claims were spot-checked
+(server.js:787/807 cron, visitPull.js:21 cap, googleGrants.js:7-11 scopes, server.js:380 draft route).
+
+HEADLINE FACTS
+- HumanKind is already a tenant: businesses id 981b790c-a3b0-4265-b32e-1f701d5731ff, features = {} (no flags on).
+- HumanKind also already has 3 rows in the legacy `projects` table, one literally named "HumanKind" holding 14
+  `prospects` (all status confirmed_partner, is_founding_partner=true = the founding partners seeded 2026-08-05).
+  `prospects` + `outreach_drafts` (0 rows) are a pre-existing HumanKind sponsor-outreach schema.
+- HumanKind has 0 rows in every sales_* table. The HomeLover Sales module is untouched by HumanKind data.
+- No crons have ever fired: sales_sync_runs by trigger = manual 30, test 3, cron 0, pageload 0.
+- Nothing in the repo sends email. Gmail scope already granted is gmail.modify; drafts.create exists (api/gmail/draft.js:19).
+- No MCP, no Slack, no pg_trgm, no Edge Functions, no Resend, no react-router.
+
+==========================================================================================================
+1. REPO AND DEPLOY
+Findings
+- One repo, github.com/jackcarlsig16-star/Prospector (git remote). Not a monorepo (no workspaces in package.json).
+- CRA (react-scripts 5.0.1), React 19.2.4 (package.json:21,24). No router library. Routing is hand-rolled:
+  path routes for /invite, /reset-password, /login in src/components/auth/AuthGate.js:19,34,43-55; in-app pages are
+  state `useState("businesses-home")` (src/App.js:128), VISIBLE_PAGES/RENAMED_PAGES (App.js:1237-1244); per-business
+  views via `view` in src/components/BusinessDetailPage.js:802-805. SPA fallback app.get('*') (server.js:774-775).
+- render.yaml: ONE service, type web, name prospector, runtime node, build `npm install && npm run build`,
+  start `npm start` = `node --dns-result-order=ipv4first server.js` (package.json:29). Env name in yaml: NODE_ENV.
+- No Render Cron Job services. No plan, region or Node version in render.yaml; no engines field, no .nvmrc.
+Could not determine
+- Real plan/region/Node version and whether the instance spins down: dashboard settings, not in repo. Indirect
+  evidence it sleeps or restarts: 0 cron-trigger rows ever in sales_sync_runs, and code comments say so
+  (api/sales/sync.js:99, api/sales/visitPull.js:13). Jack to confirm in the Render dashboard.
+
+2. PROJECTS LAYER AND TENANCY
+Findings
+- Two parallel scoping systems:
+  (a) Workspace = `businesses` row (supabase/migrations/20260812_create_businesses_intel.sql:9). Members via
+      `business_members` (20260813_create_lists_and_permissions.sql:31) upgraded with user_id/role/invited_by
+      (20261002_prospector_auth_v1.sql:28-35), role CHECK owner/admin/member/viewer (:35; also src/constants/roles.js).
+      Modules per business via `businesses.features` jsonb (20261006_nav_admin_cleanup_v1_stage3.sql), set by
+      PUT /api/businesses/:id/features (server.js:408, platformOwnerOnly; api/businesses/features-save.js:23-29) from
+      Admin (src/components/admin/WorkspaceFeatures.js). Nav reads it: src/constants/businessNav.js:11-12, :28-31.
+  (b) Legacy `projects` (20260805_create_projects.sql:8) = content grouping under a business (business_id added
+      20260813_add_business_id_to_projects.sql), with `campaigns` nested under projects
+      (20260819_campaigns.sql:11). project_id also on accounts, team_users, frontier, bdr_assignments,
+      handoff_intel, sfdc_tokens (20260805_add_project_id_columns.sql:16-26), prospects, outreach_drafts.
+- Representative scope columns: accounts (business_id + project_id + owner_email), sales_goals (business_id),
+  prospects (project_id + owner_email). projects columns (live): id, owner_email, name, logo_url, color, business_id,
+  list_id, strategy_synthesis, outreach_prompt, outreach_example, objective, target_type, ask_type, project_hook,
+  exclusions, guidance_updated_at, outreach_examples, outreach_examples_distilled(+_at, _edited_manually),
+  strategy_sync_*, field_extraction_*.
+- Create a Project: browser insert, src/utils/db.js:663-680 createProject, called from BusinessDetailPage.js:74
+  (UI: Projects section, BusinessDetailPage.js:802-803). Create a tenant: POST /api/businesses (server.js:387,
+  platformOwnerOnly) → api/businesses/create.js. UI exists for both.
+- Feature flags in use (live): HomeLover {goals_sales, outlook_voice, outlook_meetings, outlook_reply_times};
+  HumanKind {}, Kopi Kita {}, Master Magnetics {}.
+- HumanKind business: id 981b790c-a3b0-4265-b32e-1f701d5731ff; members 2 (1 owner, 1 member; 1 linked to a
+  profile, 1 not yet signed in); features none.
+  Projects under HumanKind: "HumanKind" (d21f2e8c…), "Outbound Refined 2026" (d1496c5c…), "Q3 Jack's Outbound
+  Strategy" (89108d81…). Rows: prospects 14 (all on "HumanKind"); accounts with project_id = 0 on all three;
+  campaigns 0; outreach_drafts 0.
+  HumanKind business_id-scoped rows: accounts 61 (35 business, 26 influencer), lists 4, business_intel_entries 10,
+  business_anthropic_usage 78, projects 3. Zero in: sales_goals, sales_opportunities, sales_targets,
+  sales_prospect_state, partner_contacts, partner_domains, sales_partner_events, sales_week_goals,
+  sales_suggestions, sales_signals, sales_outreach_* (all 0 globally too), sales_source_events, sales_sync_runs,
+  sales_email_messages, sales_events, sales_call_notes, microsoft_messages/events/sync_runs, web_visits,
+  research_runs, apollo_credit_spend, campaigns, workspace_invites.
+- Per-Project nav/routes/modules: NO. All Projects share one fixed ProjectsSection (BusinessDetailPage.js:802-803).
+  Modules/nav are per BUSINESS only (businessNav.js BUSINESS_NAV + feature). Sales has its own sub-tab config
+  (src/components/salesAnalytics/salesNav.js:9-15).
+- Per-Project settings storage: only the guidance columns on `projects` listed above (objective, target_type,
+  ask_type, project_hook, exclusions, outreach_examples*). No settings jsonb / workspace_config. Per-business:
+  businesses.features, businesses.color, businesses.social_links, business_profiles.assay_criteria/outreach_rules.
+- Generator (api/email.js) context: business_profiles.assay_criteria + outreach_rules (:186-194); projects guidance
+  + outreach_examples_distilled (:233, :401-410); campaigns doctrine/examples (:248, :398); outreach_doctrine
+  platform-scope, active rows, hard vs default (:268; 7 rows live; landmine: platform only); Company Intel =
+  `companyIntel` provider from assay_criteria (:345-349); voiceExamples = per-user voice passed from the browser
+  (EmailModal.js:218 getActiveVoice; voice_profiles 1 row) injected at email.js:426. voiceExamples and project
+  outreach_examples are deliberately separate (ProjectGuidanceCard.js:35).
+- RLS (live policies): projects, campaigns, account_influencer_details, outreach_doctrine → s5_read + s5_write
+  (authenticated); accounts s5_read/insert/update/delete; businesses, business_members, sales_goals → s5_read only;
+  profiles → profiles_read_own. RLS on with NO policies (server-only): prospects, outreach_drafts (stage5b.sql:45-46),
+  sales_outreach_* (seif_campaign_v1.sql:105-114), google_grants, microsoft_grants, apollo_credit_spend,
+  partner_contacts. Anon key reads 0 rows from prospects/outreach_drafts/projects and is refused on the grant tables.
+Could not determine
+- A full list of tables with RLS disabled: no pg_class RPC exists (only audit_table_schema/policies). Checked 15
+  tables, all RLS-on. The builds-audit (audits/builds-audit-2026-10-06-report.md) is the last full sweep.
+
+   HOME COMPARISON (section 2)
+   Home | What it needs | Risk to other workspaces | Recommendation (not decided)
+   (i) Module on HumanKind business behind new flag (e.g. hk_sales) | BUSINESS_NAV entry with feature + homePage
+     branch (businessNav.js:10-31); own view in BusinessDetailPage (one line like :805); own route prefix + gate
+     (not salesGate, which is HomeLover-Apollo allowlisted, requireAuth.js:91-101); own tables or new business_id-
+     scoped hk_* tables; flag set via existing Admin toggle | Low. Pattern already proven by goals_sales; other
+     workspaces never see a flag they don't have. Edits to businessNav.js/BusinessDetailPage.js are additive.
+     | RECOMMENDED. Matches the design's needs: ~10 screens, own nav, module flags, own theme root.
+   (ii) Row in legacy `projects` (+ campaigns) | Projects have no own nav/routes/modules; every project renders the
+     same ProjectsSection. Would need a per-project layout switch inside ProjectsSection plus a settings store that
+     doesn't exist | Medium-high. ProjectsSection, createProject and api/email.js project guidance are shared by
+     HomeLover's 3 projects; any per-project layout branching changes their code path. RLS on projects is s5_write
+     (browser writes allowed). | Not recommended as the HOME. But the existing "HumanKind" project + its 14
+     prospects (founding partners) and the prospects/outreach_drafts schema should be read at import time.
+
+3. USERS AND AUTH
+Findings
+- Supabase Auth is live: AuthGate.js:21-31 (getSession/onAuthStateChange, session cookie); server sessionAuth on all
+  /api and /proxy (server.js:29) → api/lib/requireAuth.js:30-66 verifies with supabase.auth.getUser.
+  Basic Auth still layered in front unless BASIC_AUTH_ENABLED=false (api/basicAuth.js:16-25, server.js:17).
+- Tables (live rows): profiles 2 (id = auth.users.id, is_platform_owner; auth_v1.sql:14), business_members
+  (HumanKind 2), workspace_invites 3 (auth_v1.sql:63), auth_events 90. Legacy approved_users/team_users/
+  project_members/access_log: gone (count queries return no table).
+- Caller identity: cookie prospector_at (api/lib/authUser.js:8,14-20) → req.auth = {user{id,email,name},
+  isPlatformOwner, roles Map(business_id→role)} (requireAuth.js:59-63); token cache 60 s (:27-28).
+  Gates: businessGate :80-86, salesGate :91-98, parentGate :102-112, platformOwnerOnly :114-117.
+- A user attaches to a tenant via business_members (business_id, user_id, role). There is NO user↔project link
+  (project_members was abandoned; see memory). Project ownership is owner_email text.
+- Invite flow: UI src/components/admin/MembersAccess.js:105,115 → api/businesses/member-invites.js (token hash,
+  7-day expiry, optional Supabase inviteUserByEmail :31) → accept InvitePage.js:24,38 → api/invites.js:60,67.
+Could not determine: nothing open.
+
+4. GOOGLE
+Findings
+- OAuth: api/google/connect.js:22-33 (access_type offline, include_granted_scopes, prompt consent, nonce + state);
+  callback api/google/callback.js served at /api/gmail/callback (server.js:204), code exchange :33, userinfo :52;
+  disconnect revokes (api/google/disconnect.js:9).
+- Scopes per feature, incremental (api/lib/googleGrants.js:7-11): gmail → gmail.modify; calendar →
+  calendar.readonly; slides → presentations; plus openid, email (connect.js:25).
+- Storage: google_grants (user_id PK, google_email, features, refresh_token_enc, created_at, updated_at); 2 rows
+  live; RLS on, anon/authenticated revoked (20261002_google_grants.sql:10,19-20); AES-256-GCM via
+  tokenSealer('GOOGLE_TOKEN_KEY') (api/lib/tokenCrypto.js:5-24). Browser holds no Google tokens (src/utils/google.js:3-6).
+- Refresh: accessTokenFor (googleGrants.js:57-79), in-memory access-token cache (:33), deletes grant on
+  invalid_grant; googleTokenFor(req,res,feature) → 409 needs_google (:85-93).
+- Gmail/Calendar code: messages.list server.js:145, api/gmail-intent.js:30, api/learn-voice.js:12; messages.get
+  server.js:157 (metadata), :169 (full, text/plain only); drafts.create api/gmail/draft.js:19 (route server.js:380);
+  calendar events.list server.js:195; Slides server.js:315,346.
+- Env names: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REDIRECT_URI (optional), GOOGLE_TOKEN_KEY.
+Could not determine: whether the Google OAuth app is Internal/External or in Testing mode, and its registered
+redirect URIs (Google Cloud Console). This is design decision 3.
+
+5. ANTHROPIC API
+Findings
+- Browser: POST /proxy/anthropic/messages (server.js:58-104), passthrough + streaming, 55 s timeout, per-user rate
+  limit 60/h member, 600/h platform owner (requireAuth.js:124-137). ~30 src files call it directly; no browser wrapper.
+- Server wrapper: callAnthropic in api/businesses/shared.js:22 (used by api/email.js, api/sales/*, api/projects/*,
+  api/campaigns/*, api/zoom/*, api/lib/callExternalApi.js).
+- Direct api.anthropic.com fetches bypassing it: api/lookalike.js:54, analyze-voice.js:13, meetingprep.js:180,
+  categorize.js:41, email.js:500, personas.js:42, learn-voice.js:137,187, stealth.js:100,
+  databricks/gong-enrich.js:76, gong-trends.js:115.
+- Models (src/config/models.js): REASONING claude-opus-4-8, STANDARD claude-sonnet-4-6, FAST
+  claude-haiku-4-5-20251001. Hardcoded strings bypassing models.js in 10 files (e.g. lookalike.js:62,
+  learn-voice.js:141).
+- Env name: ANTHROPIC_API_KEY (server.js:9-13).
+
+6. EMAIL SENDING
+Findings
+- Resend: no code. Only a static catalog entry (src/components/AdminPage.js:24) and a verify script mention. No env.
+- drafts.send / messages.send / sendMail / Mail.Send / nodemailer: NO hits in api/, src/, server.js.
+  Only outbound mail: Supabase inviteUserByEmail (member-invites.js:31). Microsoft scopes are read-only
+  (api/lib/microsoftGrants.js:6). Campaign UI says "Prospector never sends" (CampaignsView.js:21;
+  api/sales/outreachOutlook.js:5-14).
+
+7. BACKGROUND WORK
+Findings
+- node-cron in the web process (package.json:19, server.js:5): SFDC compliance every 6 h (server.js:787);
+  Sales Apollo sync 06:00 America/Los_Angeles with once-guard (server.js:799-830, trigger 'cron' :815).
+- No setInterval in server code. No pg_cron reference in migrations. No supabase/functions (no Edge Functions).
+- "Crons never fire" CONFIRMED: sales_sync_runs triggers live = manual 30, test 3, cron 0, pageload 0. Trigger CHECK
+  now cron/manual/test/pageload (20261023_sales_sync_runs_pageload_trigger.sql). Note pageload 0: the page-load
+  Apollo sync (fd8adab) has not yet logged a run.
+- Page-load ran-today pattern: SalesAnalyticsTab.js:140-159 (Members only), localStorage
+  prospector_apollo_sync_ran_<biz> / prospector_visits_ran_<biz> / prospector_tidy_ran_<biz> = LA date, try/catch;
+  failures go to Needs attention. Server dedupe: api/sales/sync.js:98-121 pageloadSkip (ran today, <20 h fresh,
+  or started <10 min); visitPull claimRun one per LA date (visitPull.js:136-140); TRIGGERS in visitPull.js:23,
+  tidyRoutes.js:21.
+- What a 7:30 AM CT weekday Slack digest + hourly Gmail sync would need (setup cost in this repo, not money):
+  * Render Cron Job service: new render.yaml service of type cron + a script entry (e.g. scripts/hk-daily.js) with
+    the same env group (SUPABASE_URL, SUPABASE_SERVICE_KEY, GMAIL_*, GOOGLE_TOKEN_KEY, a new Slack webhook env).
+    Code must be importable without starting Express. Most independent of the web instance.
+  * Paid always-on web instance: zero new files (node-cron already wired) but relies on the process staying up
+    and restarts; still needs the noOverlap/once guards.
+  * Supabase pg_cron + Edge Function: new supabase/functions dir (Deno), pg_cron + pg_net enabled, secrets copied
+    into Supabase, and the Google token decrypt logic duplicated outside Node. Highest setup cost.
+  * Fallback (no scheduler): page-load ran-today pattern; cannot hit 7:30 AM if nobody opens the app.
+
+8. REUSABLE INTEGRATION PIECES
+Findings
+- Fuzzy/dedupe: no fuzzy matching anywhere. api/sales/intakeMatch.js:27-33 normName, :39-48 nameMatches (exact or
+  whole-word containment ≥4 chars); api/sales/partnerDupeCheck.js:20 loadDupeContext, :42-64 findDupes {exact,
+  partial} (MAX_PARTIAL 5 :17); api/sales/prospectLinks.js:6-15 exact-only by design; SQL sales_norm_name
+  (20261021_company_panel_v2_links.sql). pg_trgm: no reference in migrations or code.
+- Slack: none (no webhook code, no SLACK_* env; api/lib/integrations.js:3 lists it as not wired).
+- Apollo: api/sales/apolloClient.js only reader of APOLLO_API_KEY (:74). ALLOWED_CALLS :14-27 (searches, campaigns,
+  email_accounts, activities, users/api_profile, mixed_companies/search visitor-only :31-32); "every enrich/match/
+  write endpoint is deliberately absent" (:13). Per-run cap via ctx.callCounter :70-72 (MAX_APOLLO_CALLS_PER_RUN
+  50, sync.js:18). MONTHLY_CREDIT_CAP = 500 (visitPull.js:21) summed across ALL businesses (monthSpend :33-35, no
+  business filter), enforced only in runVisitPull (:135). One key, one org for every business (requireAuth.js:91-93).
+  Live: apollo_credit_spend 4 rows total, 0 HumanKind.
+  HKOS reveal: not automatically capped. A reveal endpoint (people/match) is not on the allowlist, so reusing the
+  client means widening a shared guardrail; to count, the HKOS path must call monthSpend and insert
+  apollo_credit_spend rows, which would then share the same 500/month pool as HomeLover's visitor pull.
+- CSV/XLSX: exceljs 4.4.0 (package.json:17); api/sales/sheetUpdate.js:45 openUpload (2 MB :18, 2000 rows :19),
+  preview/apply :83-85, :155; masterImport.js ImportRefused :99, refuses "@"/phone :117; scoutImport.js :14,43,
+  dryRun :109-135; CSV via src/utils/csv.js parseCsvLine/toCsv.
+
+9. MCP
+Findings: none. No @modelcontextprotocol dependency, no MCP server code. hkos-mcp-connector-v1 creates the first.
+
+10. MIGRATIONS WORKFLOW
+Findings
+- supabase/migrations/*.sql (107 files), each headed "Run in: Supabase Dashboard -> SQL Editor -> New query ->
+  paste -> Run" (e.g. 20261023_company_workflow_v1.sql:2). Paste-into-SQL-editor workflow CONFIRMED. No Supabase CLI
+  migration state; filenames are date-prefixed.
+- Last 5 by filename: 20261021_loop_quickfixes_v1_q5.sql, 20261022_lead_source_v1.sql,
+  20261022_seif_campaign_v1.sql, 20261023_company_workflow_v1.sql, 20261023_sales_sync_runs_pageload_trigger.sql.
+- Introspection available only via RPCs audit_table_schema / audit_table_policies (20260813_create_audit_rpcs.sql).
+
+11. INSTAGRAM / INFLUENCER CODE — RECYCLE INVENTORY
+Findings
+- Nothing scrapes Instagram; no logged-in IG session/cookie; no Apify/RapidAPI/TikTok/IG packages. Influencer flow is
+  paste-driven: pasted bio → first non-social link fetched via Jina Reader → Claude fit assessment. Migration
+  comments record that a direct IG fetch hit the login wall, so instagram_url is stored but never read.
+- Stores follower data: account_influencer_details.follower_count (typed by a person, influencer-assess.js:10,
+  written shared.js:440). Stores scraped_email (regex from bio/linked page).
+- Credentials (names): JINA_API_KEY, ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_KEY.
+- Live rows: accounts account_kind='influencer' 26 (all HumanKind); account_influencer_details 26.
+
+   Item | Path | What it does | Live? | Depends-on-it | Recommendation (not decided)
+   account_influencer_details table | migrations/20260814_influencer_accounts.sql:17 (+ card_v2, scrape_flag) |
+     1:1 creator profile: handle, url, follower_count, bio, niche/fit, relationship_stage (not_contacted…
+     do_not_contact), temperature, priority, next_action, scraped_* | Yes, 26 rows | Influencer code only | ADAPT
+     (relationship columns are a generic outreach pipeline; instagram_handle NOT NULL blocks generic use)
+   accounts.account_kind | 20260814_influencer_accounts.sql:15, card_v2.sql:18 | business|influencer split | Yes |
+     YES: call-log.js:39, api/lib/zoomAttribution.js:45, db.js:199-465, AccountsPage.js:980, OutreachMatrix.js:333-470,
+     email.js:110, EmailModal.js:66 | KEEP AS IS (load-bearing)
+   businesses.social_links | 20260818_business_social_links.sql:9; server.js:410 | business's own social URLs as
+     prompt context | Yes | YES: shared.js:463,536,1241; businessContextExport.js:75,96 | KEEP AS IS (generic)
+   POST /api/businesses/:id/influencer/assess | server.js:402 → api/businesses/influencer-assess.js | bio →
+     assessment | Yes | No | SCRAP or ADAPT (Phase 2 decision)
+   assessInfluencerAccount + INFLUENCER_SYSTEM_PROMPT | api/businesses/shared.js:128, :387-455 | assessment,
+     link fetch, email regex, writes follower_count/scraped_* | Yes | No | ADAPT (link-fetch + contact-email
+     pattern is generic)
+   SCRAPE_EXCLUDED_HOSTS / SCRAPED_EMAIL_PATTERN / firstScrapableUrl | shared.js:346-375 | choose scrapable bio
+     link | Yes | No | KEEP if assess stays
+   detectInstagramProfileBlock | shared.js:1047 (used :1062) | pre-classifier guard for IG pastes in Smart Intake |
+     Yes | YES: general Smart Intake | KEEP
+   intake.js influencer branch | api/businesses/intake.js:58-59 | returns confirm/influencer | Yes | Smart Intake |
+     KEEP
+   email.js influencer branch | api/email.js:110, :430-493 | creator framing in shared engine | Yes | Shared engine |
+     ADAPT
+   db.js helpers | src/utils/db.js:297,310,321,340,~427 | handle dedupe, create (browser write), details, relationship
+     patch | Yes | InfluencerAddModal, SmartIntakeBox, BusinessAccountsTab:69, CreatorFitRelationship | ADAPT/SCRAP
+   InfluencerAddModal | src/components/InfluencerAddModal.js:16 | paste handles, create, assess | Yes
+     (BusinessAccountsTab.js:203,246) | No | SCRAP (Phase 2 rebuild)
+   SmartIntakeBox confirm path | src/components/SmartIntakeBox.js:313-335 | create + assess from Smart Intake |
+     Yes | Smart Intake | ADAPT
+   CreatorFitRelationship | src/components/accountCard/influencer/CreatorFitRelationship.js:126 | card panel |
+     Yes (AccountCard.js:31,273) | No | ADAPT/SCRAP — account cards are protected (CLAUDE.md), leave until Phase 2
+   AccountCard influencer branches | src/components/AccountCard.js:51-142 | isInfluencer switches | Yes | shared
+     card | KEEP (protected)
+   Kind filters/toggles | BusinessAccountsTab.js:41,66-74; AccountsPage.js:804-805,980; OutreachMatrix.js:333-470;
+     QuickAskBar.js:18-41; EmailModal.js:66-237; src/ui/tokens.js:104 | business/influencer toggles | Yes |
+     shared Accounts surfaces | KEEP
+   AccountActivityTimeline | src/components/AccountActivityTimeline.js:6-12 | generic timeline | Yes | generic | KEEP
+   safeFetch / fetchSiteContent | api/lib/safeFetch.js:7, api/lib/fetchSiteContent.js:8 | SSRF-safe Jina fetch |
+     Yes | YES, generic | KEEP
+- Phase 1 generic use: the influencer relationship-stage columns are touches/pipeline-like; no contacts table
+  exists in the feature (only scraped_email). Neither fits Phase 1 cleanly without relaxing instagram_handle.
+
+12. EXISTING TABLES VS SALES OS ENTITIES
+   Entity | Existing table | Matching columns | Missing columns | Rows (HumanKind / total)
+   brands | prospects (legacy, project-scoped) | name, name_normalized, category (business_sponsor|…|podcast),
+     website, status, is_founding_partner, sponsor_type, assigned_to, owner_email, enrichment_notes,
+     challenge_reward_idea | domain, aliases, local flag, segment, relationship, owner as user FK, do-not-contact |
+     14 / 14
+     alt: sales_goals (partners) | name, owner_user_id FK, pipeline_status, category, source_*, last_touch_at,
+     company_domain, do_not_say | segment, sponsor flags, local flag, aliases | 0 / 78
+     alt: accounts (business) | name, website, owner_email | most | 35 business / 128
+   contacts | prospects.contact_name/contact_email (one per brand) | name, email | title, email source, many-per-
+     brand | 14 / 14
+     alt: partner_contacts | goal_id, name, title, email, source apollo|manual|outlook, last_activity_* | email
+     source detail | 0 / 85
+     alt: sales_outreach_contacts | name, title, company, email NOT NULL, owner_user_id, status, current_step,
+     next_due_date | brand FK (has goal/opportunity/target ids) | 0 / 0
+   touches | outreach_drafts | prospect_id, owner_email, card_type (cold_email|follow_up_1|follow_up_2|linkedin|
+     contact_form|dm_single), subject, body, sequence_position, created_at | sender user FK, Gmail draft/thread/
+     message ids, state, sent_at | 0 / 0
+     alt: sales_outreach_events (kind sent|replied|bounced|…, step_no, source manual|outlook) | no Gmail ids, no body
+     | 0 / 0
+     alt: sales_partner_events event 'touch' | goal_id, by_user, meta jsonb | channel/kind/ids | 0 / 135
+   replies | sales_outreach_events kind 'replied' / microsoft_messages direction 'received' | at, conversation_id
+     (MS) | label, summary, handled, Gmail thread id | 0 / 0 and 0 / 2430
+   sponsor history | no match (prospects.sponsor_type + is_founding_partner = current only) | — | brand+month+kind
+     table | —
+   per-Project settings | projects guidance columns; businesses.features (module flags only) | module flags |
+     stats, market lines, subject format, timing, caps, theme | 3 projects / 6; HK features {}
+   events / activity log | sales_partner_events (meta.prev undo), sales_source_events, auth_events | generic
+     event/meta/by_user shape | brand ref | 0 / 135; 0 / 7
+   Apollo credit log | apollo_credit_spend (business_id, at, la_month, endpoint, ref, credits, balance_*) | all |
+     none (but shared 500 cap) | 0 / 4
+   Gmail OAuth tokens per user | google_grants | user_id, refresh_token_enc, features, google_email | none
+     (gmail.modify already covers drafts + read) | 2 total (per user, not per business)
+   ignored senders per user | no match | — | table or jsonb | —
+   member avatar color | no match in DB; MEMBER_COLORS by join order in code (salesAnalytics/palette.js:112) | — |
+     per-member color column | —
+- Status/stage enums: prospects.status (default not_contacted; live values confirmed_partner); sales_goals
+  pipeline_status not_started…paused; sales_opportunities.stage target…lost; sales_outreach_contacts.status
+  queued…done; influencer relationship_stage not_contacted…do_not_contact.
+- Owner columns: uuid FK to profiles on sales_goals, sales_week_goals, sales_outreach_*, targets/opportunities
+  owner_user_id; TEXT on prospects.owner_email / assigned_to, projects.owner_email, accounts.owner_email,
+  sales_opportunities.owner, sales_targets.owner_team, sales_prospect_state.owner enum jack|cyrus|unassigned.
+- Adding HKOS fields to sales_* (recommendation, not decided): every sales_* table carries HomeLover enums (seif
+  segment consultant_broker|corporate, warmth, source_kind 'homelover_outreach', REACH_CATEGORIES) and is read by
+  Actions/attention/Tidy/Huddle. Widening CHECKs or adding segment/sponsor columns changes HomeLover's code paths and
+  verify scripts. Separate hk_* tables (business_id-scoped, same shapes) are cleaner. The legacy prospects/
+  outreach_drafts tables are the closest data fit but are text-owner, project-scoped and 1-contact-per-brand.
+
+13. REUSABLE UI COMPONENTS
+   Need | Path | Reusable under another theme?
+   App shell | src/App.js:1289-1291 | No (legacy HUD, C tokens)
+   Left nav | src/components/Sidebar.js, NavRow.js | Partly (C.brd hex, inline hex :150-197, "PROSPECTOR" :65)
+   Business switcher | Sidebar.js:74-86 native select | Partly
+   Data table (groups, row detail, phone list) | src/ui/DataTable.js:51 | Yes (--ui-* vars; Geist font literal)
+   Filters | src/ui/FilterSelect.js:6, src/ui/Chip.js | Yes
+   Saved views | none (closest: goals/actionsModel.js readSort/readFolded; PipelineView.js:115,282,333 column chooser) | —
+   Kanban | none generic (LedgerPage.js:267 @dnd-kit, 97 hex; @dnd-kit installed) | No
+   Right drawer | salesAnalytics/SidePanel.js:19 | Yes if --sa-* vars resolve
+   Center window | salesAnalytics/CenterWindow.js:12 | Yes, but pins className="ui-theme-dark" (:23)
+   Tasks drawer | salesAnalytics/tasks/TaskDrawer.js (mounted App.js:1340) | No for HK scope (shell-mounted)
+   Needs attention drawer | goals/AttentionDrawer.js:12-15,123-131 | Mostly (portals into #sales-analytics-root)
+   Actions view | goals/ActionsView.js:41; bands api/sales/priority.js:5,18; ActionSlots.js:8 | Yes as pattern
+   Company window + steps | goals/CompanyPanel.js; goals/CompanyStepsStrip.js:7-24; api/sales/companySteps.js:6,18 | Yes
+   Three-pane layout | none (closest salesAnalytics/RightRail.js) | —
+   Modal/confirm | window.confirm (27 sites); bespoke *Modal.js | No shared component
+   Toast | inline per view (ActionsView.js:51-74,304; PipelineView.js:389; CampaignsView.js:115) | copy, not import
+   Command palette | none (Cmd-K focus only, BusinessDetailPage.js:492) | —
+   Tabs | src/ui/Tabs.js:8 | Yes
+   Segmented | src/ui/Segmented.js:5 | Yes
+   Chips/badges | src/ui/Tag.js:7, StatusPill.js:17, goals/TypeChip.js, OwnerPill.js | Yes
+   Buttons | src/ui/Button.js:8 | Yes
+   Fold section | src/ui/Drawer.js:12 (accordion, not side drawer) | Yes
+   Editable cell | src/ui/EditableCell.js:13 | Yes (color-scheme:dark literal)
+   Charts | src/ui/charts/* | Yes (CHART_FONT Geist literal, chartKit.js:11)
+   Empty states | DataTable emptyText | Partly
+   Settings layout | src/ui/PageHeader.js, Card.js, Field.js, ToggleRow.js (e.g. admin/WorkspaceFeatures.js) | pieces yes
+   CSV export | src/utils/csv.js toCsv; salesAnalytics/exportCsv.js:7 (prefix 'homelover-sales-' :13) | logic yes
+
+14. STYLING
+Findings
+ 1. Inline style objects + JS-injected CSS strings. No Tailwind, no CSS modules, no component library. Root
+    stylesheet src/index.css (Google Fonts @import :1-4, --c-* vars :6-9, light override :11-15, SF Mono :18);
+    src/App.css. Tokens src/ui/tokens.js (T/C :7,:51; SA_DARK_VALUES :160; SA_PRINT_VALUES :181; KIT_PRIORITY :239;
+    KIT_DARK :242; KIT_LIGHT :257). kitTheme.js injects <style id="ui-kit-css"> (:164-168); theme.js → --sa-*.
+ 2. Per-tenant theming: accent only (businesses.color: Sidebar.js:56, BusinessDetailPage.js:805 accent prop) + emoji.
+    No per-business logo/font. Light/dark is per user (App.js:122-123 body class).
+ 3. Root: src/index.js:8-15 (AuthGate → App into #root); pages in #main-content (App.js:1291). Sales already
+    subtree-scoped: <div id="sales-analytics-root"> (SalesAnalyticsTab.js:198). A scoped class/data attribute on a
+    subtree works because all tokens are CSS custom properties.
+ 4. Worst hex offenders: CalendarWidget.js 128, LedgerPage.js 97, OutboundCard.js 80, HomePage.js 73,
+    intent/IntentFeed.js 67, pricing/ProposalBuilderModal.js 57, frontier/FrontierEmailPanel.js 41, ledger/
+    ScoutModal.js 36, ScoutCommandBar.js 35, DealTimeline.js 35. src/ui/* and the sales shells: 0 hex.
+ 5. Icons: no library; Unicode glyphs/emoji (businessNav.js:11-23).
+ 6. Fonts: Google Fonts @import in src/index.css:1-4 (Josefin Slab, Inter, Geist, Geist Mono). No <link> in
+    public/index.html.
+ 7. Nav: global list gated per business by feature flag (businessNav.js:10-31); no per-item badges in config.
+ 8. Mobile: phone layout exists, JS-driven (src/utils/useMediaQuery.js; App compact ≤899px App.js:1004; Sidebar top
+    bar + drawer; DataTable compact list; CenterWindow sheet <760px). Breakpoints 899/760/600/1099.
+ REV4 fact check: tokens/theme.js/kitTheme.js claims TRUE. "Kit needs a theme class" PARTLY FALSE: --ui-* are on
+ :root too (kitTheme.js:26); classes only pin a subtree dark/light. Gotcha: 10 sales components hard-pin
+ className="ui-theme-dark" (CenterWindow.js:23, ActionsView.js:286, PipelineView.js:366, PeopleView.js:172, …).
+ Verdict: a module-scoped .hk-theme is possible with ZERO shared-component changes for colors, using selectors
+ that out-rank the pins (.hk-theme .ui-theme-dark, .hk-theme .sa-theme). Fonts/radii are literals → need
+ descendant overrides (inline radii only via !important). Portals to document.body, the shell TaskDrawer and the
+ Sidebar sit outside any subtree → HKOS needs its own portal root carrying .hk-theme.
+
+15. INBOX
+ 1. Gmail API is already called: raw fetch, no client library; scope gmail.modify; tokens in google_grants (see Q4).
+    Read proxies /proxy/gmail/messages, /message/:id, /message/:id/body (server.js:139-186).
+ 2. Sanitizer: dompurify ^3.4.16 (package.json:14), used only in DealExportModal.js:817 and
+    ProposalBuilderModal.js:866. No iframe/sandbox pattern anywhere. Body route returns text/plain only
+    (server.js:164-186 extractText) — no HTML mail rendering path exists.
+ 3. Plan warm: undetermined (Q1). Caches: per-process Maps only (verifiedTokens, anthropicCalls, Google/Microsoft
+    accessTokens, callExternalApi tokenCache, attentionRoutes heldCache). No Redis.
+ Close: the Inbox can REUSE the existing Gmail grant + googleTokenFor + list/get proxies; build step 3 does not
+ create the first Gmail client. It would add HTML body handling + sanitize/sandbox, which are new.
+
+16. CROSS-INBOX WARM CHECK
+ 1. Yes. Tokens are per user server-side. getGrant(userId) (googleGrants.js:24-29) and internal accessTokenFor(userId,
+    feature) (:57) accept any userId; only googleTokenFor (bound to req.auth.user.id, :87) is exported. A server
+    function could use the other founder's token for a narrow from:/to: domain search without the token reaching a
+    browser; it would need accessTokenFor exported (Microsoft's equivalent already is, microsoftGrants.js:88).
+ 2. Existing act-on-behalf paths (service key, SUPABASE_SERVICE_KEY): workspace-wide reads of every member's
+    microsoft_messages (api/sales/partnerOutlookTouches.js:177; mapping sales_mailbox_owners, graphSync.js:179);
+    runOutlookSync({userId}) (graphSync.js:194-202); cron jobs with no user (server.js:787,807); admins editing
+    other members (api/businesses/members.js:69-74).
+ 3. Recommendation (not decided): (c) both — tracked threads + imported Sheet history first (no live call), then a
+    live narrow existence-only search with the other founder's token for brands with no tracked history; return
+    {exists, founder, last_date} only, never ids/links/content. Precedent for cross-member use exists (Outlook).
+
+17. REUSE MAP OF OCT 19–23 BUILDS
+   Build | Path | HKOS job | Recommendation (not decided) | Touches HomeLover?
+   seif-campaign-v1 schema | 20261022_seif_campaign_v1.sql:17-98 | brands/contacts/touches | ADAPT (copy shapes into
+     hk_*) | Yes if edited in place (segment/warmth CHECKs :35-36,63)
+   seif schedule | api/sales/outreachSchedule.js:8-11 (Mon-Thu, DAILY_CAP 40, STEP_OFFSETS [0,4,10]), bookDay :34 |
+     cold/bump/final + cap | KEEP pure fns, constants as params | Yes (shared constants)
+   seif import | api/sales/outreachImport.js:7-12, :17-25, planRows :139-166, reasons :30-35 | sheet import → Review |
+     ADAPT (strip Brad/in_apollo :33, :127-136) | Yes (shared file)
+   seif actions + Copy email | api/sales/outreachRoutes.js:26, :344-366, undo :399-416, merge :418, contactDraft
+     :420-429; CampaignsView.js:21 | touch states + draft | ADAPT (server-side Gmail draft instead of clipboard) |
+     Yes (actionsRoutes.js:10,146; attentionRoutes.js:9,121 import it)
+   seif Outlook reply match | api/sales/outreachOutlook.js:32-104 (from graphSync.js:206,223) | reply detection |
+     ADAPT pattern on Gmail | Yes (graphSync)
+   seif daily-check / Replies / Drafts | none exist — due/replies computed on read (outreachRoutes.js:435-450) |
+     daily check | NO FIT (new) | —
+   lead-source-v1 | 20261022_lead_source_v1.sql:27-62; api/sales/leadSource.js:14-71 (manual wins :58-61) |
+     brand source | ADAPT pattern | Yes (CHECK + SOURCE_KINDS shared)
+   company-workflow-v1 | api/sales/companySteps.js:6,10,18; companyFields.js:26-48 | Brand page steps | ADAPT (copy
+     pure step engine, HK step list) | Yes if edited in place
+   actions-v2 | api/sales/priority.js:5,18-32; actionsRoutes.js:20-23,42,128 | Today | KEEP concept, ADAPT kinds
+     | Yes (additive kinds in shared file)
+   actions-home-attention-v1 | api/sales/attentionRoutes.js:11-92 (dailyLine :71) | sync pill / digest health |
+     ADAPT pattern (own source list) | Yes if SOURCES edited
+   people-apollo-visibility-v1 | SalesAnalyticsTab.js:140-159; sync.js:98-121; activitySync.js:133-145 | hourly sync
+     without scheduler | ADAPT pattern | No code coupling needed
+   microsoft-connect | api/microsoft/graphSync.js:1-4, :18-24 (OWN_DOMAINS homelover hardcoded :23), :28, :42-49,
+     :121-130 | gmail-sync design | ADAPT design in a new module | Yes if edited
+   sheetUpdate / masterImport / scoutImport | sheetUpdate.js:45 openUpload; masterImport.js:99,117;
+     scoutImport.js:14,43 | hkos sheet import | KEEP openUpload/cellText/ImportRefused; NO FIT for master/scout
+     planners (refuse "@") | openUpload shared by 4 importers — import, don't modify
+
+18. PRIVACY GUARDS VS HKOS
+Findings — guards an HKOS route would inherit if it reused sales_* code:
+ 1. salesGate (requireAuth.js:91-101): workspace must be in SALES_ANALYTICS_BUSINESS_IDS (local .env: 1 id, not
+    HumanKind). Adding HumanKind would expose it to HomeLover's Apollo-backed routes.
+ 2. api/sales/scrubText.js hasPii :9, cleanText :11-13 (used in leadSource, sourceRoutes:190, outreachImport:3,
+    companyPanel, targetsRoutes, visitReport, scoutImport).
+ 3. Importers refuse any "@"/phone cell: masterImport.js:117, scoutImport.js:14,43 — would refuse HK sheets.
+ 4. Email-free column lists: PROSPECT_COLS (companyPanel.js:33), CONTACT_COLS (outreachRoutes.js:33); import
+    preview exposes has_email only (outreachImport.js:8-11,168).
+ 5. Server-only tables (RLS on, no policies): sales_outreach_*, microsoft_messages, microsoft_grants, google_grants,
+    partner_contacts, prospects, outreach_drafts.
+ 6. sales_prospect_state.email server-read only (20261008_microsoft_connect_v1_stage4a.sql:8-14); phone null.
+ 7. outreachOutlook.js:12-14: addresses compared server-side only, never returned/logged.
+ 8. Verify scripts assert no "@" in network/preview/clipboard (scripts/verify/seif-campaign-v1-stage3.mjs:139,216,247;
+    lead-source-v1-stage3.mjs:121; company-panel-v2-stage3.mjs:167; and ~10 more).
+Would block HKOS: 3 (sheet import), 4/7/8 (a Brand page that shows contact emails). Compatible: server-side Gmail
+draft building with To: read from the DB (api/gmail/draft.js shape, but recipient from DB not body).
+Precedent: api/sales/partnerPeople.js:6-9 already returns partner_contacts emails to the browser as mailto links.
+Recommendation (not decided): own route prefix + gate + hk_* tables, not salesGate/sales_*; addresses reach the
+browser only on the Brand page contacts for members of the HumanKind workspace (partnerPeople precedent); keep
+"never log an address", metadata-only mail sync, and the phone refusal.
+
+==========================================================================================================
+OPEN QUESTIONS FOR JACK
+1. Render plan for prospector: free/starter (sleeps) or always-on? Decides scheduler, Inbox latency, MCP endpoint.
+2. Is humankindcollective.app on Google Workspace (design decision 3)? Is the Prospector Google OAuth app Internal,
+   External-published, or Testing? Pete would need to connect Gmail inside Prospector (google_grants has 2 rows).
+3. Pete's account: HumanKind has 1 member not yet linked to a profile. Is that Pete's invite?
+4. The legacy "HumanKind" project's 14 prospects (founding partners) and the 26 influencer accounts + 35 business
+   accounts under HumanKind: import sources for HKOS, or leave in place?
+5. "Outbound Refined 2026" and "Q3 Jack's Outbound Strategy" projects (0 rows each): keep, or are they HKOS
+   predecessors?
+6. Should HKOS Apollo reveals share HomeLover's 500/month pool, or get a per-business cap?
+7. Is a new Render Cron Job service (second service) acceptable?
+
+RECOMMENDATIONS (NOT DECIDED)
+- Home: module on the HumanKind business behind a new feature flag (Q2 option i), own route prefix and gate,
+  own business_id-scoped hk_* tables. Read the legacy prospects/projects data at import; don't build on it.
+- Don't extend salesGate/SALES_ANALYTICS_BUSINESS_IDS to HumanKind; don't widen sales_* CHECKs.
+- Reuse by import (unchanged): openUpload/cellText/ImportRefused, normName/findDupes (exact + partial → Review),
+  outreachSchedule pure fns with params, priority.js band concept, googleGrants + Gmail proxies, src/ui kit.
+- Theme: .hk-theme root + own portal root; colors with zero shared-component changes; fonts/radii via descendant
+  rules.
+- Scheduler: a Render Cron Job is the lowest-risk real scheduler. Page-load ran-today pattern only as fallback.
+- Apollo: HKOS reveal must log apollo_credit_spend and check monthSpend; allowlist change is a shared guardrail.
+- Inbox: reuse Gmail proxies; add DOMPurify + sandboxed iframe for HTML (new).
+- Cross-inbox warm check: option (c), existence-only.

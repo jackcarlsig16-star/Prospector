@@ -1,0 +1,41 @@
+TODO-EVENTS-V1 STAGE 1 - MIGRATION FILE WRITTEN, STOPPED for "ran"
+Spec: inbox/2026-11-10-2015-todo-events-v1.txt + rulings inbox/2026-11-10-2025-todo-events-v1-stage0-rulings.txt · HEAD cb58cd1 · 2026-11-10
+File: supabase/migrations/20261111_todo_events_v1_stage1.sql (untracked until the Stage 1 commit). 0 writes from here; read-only pre-check scripts/verify/todo-events-v1-stage1-backfill-plan.mjs (11 requests).
+
+ORIGIN BACKFILL (R7) - measured read-only, 397 to-dos: call_notes 346 · scout 10 · panel 9 · system 13 · manual 19 = the ruling. Order: note id -> "Follow up: " -> "Contacted " + done -> no creator -> manual.
+  The 10 "Follow up:" rows: 8 are flags, 4 have no creator, 0 carry a note - so the prefix must be read before the no-creator rule (it is).
+  Other kinds: 32 commitments stay manual (default); the 13 waiting rows came from call notes -> call_notes (not in the ruling; say if they should stay manual).
+
+LINK BACKFILL (R6) - the ruling said 18. The file links 12:
+  1d62f237  Modify Plaid agreement to remove 90% exclusivity clause and send back  ->  target Plaid
+  f19f4d86  Review and de-duplicate top consultant contact lists with Upside team next week  ->  partner Upside
+  a11f0105  Follow up with HR Director from Illich Sports and Entertainment  ->  target Illich Sports and Entertainment
+  04cf175b  Research Benevate and Altera as potential brokers/PEOs  ->  partner Benevate
+  d7c1c68f  Revisit Walmart relationship with Scott Pullen after retail busy season  ->  opportunity Walmart, Inc.
+  1a849344  Confirm availability for follow-up Shortlister meeting next week  ->  target Shortlister
+  bc13d0c8  Refine Shortlister profile: emerging products/miscellaneous, add media, value props, outcomes  ->  target Shortlister
+  c2b928cc  Review Plaid agreement and confirm comfort with terms after exclusivity removal  ->  target Plaid
+  e689a7fe  Write Brad with suggested follow-up text for Hilton lead and warm contacts  ->  opportunity Hilton
+  ffffad88  Follow up with Mark Rosenthal for intros to PwC, ADP, and TriNet  ->  partner Trinet
+  12fee1e5  Send Jack the transcript and call notes from the Brown and Brown meeting  ->  partner Brown & Brown
+  3aefd515  Create a free Shortlister profile to increase RFP visibility  ->  target Shortlister
+NOT linked - 3 false name matches (the record's name is an ordinary word in the to-do):
+  c36e897a  Have Seif send 5-10 test emails this week before full campaign launch  -/->  opportunity "test"
+  c7597b2d  Discuss with team how to get small companies live on the platform to test onboarding  -/->  opportunity "test"
+  41c98b51  Refine first email: direct tone, no jargon, reference only target company's own website data  -/->  opportunity "Target"
+NOT linked - 3 that already carry a company link (link_type company; one link slot per to-do, overwriting would lose it):
+  ce217cde  Tell Brad about Hilton web visits and suggest follow-up email text mentioning HomeLover and 70+ housing benefits  (names opportunity Hilton)
+  97dde6e9  Work out joint Hilton outreach strategy with Cyrus and share with Seif for review  (names opportunity Hilton)
+  a151dda6  Pause current campaign for Hilton-related leads to allow direct outreach  (names opportunity Hilton)
+NOT linked - the 8 ambiguous (R6: Jack clicks these through the company window until actions-v2 shows "Link to:"):
+  c15c3170  Follow up with Access Development and Justworks  [names two or more companies]  ->  partner Justworks · partner Access Development
+  2ba900e8  Reach out to Flowserve contacts on LinkedIn to secure a meeting  [one company, two record kinds]  ->  opportunity Flowserve Corporation · target Flowserve Corporation
+  bccbc508  Exclude Marsh McLennan Agency and Mercer contacts from general outreach list  [names two or more companies]  ->  partner Marsh McLennan Agency · partner Mercer
+  18a3dc42  Email Brad with Seif's contacts at Lockton, Willis, and Aon; ask him to flag duplicates and suggest follow-up owners  [names two or more companies]  ->  partner Lockton · target Willis
+  7a3a2d9c  Review outreach overlaps with Brad on 24 Hour Fitness and SolidCore  [names two or more companies]  ->  opportunity 24 Hour Fitness · opportunity Solidcore
+  a996b2bb  Reach out to contacts at Deal, Rippling, Gusto, ADP, and Paychex for partnerships  [names two or more companies]  ->  partner Gusto · target Paychex
+  c439d682  Focus outreach on financial wellness and enrollment platforms including bswift and Businessolver  [names two or more companies]  ->  partner Businessolver · partner bswift
+  55735434  Perkspot, BenefitHub & Access Development  [names two or more companies]  ->  partner BenefitHub · partner PerkSpot · partner Access Development
+
+Counts the proof should print: open kind=todo rows linked to partner / opportunity / target 76 -> 88; link events 12; snoozed 0; person_key 0.
+Note: 3 of the 76 point at a record that is archived or gone (73 resolve to a live record) - not touched.

@@ -1,0 +1,629 @@
+AUDIT: 2026-10-21-1740-workflow-context-audit-REV2.txt REV2 · HEAD 0f88857 (remote matches)
+Read-only, 2026-10-21 evening PT. Code read at 0f88857. Prod reads: HomeLover only, counts and timestamps via read-only
+SELECT with the service key - no names, emails or phones. 0 Claude, 0 Apollo, 0 Outlook calls. No temp workspace
+(nothing needed one). Dead-file sweep: scripts/check-dead-file.js --sweep over src/components/salesAnalytics, src/ui,
+api/sales, api/lib - 295 files, declared ~65 s, took 50 s, 295 LIVE / 0 DEAD / 0 AMBIGUOUS. Three parallel read-only
+code passes (prompt builders; nav + dead exports; sync sources) plus my own pass on the recording paths; every line
+number below was read at this HEAD.
+
+Prod shape that frames everything (HomeLover, 2026-10-21 ~5:45 PM PT):
+  partners 78 live (11 with a last_touch_at, 0 with next_meeting_at, 77 with a next_step) · employers 222 live (all 222
+  carry a next_action - the import filled it) · targets 40 (11 researching) · people (sales_prospect_state) 141: new 128,
+  claimed 1, contacted 11, booked 0, not_now 0, dead 1 · people linked to an employer 13, to a partner 0 ·
+  partner events 122 = touch 30 (manual 13 · outlook 16 · apollo 1), status 13, note 37, assign 24, hot 11, snooze 3,
+  undo 4 · to-dos 220 (open 187, done 33; category "From calls" 194, Signals 1, Tidy 0; linked partner 37 / employer 1 /
+  target 12 / unlinked 157) · waiting rows 7 · suggestions proposed 102, accepted 0, dismissed 0 · signals 14 ·
+  web_visits 61 · call notes 22 · partner_contacts 77.
+  Read: Jack records contact mostly through Intake (194 to-dos from calls) and Outlook (16 of 30 touches); Tidy has never
+  had a suggestion accepted or dismissed (102 sit proposed); nobody has booked a meeting in the tool; no person is linked
+  to a partner, so every "partner perspective" path for people is empty today.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+A. THE LOOP, STEP BY STEP
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Legend: screen › control › route › table. Readers = who shows the fact afterwards. "DUP" = the same fact recorded twice
+by two paths; "DIS" = two paths that disagree.
+
+A1 Spot who to work
+  Ways (all read-only):
+   a Actions (tab=actions) › ranked list · GET goals/actions · api/sales/actionsRoutes.js buildActions :31 reads
+     sales_signals (new), sales_suggestions (proposed), waiting rows, this week's to-dos, flags, Focus 5; rank = overdue
+     → P1..P4 → due → age (:16-18, DEFAULT_PRIORITY).
+   b Pipeline › Companies › Channel chips (Website visitors / Scout signals) · GET goals/pipeline-board · pipelineBoard.js
+     (visits + signals as rows, priority P1-P4 from visitPriority.js).
+   c Pipeline › People (Huddle Live) · GET huddle/live · huddleLive.js: heat_7d (real opens + clicks), reply / click /
+     open "Signal" column, Priorities tab, flags.
+   d Company window › Interest band · companyPanel.js :129/:185 + interestSignals.js personSignals :18 (reply 3 > click 2
+     > 2+ opens 1 in 14 d).
+   e Tasks drawer › Signals / Suggested / Targets lists (tasks/SignalsList.js, SuggestedList.js, TargetsList.js).
+   f Partner workflow › Stale (7+ d) box + Top priorities (PartnersView.js :294, WorkflowView.js :188).
+   g Dashboard › Overview charts (visitors by priority, signals by channel) - counts only.
+  Readers: a-g are each their own reader; the same signal row appears in a, b, e (three screens show the same new
+  signal); the same person reply appears in c, d and (as interest_follow_up) e/a.
+  Screens to do it once: 1 if Actions is trusted; in practice 3 (Actions + People for heat + the company window for the
+  band) because Actions carries no heat / interest column (actionsRoutes.js meta carries source, score, kind only :59).
+  Re-entered by hand: nothing - but Actions shows 102 Tidy rows + 187 open to-dos as one list, so "who to work" is buried
+  under "Set a date or drop" rows (49 + 28 + 8 of those in the last four Tidy runs - sales_tidy_runs.counts).
+
+A2 Reach out
+   a Company window › Actions row › "Draft email in Claude" · CompanyActions.js :62-67,:125 · GET goals/copy-bundle
+     (targetsRoutes.js copyBundle :356) + playbookPrompt (companyPanelModel.js :59-67) → clipboard. Writes nothing.
+   b Company window › Interest band › "Follow up: draft reply" · InterestBand.js :19-26,:73 · same bundle + the strongest
+     signal line → clipboard. Writes nothing.
+   c Partner card / Opportunity panel / Targets list › "Copy for Claude" · CopyForClaude.js :13-37 (PartnerCard.js :89,
+     PartnerDetails.js :132, OpportunityPanel.js :71, TargetsList.js :95) → clipboard.
+   d Apollo sequence - outside Prospector (the Apollo org is read-only; sequence audience tags exist on
+     api/sales/routes.js :138 but nothing reads them).
+   e Outlook send - outside Prospector (no sends: CLAUDE.md).
+  Readers: none - a-c leave no record that an email was drafted. The only "reached out" facts come from A3.
+  Screens: 2 (open the company window, copy) + Claude + the mail client = 4 windows per email.
+  Re-entered by hand: everything the prompt needs that the bundle lacks (see B): the person, their title, the channel.
+
+A3 Record that it happened - the nine paths
+   1 Company window › Interest band › Mark contacted · InterestBand.js :75 · POST goals/company/:type/:id/contacted ·
+     companyPanel.js markContacted :356-380 → partner: ONE touch (email, move_to none, expect) on sales_partner_events +
+     sales_goals.last_touch_at/first_email_at; employer / target: ONE done to-do (sales_week_goals, "Contacted <who>",
+     completed_at); plus sales_prospect_state.status = contacted when a person is named (:370).
+   2 Actions › signal / Tidy row › Done (0f88857) · ActionsView.js :99-107 · accept { done: true } · signalsRoutes.js
+     :69-129 / tidyRoutes.js :165-200 → done to-do + (partner) one email touch; employer: notes line (signal) or done
+     to-do only.
+   3 Actions › to-do / Focus › Done · ActionsView.js :112,:127 · PATCH week-goals · goalsRoutes.js :80 → status done +
+     completed_at. Employer-linked done to-dos ARE the employer's Last touch (pipelineBoard.js employerTouches :63-69,
+     companyPanel.js :224-228); partner-linked done to-dos are NOT a partner touch (partner Last touch = last_touch_at
+     only, companyPanel.js :217).
+   4 Pipeline › People › Mark contacted (row button) and Huddle rows › Done · PeopleView.js :89 → DailyHuddle.js :467
+     act({ status: 'contacted' }) · PATCH huddle/prospects/:id · huddleRoutes.js updateProspectRoute :146 →
+     sales_prospect_state.status only. No touch, no to-do, even when the person carries opportunity_id / goal_id.
+   5 Actions › flag › Mark contacted · ActionsView.js :123 → completeFlag · huddleFlags.js :177-194 → flag to-do done +
+     completed_at AND sales_prospect_state.status = contacted. (So a flag completion is both a done to-do and a person
+     status - the only path that does both for a person.)
+   6 Waiting-on › Got it · ActionsView.js :109 / tasks/WaitingList.js :44 · PATCH status done → kind 'waiting' row done
+     (not a touch anywhere; the counterpart delivered, we did nothing).
+   7 Intake (Tasks drawer › Paste notes › Create) · intakeAccept.js :139,:316,:323 → partner touches (email/call/meeting,
+     move_to per the extract, expect) + to-dos (:294) + partner_contacts (:205-215) + new employers at stage contacted
+     (:186) + target status.
+   8 Apollo activity sync (automatic, Sync now / cron that never fires) · activitySync.js → sales_email_messages,
+     sales_email_activity, prospect snapshot columns (:176-190); partnerApolloTouches.js runDailyApolloMoves :175 →
+     partner touch source 'apollo' + stage first_email_sent / replied via applyPartnerSignal (move_to auto).
+   9 Outlook (Sync Outlook / piggyback) · partnerOutlookTouches.js :194-200 → partner touch source 'outlook', move_to
+     none; meetings → touch 'meeting' + move_to meeting_set (:255); outlookReplyTimes → sales_email_messages.replied_at.
+   + Stage moves count as touches: applyPartnerSignal status to a TOUCH_STATUSES stage stamps last_touch_at
+     (partnerSignals.js :116) - "Next: Mark sent" is a touch; and ANY sales_opportunity_events row except 'created'
+     bumps an employer's Last touch (pipelineBoard.js :66) - changing an employer's stage, owner or priority (the trigger
+     writes an event on every update) reads as "contacted".
+  Readers of "contacted": partner Last touch = sales_goals.last_touch_at (facts row, Pipeline Last touch column, Tidy
+     follow_up / visited_no_touch / check_co_owner windows tidyRules.js :39,:79,:110, partner history); employer Last
+     touch = employerTouches (done to-dos + any opp event); person status = People Status column, Huddle, flags; Dashboard
+     "To-dos done" chart + Weekly report "to-dos done last week" (done to-dos of any origin); Scorecard partners_first_
+     touched / partner_meetings = partner events (partnerMetrics.js); People "contacted" never feeds any chart.
+  DUP / DIS pairs:
+   DUP-1 Apollo-sent step + Done/Mark contacted = two touches on the same partner (8 writes source 'apollo' at the daily
+     step; 1/2 write 'manual' the same day). last_touch_at only keeps the later one; history shows both.
+   DUP-2 Outlook sent mail + Mark contacted = two email touches (9 + 1); same as DUP-1 (16 of the 30 touches on prod are
+     Outlook; 13 manual - the overlap is live today).
+   DUP-3 Stage move "Next: Mark sent" + Mark contacted = two last_touch_at stamps (status event + touch event).
+   DUP-4 Intake touch for a call + a Mark contacted (touch_type email) for the same call = two touches, different types.
+   DUP-5 People › Mark contacted (status only) + company window › Mark contacted naming the same person = status written
+     twice and one touch; the reverse order writes status once and a touch - the person screen never shows the touch.
+   DIS-1 People status "contacted" (path 4) vs partner / employer Last touch: 11 people contacted on prod, 13 of them
+     linked to employers, but a person-level contact never reaches the employer's Last touch or the partner's
+     last_touch_at (huddleRoutes.js :146-190 writes sales_prospect_state only).
+   DIS-2 Employer Last touch moves when a stage / owner / priority is edited (opp events), partner Last touch does not
+     move on assign / hot / note - the two record types define "touched" differently.
+   DIS-3 Partner-linked done to-do (path 3) ≠ partner touch; employer-linked done to-do = employer touch. The same
+     "Done" click means contact on one record type and nothing on the other.
+   DIS-4 Signal Accept on an employer match writes the notes line but leaves the to-do UNLINKED (signalsRoutes.js
+     :106-116, link never set for 'opportunity'), so that to-do's Done never reaches the employer's Last touch.
+  Screens per "record one contact": 1 (company window or Actions) when you are already there; 2-3 from People (People ›
+     Open company › Mark contacted) because the People row's own button records status only.
+  Re-entered by hand: Apollo-sent and Outlook-sent emails already arrive (paths 8, 9) - a Mark contacted after them is a
+     second record of the same fact. Calls, LinkedIn and events have no automatic source and must be typed (Intake or
+     Mark contacted; the company window's touch_type picker defaults to email - companyPanel.js :360).
+
+A4 Follow up / wait on them
+   a To-dos: company window › Add to-do (CompanyActions.js :123,:158) · Tasks drawer QuickAdd · Intake · Actions
+     Snooze/Reassign (ActionsView.js :113-118) · sales_week_goals kind todo.
+   b Waiting-on: Intake only (kind waiting; tasks/WaitingList.js shows them; Nudge → waitingRoutes.js nudgeText :10 makes
+     a to-do; Got it closes). No UI to add a waiting row by hand outside Intake.
+   c Not now: Interest band › Not now (InterestBand.js :76 - person snooze a week, or parks a dismissed
+     interest_follow_up row) · People row › Snooze… 1 w / 1 m / 3 m (PeopleView.js :91 → status not_now +
+     snooze_until) · Partner More ▾ › Snooze 7 days (PartnerRow.js :79 → sales_goals.snoozed_until) · Tidy Snooze /
+     Dismiss (7 d, sales_suggestions.dismissed_until) · Signal Dismiss (7 d).
+   d Tidy proposes: follow_up (partner, no touch in 7 d, no open to-do), reply_task (replied, no open to-do), nudge
+     (waiting overdue), visited_no_touch, interest_follow_up, set_a_date, research_or_drop, check_co_owner, flag_cold,
+     duplicate (tidyRules.js RULES :132).
+  Readers: to-dos → Actions, Tasks drawer, company window to-do card, Dashboard to-dos chart, Weekly report; waiting →
+     Actions (overdue only), Tasks drawer Waiting on, Dashboard Waiting tile; snoozes → each list hides its own rows.
+  DUP-6 Five independent snooze clocks (person snooze_until, partner snoozed_until, suggestion dismissed_until, signal
+     dismissed_until, interest_follow_up dismissed) with three different lengths; snoozing a person does not snooze the
+     partner's follow_up suggestion, so the same company comes back on Actions through another rule.
+  DUP-7 Tidy reply_task + the Interest band's reply signal + People's "Replied" column + an interest_follow_up suggestion
+     are four views of one reply; on prod the reply_task rule fires again right after a Done (0f88857 live pass).
+  Screens: 1-2. Re-entered by hand: the to-do text for a follow-up that Tidy already proposed (Accept is one click, but
+     102 proposals sit untouched - the rule set produces more than anyone reads).
+
+A5 Meeting
+   a Company window › Interest band › Book meeting · InterestBand.js :74 · companyPanel.js bookMeeting :326-350 →
+     partner: next_step = "Book meeting with X" (text only; never next_meeting_at - comment :327) + one open to-do due
+     today; employer: next_action + next_action_date = today + to-do.
+   b next_meeting_at (the "a meeting IS booked" field): accepted by the partner update route (goalsRoutes.js :47) but NO
+     screen writes it - the only reader is PartnerStatus.js :14 and the Pipeline Due column. Prod: 0 partners carry one.
+   c Outlook calendar · partnerOutlookTouches.js :255 → touch 'meeting' + stage meeting_set (an automatic stage move);
+     outlookMeetings.js feeds the Scorecard's "from Outlook: n" under the typed meetings_set (goalsReportRoutes.js
+     :162-173) and the Weekly report partner_meetings.
+   d Scorecard › Meetings set - typed by hand (goalsReportRoutes.js :50,:134; ScorecardTable.js manual rows).
+   e Intake › reconvene → an unowned to-do due that day (call-notes REV5); the next-meeting date goes to a to-do, not
+     next_meeting_at.
+   f Partner "Next: Mark meeting set" stage click (applyPartnerSignal status meeting_set; stamps last_touch_at).
+  DUP-8 A meeting is five facts: typed meetings_set, Outlook calendar count, the meeting_set stage, a "Book meeting"
+     to-do, and the Intake to-do - none of them writes next_meeting_at, and the typed number is the one the Scorecard
+     scores (Outlook shows beside it, never replaces it).
+  Screens: 2-3 (company window to book; Scorecard to type the count; Partner workflow to move the stage).
+  Re-entered by hand: the meeting count (Outlook already knows it), the stage (Outlook already moves it when the
+     calendar invite names a confirmed domain).
+
+A6 Move the stage
+   a Partner: Partner workflow row › Next: <verb> / More ▾ Jump to stage (PartnerRow.js :175,:85) · company window Edit
+     row Stage + Jump (CompanyEditRow.js) · touches with move_to 'auto' (Intake, Apollo moves) · Outlook meeting → all
+     through applyPartnerSignal (partnerSignals.js plan :104). Stamps last_touch_at on TOUCH_STATUSES (:116).
+   b Employer: company window Edit row / Opportunity panel › stage · pipelineRoutes.js updateOpportunityRoute :98
+     (backward needs allowBackward :111) → sales_opportunities.stage + a trigger-written sales_opportunity_events row
+     (= Last touch bump, DIS-2).
+   c Target: promote → partner or employer (targetsRoutes.js promoteTarget :192; research runs + visits + to-dos relink
+     :109-150); reject (:219).
+   d Sheet update (pipeline-board-v1 Stage 4) moves stages forward from the joint sheet with skipTouchStamp.
+  Readers: Pipeline Stage column, board colour bands, Dashboard pipeline-by-stage / partners-by-status, Scorecard
+     partners_pilot_live, partner history.
+  DUP-3 again (a stage move is also a touch). DIS-5: an Apollo auto-move (move_to auto) can move a partner to Sent /
+     Replied while the human's screen shows Not started - the next "Next:" click is a 409 (expect) and the person has to
+     reload; by design, but it reads as "the button is broken".
+  Screens: 1.
+
+A7 Report
+   a Dashboard › Overview: 13 charts over GET goals/dashboard (dashboardRoutes.js reads sales_goals, sales_opportunities,
+     sales_opportunity_events, sales_partner_events, sales_signals, sales_targets, sales_week_goals(+steps), web_visits,
+     sales_email_daily_counts) + the Goals section (hero, commitments, report card, Pipeline moves, Scorecard, Weekly
+     report).
+   b Weekly report (ReportView.js; goalsReportRoutes.js: email daily counts, messages, sequenced accounts, opportunities +
+     events, week goals, metric targets, infra items, report sections) - prints to PDF.
+   c Dashboard › Analytics (AnalyticsView: week strip, insights, mailbox health, email trend, sequence leaderboard) -
+     Apollo email data only (newest message delivered 2026-10-13, newest activity 2026-10-15).
+   d Dashboard › Sequenced (CompaniesView) - Apollo companies by week.
+   e Huddle sheet CSV / Print agenda (DailyHuddle.js :390-391).
+  DIS-6 "Contacted" never reaches a report: person status (A3 path 4) feeds nothing; partner touches feed Scorecard
+     partners_first_touched only when touch_type is in FIRST_TOUCH_TYPES; employer contact is a done to-do counted under
+     "to-dos done", not under any outreach number.
+  Screens: 1 (Dashboard) for the numbers; the Weekly report needs the typed meetings_set and the section notes by hand.
+  Re-entered by hand: meetings_set (Outlook has it); partner first-touched when the touch came from Apollo but the
+     touch_type/first_email_at rules missed it; the report sections' prose.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+B. CONTEXT CARRY-THROUGH
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Six real builders. There is NO HomeLover audience playbook anywhere in src/ or api/ (grep -ri playbook: only
+playbookPrompt = generic email rules + one framing line, companyPanelModel.js :59-67; dealIntel.js and IntelligencePage
+hits are the Ledger / assay engine, not Sales).
+
+B1 Copy bundle - GET goals/copy-bundle (server.js :671 → targetsRoutes.js copyBundle :356; partnerBundle :291,
+   employerBundle :323, targetBundle :340; PII refusal :364-366 hasPii :267). Input: { type, id } only (:374).
+   Entry points: CopyForClaude.js :13-37 from PartnerCard :89/:92, PartnerDetails :132, OpportunityPanel :71,
+   TargetsList :95; plus B2 and B3.
+   Includes - partner: type :303, category :305 (NOT channel though sales_goals.channel exists), stage/tier/hot :305,
+   owner/team/co-owner/no_double_touch :272-276, partner_contacts name+title+role_in_notes :295/:314 (NOT the linked
+   sales_prospect_state people), last touches :296/:315, decisions :310, waiting :299/:311, terms :312, open to-dos :297,
+   manual intel :313; NOT research_runs Intel, NOT visits/signals, NOT email signals, NOT playbook; ends with a blank
+   "## What I need:" :363.
+   employer: type :329, org_type :331 (no channel), stage :331, owner :330, Champion/Decision makers text :334, stage
+   events :326/:335, notes :334; to-dos and waiting rows are DROPPED - :337 hard-codes "to-dos cannot link to an employer
+   yet" while employer to-dos are written with link_type 'opportunity' (CompanyActions.js :19/:52) and read by the panel
+   (companyPanel.js :36/:96).
+   target: type + kind :346, suggested_category :348, status :348, owner :347, evidence + research_notes :351, to-dos
+   :344; nothing else.
+   Perspective: none - no person parameter; partner staff are told apart only by role_in_notes :314.
+
+B2 Follow up: draft reply - InterestBand.js copyFollowUp :19-26 (band button :73; "Follow up" on Signals & visits rows,
+   CompanyPanelSections.js :63). = B1 for row.type + the person's name and the strongest signal's text/date :22 (no
+   title, no other signals) + playbookPrompt(row). Breaks on Apollo-only and visitor rows: the band shows for them
+   (companyPanel.js :129/:185-186; only Not now is hidden, companyPanelFacts.js :64) but copy-bundle 400s on those types
+   (targetsRoutes.js :357); Book meeting and Mark contacted 400 there too (companyPanel.js :325/:356).
+
+B3 Draft email in Claude - CompanyActions.js draftEmail :62-67 (button :125); ask from companyPanelModel.js :59-67:
+   first email under 120 words, 20-minute call, facts from the record, subject + follow-up. Audience = ONE line keyed on
+   row.type (:60): employer → "an employer that could offer us as an employee benefit"; partner → "a channel partner that
+   could offer us to the employers, members or clients it already reaches"; anything else → "a company we want to open a
+   conversation with". Ignores target.kind (the bundle prints it :346), never names HomeLover, no person, no partner
+   category / channel. Apollo-only / visitor rows are first turned into a target with kind 'employer' by default
+   (CompanyActions.js ensureRecord :35-42; companyPanel.js :452) and then get the generic third line.
+
+B4 Research - partnerResearch.js researchSystem :40-69, researchUser :71-74, the call :151-159 (one Claude call, up to
+   3 web searches; 5 per company per LA day :19). Routes server.js :668-669 (company/:type/:id/research), :700-701
+   (partners/:id/research); auto on partner create goalsRoutes.js :165-168. Entry: Research button CompanyActions.js
+   :68-72/:126, Intel card Refresh / Run research CompanyPanelSections.js :116/:121, GoalsTab.js :419. Framing by
+   type :114/:119/:123 (target → employer framing when kind === 'employer', else partner). Sends business name/tagline/
+   URL :41, company name + domain/category/partner_role/sources :72-73. No stage, owner, people (forbidden :66),
+   history, signals or visits; no typed ask.
+
+B5 Intake extract - callNotesRoutes.js SYSTEM :33-63, context :161-168, call :170-174 (MODELS.STANDARD; the only
+   other AI call in the module). Entry CallNotesPanel.js :108 → server.js :635. Sends note date/source/title, members,
+   partner {id, name} list :164, this week's commitments, metrics, categories + the notes. Loads opportunities, targets,
+   Apollo accounts :81-84 and partner stage/owner/intel :76 but does NOT send them (match only). The model classifies
+   each company itself :47. No people, no signals, no playbook.
+
+B6 Plan my week - weekPlanRoutes.js SYSTEM :35-46, call :131-135; context weekPlanContext.js :63-225 (partners' stage/
+   tier/last touch/next step :124-135, to-dos with linked names :71-78, replies waiting per person with title + company
+   :113-116, flags :94-96, last week's numbers :143-149, the typed prompt :133). No employer or target section (SOURCES
+   lists 'target' :26 but nothing fills it); no waiting rows, research, visits, playbook.
+
+B7 Scout ask - src/components/ledger/ScoutModal.js :18-22 / :113-131 → /proxy/anthropic/messages; mounted only on the
+   Ledger page (LedgerPage.js :892/:1145-1150), context = Ledger accounts (buildScoutContext.js :69-84). Not part of
+   Sales & Marketing; nothing under src/components/salesAnalytics calls proxy/anthropic except QuickCapture → nuggets.js
+   :10 (categorises an idea).
+
+Canned text (no AI): tidyRules.js :36/:42/:49/:66/:76/:87/:93/:104/:117/:129 (record name + counts; only :129
+   interest_follow_up names a person); tidyRoutes.js todoFor :151-163 reuses s.text; waitingRoutes.js nudgeText :10;
+   signalsRoutes.js todoText :39 ("Reach out: <company> — <who> (cc Brad)"; employer matches leave link unset :106-116);
+   companyPanel.js :333 "Book meeting with <person|record>", :377 "Contacted <who>"; verbatim stores: signal first_line
+   (SignalsList.js :19-22/:75), partner.first_email (PartnerCard.js :138, PartnerIntel.js :61), collateral
+   (CollateralLibrary.js :10, HuddleCard.js :55).
+
+Gap table (Y included · P partial · N missing)
+  builder            type  cat/chan   stage  owner  PERSON          email signals  history           Intel        visits/sig  playbook  typed ask
+  B1 partner         Y     P(no chan) Y      Y      P contacts only N              Y                 P manual     N           N         P blank
+  B1 employer        Y     P          Y      Y      N (text)        N              P events; todos N P manual     N           N         P blank
+  B1 target          Y+kind P         Y      Y      N               N              P todos           P notes      N           N         P blank
+  B2 Follow up       =B1   =B1        =B1    =B1    P name only     P one signal   =B1               =B1          P the one   P generic canned
+  B3 Draft email     =B1   =B1        =B1    =B1    N               N              =B1               =B1          N           P 1 line  canned
+  B4 Research        P     P category N      N      N (forbidden)   N              N                 produces it  N           N         N
+  B5 Intake          model categories N      N      N               N              N (commitments)   N            N           N         the notes
+  B6 Week plan       partners N       Y      filter P replies/flags P replies      P todos/last touch N           N           N         Y
+  Tidy / nudge / signal to-dos  ref_type  N  P      P      P(:129)         P(:129)        P(:104)           N            P(:117)     N         N
+
+Where the same person or company gets the same unframed prompt
+  1 People › Open company (PeopleView.js :77/:98 → PeopleCompanyPanel.js :39-42): the person is never passed to the
+    company window, so Draft email and Follow up are company-level. companyRowFor (peopleModel.js :55-69) never reads
+    goal_id though the row carries it (huddleLive.js :106): an opportunity_id always opens the employer (:61-63);
+    otherwise an exact-name match ranked partner > employer > target > apollo > visitor (:67-68).
+  2 A partner's staff vs an employer's HR lead: playbookPrompt frames by row.type only (companyPanelModel.js :60); every
+    person at a partner gets the channel-partner ask, every person at an employer the benefit ask, whatever their title.
+  3 Targets: a partner-kind and an employer-kind target get the same third line (companyPanelModel.js :60); Research does
+    split them (partnerResearch.js :123) - the two prompts disagree about the same record.
+  4 Apollo-only and visitor rows: Draft email makes them an employer-kind target (companyPanel.js :452) then sends the
+    generic line; Follow up 400s (InterestBand.js :21 → targetsRoutes.js :357).
+  5 A person linked to both a partner and an employer: Tidy proposes on the partner (tidyRoutes.js :57), People opens
+    the employer (peopleModel.js :61); neither prompt mentions the other link. (0 people carry goal_id on prod today,
+    so this is latent until People ↔ partner links are made.)
+  6 The same company from Partners, Pipeline, People or Actions → the identical bundle for { type, id }; nothing records
+    which screen or person opened it (targetsRoutes.js :374).
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+C. AUTO vs MANUAL
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+What arrives on its own and what it updates
+  Apollo activity sync (Sync now only on prod - cron trigger rows: 0 of 31): sales_email_messages / sales_email_activity
+    (opens, clicks, replies), sales_prospect_state snapshot columns + fill-only links (activitySync.js :176-190/:236-249;
+    owner, status, next action, notes never touched :234), partner_contacts (partnerContactsSync.js :32-45/:147).
+    Daily Apollo moves (partnerApolloTouches.js :175): partner touch source 'apollo' + stage first_email_sent / replied
+    via move_to auto, by_user null → the same fields a Mark contacted / Next click writes.
+  Outlook (Sync Outlook / hourly piggyback on Sync now): partner touch source 'outlook', move_to none
+    (partnerOutlookTouches.js :194-200) → last_touch_at + first_email_at; meetings → touch 'meeting' + stage
+    meeting_set (:255); new partner_contacts rows (:206-218); sales_email_messages.replied_at (outlookReplyTimes).
+  Website visitor pull (page load once per browser-day, Pull now): web_visits + sales_signals source web_visit. No touch,
+    no stage, no person.
+  Tidy (page load after the pull, Tidy now): sales_suggestions only.
+  Intake (manual paste, one AI call): touches with move_to from the extract, to-dos, contacts, new employers, targets,
+    deal fields (intakeAccept.js :139/:186/:205-215/:294/:316/:323).
+  Research (button / partner create): research_runs only; nothing on the record until "Use" (partnerResearch.js :10-11).
+  Google / Gmail: feeds NOTHING in Sales & Marketing - no gmail/google reference under src/components/salesAnalytics or
+    api/sales; the Gmail routes serve IntentFeed, CalendarWidget, DailyDigest, WeekAheadPanel, BriefPanel and the account
+    cards' Comms. Connections shows a per-feature Google status only (ConnectionsPage.js :36-63).
+
+Double counts and contradictions (manual vs automatic)
+  C1 Apollo-sent step (auto touch, stage → Sent) + Mark contacted / Done (manual email touch) = two touches, one day
+     (DUP-1). Nothing dedupes a manual touch against an Apollo or Outlook touch on the same partner/day
+     (touchDedupe.js dedupes Outlook vs Apollo pairs only - check its scope before specing).
+  C2 Outlook sent mail (auto touch) + the same email recorded by Intake or Mark contacted = two touches (DUP-2, DUP-4).
+  C3 Apollo reply (replied_at on the message, Interest band reply, People "Replied") vs partner stage: the Apollo daily
+     move sets stage replied (auto), while a human reading People sees "Reply" and clicks "Next: Mark replied" → 409
+     expect, or (if the move hasn't run) a second status event (DIS-5).
+  C4 Outlook meeting → stage meeting_set + touch 'meeting' (auto) vs the typed Scorecard meetings_set vs "Book meeting"
+     (to-do + next_step text): three records of one meeting, none sets next_meeting_at (DUP-8).
+  C5 Automatic contact never updates a person's status: Apollo replies and Outlook mail write touches and messages but
+     sales_prospect_state.status stays 'new' (128 of 141 on prod) until a human clicks Mark contacted - the People Status
+     column contradicts the Interest band / Signal column on the same row.
+  C6 Automatic contact never writes an employer's Last touch: employerTouches reads done to-dos + opp events only; an
+     Outlook mail to an employer's HR lead (13 people linked to employers on prod) leaves the employer "never touched".
+  C7 Tidy's follow_up / visited_no_touch windows read sales_partner_events touches, so an Apollo/Outlook touch quiets them
+     (correct) but a People "contacted" click does not (DIS-1) - the row comes back on Actions after a real contact.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+D. NAVIGATION + DEAD CODE
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Reachability: page state starts at businesses-home (App.js :126); anything outside VISIBLE_PAGES = [businesses-home,
+business-detail, admin, voice-profile, connections, ui-kit] is sent back (App.js :79/:1222-1230); no router; URL params
+are ?business= (:1009) and ?tab/?view/?channel/?company (salesNav.js). Workspace nav = BUSINESS_NAV
+(src/constants/businessNav.js :7-15) rendered at Sidebar.js :90-101.
+
+Section (state)                  | Component                              | Shows                                           | Sales covers it?             | Call
+Command Center (command-center)  | SmartIntakeBox + BusinessCommandCenterTab (BusinessDetailPage.js :796) | Intake box; Today's Goals / Calendar / Gmail Brief "shared across all businesses" on the legacy global accounts/tasks; Deal Alerts; Diamonds in the Rough | Actions + Tasks drawer + Dashboard Overview cover "what today", on the sales tables | MERGE into Actions / Dashboard (legacy data model; duplicate "today")
+Sales & Marketing (sales-analytics, only with features.goals_sales - Sidebar.js :57) | SalesAnalyticsTab | Dashboard · Pipeline · Actions · Marketing (disabled) | - | KEEP (the live system)
+  Dashboard › Overview / Analytics / Sequenced; Pipeline › Companies / People / Partner workflow; Actions; Tasks drawer (App.js :1253/:1325); Quick capture (BusinessDetailPage.js :762) | see A | | | KEEP
+Accounts (accounts)              | BusinessAccountsTab → AccountsPage, CsvImportModal, OutreachMatrix (:801) | business-scoped `accounts` table + lists / permissions; OutreachMatrix on placeholder cadence marks | Pipeline › Companies is the live company list on a different model (opportunities/partners) | MERGE / RETIRE toward Pipeline › Companies (second company list; placeholder matrix)
+Projects (projects)              | ProjectsSection (:405/:802) + Campaign cards, BulkOutreachModal | projects + campaigns over linked lists | weakly (Sequenced is Apollo) | KEEP for now
+Business Intel & Strategy (overview) | inline + BusinessIntelKpiStrip, ProfileFieldBlock, Assay / OutreachRules / SalesMethodology cards, CallLogSection (:765/:807-1036) | profile of your own business, outreach rules, call transcripts | no - except CallLogSection overlaps the Tasks drawer's CallNotesPanel | KEEP; fold CallLogSection into the drawer's call notes
+Ideas (ideas, APP_LEVEL_VIEW - businessNav.js :23; App.js :1315) | IdeasPage → GoldenNuggetsTab | "Golden Nuggets" board + unread badge (Sidebar.js :94, App.js :1076-1083) | QuickCapture's Idea mode writes the same store (QuickCapture.js :85-91); no Sales view lists ideas | KEEP but demote to a bottom-left button (Jack 3:13 PM); data is localStorage only - read App.js :293, write :294, nuggets.js :3-4 "Saved to Ideas on this browser" (QuickCapture.js :91), unread key prospector_ideas_last_viewed (App.js :1077/:1081); NOT per workspace (every workspace shows one list), lost on a browser change; createNugget makes one Claude call to summarise (nuggets.js :10) then stores locally
+Tools (tools, APP_LEVEL_VIEW; TOOLS_NAV deal / blueprints / lookalike - businessNav.js :17-21, Sidebar.js :96-100) | ToolsPage → DealWorkspace / BlueprintTool / LookalikeTool (ToolsPage.js :226-228) | fed by the global legacy accounts + claimJumper pool, not this workspace | Deal Workspace overlaps the company window's deal terms (intakeDeal) | REMOVE or rescope (runs on legacy territory data)
+Workspaces (businesses-home)     | BusinessesHomePage (Sidebar.js :103) | gallery + create | - | KEEP
+Admin (admin; owner/admin - Sidebar.js :105-108, App.js :1215) | AdminPage | Members & Access, Integrations, Pricing, Settings (+ platform owner: Outreach Intelligence, Access Log, Zoom Events, Salesforce Tools - AdminPage.js :540-557); Org Chart + Permissions blocks kept with no tab (:538-539/:577/:589) | - | KEEP; the two tab-less blocks are a cleanup item
+User menu: Profile & badges / Voice Profile (voice-profile, IntelligencePage only="Voice Profile") / Connections / UI kit (owner only) | Sidebar.js :132-135 | settings | - | KEEP
+Daily digest (floating trigger DailyDigest.js :360; phone row Sidebar.js :112; App.js :1330) | DailyDigest | Gmail morning brief | overlaps Command Center BriefPanel + Actions | MERGE / REMOVE with Command Center
+Report a bug (Sidebar.js :113, App.js :1331) | BugReporter | form | - | KEEP
+
+Legacy pages still mounted in App.js but unreachable by UI, state or URL (page values outside VISIBLE_PAGES):
+  home → HomePage / ManagerCommandCenter (App.js :1304; BdrCommandCenter via HomePage.js :12) · accounts → AccountsPage /
+  ProductionRequestsPage (:1306-1307; AccountsPage itself stays live inside BusinessAccountsTab) · claimjumper →
+  ClaimJumperPage (:1308; memory: confirmed legacy, broken since day one) · uploads → UploadsPage (:1309) · analytics →
+  AnalyticsPage (:1310; ManagerAnalytics via AnalyticsPage.js :5) · intelligence → full IntelligencePage (:1311) ·
+  outbound / team → FrontierPage (:1314) · ledger → LedgerPage (:1316; ScoutModal only via LedgerPage.js :13 - the live
+  Scout is PersistentScout) · handoffs → HandoffsPage (:1322). App.js still builds their props (e.g. the claimJumper pool
+  filter). src/components/VeinMap.js is imported by nothing at all (the only unreachable non-test file in src/ or api/).
+
+Dead code in scope (every in-scope FILE is reachable - sweep 295/295 LIVE; import graph from src/index.js + server.js
+including the esHandler / salesModuleRoute path strings, 218 calls):
+  Exports with no caller anywhere (grep \bName\b over src/, api/, server.js, scripts/ outside the definition):
+    src/components/salesAnalytics/widgets.registry.js :89 getWidget (AnalyticsView imports visibleWidgets only :6)
+    src/components/salesAnalytics/computeMetric.js :56 hasEnoughHistory
+    api/sales/intakeDeal.js :10 DEAL_LISTS · api/sales/prospectLinks.js :17 GOAL_LINK_VIAS, :18 OPP_LINK_VIAS ·
+    api/sales/replyTime.js :6 REPLY_COLUMNS (none referenced by server.js either)
+    src/components/salesAnalytics/goals/companyPanelFacts.js :76 bandText - test-only (companyPanelFacts.test.js :1/:53)
+    (src/utils/db.js :503/:512 subscribeToAccounts / subscribeToFrontier: zero callers but on the keep-list - not listed)
+  Components imported but unable to render while goals_sales is on (Sales shows only with goals_sales, Sidebar.js :57;
+    navTo('sales-analytics') → businesses-home App.js :1226-1229; visibleWidgets drops goalsSalesHidden and
+    enabled:false widgets, widgets.registry.js :84-86):
+    PipelineTable.js (registry :52-54), PipelineMovement.js (:56-58), PipelineForecast.js (:60-62), TopOpportunities.js
+    (:64-66), CompaniesByCohort.js (:68-71), KpiTiles.js (enabled:false :73-76), DeliveryMix.js (enabled:false :78-81),
+    src/components/salesAnalytics/LineChart.js (only importer KpiTiles.js :7; live charts use src/ui/charts/LineChart.js).
+    Knock-on: pipelineApi.js :38 importOpportunitiesCsv and :54 templateUrl are imported only by PipelineTable.js :4, so
+    the UI never calls server.js :506 (/opportunities/template) or :515 (/opportunities/import); the routes stay wired.
+    PipelineTable.test.js and PipelineForecast.test.js still cover this code; forecastBuckets (PipelineForecast.js :27)
+    is test-only.
+  Gallery-only: src/ui/Tabs.js (only importer UiKitGallery.js; the live tab row uses .ui-tab on plain buttons).
+  Exported but used only in their own file (not dead; the export keyword is unused): InsightsPanel.js :28, PeopleView.js
+    :28 whenText, QuickCapture.js :23, GoalsSection.js :17 PersonCommitments, PlanNudge.js :9, PlanWeekDrawer.js :16,
+    companiesModel.js :20/:29/:48, dashboardModel.js :14-15, goalsApi.js :8, AddPartnerForm.js :13, PartnerRow.js :12
+    StageBar, activityTimeline.js :10/:12, huddleView.js :7, palette.js :117 MEMBER_COLORS, peopleModel.js :11,
+    salesNav.js :13, sequenceRows.js :7, TargetsList.js :18, WaitingList.js :14, linkTargets.js :30, weekStripData.js
+    :15/:22, partnerDomains.js :97/:119, partnerPipeline.js :83, chartKit.js :11, requireAuth.js :124, googleGrants.js
+    :21, safeFetch.js :38, and many api/sales constants (companyPanel.js :26-28, huddleLive.js :24-26,
+    partnerResearch.js :33-34/:71/:140/:151/:205, tidyRules.js :13-21, visitReport.js :17-18/:56/:177, pipelineBoard.js
+    :25-73, sheetUpdate.js :18/:145, weekPlanRoutes.js :20/:87).
+  Exports kept for scripts/verify or ops scripts (live): PartnerResearch.js :23 stampDate, partnerDomains.js :37,
+    outlookMeetings.js :41, partnerApolloTouches.js :97/:182, partnerOutlookTouches.js :23/:317, visitReport.js :165,
+    scrubText.js :7, emailCounts.js :44 weekStartsBetween (scripts/backfill-*.js - keep).
+  Verify strings with no script (of 60 data-* attributes in salesAnalytics, word-boundary match over scripts/verify/*;
+    git log -S shows no script ever used them): data-mailbox-table (MailboxHealth.js :80; verify reads data-mailbox-row),
+    data-cohort-dot (SequenceLeaderboard.js :378), data-sales-section (goals/GoalsTab.js :354), data-channel
+    (goals/PipelineView.js :336; verify uses data-channel-row), data-person-goals (GoalsSection.js :22; read only by
+    DashboardCharts.test.js). data-column-chooser is read by the component itself (PipelineView.js :112) - keep.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+E. SYNC HEALTH + SILENT FAILURES
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+Prod facts (HomeLover, read at ~5:45 PM PT 2026-10-21; status + timestamps only):
+  sales_sync_runs       31 rows (manual 28 · test 3 · cron 0 · piggyback 0). Last run = last success: 2026-10-15
+                        14:59-15:00 UTC (manual). Non-success 3 (statuses seen: success, partial, error); last error
+                        2026-10-07 17:07 UTC (finished_at null). → NO Apollo sync for 6 days. Newest email message
+                        2026-10-13, newest activity 2026-10-15, newest daily count 2026-10-15.
+  microsoft_sync_runs   56 rows (manual 48 · piggyback 8; folders sentitems, inbox, calendar, moves). Last run 2026-10-21
+                        16:00 UTC (moves, manual, no error); errors 0. Last piggyback 2026-10-15 (= the last Apollo sync).
+  visit_pull_runs       2 rows: 2026-10-21 ok (4 calls, 0 credits), 2026-10-20 ok. (The table only began on Oct 20.)
+  sales_tidy_runs       4 rows, all ok, all pageload: Oct 16 (62 proposed), Oct 19 (29), Oct 20 (10), Oct 21 15:59 UTC
+                        (1 proposed, 98 skipped). The 1cf4b21 → 0f88857 error window (Oct 21 ~1 PM to ~5:10 PM PT) left
+                        NO row: tidyRoutes.js writes an error row only inside the try (:107-109) and the pageload call
+                        swallows the 500 (SalesAnalyticsTab.js :150) - the break is invisible in the run table too.
+  research_runs         5 rows, all done, last 2026-10-22 00:42 UTC ($0.09); errors 0.
+  (cron ever fired: 0 rows with trigger 'cron' - confirms the "crons never fire" rule for this service; the agent pass
+  found that claim in code comments and superseded specs, not in CLAUDE.md itself.)
+
+Per source
+ 1 Apollo email / activity sync - api/sales/sync.js runSync (adapters → activitySync → emailCounts → partnerContactsSync
+   → daily Apollo moves). Triggers: "Sync now" AnalyticsView.js :191 and DailyHuddle.js :392 (both salesApi.js :57 →
+   server.js :436 → routes.js :11, trigger manual); "↻ Refresh partner people" PartnersView.js :276 → server.js :695 →
+   partnerPeople.js :94; node-cron 06:00 LA inside the web process server.js :776-797 (0 runs on prod). No page-load
+   trigger. Run table sales_sync_runs (insert sync.js :124-126 status running; final update :302-304 status success |
+   partial, finished_at, counts, error_text; stale 'running' rows → 'error' / 'stale lock' :57-60; syncRunStatus.js :9
+   reports a run still running after 30 min). Errors: each step's failure → adapter_errors, run 'partial' with
+   error_text; the run is never 'error' except stale lock; the final update's result is unchecked (:302); cron failures
+   only console.error (server.js :794); cooldown / cap → 429 shown on both screens (AnalyticsView.js :126/:166).
+   Freshness: AnalyticsView.js :161-164 "Synced <relative> · n calls" + "· last sync failed" (tooltip); DailyHuddle.js
+   :460 "As of last sync …"; People's sync line via huddleLive.js :197-199 (stale = > 2 h, STALE_SYNC_MS :25);
+   ConnectionsPage.js :194 Apollo card "Last sync …". Re-sync by hand: yes, 10-min cooldown, 6 runs per LA day (sync.js
+   :70-95). Writes a person could also write: prospect snapshot columns only (never owner/status/notes); partner_contacts;
+   and, through the daily moves, partner stage + last_touch_at + first_email_at (source 'apollo').
+   Stale today: YES - 6 days (the 2 h rule on People says "over 2 h old"; nothing on Actions / Pipeline / Dashboard says it).
+ 2 Partner Apollo touches (partnerApolloTouches.js) - runs inside every runSync once per LA day (sync.js :268-273;
+   movesRanToday :165 reads sales_sync_runs); manual Apply / OK held / Dismiss / Undo in Partners › Apollo moves
+   (PartnersView.js :275 → ApolloMoves.js; server.js :696-698). No own table: sales_sync_runs.counts.apollo_moves
+   (sync.js :291). Errors → adapter_errors.apollo_moves (run partial). Freshness: ApolloMoves.js :58 last run time +
+   applied / refused / calls, or "The daily step has not run yet". Writes: stage first_email_sent / replied,
+   last_touch_at, first_email_at, a touch source 'apollo' (partnerSignals.js :88-97). Stale: with source 1.
+ 3 Partner contacts sync (partnerContactsSync.js) - inside runSync once per LA day unless forced (sync.js :253-263;
+   ranToday :67). Stored in sales_sync_runs.counts.partner_contacts. Errors → adapter_errors.partner_contacts; per-partner
+   fetch failures → missing (:171-174). Freshness: the Refresh toast only (PartnersView.js :217) - no stored line.
+   Writes partner_contacts (name, title, sequence_*, last_activity_*); hand-made rows with the same email are taken over
+   (:104-121). Stale: with source 1.
+ 4 Outlook mail + calendar (api/microsoft/graphSync.js, partnerOutlookTouches.js) - Connections › Sync Outlook /
+   Preview (ConnectionsPage.js :122-123 → server.js :212 → api/microsoft/sync.js :22); piggyback after every Sync now at
+   most hourly per user (routes.js :20; graphSync.js :195-198); the moves step after every real Outlook sync
+   (graphSync.js :207-209); manual Record touches / Apply / OK / Dismiss in OutlookMoves.js :109/:142/:150-151 (inside
+   Apollo moves, server.js :699-702); outlookMeetings.js read by the Weekly report when outlook_meetings is on
+   (goalsReportRoutes.js :162-167/:286-292); outlookReplyTimes inside the sync (graphSync.js :212). Run table
+   microsoft_sync_runs (one row per folder: insert graphSync.js :122-123, update :126 pages/seen/stored/skipped/capped/
+   error/duration_ms/finished_at; moves row partnerOutlookTouches.js :290/:310). Errors: folder error stored in the row
+   and shown on Connections (:33 "· error: …"); moves error stored + shown OutlookMoves.js :83; piggyback failures only
+   console.error (routes.js :21) - never on a page; the row update's result is unchecked (graphSync.js :126). Freshness:
+   ConnectionsPage.js :116 "Last synced …" (microsoft_sync_state via sync-summary.js :33); OutlookMoves.js :83. Re-sync
+   by hand: Sync Outlook; Record touches / Apply. Writes: partner touches (source outlook, move_to none) → last_touch_at
+   + first_email_at; meeting moves → pipeline_status; partner_contacts rows (source outlook); replied_at on messages.
+   Stale today: no (last run 9 AM PT today), but only because Jack clicks Sync Outlook - the piggyback stopped with the
+   Apollo sync on Oct 15.
+ 5 Google / Gmail - feeds NOTHING in Sales & Marketing (see C). No run table. Connections shows per-feature connected
+   status only (ConnectionsPage.js :36-63). Nothing to make stale.
+ 6 Website visitor pull (visitPull.js) - page load, Members only, once per browser per LA day (SalesAnalyticsTab.js
+   :142-151, localStorage prospector_visits_ran_<id>); Pull now (force) VisitPullBar.js :21/:36; routes server.js
+   :648/:649. Run table visit_pull_runs (la_date, status running | ok | error, calls, credits, error ≤ 300; unique per
+   business + LA date; claimed/inserted :62-73, finished :144; no counts column - counts only in the HTTP reply; credit
+   spend → apollo_credit_spend :145-147). Errors: row 'error' + message (:164), console.error, 502; the page-load call
+   swallows it (SalesAnalyticsTab.js :148, key not set → next load retries); finish update unchecked (:164); the paused
+   case still sets the key. Freshness: VisitPullBar.js :28-32 ("Website visits pulled <date> · P1…P4" / "the <date>
+   pull failed" / "pulling…" / paused), shown in SignalsList and VisitorReport - the P1-P4 counts are today's visits
+   even when the last run is older. Re-sync: Pull now (Members, not while paused). Writes web_visits + sales_signals
+   (web_visit). Stale: no (ran today).
+ 7 Tidy (tidyRoutes.js) - page load after the pull (SalesAnalyticsTab.js :149-150, localStorage prospector_tidy_ran_<id>,
+   Members); Tidy now (force) SuggestedList.js :27-30/:54; route server.js :673 → :121; server guard ranToday :76-82
+   skips error runs. Run table sales_tidy_runs (started_at, finished_at, status ok | error, counts, trigger; no error
+   column; written only at the end :114; error row with counts.error :111 - only when the failure happens inside the
+   inner try; no 'running' row). Errors: console.error (:117) + 500; the page-load call swallows it (:150) and the next
+   load retries; the error-row insert is unchecked (:111). Freshness: SuggestedList.js :15/:53 "Tidy ran <time>" or
+   "· failed" (no error text), from GET /suggestions last_run (:127-134) - visible only inside the Tasks drawer's
+   Suggested list. Re-sync: Tidy now. Writes sales_suggestions; Accept → one to-do; Done → + one partner touch.
+   Worked example (1cf4b21 → 0f88857, Oct 21 ~1 PM → 5:10 PM PT): loadTidyContext ordered two new reads by a missing id
+   column → every run threw INSIDE loadTidyContext, which is inside the inner try, so an error row should have been
+   written - but the prod table shows none for that window (last row 15:59 UTC = 8:59 AM PT, ok). Either the error-row
+   insert itself failed (unchecked :111) or no Member loaded the page after 1 PM; either way nothing on screen said so,
+   Actions kept showing the morning's suggestions, and the 0f88857 live pass found it by accident. Stale: no now.
+ 8 Intake (callNotesRoutes.js / intakeAccept.js) - manual paste only (CallNotesPanel.js :108 Extract → one Claude call
+   MODELS.STANDARD :169-173; :120 Create, no AI); routes server.js :635-636. No run table; usage →
+   business_anthropic_usage (api/businesses/shared.js :54-64, failure console.warn); note → sales_call_notes (22 on
+   prod, last 2026-10-21 23:45 UTC). Errors → 500/502 shown by setError (CallNotesPanel.js :114/:125); a failed accept
+   undoes its writes and deletes the note (:257-260). Freshness: none. Writes: partner touches + stage moves, to-dos,
+   contacts, targets, employers (stage contacted), deal fields.
+ 9 Partner research (partnerResearch.js) - Research / Re-run (PartnerResearch.js :86; CompanyPanel.js :42 polls),
+   routes server.js :704/:669; auto on partner create (goalsRoutes.js :165-168, error only console.warn). One Claude call
+   + up to 3 web searches; cap 5 per company per LA day (:19/:100-106/:142 → 429). Run table research_runs (insert
+   running :143-144; done with result/tokens/cost or error :165-169; listRuns closes a run still running after 10 min as
+   error :195-196). Errors: stored + shown "Research failed: …" (PartnerResearch.js :92); the background completion's
+   own throw only console.error (:183); the card's poll swallows (:56). Freshness: PartnerResearch.js :78 "<time> ·
+   $cost · n searches" or "failed <time>". Writes nothing on the record until Use.
+10 Cron / schedulers: server.js :756 SFDC compliance every 6 h (not sales); :772-797 Apollo sync 06:00 LA via node-cron
+   in the web process - 0 cron rows on prod, so it has never fired (the service is asleep at 06:00). No setInterval in
+   api/; client polls only (CompanyPanel.js :42, PartnerResearch.js :56). Webhooks: POST /api/zoom/webhook (server.js
+   :427 → api/zoom/webhook.js) writes zoom_webhook_events + the account call log, no sales_* table. Nothing else writes
+   sales_* on its own.
+
+Date-dependent tests
+  api/sales/partnerResearch.test.mjs :89-99 (cap test): pins now = 2026-10-16T18:00Z but startRun inserts research_runs
+    without created_at, so testing/fakeSupabase.mjs :21/:30 stamps the real clock; runsToday(now) compares LA dates, counts
+    0, the 6th run succeeds and the assert.rejects at :93 (and :94) fail on any day but Oct 16. (Known since Oct 20; still
+    failing.)
+  Static pass found no other test that breaks on a later day: tidyRoutes, visitPull, signalsRoutes (its "later event"
+    tests now use the real clock on purpose, 0f88857), partnerApolloTouches, partnerOutlookTouches, syncRunStatus,
+    graphSync, intakeDeal, weekPlanRoutes (LA-midnight race only), companyPanel, dashboardRoutes; src: huddleView,
+    taskGroups, MailboxHealth, ActionsView (fake timers).
+
+What "stale" should mean (REVISABLE, one line per source)
+  Apollo sync: no success in 24 h (Jack syncs by hand; a weekday without one means People / Analytics are a day old).
+  Outlook: no run in 24 h on a weekday (today it rides on Sync now or a Connections click).
+  Visitor pull: no ok run for today's LA date after 10 AM PT (it is meant to run on first load).
+  Tidy: no ok run for today's LA date after 10 AM PT; any error row today = failed.
+  Research: never stale (on demand); failed = last run error.
+  Intake: never stale (manual); show the last note's date for orientation.
+  Google: not a sales source - leave it off the box.
+
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+F. PROPOSALS (ranked; no code)
+══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+one-loop
+ F1 One contact record per fact. Jack: "I don't wanna do things twice." Change: every "I contacted them" path writes ONE
+    canonical contact event per record + person + day and the readers derive from it: a person-level Mark contacted
+    (People, flag completion) also writes the linked record's touch (partner) or done to-do (employer); a manual touch on
+    the same partner/day as an Apollo/Outlook email touch is folded into it (touchDedupe-style, keyed on day + type)
+    instead of a second row; a done to-do linked to a partner counts as a touch like it does for an employer. Files:
+    huddleRoutes.js updateProspectRoute, huddleFlags.js completeFlag, companyPanel.js markContacted, doneTouch.js,
+    pipelineBoard.js employerTouches, companyPanel.js lastTouch, tidyRules.js (reads). Removes DUP-1/2/4/5, DIS-1/3.
+    Risk: partner writes (all via applyPartnerSignal + expect), Apollo-touch dedupe rules. Size L.
+ F2 Employer "touched" = contact, not any edit. Jack: "having to recalibrate … a bunch of stuff." Change: employerTouches
+    stops counting every sales_opportunity_events row; it counts stage moves + done to-dos + (after F1) contact events.
+    Files: pipelineBoard.js :63-69, companyPanel.js :224-228. Removes DIS-2. Risk: Pipeline Last touch changes for the
+    222 imported employers (all carry events). Size S.
+ F3 Actions is the one "spot who to work" screen. Change: Actions rows carry the person's heat / strongest signal and the
+    record's Last touch; Tidy housekeeping kinds (set_a_date, research_or_drop, duplicate, check_co_owner) move behind a
+    "Tidy (n)" fold or into the Tasks drawer only; the Mine default hides nothing that is unowned. Files: actionsRoutes.js
+    buildActions, actionsModel.js, ActionsView.js, tidyRules.js (kinds). Removes the 3-screen hunt in A1. Risk: none to
+    partner writes. Size M.
+ F4 One snooze. Change: "Not now" on any row parks the company (partner / employer / target) and its people and every
+    rule that could re-propose it for the same N days, in one write (a snoozed_until on the record that Tidy, signals and
+    the Interest band all read). Files: companyPanel.js notNow, huddleRoutes.js, tidyRoutes.js skipKeys / tidyRules.js,
+    signalsRoutes.js, interest band. Removes DUP-6/7. Risk: Tidy quiet rules. Size M.
+ F5 Meetings are one fact. Change: "Book meeting" sets next_meeting_at (the field already exists; nothing writes it) and
+    the stage; an Outlook calendar hit fills next_meeting_at and the Scorecard's meetings_set reads calendar + stage
+    moves instead of a typed number (typed stays as an override). Files: companyPanel.js bookMeeting, outlookMeetings.js,
+    goalsReportRoutes.js meetings_set, ScorecardTable.js manual row, PartnerStatus.js. Removes DUP-8, C4. Risk: Outlook
+    calendar matching only on confirmed domains; the Scorecard history. Size M.
+ F6 Employer-match signals link their to-do. Change: signalsRoutes.js :106-116 sets link = ['opportunity', opp.id] so the
+    Done / Accept to-do reaches the employer's Last touch and the company window. Removes DIS-4. Risk: none. Size S.
+context
+ F7 One context service with a perspective. Jack: "if I'm looking at someone from the perspective of a partner, I want
+    the prompt to reflect that." Change: copy-bundle takes { type, id, person_id?, perspective? } and every builder
+    (Draft email, Follow up, Copy for Claude, Research user line, Week plan) calls it; it adds the channel, the linked
+    sales_prospect_state people with their strongest signal, the latest done research_runs result, recent visits /
+    signals, and for employers the to-dos + waiting rows (:337 is stale); the framing line is keyed on
+    (record type, target kind, partner category, person title/role) and names HomeLover; People › Open company passes
+    the person and honours goal_id (peopleModel.js companyRowFor). Files: targetsRoutes.js bundles, companyPanelModel.js
+    playbookPrompt, InterestBand.js, CompanyActions.js, PeopleCompanyPanel.js, peopleModel.js, partnerResearch.js
+    researchUser, weekPlanContext.js. Closes gap rows 1-6. Risk: PII scrub must cover the new fields (hasPii). Size L.
+ F8 A real audience playbook. Change: one small table or constant per business - for each audience (employer HR,
+    broker / PEO, platform, renters & FW, influence, professional; plus "partner's own staff") 3-5 proof points, the
+    offer in one line, what not to say - edited on Admin › Outreach Intelligence, read by F7 and by Research. Files:
+    api/sales (new read), AdminPage Outreach Intelligence tab, companyPanelModel.js. Risk: none to writes. Size M.
+    (Blocked on Jack: the content.)
+ F9 Guard the band and Draft email on rows that have no record. Change: Apollo-only / visitor rows show "Add to pipeline"
+    where the band buttons are, and Draft email asks for the kind (employer | partner) instead of defaulting to employer.
+    Files: InterestBand.js, companyPanelFacts.js :64, CompanyActions.js :35-42, companyPanel.js :452. Removes gap row 4.
+    Size S.
+safety
+ F10 Sync status box. Change: one card on the Dashboard › Overview top-right and the same lines in the Tasks drawer
+    header: Apollo email sync · Outlook · Website visitors · Tidy · Research - "last <when> · OK / stale / failed" (word +
+    colour per the stale rules in E) with the existing manual control beside each (Sync now, Sync Outlook, Pull now, Tidy
+    now); failed shows the stored error text; a pageload failure is no longer swallowed (SalesAnalyticsTab.js :148/:150
+    set a visible flag). Reads: sales_sync_runs, microsoft_sync_runs, visit_pull_runs, sales_tidy_runs, research_runs -
+    all already there; GET /runs, /microsoft/sync-summary, /visits/status, /suggestions.last_run already exist, so this
+    is one new aggregate route + one card. Files: a goals/sync-status route, DashboardCharts.js or GoalsSection.js, the
+    drawer header, SalesAnalyticsTab.js. Size M. (Today's answer to Jack's question: Apollo stale 6 d, the rest OK.)
+ F11 Write the run row first. Change: Tidy and the visitor pull insert a 'running' row before the work and update it
+    after (like sync.js and research), and every run-table write checks its result; the Apollo run gets status 'error'
+    when every adapter failed. Files: tidyRoutes.js :107-114, visitPull.js :62-73/:144/:164, sync.js :302. Removes the
+    silent window E7. Size S.
+cleanup
+ F12 Cut the unreachable and the never-rendering. Change: remove the 9 legacy page mounts + their exclusive children
+    (HomePage / ManagerCommandCenter / BdrCommandCenter, ProductionRequestsPage, ClaimJumperPage, UploadsPage,
+    AnalyticsPage / ManagerAnalytics, FrontierPage, LedgerPage + ScoutModal + buildScoutContext, HandoffsPage, the
+    claimJumper props in App.js), VeinMap.js, the 7 goals_sales-hidden widgets + the old LineChart + the two unused
+    pipelineApi exports + the /opportunities/template and /import routes, the 6 dead exports, the 5 orphan data-*
+    attributes, src/ui/Tabs.js, and the Admin Org Chart / Permissions blocks with no tab; merge Command Center and Daily
+    digest into Actions / Dashboard, retire Accounts toward Pipeline › Companies, rescope or remove Tools; Ideas → a
+    bottom-left button (Jack 3:13 PM) and move its store to a per-workspace table (it is per-browser, shared across
+    workspaces, and lost on a browser change). Each removal with its own dead-file check (landmine: esHandler string
+    paths). Risk: Accounts / Projects still carry data Jack may want; keep-list items untouched. Size L (as several S
+    PRs).
+
+Found, not fixed (listed per the rule)
+  - Apollo email sync has not succeeded since 2026-10-15 (6 days); only People says "over 2 h old".
+  - partnerResearch.test.mjs cap test fails on every day but 2026-10-16 (fixture stamps the real clock).
+  - Tidy's error window left no run row (the error-row insert is unchecked / outside the failing try).
+  - copy-bundle employer branch drops to-dos and waiting rows (:337 stale comment).
+  - Signal Accept on an employer match leaves the to-do unlinked (:106-116).
+  - Interest band shows on Apollo-only / visitor rows whose buttons all 400.
+  - next_meeting_at has no UI writer; 0 partners carry one.
+  - The 06:00 Apollo cron has never fired (0 rows); its code and comment say it should.
+  - reply_task re-proposes right after a Done on a replied partner (different rule; may be wanted).
+  - 102 Tidy suggestions proposed, 0 ever accepted or dismissed.
+
+Questions for Jack (≤5)
+  1 Which screen is "home" when you open Sales & Marketing - Actions (today's default) or Pipeline › Companies? F3 and
+    F10 put the sync box and the work list on the same screen; it should be the one you open first.
+  2 When an Apollo or Outlook email already logged a touch, should a Mark contacted / Done the same day be refused,
+    folded into it, or kept as a second row with its own note? (F1 assumes folded.)
+  3 Should a person-level "contacted" (People) also count as the partner's / employer's touch? (F1 assumes yes.)
+  4 Meetings: is the Outlook calendar the source of truth for "meetings set", with the typed number only as an override
+    when Outlook is off? (F5 assumes yes.)
+  5 Ideas: keep it per browser with the bottom-left button, or move it to a per-workspace table so Cyrus sees it too?

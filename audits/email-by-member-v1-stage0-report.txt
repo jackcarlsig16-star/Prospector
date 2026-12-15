@@ -1,0 +1,58 @@
+email-by-member-v1 Stage 0 - READ-ONLY report, 2026-11-20, HEAD b6ca476
+Spec: inbox/2026-11-19-1815-email-by-member-v1.txt (no REV) + Jack's correction of Nov 20 (the map table already exists).
+Script: scripts/verify/email-by-member-v1-stage0.mjs (HomeLover only; 2,772 rows read in 1.5 s; 0 writes, 0 Claude,
+0 Apollo, no sends). A mailbox is shown as its domain and a per-domain ordinal - no local part is printed anywhere.
+
+(a) Mailboxes that sent
+  sales_email_daily_counts (812 rows):
+    homelover.ai #1 · Cyrus · Sep 3 -> Nov 9 · delivered 2,221 · opened 24 · clicked 1
+    homelover.ai #2 · Jack · Aug 28 -> Nov 19 · delivered 2,296 · opened 330 · clicked 66
+    homelover.com #2 · UNMAPPED · Nov 19 only · delivered 5 · opened 4
+  sales_email_delivered (1,111 rows, since Oct 26): the same three - 523 / 583 / 5.
+
+(b) Do the Microsoft grant rows hold the member's mailbox?  microsoft_grants.account_email - yes for one, no for one.
+    Jack's grant = homelover.ai #2, already mapped to Jack, and it is a sending mailbox.
+    Cyrus's grant = homelover.com #1: NOT in the map, and never a sending mailbox (he sends from the .ai form).
+    Both grants read errored (known - reconnect pending). Seif has no grant and no mapped mailbox.
+    So a grant auto-map would add nothing to the email numbers today: the map stays owner-set.
+
+(c) Human opens / clicks per mailbox: YES.
+    sales_email_activity.sender is set on all 381 open rows and all 81 click rows, and every value is a daily_counts
+    mailbox. Where the message is also in sales_email_delivered (98 opens, 34 clicks) sender = delivered.mailbox every
+    time. So the one bot rule (scorecardMath.humanShare) runs per mailbox - the member rate is human, no "(all)" label.
+    Replies: 5 replied messages, all with a sender, none inside the delivered table's window yet (the team row reads 0
+    for the same reason).
+
+(d) Where the mailbox filter enters weeklyMetrics without a second formula
+    buildWeekly reads a ctx of ROWS; every email number is a function over those rows. Narrowing the rows to a
+    member's mailboxes before the same functions run is the whole change:
+      ctx.pulse.counts   (daily_counts rows carry mailbox)       -> delivered · deliverability · open rate
+      ctx.pulse.opens    (activity rows carry sender)            -> the human share
+      funnel delivered   (delivered rows carry mailbox)          -> human clicks · replies
+      calendar events    (microsoft_events carry user_id)        -> meetings, per calendar - the chart's existing
+                                                                    "person" rule (explorerMath: person = per calendar)
+    The spec's "meetings where the meeting's message is known" cannot be met: no meeting ties to a message (funnel R3).
+    22 external meetings on file, all on Jack's calendar, none on two calendars.
+
+(e) The Email page's strip: src/components/salesAnalytics/goals/ExplorerView.js - Chart({ data, show, height, hover,
+    pinned, onHover, onPin, stacked, countLine, hollowCurrent }); data comes from GET goals/explorer
+    ?layers=&by=week|day&split=team|person|mailbox|sequence|cohort. split=person ALREADY groups email layers by
+    sales_mailbox_owners (unmapped -> "Unassigned"), so Stage 2's member control can drive the strip through the
+    existing split; the new "By member" table reads goals/weekly?member=.
+
+(f) sales_mailbox_owners today (columns business_id, mailbox_email, user_id; PK business_id + mailbox_email; RLS
+    s5_read = members SELECT, no write policy - the service key writes): 2 rows
+      homelover.ai #1 · Cyrus        homelover.ai #2 · Jack
+    Grant account_emails with no row: 1 - Cyrus's homelover.com.
+    Seed check, .ai and .com form of each member address:
+      Jack  · .ai mapped · .com NOT mapped - and that .com form SENT 5 emails on Nov 19 (today "Unassigned mailbox")
+      Cyrus · .ai mapped · .com NOT mapped - his Microsoft account; it has never sent a sequence email
+      Seif  · nothing mapped, no grant
+    Not seeded by this stage (no live write was asked for). The map's label_source / set_by / set_at columns from the
+    spec do not exist and are not added: the table is reused as it is.
+
+Things the map already drives (a new row or a removed row changes these too): Outlook sync (graphSync refuses a
+grant whose mailbox is not mapped - Cyrus's sync into HomeLover is refused today for exactly this reason), learn-voice
+ownership, touches (ours vs theirs), the Scorecard's owner split, the chart's person split.
+
+Verdict: (c) is yes, (d) needs no formula change -> Stage 1 proceeds. No migration.

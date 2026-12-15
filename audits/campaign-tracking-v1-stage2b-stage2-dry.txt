@@ -1,0 +1,54 @@
+BEFORE: employer records 840 · unclassified 692 · of those with no industry (the spec's 630) 634 · approached companies of unknown size (the spec's 362) 342 · the Funnel's Employer · unclassified 357 of 466 approached
+[5s] PASS K7 DRY RUN vertical: 593 of 691 unclassified employer records would be filed · by source campaign 324 · cohort 94 · naics 175 · still unclassified 98
+    of the 633 with no industry and no vertical: would be filed 541 · still 92
+    by vertical: Financial services 200 · General 119 · Tech 68 · Retail 53 · Manufacturing 46 · Healthcare 33 · Hospitality 30 · Government 21 · Membership 13 · Fitness 10
+    a source that names no vertical: NAICS 12 · cohort text 52 · campaigns that disagree 1
+    naics: 54 → General 28 · 61 → General 25 · 51 → Tech 21 · 33 → Manufacturing 20 · 52 → Financial services 16 · 62 → Healthcare 14 · 54 → Tech 14 · 92 → Government 10 · 32 → Manufacturing 7 · 81 → General 6 · 71 → General 5 · 72 → Hospitality 4 · 31 → Manufacturing 3 · 45 → Retail 1 · 44 → Retail 1
+    cohort: Associations & Groups → Membership 13 · Restaurant → Hospitality 13 · Government → Government 11 · Healthcare & Life Sciences → Healthcare 10 · Education & Nonprofit → General 9 · Restaurant / QSR → Hospitality 7 · Manufacturing → Manufacturing 5 · Energy → Manufacturing 3 · Automotive → Manufacturing 3 · Technology → Tech 2 · Finance & Insurance → Financial services 2 · Software & Technology → Tech 2 · Finance → Financial services 2 · Energy, Utilities & Telecommunications → Manufacturing 2 · Restaurant / coffee → Hospitality 2 · Banking → Financial services 1 · Manufacturing / energy → Manufacturing 1 · Automotive - Commercial → Manufacturing 1 · Healthcare → Healthcare 1 · Aerospace → Manufacturing 1 · Entertainment / restaurant → Hospitality 1 · Fitness / franchise → Fitness 1 · Facilities / healthcare services → Healthcare 1
+    campaign: [EMP-FIN] V2 Fintech - HomeLover 5-Step → Financial services 179 · [EMP-RET] V2 Retail - HomeLover 5-Step → Retail 49 · HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus) → General 34 · [EMP-TECH] VP Total Rewards – Tech – Affordability Opener → Tech 29 · HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus) → General 11 · [EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms → Fitness 9 · [EMP-HC] V2 Disability Services - HomeLover 5-Step → Healthcare 7 · HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus) → Hospitality 3 · HomeLover 5-Step - Retail (A) → Retail 2 · HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus) → General 1
+[5s] PASS K7 DRY RUN headcount: 1 of 342 unknown would be filled from the sequenced accounts · account id 1 · two different numbers 0 · no record to hold it 0 · held back 0
+[5s] PASS A-1 records of approached companies 424 · derived engine partner 18 · none 39 · outbound 346 · visitor 21 · stored today 0
+    companies (466 approached): partner 18 · none 38 · outbound 393 · visitor 17 · first email not a sequence step 13 (outbound - the K3a pick)
+[7s] PASS A-2 credit, 30-day window: meetings 8 · opportunities 1 · signed 0 · undated 1 · each credited once
+    Outlook rows (computed): Outlook · Jack · 17 companies only Outlook reached · meetings 0 · opportunities 0 · signed 0
+    to an engine: partner (meetings 4 · opportunities 0 · signed 0) · none (meetings 3 · opportunities 1 · signed 0) · outbound (meetings 1 · opportunities 0 · signed 0)
+      meetings · Alliant Insurance Services · 2026-10-15 → engine partner
+      meetings · Aon · 2026-10-27 → engine partner
+      meetings · Brown & Brown · 2026-10-15 → engine none
+      meetings · DaVita · no date → engine none · undated
+      opportunities · DaVita · 2026-11-19 → engine none
+      meetings · Equifax · 2026-10-16 → engine none
+      meetings · HUB International · 2026-10-23 → engine partner
+      meetings · Justworks · 2026-10-22 → engine outbound
+      meetings · Marsh McLennan Agency · 2026-10-26 → engine partner
+[7s] PASS A-3 16 campaigns · 12 read on held rows · none says Partial history
+    Keep testing    “[EMP-FIN] V2 Fintech - HomeLover 5-Step” · 0 replies of 285 contacts - Keep testing · 2 hard bounces · 0 spam-blocked of 375 delivered
+    Too small       “[EMP-RET] V2 Retail - HomeLover 5-Step” · 0 replies of 53 contacts - Too small · 2 hard bounces · 0 spam-blocked of 74 delivered
+    Scale           “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms” · Scale · 4 of 107 held · rate: rate not comparable · partial history · 37 hard bounces · 87 spam-blocked of 782 delivered
+    Too small       “[EMP-TECH] VP Total Rewards – Tech – Affordability Opener” · 0 replies of 32 contacts - Too small · 0 hard bounces · 0 spam-blocked of 32 delivered
+    Too small       “[EMP-HC] V2 Disability Services - HomeLover 5-Step” · 0 replies of 10 contacts - Too small · 0 hard bounces · 0 spam-blocked of 13 delivered
+    Keep testing    “HomeLover — 5-Step Car Rental & Dealerships Sequence (Cyrus)” · Keep testing · 1 of 234 held · rate: rate not comparable · partial history · 15 hard bounces · 11 spam-blocked of 1,460 delivered
+    Too small       “HomeLover — 5-Step Hotel / Motels A/B Test (Cyrus)” · Too small · 0 of 87 held · rate: rate not comparable · partial history · 4 hard bounces · 0 spam-blocked of 225 delivered
+    Keep testing    “HomeLover — 5-Step Wireless / Cell Phone Companies A/B Test (Cyrus)” · Keep testing · 0 of 153 held · rate: rate not comparable · partial history · 5 hard bounces · 12 spam-blocked of 449 delivered
+    Too small       “HomeLover 3-Step - SaaS (Analytics HR)” · Too small · 0 of 1 held · rate: rate not comparable · partial history · 0 hard bounces · 0 spam-blocked of 47 delivered
+    Too small       “HomeLover 4-Step - SaaS HCOL (B)” · Too small · 0 of 3 held · rate: rate not comparable · partial history · 1 hard bounce · 0 spam-blocked of 195 delivered
+    Too small       “HomeLover 5-Step - Retail (A/B) Test Executive” · Too small · 0 of 56 held · rate: rate not comparable · partial history · 7 hard bounces · 24 spam-blocked of 600 delivered
+    Too small       “HomeLover 3-Step - *RETAIL* (Analytics HR)” · Too small · 0 of 0 held · rate: rate not comparable · partial history · 0 hard bounces · 1 spam-blocked of 8 delivered
+    Too small       “HomeLover 4-Step - SaaS HCOL (A)” · Too small · 0 of 0 held · rate: rate not comparable · partial history · 0 hard bounces · 0 spam-blocked of 4 delivered
+    Too small       “HomeLover 5-Step - Retail (A)” · Too small · 0 of 13 held · rate: rate not comparable · partial history · 1 hard bounce · 42 spam-blocked of 106 delivered
+    Too small       “HomeLover 5-Step Sequence: Wireless / Cell Phone Companies (Cyrus)” · Too small · 0 of 1 held · rate: rate not comparable · partial history · 0 hard bounces · 1 spam-blocked of 87 delivered
+    Too small       “[PRT-RR] HomeLover 5-Step - Rental Rewards” · Too small · 0 of 0 held · rate: rate not comparable · partial history · 0 hard bounces · 0 spam-blocked of 2 delivered
+    R3: Repeat the shape of “[EMP-FIT] HomeLover 5-Step - Fitness Employers / Gyms” in Hospitality - Because 4 of 107 people held replied (on held rows) - the best of 1 campaign that reads Scale (5 steps, 4 days between steps); Hospitality has the most known companies not yet approached, 42. 12 campaigns with partial history are read on held rows: the people held are the ones who answered, so their rate is not comparable.
+[12s] PASS A-4 R6 silent (“Bonuses not set: the owner types the fiv…”)
+[12s] PASS K8 delivery, the workspace's mailboxes: 77 hard bounces · 178 spam-blocked of 4,555 delivered
+    Jack: 53 hard bounces · 154 spam-blocked of 2,334 delivered
+    Cyrus: 24 hard bounces · 24 spam-blocked of 2,221 delivered
+    the weekly email's lines: Outbound 5 live · 0 delivered | Delivery this week: 0 hard bounces · 0 spam-blocked of 1 delivered
+[15s] PASS K9 Visited, never approached · 65 in 7 days | Visited since our last touch, untouched ≥ 2 days · 15 | contacted within 48 h · 0 of 17 this week
+[18s] PASS engine= on the funnel: Visitor 17 · Outbound 393 · Partner 18 · No engine 38 = 466 of 466 approached · ?engine=visitor reads 17
+[18s] PASS no address in any output
+writes by this run: none · records with a filled vertical 0 → 0 · with a stored engine 0 → 0 - sales_campaigns 44 → 44 · sales_campaign_events 72 → 72 · sales_flow_events 86 → 86 · sales_opportunities 242 → 242 · sales_targets 636 → 636 · sales_goals 79 → 79 · sales_meeting_sources 0 → 0 · sales_week_goals 470 → 470 · sales_settings 1 → 1
+[19s] PASS read-only: no watched count moved
+
+11/11 checks passed
+restored: yes (nothing was written; no session was opened; Claude 0 · Apollo 0)

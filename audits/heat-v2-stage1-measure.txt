@@ -1,0 +1,38 @@
+read 2359 rows
+people with a signal 209 · stored today {"cold":148,"warm":48,"hot":13} · NEW {"cold":158,"warm":46,"hot":5}
+sort invariant: last hot Supriya Bahri 45 · first warm Shannon Hudson 30 · bands in heat order "hhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+NEW hot:
+   68 Cristina Torres (Equinox) · was 68 hot · Clicked on 3 days · 120 × 0.5 (21 d) +60 · Opened ×8 · 15 × 0.5 (21 d) +8
+   65 Crystal Pringle (Solidcore) · was 108 warm · Replied (follow up question) · 100 × 0.5 (27 d) +50 · Opened ×4 +15
+   48 Danilea Mayer (Cloudflare) · was 48 hot · Clicked on 1 day · 40 × 0.5 (11 d) +20 · Opened ×2 · 10 × 0.5 (11 d) +5 · Company on the site · 1 visit · 5 people (7 d) +23
+   45 Rob Carbonell (Fundbox) · was 23 hot · Clicked on 1 day +40 · Opened ×1 +5
+   45 Supriya Bahri (Roblox) · was 23 hot · Clicked on 1 day +40 · Opened ×1 +5
+
+formerly hot (stored today) -> new:
+  Cristina Torres: 68 hot -> 68 hot
+  Paulina Niedzwiecki: 48 hot -> 24 warm
+  Danilea Mayer: 48 hot -> 48 hot
+  Paola Ball: 46 hot -> 26 warm
+  James Curcio: 46 hot -> 26 warm
+  Meagan Earley: 46 hot -> 26 warm
+  Gautam Mahesh: 45 hot -> 23 warm
+  Frank Wagner: 26 hot -> 28 warm
+  Rob Carbonell: 23 hot -> 45 hot
+  Supriya Bahri: 23 hot -> 45 hot
+  Angela Tillman-Turner: 14 hot -> 28 warm
+  Jan Coppola: 14 hot -> 26 warm
+  Sarah Pierce: 10 hot -> 19 warm
+
+R3 Cloudflare scanner-click people:
+  Paola Ball: 46 hot -> 26 warm · Opened ×1 · 5 × 0.5 (11 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23
+  James Curcio: 46 hot -> 26 warm · Opened ×1 · 5 × 0.5 (11 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23
+  Meagan Earley: 46 hot -> 26 warm · Opened ×1 · 5 × 0.5 (11 d) +3 · Company on the site · 1 visit · 5 people (7 d) +23
+
+warm today with heat >= 40 -> new:
+  Crystal Pringle: 108 warm -> 65 hot · Replied (follow up question) · 100 × 0.5 (27 d) +50 · Opened ×4 +15
+  Shannon Hudson: 105 warm -> 30 warm · Replied (person referral) · 100 × 0.25 (61 d) +25 · Opened ×1 +5
+  Emma Papworth: 103 warm -> 26 warm · Replied (willing to meet) · 100 × 0.25 (39 d) +25 · Opened ×1 · 5 × 0.25 (68 d) +1
+  Samuel Courtnell: 103 warm -> 26 warm · Replied (follow up question) · 100 × 0.25 (39 d) +25 · Opened ×1 · 5 × 0.25 (62 d) +1
+
+writes 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed)

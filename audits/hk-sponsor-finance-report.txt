@@ -1,0 +1,104 @@
+AUDIT hk-sponsor-finance — report
+Spec: inbox/2026-10-30-1250-hk-sponsor-finance-audit.txt · HEAD 77ed594 (= origin/main) · run Fri Oct 30 2026, ~1:10 PM PT
+Read-only: 0 Claude, 0 Gmail, 0 Apollo; no code / schema / data / env change. Sheet: inbox/2026-10-30-Chicago_Sponsors_v2.xlsx
+(the "v2" sheet; the Oct 27 import read the Oct 26 sheet). Brand names and counts only — no contact names, addresses or phones.
+Tools: one exceljs read of the workbook (column A fill = state), selects on hk_brands / hk_sponsor_periods / business_members /
+business_anthropic_usage / hk_job_runs / hk_replies / hk_touches (HumanKind only).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Q1. What the Oct 27 import did with the month tabs
+- Tabs are typed by NAME only: api/hk/importParse.js:22-35 tabKind — "Confirmed Launch Sponsors" = launch; "<Month> [Confirmed]
+  Sponsors" = monthly (the regex at :27 also takes "January Sponsors"); "Septmeber" is matched literally (:8).
+- Fill colour is NEVER read: parseWorkbook (:37-56) reads cellText values only; no cell.fill anywhere in import*.js.
+- Every named row on a month tab becomes relationship 'sponsor', status 'sponsor' and one hk_sponsor_periods row
+  (api/hk/importPlan.js:82-84, note = Status + Challenge name); every Launch row becomes 'founding_partner' + a 'launch'
+  period (:77-79). A brand on several tabs keeps the highest rank (:112, REL_RANK :17); periods de-duplicate per
+  period+kind (:122).
+- So YES: in-discussion (yellow) rows are stored today as sponsor periods, and their brands as sponsors.
+  Yellow rows stored as periods: October 11 · November 8 · December 1 (= 20).
+  Brands that are 'sponsor' today ONLY because of yellow rows (no green, no launch row anywhere): 10 — Plovara, The Eco
+  Flamingo, Hormbles Chormbles, El Molcajeta, IPP, Goddess, Brainfood, Takeaways, CBA, CAC.
+- December's header is shifted two columns (see Q2), so the import read December's Paid as "Status" and Amount as "Type".
+- DB now: 132 periods (launch 14 · 2026-06 17 · -07 15 · -08 17 · -09 16 · -10 26 · -11 24 · -12 2 · 2027-01 1);
+  live brands: prospect 885 · sponsor 54 · founding_partner 14.
+
+Q2. Per month — sheet (v2) vs DB
+  period    rows  green  yellow  none  $green  $yellow  paid  DB periods
+  launch     14     0      0      14     —        —      —      14   (Launch tab has no fill and no Paid / Amount columns)
+  2026-06    17    11      0       6     —        —      —      17
+  2026-07    16    16      0       0     —        —      —      15   (one brand appears twice on the tab; de-duplicated)
+  2026-08    17    15      0       2     —        —      —      17
+  2026-09    16    16      0       0     —        —      —      16
+  2026-10    26    15     11       0     —        —      —      26   (12 yellow fills; one yellow row has no name)
+  2026-11    24    16      8       0    $750     $750     7     24   (Amount 150 on 10 rows: 5 green, 5 yellow)
+  2026-12    11     1     10       0    $150     $750     3      2   (header shifted: "Status" col = Paid, "Type" col = Amount;
+                                                                         Paid Y on 1 green + 2 yellow; 150 on 6 rows)
+  2027-01     2     1      1       0     —        —      —       1   (v2 has fills here; the planner's read had none)
+  Green = FF6AA84F or theme 7; yellow = FFFFFF00. June–September have no Paid / Amount columns at all.
+  Green in the sheet but missing in the DB: November — VYBES (new since the import). December's 9 extra rows and January's
+  "Bar You Eat" are also new since the import (the Oct 26 sheet had 2 December rows).
+  DB periods the sheet doesn't have: November — Just Date (on the DB's 2026-11, not on the v2 November tab).
+
+Q3. Name matching (month + launch tabs, 143 rows, matcher = importPlan tightKey (normName, spaces dropped) on names, then
+  aliases, then a contains check)
+  exact 141 · alias 1 · contains 0 · none 1 — unmatched: "Bar You Eat" (January Sponsors, row 3; not in hk_brands).
+  The variants the planner listed resolve to SEPARATE brand rows today (no aliases): "LSQP" (sponsor) and "Logan Square
+  Pilates" (founding_partner) [+ "Logan Square Pilates + Core Studio", prospect]; "Protein Bar" (founding_partner),
+  "Protein Bar and Kitchen" (sponsor) and "PBK" (sponsor) — three rows. One row each: "Face Foundrié", "SydPlayEat";
+  "Chicago White Sox" carries "White Sox" as its one alias (the 1 alias match).
+
+Q4. Storage today
+  hk_sponsor_periods: id, business_id, brand_id, period ('launch' | 'YYYY-MM'), kind ('launch' | 'monthly'), note,
+  created_at; UNIQUE (brand_id, period, kind) — supabase/migrations/20261026_hkos_data_foundation_v1.sql:125-134; no
+  migration since touches it. There is NO state (confirmed / in discussion), amount, paid, or plan column anywhere.
+  hk_brands (42 columns live) has no deal fields. grow-brands-sheet REV2 S6 (not built) plans hk_brands.plan,
+  list_price_usd, monthly_spend_usd, deal_start, deal_end, billing_note + a field-history table
+  (inbox/2026-10-29-0640-grow-brands-sheet-v1-REV2.txt:84-88) — per brand, not per month; nothing there is a monthly
+  confirmed / in-discussion state or a paid flag.
+  Owners of sponsors after Pete's Oct 30 join (auto-assign): sponsor — Peter 28 · none 25 · Jack 1; founding_partner —
+  Peter 6 · none 8.
+
+Q5. Inbox thread status today
+  Row chip — api/hk/inboxRules.js:60-71 chipFor: 'tracked' (a thread we sent on: brand, status, reply label) · 'matches'
+  (sender DOMAIN = a brand's domain: brand, status) · calendar / self / team / not_tracked (ignored, bulk) · 'untracked'.
+  Rows are built from Gmail metadata (api/hk/inboxRoutes.js:134 rowOf) + intel fit per domain (:137-143) + importance.
+  Intel strip (src/hk/inbox/IntelCard.js header :10-14): brand name · domain · owner · n of 3 touches · status · reply
+  label · verdict pill; for a person: name · domain · company · Analyze.
+  NOT shown: "reached out before" for a sender that isn't on a brand's domain (no prior-thread / prior-touch lookup by
+  person or name); "saved brand" when the sender's domain differs from the brand's (match is by domain only); an explicit
+  "new prospect" state ('untracked' is the closest); any sponsor month state (no confirmed / in-discussion data exists).
+  "The actual DM page": no Instagram handle or DM-link column exists (hk_brands and hk_contacts columns listed above have
+  none); the nearest page is the Brand page (#hk/brands/<id>). hk_touches has channel 'ig_dm' + kind 'dm_text' for DM
+  drafts, with no link.
+
+Q6. Email context stored and read
+  Stored: hk_replies — label, summary (≤ 140, else the snippet), urgent, from_name / from_domain / from_email,
+  received_at, handled (api/hk/gmailRoutes.js:245-246); hk_touches — our subject / body / thread / message ids. No thread
+  text, no per-message history, no "question asked" field.
+  The sync (runMailboxSync, api/hk/gmailRoutes.js:197; hourly via gmailSyncAll api/hk/jobs/runner.js:55 only when
+  something triggers it) scans the threads of our tracked touches (:225, ≤ 100) and the history list (:217).
+  Today: 0 hk_touches carry a gmail_thread_id (the imported touches have none) → the thread scan reads nothing;
+  hk_replies holds 2 rows. Per tracked thread "message count / our last / their last" therefore = none to report.
+  "We asked and they haven't answered in n days": nothing records it. The nearest is activityOf().waiting_days
+  (api/hk/intelScore.js:136-148, Waiting on them) = days since our last send with no later reply — no notion of a question.
+  A per-thread Claude read would hook beside labelReply in the sync's reply loop (api/hk/gmailRoutes.js:253-258), one
+  call per new inbound message. Observed costs: hk_inbox_analyze (STANDARD + web search) avg $0.0563 over 11 rows;
+  hk_research_sweep $0.036 (1 row); hk_reply_label (FAST, max_tokens 200, replyLabel.js:41) — 0 rows recorded, so no
+  observed cost. No call made here.
+
+Q7. Nudges today
+  The daily check's follow-ups are cold sequences only: FOLLOW cold → bump → final (api/hk/jobs/plan.js:10), ACTIVE =
+  'sent' | 'bumped' (:11); bump after 5 days, final 14 (settings), DMs at 9. A reply stops the sequence (plan.js
+  repliedSince; the sync sets status 'replied' and clears next_due_at, gmailRoutes.js:258). A brand in a sponsorship
+  conversation (replied / meeting) gets NO reminder of any kind. Today: replied 4 · meeting 1.
+
+Q8. Cron
+  hk_job_runs trigger 'cron': 0 rows (all time). Today: daily-check (pageload) + gmail-sync-all (manual), 16:08 UTC.
+  Nothing here runs on its own: the HumanKind cron runner (daily check, hourly sync, research sweep) registers only when
+  HK_SCHEDULER=cron (server.js:993-1000); M1 still open.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Recommendations: not decided (the planner writes the specs). Facts a spec will need: fill colour is the only confirmed /
+in-discussion signal in the sheet; Paid / Amount exist only on November and (header-shifted) December; 20 yellow rows and
+10 yellow-only "sponsors" are in the DB as confirmed; 3 name families are split across brand rows; no deal / state /
+paid / IG storage exists; no tracked Gmail threads exist yet, so email-driven state has nothing to read today.

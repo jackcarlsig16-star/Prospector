@@ -1,0 +1,33 @@
+visitor-trend-v1 Stage 2 — live as Jack on the REAL HomeLover workspace (localhost against build/, prod for the "before"
+shots) · 2026-11-10 · scripts/verify/visitor-trend-v1-stage2.mjs · 0 Claude · 0 Apollo · 0 writes (every non-GET from the
+browser aborted at the network layer: 0 attempted) · PNGs under .screenshots/visitor-trend-v1/
+
+ROUTE vs RAW (GET goals/visitors/trend?days=30 through the real wiring vs an independent re-count from web_visits):
+  16 windows since Oct 20 · summary 297 companies · 281 new · 228 returning · 1,265 visits_7d · busiest Wed Nov 4 (64)
+  Wed Nov 4  route {64, 34 new, 30 returning, 120 visits_7d} = raw
+  Thu Nov 5  route {25, 9, 16, 68} = raw
+  Mon Nov 9  route {30, 13, 17, 81} = raw
+  (choice 1 applied: the hidden Oct 13-27 backfill no longer zeroes Oct 20-26's new counts - the summary moved from
+   186 new / 323 returning at Stage 1 to 281 / 228; Stage 1's live read had the five pre-backfill bars at 0 new)
+SETTINGS: GET team-emails weekend_on false (DB false) · pull_runs_month { 2026-11, 8 runs, 0 credits, 4-10 calls }
+BROWSER 1440 (after): 16 bars = 16 route windows, 16 NEW + 16 RETURNING rects, the 7-day line; summary line "Last 30
+  days: 297 companies identified · 281 new · 228 returning · busiest: Wed Nov 4 (64) · since Oct 20"; legend New 281 ·
+  Returning 228 · 7-day visits 1,265; order summary · chart · Hot; N2: no sideways scroll, the chart fits its card;
+  axe 0 on [data-visitor-report] (the shared SidePanel's nested <aside> landmark + the report table's empty Actions
+  header were axe notes - the header is fixed in this commit, the SidePanel is pre-existing and untouched);
+  hover on Mon Nov 9 = "Mon Nov 9 · Companies 30 (13 new · 17 returning) · 7-day visits 81"; a bar click -> the panel
+  closes, ?window=2026-11-09_2026-11-10 beside ?channel, chip "Visited Mon Nov 9 · 30 companies in that window",
+  "Showing 30 of 179" (16 unmatched visitor rows + 14 records; P3/P4/none groups collapsed by default so 3 rows open).
+BROWSER 390 (after): 16 bars, plot width 114.286 % (14 bars in view, swipe for the rest), the swipe region, no
+  sideways page scroll, axe 0.
+SETTINGS 1440: the weekend switch unchecked · "Adds Saturday and Sunday pulls and emails · measured 0 Apollo credits per
+  run this month (8 runs, 4-10 API calls each)" · "Weekdays at 7:00 AM PT · 4 recipients" · axe 0.
+EMAIL (built locally from the stored data, the same builder the job runs): subject "Website visitors · Mon Nov 9 — 13 new,
+  18 worth a look, top: Hilton" · 30 visited · 13 new · 17 returning · the strip = 7 windows (Sun 1 .. Mon 9), 34 widths
+  all %, no px width, no img / svg; rendered at 640 and 390: 7 cells fully in view, no sideways overflow.
+THE ONE TEST SEND: not from here - the local server has no MICROSOFT_* keys. PROD_SEND=1 node
+  scripts/verify/visitor-trend-v1-stage2.mjs once Render is Live on this commit = exactly one POST team-emails/test
+  through prod (one Graph send to the sending mailbox + one sales_team_email_sends row, the send's own log).
+Verify-script lesson: the chart's viewBox has a 44 / 48 px pad - a bar's page x is the plot's share of the box, not the
+  box's; a pointer in the pad reads as "no bar" (hover clears). A real pointer path (moves, then press / release) is what
+  a hand does; a single synthetic jump onto the svg never opened the card.

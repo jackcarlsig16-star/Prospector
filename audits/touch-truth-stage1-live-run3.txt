@@ -1,0 +1,54 @@
+[3s] before {"sales_targets":249,"sales_opportunities":242,"sales_goals":79,"sales_flow_events":49,"sales_partner_events":247,"sales_week_goals":462,"sales_people":173,"sales_signals":165,"web_visits":1142,"sales_team_email_sends":34,"sales_company_scores":545}
+[5s] Hilton [employer] T1: 35 touches (email 34 · call 1) · last 2026-11-09 email (Apollo) · Cyrus · theirs: opens 2 clicks 0 replies 0 · last signal 2026-11-17 visit
+[5s] Hilton raw: Apollo delivered by account 33 · older Apollo messages by company name 1 · Outlook sent 0 · done to-dos 0
+[5s] PASS Hilton: T1 emails 34 = raw 34; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[6s] Bass Pro Shops [employer] T1: 16 touches (email 16) · last 2026-10-30 email (Outlook) · Jack · theirs: opens 1 clicks 2 replies 0 · last signal 2026-09-14 open
+[6s] Bass Pro Shops raw: Apollo delivered by account 0 · older Apollo messages by company name 6 · Outlook sent 10 · done to-dos 0
+[6s] PASS Bass Pro Shops: T1 emails 16 = raw 16; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[7s] Jack Morton Worldwide [target] T1: 0 touches (none) · last none · theirs: opens 0 clicks 0 replies 0 · last signal 2026-11-19 visit
+[7s] Jack Morton Worldwide raw: Apollo delivered by account 0 · older Apollo messages by company name 0 · Outlook sent 0 · done to-dos 0
+[7s] PASS Jack Morton Worldwide: T1 emails 0 = raw 0; to-dos 0 = raw 0; count = the sum of our kinds; opens / clicks / replies not in it 
+[8s] PASS batch = single for the three 
+[8s] PASS Hilton and Bass Pro Shops have touches (they read "No touch yet" before) - Hilton 35 · Bass Pro Shops 16 · Jack Morton Worldwide 0
+[8s] PASS no address in any answer 
+[9s] recompute: already run 2026-11-20T23:05:50.344Z (Needs a touch was 27 before it) - not repeated
+[9s] Hilton score row: touches 35 · last touch 2026-11-09 email · Cyrus · last signal visit · days since 11
+[9s] PASS Hilton: the score row's touches and last touch are T1's 
+[9s] Bass Pro Shops score row: touches 16 · last touch 2026-10-30 email · Jack · last signal open · days since 21
+[9s] PASS Bass Pro Shops: the score row's touches and last touch are T1's 
+[9s] Jack Morton Worldwide score row: touches 0 · last touch —  · last signal visit · days since —
+[9s] PASS Jack Morton Worldwide: the score row's touches and last touch are T1's 
+[9s] PASS recompute ran: 545 companies · Needs a touch 27 -> 27 
+[13s] email, top 10: 3. Hilton — Hot 71 · — · Employer · Contacted · Cyrus · Touches 35 · last Nov 9 email · Cyrus
+[13s] PASS Hilton's row says Touches <n> · last …, not "None yet" 
+[13s] email, top 10: 8. Bass Pro Shops — Hot 60 · — · Employer · Target · Jack · Touches 16 · last Oct 30 email · Jack
+[13s] PASS Bass Pro Shops's row says Touches <n> · last …, not "None yet" 
+[13s] PASS email: "Touches" heads all three tables, the legend line is there, no "No touch yet" / "Last touch", no address 
+[13s] PASS email: every "Add →" opens its own company (10 printed rows without a record) 
+[13s] email: 34 visited · 13 new · 25 worth a look · printed rows with touches > 0: 3 · printed rows "None yet": 17
+[16s] PASS team-emails state: auto-add cap 25 a day (owner-editable) 
+[16s] test send: already made 2026-11-20T23:01:46.192Z (needs_reconnect, 0 recipient) - not repeated
+[18s] PASS the window's record for Hilton carries touches (35) with a first-name-able last touch and their last signal apart 
+[29s] PASS window facts @ 1440: Hilton's Touches fact reads "TOUCHES 35 · last Nov 9 · Email · Cyrus they visited Nov 17" 
+[30s] PASS window-facts-after-1440: axe 0 · N2 0 px 
+[33s] PASS deep link @ 1440: /?visitors=<key> opens Website visitors on ElectroLeague with its window open, focus on "Add to pipeline ▾" 
+[33s] PASS deep-link-1440: axe 0 · N2 0 px 
+[36s] PASS top-targets-after-1440: axe 0 · N2 0 px 
+[44s] PASS window facts @ 390: Hilton's Touches fact reads "TOUCHES 35 · last Nov 9 · Email · Cyrus they visited Nov 17" 
+[45s] PASS window-facts-after-390: axe 0 · N2 0 px 
+[48s] PASS deep link @ 390: /?visitors=<key> opens Website visitors on ElectroLeague with its window open, focus on "Add to pipeline ▾" 
+[48s] PASS deep-link-390: axe 0 · N2 0 px 
+[51s] PASS top-targets-after-390: axe 0 · N2 0 px 
+[51s] PASS the browser wrote nothing (0 non-GET requests aborted) 
+[52s] auto-add dry run over the 2026-11-20 pull (34 companies, 23 without a record, cap 25): would add 5 - PGA TOUR Superstore (US 500+) · Memphis Light, Gas and Water (MLGW) (US 500+) · CITGO (US 500+) · Kraton Corporation (US 500+) · The Depository Trust & Clearing Corporation (DTCC) (US 500+) · already a record 0 · over the cap 0
+[52s] PASS the dry run wrote nothing 
+[52s] DECLARED: adding ONE company for real - PGA TOUR Superstore (US 500+, 1 visits / 7 d)
+[54s] PASS ONE real auto-add: PGA TOUR Superstore -> target (researching, owner Unassigned, website_visit) · event "Added automatically from website visits (US 500+) · 1 visit row joined" · 1/1 visit rows on it 
+[55s] PASS a second run on the same company adds nothing (already a record) 
+[58s] PASS the email now reads it as a record, no "Add →": target · researching · Unassigned 
+[58s] session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+[61s] after {"sales_targets":250,"sales_opportunities":242,"sales_goals":79,"sales_flow_events":50,"sales_partner_events":247,"sales_week_goals":462,"sales_people":173,"sales_signals":165,"web_visits":1142,"sales_team_email_sends":34,"sales_company_scores":546}
+
+31/31 checks passed
+counts moved: sales_targets 249 -> 250, sales_flow_events 49 -> 50, sales_company_scores 545 -> 546
+restored: yes for every read · kept by declaration: the one auto-added target with its event and re-stamped visit rows, the one test-send row, the recomputed score rows; hk_events / auth_events untouched

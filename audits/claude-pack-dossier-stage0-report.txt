@@ -1,0 +1,41 @@
+FIX claude-pack-dossier - Stage 0 (read-only) - 2026-11-21, HEAD d48047c
+Live read: scripts/verify/claude-pack-dossier-stage0.mjs (HomeLover only, 14 SELECTs, counts + column names, 0 writes).
+
+(a) The builder and its callers
+  api/sales/targetsRoutes.js:365-556 - partnerBundle :402, employerBundle :433, targetBundle :454, briefSection :469
+  (the Brief's score/source/visit/research/touch lines), personBundle :480, recordLines :497, copyPack :508 (PACK_MAX
+  6000, trims list lines from the longest run), copyBundle :538 (GET goals/copy-bundle, server.js:933).
+  Callers: Scout's copy verb scoutVerbs.js:576 -> salesPack :589 -> copyPack (POST /api/scout/pack, api/scout/actions.js
+  :195); Scout's "copy draft bundle" verb scoutVerbs.js:348; Today's prompt pack todayWork.js:127 (deps.pack) + :168;
+  browser: CopyForClaude.js:23, CompanyActions.js:113, InterestBand.js:21, QuickMenu.js:72, PersonDetail.js:49,
+  useScoutActions.js:44/56/58, WorkPanel.js:91 (the Claude pane).
+
+(b) Fields per person / company (HomeLover today)
+  linkedin_url: sales_prospect_state 255/255 · partner_contacts 110/140 · sales_people 0/173 (visitor / uploaded people
+  have none stored).
+  seniority: NO column on any of the three people tables -> the dossier leaves it out (never derived from the title).
+  owner: owner_user_id on all three people tables.
+  company: employees (+ source, date) on all three record tables; industry = apollo_firmographics.industry (set only by
+  the headcount fill, with revenue + founded year); domain = partner_domains (confirmed) / the record's domain / the
+  research run's; HQ: NO column anywhere (us_footprint is a count, sales_people.location is per person) -> left out.
+
+(c) sales_email_messages per contact: 365 rows · contact_id on every row · step on 348 · sequence_id on 348 · subject
+  STORED on 338 · num_opens / num_clicks / replied / reply_class / replied_at present. Per-contact history EXISTS ->
+  no STOP. The sequence NAME is not stored anywhere (only Apollo's sequence id; sequenceSteps.js sums by id) -> the
+  line reads "step n · date · subject", no sequence name.
+
+(d) web_visits is per COMPANY (company_key / matched_type + matched_id; visits_7d, unique_visitors_7d, top_paths,
+  weekly [{ week_start, count }], last_visit). No person column: a person's pages cannot be listed. A visitor-identified
+  person (sales_people.source_kind web_visit) carries the day they were identified; "last visit + page" on a person line
+  would be the company's row, so it is printed once under Why now, not repeated per person.
+
+(e) composeLint.js:13 NUMBER, :21 numbersIn, :47-48 the check: every number in the body must appear in a Brief line or
+  a proof point - a number, never its unit. companyBrief.js:43 prints visits and unique visitors on ONE line.
+
+(f) Scout rows: src/components/scout/ScoutSections.js - Actions :107 (Open + the ⋯ button), RowMenu :63, PhoneCard :118,
+  Section :131 (footer = the rule), BriefHead :168 (already has a Copy for Claude button); the menus are
+  scoutActions.js:39-43 (RECORD_MENU / PERSON_MENU / TASK_MENU); picks run through useScoutActions.js pick :118.
+
+Not in the data, so not in the dossier: seniority, HQ, sequence names, per-person pages. Calls reach a record through
+the to-dos a note made on it (source_note_id), a partner event's meta.from_note_id, or a target's source_note_id -
+there is no call -> account column until fathom REV2 F12.

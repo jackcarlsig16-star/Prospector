@@ -1,0 +1,80 @@
+person-owner-v1 Stage 0 - read-only report (2026-11-11, HEAD 2e9496f = origin/main)
+Spec: inbox/2026-11-11-0935-person-owner-v1.txt (no REV). 0 Claude, 0 Apollo, 0 writes.
+Live read: scripts/verify/person-owner-v1-stage0.mjs - 8 GET requests, counts only.
+
+VERDICT: no reader the spec can't move -> continue to Stage 1. Three WRITERS of the enum the spec does not name
+(W1-W3 below) need a ruling before Stage 1's code; they do not change the migration.
+
+(a) THE PROSPECT OWNER ENUM (sales_prospect_state.owner 'jack' | 'cyrus' | 'unassigned') AND "MINE"
+
+Writers of the enum
+  huddleRoutes.js:39-48   PATCH prospects/:contactId { owner } - validated against OWNERS (:20). The spec names it.
+  W1 activitySync.js:204  the Apollo sync gives a NEW prospect owner = the sending mailbox's local part (ownerForSender
+                          :36-38: 'jack' / 'cyrus', else 'unassigned'); an existing prospect keeps its owner (:254).
+                          NOT in the spec. After K8 nothing writes the enum, so a new prospect's enum would be the column
+                          default 'unassigned' - and its owner_user_id needs a rule (the member whose mailbox sent it?
+                          NULL?). This is why HomeLover has 0 'unassigned' prospects today: the sync sets every one.
+  W2 huddleFlags.js:69-72 flagging an 'unassigned' prospect sets owner to the assignee's slug (ownerSlug :24).
+                          NOT in the spec. Would become applyPerson (assign, origin 'panel'?) or be dropped.
+  W3 huddleFlags.js:124-127 unflagRoute ?restore_owner=&expect_owner= puts the enum back. NOT in the spec. The client
+                          helper (huddleApi.js:66-67 unflag) has no caller in src today.
+
+Readers of the enum (all movable to owner_user_id)
+  huddleLive.js:173 (select), :105 (row.owner), :211-220 (GET huddle/live ?owner=<user id|unassigned> is turned into
+                     a slug through the member's first name, then compared with the enum)
+  huddleRoutes.js:84, :124-125  promote: the employer's owner = the member the prospect's enum names (OWNER_NAMES)
+  huddleRoutes.js:244-251       the activity feed row carries owner
+  peopleActivityRoutes.js:114 (select), :47 and :82 (the People row's owner = the enum, prospects only)
+  huddleFlags.js:70             reads 'unassigned' before W2
+  client: people/peopleTableModel.js:43  "Mine" = company owner_user_id === me OR enum === my first name (the spec's line)
+          peopleModel.js:6 OWNER_OPTIONS, :19 matchesPeopleFilters (r.owner === f.owner) - the old People list model
+          huddleView.js:5 OWNER_LABELS, :156 defaultAssignee - no importer of either in src
+  history: the sales_prospect_state_log_event trigger (20261021_company_panel_v2_links.sql:46-60) logs a change of
+          `owner` to sales_prospect_events. owner_user_id is not in its field list, so the backfill writes no event row.
+
+"Mine" / owner on people that is NOT the enum (changes meaning under O3 / O7)
+  people/peopleTableModel.js:52   the Owner filter = the COMPANY's owner_user_id ('unassigned' = company has none)
+  people/peopleTableModel.js:77   the active-filter chip text for that filter
+  people/PeopleTable.js:136       the member dot beside the company name = the company's owner
+  people/PeopleTable.js:212       the Owner select's options = members (no "Unassigned" option today)
+  peopleActivityRoutes.js:209     VIEW_CHIPS allows 'mine' in a saved view (keeps working; its meaning changes)
+  scoutVerbs.js:76-79             Scout assign on a person row assigns the person's COMPANY (D5) - O5 revises it
+  Scout's ask.mine (retrieve.js:120, scoutIntents.js:133 / :163) = to-dos and companies only, never people.
+
+(b) COUNTS - the backfill preview (HomeLover is the only workspace with rows in any of the three tables)
+  members with a user id: 3 (first names jack, cyrus, seif). An enum name matching 0 or 2+ members: 0 prospects.
+  sales_prospect_state 215   enum jack 198 · cyrus 17 · unassigned 0
+                             backfill: jack's id 198 · cyrus's id 17 · from the company 0 · NULL 0
+  sales_people 64 (0 archived) target 56 · employer 8
+                             backfill: company owner 14 · NULL 50 (the company has no owner)
+  partner_contacts 114       backfill: partner's owner 111 · NULL 3 (the partner has no owner)
+  all 393 people after the backfill: jack 286 · cyrus 52 · seif 2 · unassigned 53. Every company owner is a member.
+  A prospect linked to both an employer and a partner takes the employer's owner first (not reached: every prospect
+  has an enum name).
+
+(c) ROW SELECTION: none. src/ui/DataTable.js has no selection and PeopleTable.js has no checkbox column -> O4 (bulk
+  "Assign selected") is a later line, as the spec allows.
+
+(d) WIDTHS AT 1440 (PeopleTable.js:164-173, ten columns)
+  today: Person 190 · Company 140 · Size 74 · Source 84 · Emails 132 · Last email 104 · Heat 104 · Visits 108 ·
+         Identified 76 · Touch 70 = 1,082
+  the spec's change: + Owner 70, Touch 70 -> 60, Identified 76 -> 70 = 1,082 + 70 - 10 - 6 = 1,136
+  1,136 > 1,100: 36 px over. Identified is 76 today, not the wider column the spec assumed. The row has no ⋯ column:
+  the row's actions live in the pinned card - "the row's ⋯ gains Assign" needs a home (a new column costs more width).
+  NEEDS A RULING before Stage 2. Ways to find 36 px: Owner as a dot + initial at 40 (saves 30) and Company 140 -> 134;
+  or Last email 104 -> 86 and Visits 108 -> 90; or drop the member dot beside the company name and narrow Company.
+
+(e) THE MEMBERS LIST THE CLIENT HOLDS: GET goals/members -> [{ user_id, role, name, color }] (goalsRoutes.js:128-137;
+  name = the profile's display name or the member's name; color from memberColors.js, by join order). PeopleTable
+  loads it itself (PeopleTable.js:53, :70) and already has colorOf (:94). Enough for dots + first names; no new read.
+
+OTHER FINDINGS
+  F1 The gap between "ran" and Stage 1's deploy: the migration backfills ONCE, but until the new code is live the app
+     still writes the enum (PATCH owner, W1, W2). A prospect reassigned in that gap keeps its backfilled
+     owner_user_id. Proposal: Stage 1's code ships a one-time catch-up (enum -> owner_user_id where they disagree and
+     no person event exists), or Jack runs the migration right before the Stage 1 push.
+  F2 sales_person_events as the spec lists it has no undone_by (sales_todo_events has one). Built to the spec: the
+     'undo' row's actor says who.
+  F3 The spec gives no origin list for person events. The migration uses manual · scout · panel · system (the three
+     the client can send for a to-do + system for cascades).
+  F4 The backfill writes no event rows (the spec asks for proof counts, not events). An Undo cannot reach it.

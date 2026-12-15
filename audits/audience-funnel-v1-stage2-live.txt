@@ -1,0 +1,134 @@
+[6s] PASS route vs raw · cohort all: approached 466 = 466 · visited after 23 = 23 · came back 11 = 11
+[6s] PASS route vs raw · cohort 2026-11: approached 310 = 310 · visited after 9 = 9 · came back 4 = 4
+[6s] PASS route body: 466 companies · no '@' anywhere · no join keys · gaps {"audience_unknown":376,"touch_unknown":50,"visited_untouched":446,"people_no_company":48,"inconsistent":13} (total 933) · email rows on no record 37
+[6s] PASS A2: no distinct-visitor number or rule in the body · A1: 13 constituencies sum to 466 of 466
+    Employer                               approached   20 · employers 20 (audience 1,173,197, 3 unknown) · partners 0 (reach 0) · visited 7 · came back 4
+    Perk Marketplaces & Benefit Platforms  approached    6 · employers 1 (audience 33, 0 unknown) · partners 5 (reach 6,000,250) · visited 2 · came back 1
+    Mid-Market Benefits Brokers            approached    5 · employers 2 (audience 8, 1 unknown) · partners 3 (reach 110,000) · visited 1 · came back 0
+    Current Partners (active)              approached    4 · employers 0 (audience 0, 0 unknown) · partners 4 (reach 20,400) · visited 0 · came back 0
+    Enterprise Benefits Consultants        approached    4 · employers 2 (audience 0, 2 unknown) · partners 2 (reach 76,000) · visited 0 · came back 0
+    Financial Wellness & EWA               approached    4 · employers 2 (audience 1,500, 1 unknown) · partners 2 (reach 0) · visited 0 · came back 0
+    HR / Payroll / HRIS Marketplaces       approached    4 · employers 2 (audience 67,000, 1 unknown) · partners 2 (reach 0) · visited 1 · came back 0
+    PEOs                                   approached    3 · employers 0 (audience 0, 0 unknown) · partners 3 (reach 862,000) · visited 0 · came back 0
+    Rental Rewards & Renter Platforms      approached    3 · employers 0 (audience 0, 0 unknown) · partners 3 (reach 0) · visited 0 · came back 0
+    Benefits Admin & Enrollment            approached    1 · employers 0 (audience 0, 0 unknown) · partners 1 (reach 0) · visited 0 · came back 0
+    Co-opetition & Housing Counseling      approached    1 · employers 0 (audience 0, 0 unknown) · partners 1 (reach 0) · visited 0 · came back 0
+    Membership Orgs & Unions               approached    1 · employers 1 (audience 0, 1 unknown) · partners 0 (reach 0) · visited 0 · came back 0
+    Unclassified                           approached  410 · employers 408 (audience 2,188,419, 354 unknown) · partners 2 (reach 37,000) · visited 12 · came back 6
+    employer audience 3,430,157 over 75 (363 unknown) · partner reach 7,105,650 over 15 (13 unknown) · identified 16 · replied 5 · meeting 8 · client 0 · tiers 0
+[6s] PASS Hilton's row vs raw: {"first_touch":"2026-10-21","employees":182000,"visit_days":15,"visit_weeks":5,"returned":true,"stage":"contacted"} - raw {"first_touch":"2026-10-21","employees":182000,"visit_days":15,"visit_weeks":5,"returned":true,"stage":"contacted"} · people emailed 29 · identified 0 · tier null
+[9s] PASS Needs attention: funnel_gaps 933 = the route's 933
+[12s] PASS the Brief's funnel line for Hilton: "Funnel: approached Oct 21 · visited after touch · returned"
+[26s] PASS funnel @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[26s] PASS funnel @ 1440: the page's numbers are the route's - "466 companies approached · all accounts · as of Nov 30" · audience 3,430,157 (363 unknown) · partner reach 7,105,650 on its own line · "Distinct visitors under review" shown
+[26s] PASS funnel @ 1440: tiers 0 · no likelihood typed, none shown
+[38s] PASS funnel @ 390: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[38s] PASS funnel @ 390: the page's numbers are the route's - "466 companies approached · all accounts · as of Nov 30" · audience 3,430,157 (363 unknown) · partner reach 7,105,650 on its own line · "Distinct visitors under review" shown
+[38s] PASS funnel @ 390: tiers 0 · no likelihood typed, none shown
+[51s] PASS funnel-gaps-visited @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[51s] PASS gaps: chips Audience unknown376 · Touch unknown50 · Visited, never touched446 · People without a company48 · Inconsistent visits13 · visited-never-touched shows 50 of 446 rows with 86 action buttons (none clicked)
+[65s] PASS settings-funnel-model @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[79s] PASS settings-funnel-model @ 390: axe 0 · N2 0 px · page errors 0 · address leaves masked 0
+[92s] PASS settings-team-emails @ 1440: axe 0 · N2 0 px · page errors 0 · address leaves masked 6
+[94s] PASS email internal @ 640: "Account funnel · all accounts — 466 companies approached · 23 visited after · 11 came back" · N2 0 px · no address · links to the Funnel tab · the gap counts · 173 identified people on file, none named
+[96s] PASS email investor @ 640: "Account funnel · all accounts — 466 companies approached · 23 visited after · 11 came back" · N2 0 px · no address · no link into the app · counts only (no percentage) · Company · Employees only · no stage or gap list · 9 companies named
+
+--- the investor email (text)
+Account funnel · all accounts
+Aug 2026 to Nov 2026 · as of Nov 30 · counts are companies, each out of the 466 approached
+
+THE FUNNEL
+466  Companies approached · 3,430,157 employees + 363 size unknown
+   ↓ 443 companies have not been on the site yet
+23  Visited after we reached out · 23 of 466 · 620,802 employees · 3 unknown
+   ↓ 12 visited in one week only
+11  Came back (2+ weeks) · 11 of the 23 · 282,469 employees · 1 unknown
+
+ALSO HAPPENED, ON THE SAME 466 (NOT SUB-STEPS)
+A person identified on the site: 16 of 466 · 337,792 employees · 2 unknown
+Replied: 5 of 466 · audience known for 1 of 5
+Meeting: 8 of 466 · 78,000 employees
+Client: 0 of 466
+
+PARTNER REACH (CHANNEL)
+A separate line, never added to the employer audience. 28 partners · reach 7,105,650 · known for 15.
+Visited after 6,097,000 · came back 6,000,000 · meeting 288,000
+
+BY MONTH OF FIRST TOUCH
+Month      Appr.  Audience                       Visited  Back  Ident.  Replied  Mtg  Client
+Aug 2026   3      9,000 · 1 unknown              0        0     0       0        0    0
+Sep 2026   61     493,247 · 50 unknown           3        2     2       5        0    0
+Oct 2026   92     1,972,320 · 30 unknown         11       5     6       0        8    0
+Nov 2026   310    955,590 · 282 unknown          9        4     8       0        0    0
+
+BY CONSTITUENCY
+Constituency                           Appr.  Audience / reach                                   Visited  Back  Mtg  Client
+Employer                               20     1,173,197 employees · 3 unknown                    7        4     1    0
+Perk Marketplaces & Benefit Platforms  6      33 employees + 6,000,250 reach · 2 unknown         2        1     0    0
+Mid-Market Benefits Brokers            5      8 employees · 1 unknown + 110,000 reach            1        0     2    0
+Current Partners (active)              4      20,400 reach · 1 unknown                           0        0     1    0
+Enterprise Benefits Consultants        4      0 employees · 2 unknown + 76,000 reach             0        0     1    0
+Financial Wellness & EWA               4      1,500 employees · 1 unknown + 0 reach · 2 unknown  0        0     0    0
+HR / Payroll / HRIS Marketplaces       4      67,000 employees · 1 unknown + 0 reach · 2 unknown 1        0     0    0
+PEOs                                   3      862,000 reach · 1 unknown                          0        0     1    0
+Rental Rewards & Renter Platforms      3      0 reach · 3 unknown                                0        0     0    0
+Benefits Admin & Enrollment            1      0 reach · 1 unknown                                0        0     0    0
+Co-opetition & Housing Counseling      1      0 reach · 1 unknown                                0        0     0    0
+Membership Orgs & Unions               1      0 employees · 1 unknown                            0        0     0    0
+Unclassified                           410    2,188,419 employees · 354 unknown + 37,000 reach   12       6     2    0
+
+LIKELIHOOD TIERS · TYPED AND OBSERVED, NEVER MIXED
+No likelihood tiers are typed yet, so no likelihood and no expected value is shown.
+
+LARGEST AUDIENCES THAT CAME BACK
+Hilton · 182,000 employees
+MetLife · 46,000 employees
+Flowserve Corporation · 16,000 employees
+Autodesk · 15,000 employees
+UFP Industries · 13,800 employees
+Cloudflare · 5,200 employees
+Berklee College of Music · 2,600 employees
+Life Church · 1,800 employees
+Master Magnetics, Inc. · 69 employees
+
+HOW TO READ THIS
+- Approached: We emailed, called, met or messaged someone there. The first of those is the first touch; an open, a click or a visit is never one.
+- Employer audience: The employees of approached employers whose size we know. Companies with no known size are left out and counted beside the total, never estimated.
+- Partner reach: The people a partner’s clients employ. A different kind of number, shown on its own and never added to the audience.
+- Visited after: The company was on the site on or after our first touch (visits are tracked from Oct 20). It says the company visited, not that the person we emailed did.
+- Came back: Site visits in two or more separate weeks after the first touch.
+- Likelihood tiers: Typed by HomeLover’s owners as assumptions. An observed rate is clients divided by companies that reached the tier, shown with its base.
+- Known limits: History before Oct 26 is partial for 101 companies. Distinct visitors under review: no count of distinct visitors is shown. 18 companies were on the site before we reached out; those earlier visits are not counted.
+
+Company names only. No people, stages or scores. Prospector · HomeLover
+---
+
+[97s] PASS test send (investor): NOT SENT - funnel_on is missing (the Stage 2 migration has not run); the local door answers 503 "Run supabase/migrations/20261203_audience_funnel_v1_stage2.sql first (the account funnel email is not set up)" · the Settings card is absent (0 shown)
+[97s] PASS ask "which accounts returned to the site after we emailed them" (replayed from the ledger, nothing sent): HTTP 200 · intent account_funnel · $0.018603 · 13 s · names 11 of the route's 11 returned accounts - reads goals/account-funnel?cohort=all
+
+--- the answer
+Here are the 11 accounts that returned to the site (visits in 2+ separate weeks) after you reached out, in context order:
+
+Hilton, 182,000 employees, approached 2026-10-21, 35 touches, visited on 15 days across 5 weeks
+MetLife, 46,000 employees, approached 2026-11-09, 7 touches, visited on 9 days across 3 weeks
+Flowserve Corporation, 16,000 employees, approached 2026-10-27, 21 touches, visited on 25 days across 5 weeks, 2 people identified
+Autodesk, 15,000 employees, approached 2026-11-04, 1 touch, visited on 3 days across 2 weeks, 1 person identified
+UFP Industries, 13,800 employees, approached 2026-11-04, 1 touch, visited on 3 days across 3 weeks
+Cloudflare, 5,200 employees, approached 2026-09-25, 29 touches, visited on 8 days across 4 weeks, 1 person identified
+Berklee College of Music, 2,600 employees, approached 2026-10-21, 1 touch, visited on 14 days across 5 weeks, 1 person identified
+Life Church, 1,800 employees, approached 2026-10-26, 1 touch, visited on 8 days across 3 weeks
+Corestream, 73 employees, approached 2026-10-07, 12 touches, visited on 2 days across 2 weeks
+Master Magnetics, Inc., 69 employees, approached 2026-11-09 (sic: 2026-09-17), 7 touches, visited on 2 days across 2 weeks, 1 person identified
+UPL, unknown employees, approached 2026-11-05, 3 touches, visited on 8 days across 3 weeks
+
+That is all 11, out of 466 approached accounts Account funnel, a 2.4% return rate. None have replied or reached a meeting stage yet, so I'd treat the accounts where a specific person was identified (Flowserve Corporation, Autodesk, Cloudflare, Berklee College of Music, Master Magnetics, Inc.) as the warmest targets for follow-up: there is at least one named individual whose visit is confirmed.
+[Account funnel 12 of 13] Hilton · MetLife · Flowserve Corporation · Autodesk · UFP Industries · Cloudflare · Berklee College of Music · Life Church · Corestream · Master Magnetics, Inc. · UPL · Account funnel
+--- the route's returned accounts: Autodesk · Berklee College of Music · Cloudflare · Corestream · Flowserve Corporation · Hilton · Life Church · Master Magnetics, Inc. · MetLife · UFP Industries · UPL
+
+[97s] PASS Claude: 0 ask sent by this run, 1 in the ledger (cap 1)
+[97s] PASS writes: 0 - sales_funnel_tiers 0 → 0 · sales_funnel_snapshots 0 → 0 · sales_targets 632 → 632 · sales_week_goals 469 → 469 · sales_team_email_sends 45 → 45 · sales_opportunities 242 → 242
+[97s] PASS non-GET refused in the browser: 0
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
+
+25/25 checks passed · Apollo 0 · sends 0
+restored: yes (nothing written; the sign-in row is kept by rule)

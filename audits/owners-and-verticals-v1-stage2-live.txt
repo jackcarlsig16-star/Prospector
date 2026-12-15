@@ -1,0 +1,69 @@
+DB: 16 live verticals · 0 archived · 0 leads · 0 support · 0 responsibility owners · 4 members · 0 initials mapped
+[12s] PASS Verticals: 16 rows = the 16 live rows of sales_verticals, in their order - Hospitality · Real estate · Wealth · banks · credit unions · Government · Brokers · consultants · PEO · platforms · Membership · Fitness · Retail · Healthcare · Financial services · Tech · Manufacturing · General · Education · Rental rewards
+[12s] PASS Verticals: every label, code and kind is the row's own - HOS Employer · REA Partner · CU Partner · GOV Employer · BRK Partner · MKP Partner · MEM Partner · FIT Employer · RET Employer · HLT Employer · FIN Employer · TEC Employer · AER Employer · GEN Employer · EDU Employer · RRW Partner
+[12s] PASS Verticals: the Prospector-assigned codes (MEM, GEN) wear the dashed tag, the standard ones the solid one
+[12s] PASS Verticals: play / promise / fit read what is typed, and "— Set ▸" where nothing is - 0 plays · 0 promises · 0 fits typed
+[12s] PASS Verticals: the lead is the Owners table's (a name), else "No lead ▸" in the muted ink - not amber - 0 with a lead · 16 "No lead ▸" (rgb(168, 178, 192)) · Set dash rgb(242, 181, 68)
+[12s] PASS Verticals: each rules line counts the row's own industries · NAICS · words - Hospitality: 5 industries · 1 NAICS · 3 words | Real estate: 2 industries · 1 NAICS · 2 words | Wealth · banks · credit unions: 4 industries · 1 NAICS · 4 words
+[12s] PASS Verticals: the fold line says the archived count and "n verticals, n codes" - Archived: 0 · an archived vertical keeps its records, filed as “archived: label”＊ not in the Apollo standard · 16 verticals, 16 codes
+[12s] PASS Verticals: "＋ Vertical" is a soft button; the page's only round primary is the shell's "＋ To-do"
+[12s] PASS Verticals 1440: axe 0
+[12s] PASS Verticals 1440: N2 0 px - 0 px
+[13s] PASS Verticals: Edit opens the one 560 px modal - "key hospitality · never changes", 9 rule tokens, Archive in its footer, Save off until something changes
+[13s] PASS Verticals modal 1440: axe 0
+[13s] PASS Verticals modal 1440: N2 0 px - 0 px
+[13s] PASS Verticals: Discard closes the modal; nothing was asked of the server
+[26s] PASS Owners: the columns are Unassigned + the 4 members whatever their role (Jack owner · Cyrus member · Seif member · Marina admin) - Unassigned16 · no lead | Jack0 lead | Cyrus0 lead | Seif0 lead | Marina0 lead
+[26s] PASS Owners: 16 verticals stand in Unassigned, every lead in its member's column - as sales_vertical_owners holds them - Unassigned16 · no lead: 16 | Jack0 lead: 0 | Cyrus0 lead: 0 | Seif0 lead: 0 | Marina0 lead: 0
+[26s] PASS Owners: the eight responsibilities - 8 unassigned, as sales_responsibility_owners holds them - Inbound visitors · Outbound · Brokers & consultants · Marketplaces & PEOs · Credit unions & banks · Real estate · Government · Partner intros
+[26s] PASS Owners: the initials rows are the settings map's (none mapped) - Initialsthe Apollo naming standard’s owner codesAdd ▸CYJCNot a member yet. Their sequences file as “owner unknown”.Map ▸
+[29s] PASS Owners: hygiene is six counts, in the board's order - no_lead 16 · plan_lead 0 · no_code 30 · code_owner 0 · play 0 · initials 2 · CY · JC
+[29s] PASS Owners hygiene vs its sources: verticals with no lead 16 (DB) · sequences with no code 30 of 55 (GET goals/campaigns) · initials no member answers to CY, JC - Verticals with no lead16Open ▸ | Plan lines whose owner is not the lead0Open ▸ | Sequences with no code30Open ▸ | Code and owner disagree0Open ▸ | Campaign play is not the vertical’s play0Open ▸ | Initials that match no member2 · CY · JCOpen ▸
+[29s] PASS Owners hygiene: a count is amber only when it holds something - 16 amber · 0 · 30 amber · 0 · 0 · 2 · CY · JC amber
+Owners hygiene, plan lines whose owner is not the lead: screen 0 · this year's lines saying so on GET goals/plan: 0 (the screen also reads next year's)
+[29s] PASS Owners 1440: axe 0
+[29s] PASS Owners 1440: N2 0 px - 0 px
+[29s] PASS Owners: Hospitality lifted from Unassigned - where it came from goes faint and ONE slot reads "Drop to make Cyrus lead" (a drop means lead, never support)
+[29s] PASS Owners: the drag was let go outside a column - no slot is left, no card asked, nothing sent
+[29s] PASS Owners: a chip's menu is the same moves without dragging - Make lead ▸ · Add support ▸ · Open vertical ▸ · Unassign - Make leadJack · Cyrus · Seif · Marina ▸ | Add supportJack · Cyrus · Seif · Marina ▸ | Open vertical▸ | Unassign
+[56s] PASS the nav: the hub is the fifth item with Settings, second from the top, under the member's first name - Home · Jack · Today · Pipeline · Settings
+[56s] PASS the hub, Jack: titled by the member's name, own hub (crumb "Home › Mine"), the header the page's ONE filled card
+[56s] PASS the hub: 0 verticals and responsibilities held in the DB = 0 chips (no lead is assigned: Jack's drag is the bar 5) - none - the card says so
+[56s] PASS the hub: six panels in two columns, no Content section, no rainbow edge - campaigns · next · hygiene · queue · visiting · pipeline
+[56s] PASS the hub's pipeline strip = sales_opportunities by stage, owner Jack: 15 · 3 · 2 · 0 · 0 · 1 · 0 · 0 - screen 15 · 3 · 2 · 0 · 0 · 1 · 0 · 0
+[56s] PASS the hub's header: Active opportunities 1 (Proposal/Pilot · Verbal · Contract, owner Jack) · Signed this year 0 - as the DB holds them - Meetings this week1no goal per member yet | Active opportunities1owner Jack | Signed0this year | Lives0signed headcount
+[56s] PASS the hub: no goal per member exists on the Scorecard, and the header says so rather than inventing one - Meetings this week1no goal per member yet
+[56s] PASS the hub's campaigns: 17 campaigns have Jack as owner on GET goals/campaigns; the screen lists 17 rows (a family is one row), verdicts in the campaign-tracking words - Too small · Keep testing · Scale
+[56s] PASS the hub: with no vertical held, Next / queue / visiting are empty and say why; with some, a visiting row reads page views · identified people - next 0 · queue 0 (0 flagged) · visiting 0
+[56s] PASS the hub: the visiting footnote says where identified people come from (the Apollo visitor list) - Page views, not people. Apollo matches visits to a company by its network and can’t count individuals unless it identifies them. Tracking started Oct 16. Identified people are the ones on our Apollo visitor list (last added Nov 13); Apollo may know more.
+the hub's hygiene, Jack: no_code 7 · unclassified 81 · two_owners 3 · people_cap 1 · outlook 19
+[56s] PASS the hub 1440: axe 0
+[56s] PASS the hub 1440: N2 0 px - 0 px
+[65s] PASS the owner's member switch: Cyrus's hub, "Home › Mine · viewing as owner"
+[65s] PASS Cyrus's pipeline strip and opportunities = the DB's, owner Cyrus: 3 · 6 · 0 · 0 · 0 · 0 · 0 · 0 · 0 - screen 3 · 6 · 0 · 0 · 0 · 0 · 0 · 0
+[65s] PASS Cyrus's campaigns: 5 on GET goals/campaigns, 5 rows on the screen - Keep testing · Too small
+[80s] PASS Verticals 390: the same 16 verticals as stacked rows
+[80s] PASS Verticals 390: axe 0
+[80s] PASS Verticals 390: N2 0 px - 0 px
+[89s] PASS Owners 390: no chip is draggable (the moves are the chip's menu), every chip 44 px
+[90s] PASS Owners 390: axe 0
+[90s] PASS Owners 390: N2 0 px - 0 px
+[101s] PASS the hub 390: the header card, then six rows of 56 px in the board's order - queue 56 · campaigns 56 · next 56 · visiting 56 · pipeline 56 · hygiene 56
+[101s] PASS the hub 390: the member switch is 44 px
+[101s] PASS the hub 390: axe 0
+[101s] PASS the hub 390: N2 0 px - 0 px
+[101s] PASS the hub 390: a row opens its list as a full sheet
+[101s] PASS the hub sheet 390: axe 0
+[101s] PASS the hub sheet 390: N2 0 px - 0 px
+[104s] PASS side by side: sidebyside-Verticals.png (2 built beside the board)
+[106s] PASS side by side: sidebyside-Owners.png (2 built beside the board)
+[108s] PASS side by side: sidebyside-Mine.png (2 built beside the board)
+[111s] PASS side by side: sidebyside-MinePhone.png (4 built beside the board)
+[111s] PASS nothing was written: no non-GET left the browser
+[111s] PASS row counts before = after on the eight tables a write here would touch - sales_verticals 16→16 · sales_vertical_events 16→16 · sales_vertical_owners 0→0 · sales_responsibility_owners 0→0 · sales_owner_events 0→0 · sales_week_goals 488→488 · sales_plan_goals 13→13 · sales_settings_events 0→0
+data requests: 83 (declared 400) · the hub's one read, each load: 200 in 24702 ms · 200 in 8176 ms · 200 in 8659 ms
+Claude 0 · Apollo 0 · sends 0
+restored: yes (nothing written)
+
+60/60 checks passed
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1

@@ -1,0 +1,41 @@
+funnel-in-out-v1 - the build against boards specs/design/funnel-io/FunnelInOut.dc.html (1440) and FunnelInOutPhone.dc.html (390)
+Dec 14, 2026. Side by side: .screenshots/funnel-in-out-v1/sidebyside-FunnelInOut.png · sidebyside-FunnelInOutPhone.png
+(build alone: funnel-1440.png · funnel-week-1440.png · funnel-pace-1440.png · funnel-390.png). Live output: audits/funnel-in-out-v1-live.txt.
+
+Every number differs from the boards on purpose: the boards print the deck's placeholders, the build prints Prospector's reads.
+
+FIGURES AND DEFINITIONS
+1.  "7 weeks" = the seven Mon-Sun weeks that have closed (today: Oct 26 - Dec 13), not the deck's Oct 16 - Nov 30.
+    "This week" = Monday to today. "2027 pace" keeps the 7-week reads and scales the bars to the file's row for this week.
+2.  Visiting companies (447) = companies that added page views on a pull in the window (the Home gauge's test: 173) OR were
+    first seen in it (274 more). The gauge's test alone leaves out every company seen once, because a first pull carries no step.
+3.  Emails delivered is the window's count (1,512), not the deck's since-Aug-25 total; "Aug 25" is not printed.
+4.  "This week 222 of 300" is not in the Emails box: the week's count prints once, in Inputs; the box prints the capacity (F3: every figure once).
+5.  "Where the two meet" says "of these visiting companies" instead of repeating the count, prints each bucket's lives, and adds
+    the email → site read (25 of 409 companies emailed in the window were on the site in it). Buckets: no outreach touch · first
+    touch an Outlook email (whatever the order) · first touch on or before the first visit (same day counts as emailed first) ·
+    first visit before the first touch.
+6.  First meetings scope: "8 to date, last Nov 19 · Apollo deals not read" replaces "from 2,458 emails · all Fitness · none since October".
+    "Needed 14.5" is "Plan peak 14.5 a week · W14" (the file's largest weekly figure); "December target" is "Plan file, this week".
+7.  Deals is not amber today: 2 open deals exist (the board draws 0). The rule row adds "1 of 8 so far"; "Open n · n lives" became
+    "Lives at open deals" (the count is the big number); "Stalled 30 d+" adds how many have no dated stage move.
+8.  Customers: "2027 goal" is "Year-end target" (the file's last Covered lives to date); the scope line adds "n launched";
+    Registered users prints "no read yet · plan n to date".
+9.  Rates print the file's ratios as they come out: 70 % meet · 33 % sign (the board's "1 in 3") · 3.7 % register (the board's 5 %;
+    the file's registered users over its total signed lives, strategic included). The measured high-intent share prints the file's 22 % beside it.
+10. Lives table: a seventh column "2027 pace"; model rows print "actual: lives · cos" under the model figure; High-intent adds
+    "n active 3+ weeks" (amendment iv); "scoring 4+ of 7" reads "in tier A or B".
+11. Cautions line: three computed sentences (direct pace vs the file's year end and its strategic total · concentration at 100K+
+    staff with the largest named · the 4-week average as the Home strip counts a week). No "A 4-week average prints beside each weekly figure".
+12. Outputs: Replies has no target column in the file, so it says so (the board's "2 in the 8 weeks to Dec 10" is not printed);
+    Covered lives signed prints the file's weekly total as its target.
+
+LAYOUT
+13. No page h1, lede or tab row inside the view: the app shell already draws Home's tabs. The controls sit in the shell's tools
+    row (where Overview's Period and Who sit), as segmented controls, not "Everyone ▾". At 1440 with five people the row scrolls sideways.
+14. Section heads are the kit's SectionHead (19 px) rather than the board's 15 px; no numbered legend marks (they are the board's own).
+15. The lives table is a real table (row and column headers) with fixed column widths, not a grid.
+16. Below 1200 px (not only at 390) the boxes stack as on the phone board. On the phone the "Where the two meet" line sits under
+    the two input boxes, a fourth arrow row carries the register rate, and the window control includes "2027 pace" and Who.
+17. Under the view: Funnel gaps (four kinds, "Inconsistent visits" gone, same card as built), then a closed link "Show the
+    approached companies, step by step" that opens the old account funnel (it reads goals/account-funnel only when opened).

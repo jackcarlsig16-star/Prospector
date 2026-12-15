@@ -1,0 +1,65 @@
+(node:6638) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jackcarlson/Projects/prospector/api/lib/selectAllPages.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jackcarlson/Projects/prospector/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+rows read: delivered 1111 · messages 365 · activity 464 · prospects 255 · employers 242 · targets 249 · partners 79 · scores 545 · web_visits 1142 · done to-dos 54
+K3 join over delivered: by id 125 · by name 964 (of which no record 956) · unresolved 22
+
+(b) the three companies - raw
+
+"hilton": records Hilton Grand Vacations [employer] · Hilton [employer]
+  Apollo delivered 33 · last 2026-11-09 · people emailed 28 · joined id
+  human opens 1 · human clicks 0 · replies 0 (messages with one)
+  web_visits rows 11 · latest pull 2026-11-18 · matched employer · us_500 true
+  Hilton Grand Vacations [employer]: done to-dos 0 · open to-dos 0 (from a call 0) · stage moves 0 · flow events 0
+    today: lastTouchFor -> null ("No touch yet") · scores meta last touch none
+  Hilton [employer]: done to-dos 0 · open to-dos 1 (from a call 1) · stage moves 0 · flow events 0
+    today: lastTouchFor -> null ("No touch yet") · scores meta last touch 2026-11-04 apollo activity
+
+"bass pro": records Bass Pro Shops [employer]
+  Apollo delivered 0
+  human opens 0 · human clicks 0 · replies 0 (messages with one)
+  web_visits rows 0
+  Bass Pro Shops [employer]: done to-dos 0 · open to-dos 0 (from a call 0) · stage moves 0 · flow events 0
+    today: lastTouchFor -> null ("No touch yet") · scores meta last touch 2026-09-18 apollo activity
+
+"jack morton": records Jack Morton Worldwide [target]
+  Apollo delivered 0
+  human opens 0 · human clicks 0 · replies 0 (messages with one)
+  web_visits rows 7 · latest pull 2026-11-20 · matched target · us_500 true
+  Jack Morton Worldwide [target]: done to-dos 0 · open to-dos 0 (from a call 0) · partner events 0 · flow events 1
+    today: lastTouchFor -> null ("No touch yet") · scores meta last touch none
+
+(c) T4 sizing - "Not in Prospector" companies in the emails of the last 30 days
+send days read: 22 · distinct companies not in Prospector: 228
+  meet the A-list rule (US 500+ or a buyer-title visitor): 27
+  printed in a top-10 list of the email (New / Worth a look): 77
+  both 13 · A-list only 14 · top-10 only 64 · neither 137 (of which blocked: 19 skip list / noise / maybe a user)
+  would have been auto-added (either rule): 91 over 30 days · busiest day 12 · current auto_create_daily_cap 25
+  per send day (visited / not in Prospector / A-list / top-10 / either):
+    2026-10-22  59 / 22 / 0 / 0 / 0
+    2026-10-23  57 / 23 / 0 / 0 / 0
+    2026-10-26  40 / 15 / 0 / 0 / 0
+    2026-10-27  13 / 5 / 0 / 5 / 5
+    2026-10-28  23 / 10 / 0 / 1 / 1
+    2026-10-29  36 / 12 / 1 / 0 / 1
+    2026-10-30  19 / 6 / 0 / 5 / 5
+    2026-11-02  41 / 10 / 0 / 0 / 0
+    2026-11-03  39 / 11 / 1 / 0 / 1
+    2026-11-04  22 / 9 / 1 / 3 / 3
+    2026-11-05  64 / 25 / 3 / 0 / 3
+    2026-11-06  25 / 8 / 1 / 3 / 3
+    2026-11-09  64 / 31 / 1 / 1 / 2
+    2026-11-10  30 / 10 / 0 / 0 / 0
+    2026-11-11  21 / 8 / 0 / 7 / 7
+    2026-11-12  24 / 15 / 1 / 9 / 9
+    2026-11-13  23 / 14 / 0 / 9 / 9
+    2026-11-16  66 / 36 / 5 / 7 / 11
+    2026-11-17  18 / 7 / 1 / 4 / 4
+    2026-11-18  45 / 28 / 4 / 9 / 11
+    2026-11-19  42 / 30 / 4 / 11 / 12
+    2026-11-20  34 / 23 / 5 / 8 / 10
+  names, either rule: .KWARTZ (top) · ACE DATA CENTERS (top) · AES Indiana · ARC Document Solutions · ASP Group (top) · Adrian Jules Custom Clothier (top) · Affirm · Align Business Advisory Services (top) · Applied Systems (A) · Atos (top) · B4B Partners (top) · Baird · Baoding weijia food ingredients co,.ltd (top) · Battelle · Behavioral & Educational Strategies & Training (B.E.S.T.) (top) · Bureau des Élèves Télécom SudParis & Institut Mines-Télécom Business School (top) · CBP Office of the Chief Counsel (top) · CITGO · CNC Agency (Coffee 'n Clothes) (top) · Capsens (top) · CaptivateIQ (top) · Carolina Museum of the Marine (top) · Celebal Technologies (top) · Citizen Agency 🐻 (top) · Clarus WMS (top) · Coldwell Banker · Concello de Cervo (top) · Cover Genius (A) · Credit Saison India (top) · Crohn's & Colitis Foundation (top) · CyberCyte (top) · DBS Bank (top) · DTW Group Tianjin Daitian Group Co., Ltd. (DTW Group 天津大田集团有限公司) (top) · Dama Design Exhibitions (top) · Dash0 (top) · Desktop Metal (top) · Donovan-Hill Group (top) · DonutNV (top) · Downtown Detroit Partnership (top) · EDSTONE (top) · Eaton - Lighting · ElectroLeague (top) · ElevenSEO, LLC (top) · Endear (top) · EngageIQ Global (top) · Exclaimer (top) · FLYMAR (top) · First National Bank (top) · First National Realty Management (top) · Gotapex.com (top) · Graham Corporation (top) · Graphic Packaging International · Gray Mackenzie Retail Lebanon (top) · HAPPY SANDPIT (top) · HBLAB Joint Stock Company (top) · Holland & Knight LLP · Howerton+White (top) · IMA Schelling Group USA (top) · IPL Packaging (top) · Ionic Mineral Technologies (top) · J2 Marketing (top) · JOIN Solutions (top) · JamBase (top) · K. Hovnanian® Homes (A) · KLIMBER (top) · King Ranch, Inc. (A) · Kraton Corporation · Krisp (top) · Lewis University (A) · Lightspeed Commerce (top) · MOGAS, A Flowserve Company (top) · MRC Global (A) · Mattel (top) · Memphis Light, Gas and Water (MLGW) · Metropolitan Nashville Airport Authority (A) · Montgomery College · Murray State University (A) · MyTutor.co.uk (top) · NYC Department of Design and Construction (A) · New Relic (A) · OMNIA REAL ESTATE (top) · PGA TOUR Superstore (A) · Parkhill (A) · Patriot Mobile (top) · Resource Label Group (A) · Shed (top) · Struck Studio (top) · Tandem Interactive (top) · The Depository Trust & Clearing Corporation (DTCC) (A) · Trumark Real Estate Management (top) · WorkGenius Group (top)
+  whole-book top 10 today (records by construction): Flowserve Corporation [employer] · Northrop Grumman [employer] · Hilton [employer] · Cloudflare [employer] · MetLife [partner] · Mace [employer] · BenefitHub [partner] · Bass Pro Shops [employer] · ADP TotalSource [partner] · Justworks [partner]
+
+restored: yes (read-only) · 29 s

@@ -1,0 +1,23 @@
+[3s] PASS GET goals/people/activity 200: 387 people · bands {"hot":6,"warm":49,"cold":167,"none":165} · heat_rule {"hot":40,"warm":10,"fade":{"fresh":7,"mid":0.5,"old":30,"floor":0.25}} · history_since 2026-11-10 · with heat_7d_ago 0 
+[3s] PASS route sort invariant: last hot Rob Carbonell 45 > first warm Shannon Hudson 30 
+[3s] PASS GET detail 200 for the top row: heat 68 hot · history 1 day rows (expected 0 before the first sync after the migration) 
+[15s] PASS people@1440: headers Person · Company · Size (company) · Source · Emails (human opens) · Last email · Heat · Visits (company, 7 d) · Identified · Touch (last, any channel) · widths 190/140/74/84/132/104/104/108/76/70 = 1082 · groups Hot6 · score ≥ 40 | Warm49 · score 10–39 | Cold332 · score < 10 · collapsed · rows 55 · pills Hot 68, Hot 58, Hot 48, Hot 45, Hot 45, Hot 45 · buyer tags 5 · sources ➤Apollo, ➤Apollo +1, 🌐Website · identified Oct 28, Oct 28, Oct 28 · "Showing 387 of 387headcount known for 82 of 96 companies · 186 people have no company record" · header lines 2 · errors 0 
+[15s] PASS people@1440 D3: no footnote (true), no "Huddle" in the page text (true) 
+[15s] PASS people@1440 N2: the table fits its card (1100 ≤ 1100) and the page has no sideways scroll (true) 
+[17s] PASS axe people@1440: 0 violations - []
+[17s] PASS popover opens on Enter: 360 px wide · "How heat worksOne number, 0–200, per person. Points for every real signal: a human open, a click, a reply, and a company…" 
+[18s] PASS axe popover: 0 violations - []
+[18s] PASS Esc closes the popover (true) and focus returns to the ⓘ (How heat works) 
+[19s] PASS a click outside closes it 
+[19s] PASS Cold expands (BUTTON aria-expanded=false text="Cold332 · score < 10 · collapsed"): rows 55 -> 387 (groups Cold332 · score < 10) 
+[21s] PASS pinned card: pill "Hot 68" · why ["Clicked on 3 days · 120 × 0.5 (21 d) +60","Opened ×8 · 15 × 0.5 (21 d) +8"] · sparkline 1 
+[33s] PASS people@390: cards 55 · groups Hot6 · score ≥ 40 | Warm49 · score 10–39 | Cold332 · score < 10 · collapsed · pills Hot 68, Hot 58, Hot 48, Hot 45, Hot 45, Hot 45 · buyer tags 5 · sources ➤Apollo, ➤Apollo +1, 🌐Website · sideways false · errors 0 
+[34s] PASS axe people@390: 0 violations - []
+[37s] PASS side-by-side-1440-closed.png written (mockup | build) 
+[37s] PASS side-by-side-1440-popover.png written (mockup | build) 
+[37s] PASS browser reached 0 Claude / Apollo hosts (0); API writes attempted 0 (all aborted: none) 
+[38s] session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 0
+
+heat-v2 Stage 2 shots: 18/18 passed · Claude 0 · Apollo 0 · API writes 0 (0 aborted) · 38 s
+files: mockup-1440.png, people-1440-card.png, people-1440-popover.png, people-1440.png, people-390.png, side-by-side-1440-closed.png, side-by-side-1440-popover.png, stage2-report.json
+restored: yes (0 writes; the owner session released, last_seen_at restored; sign-in rows kept by rule)

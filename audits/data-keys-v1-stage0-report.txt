@@ -1,0 +1,86 @@
+STAGE 0 REPORT - data-keys-v1 (read-only)
+Spec: inbox/2026-11-19-1415-data-keys-v1.txt (no REV) · HEAD 8be04c5 (remote matches)
+Measured 2026-11-19 on prod HomeLover by scripts/verify/data-keys-v1-stage0.mjs (raw output:
+.screenshots/data-keys-v1/stage0-run.txt). Declared 9 table reads + 100 function calls, est. 20 s, cap 90 s; actual
+15.6 s. Writes 0 · Claude 0 · Apollo 0 · restored: yes (nothing changed). Stage 1 NOT started (migration = Jack's).
+
+FIVE THINGS THAT DIFFER FROM THE SPEC'S NUMBERS (the backfill lists need eyes)
+ 1. K2: 17 employer pairs link 1:1 by name, not 15 (19 accepted targets; 2 are partner promotions with
+    promoted_goal_id). The third headcount conflict is Ascension (the spec named Mace and Cloudflare only).
+ 2. K3: the backfill from existing rows is nearly empty. 493 distinct Apollo account ids (delivered 357, sequenced
+    475); 12 already sit on an employer; by name only +2 employers and +4 targets can be filled; 457 account names
+    match NO record; 18 ids have no stored name. The email tables carry no domain, so name is the only key. The
+    funnel's id-first join will therefore still resolve almost everything by name after this spec - the "n of m
+    matched by name" footer will read close to m. Decision needed: accept that, or name another source.
+ 3. K6: the LIVE SQL sales_norm_name is the Oct 27 definition (no accent folding): 2 of 100 real names differ from
+    normName ("L'Oréal" -> js "l oreal" / sql "l or al"; "Hospitales Star Médica" -> "…medica" / "…m dica"). The
+    redefinition must fold accents (the Oct 21 body did).
+ 4. K7: partner_domains backfills 49 partners, not 78. 50 partners have a row (51 rows; 21 primary, 30 unconfirmed);
+    1 already agrees; 29 partners have no domain anywhere. Ruling needed: does an UNCONFIRMED row count as the source?
+ 5. K8: nothing to backfill. Owner text set on 40 employers, owner_user_id on the same 40; text-only 0. The text has
+    5 spellings for 3 members (Jack 29, Jack Carlson 1, Cyrus 6, Cyrus Radjoo 3, Seif 1).
+
+(a) THE TYPE WORD - values on disk, CHECKs, readers and writers
+ On disk: web_visits.matched_type  opportunity 127 · target 499 · partner 13 · null 469  (1,108 rows)
+          sales_week_goals.link_type  opportunity 19 (to-do: 10 open, 9 done) · partner 70 · target 43 · company 3 ·
+          commitment 9 · metric 6 · null 307  (457 rows)
+ CHECKs:  web_visits  20261020_signals_v1_stage3.sql:43  IN ('partner','opportunity','target')
+          sales_week_goals  20261020_sales_ia_v2_stage1.sql:75  IN ('commitment','metric','partner','company',
+          'target','opportunity')  -> both must admit 'employer' BEFORE the rewrite.
+ The alias already exists: api/sales/readType.js:4-5 (readType, diskType). No counter yet.
+ Hand translations employer<->opportunity (each becomes an identity or goes):
+   server maps  visitJoin.js:7 · visitMatch.js:11,36 · companyPanel.js:43,49,50,600 · intentScoreRun.js:27,96 ·
+                stageMarks.js:15 · topTargets.js:19 · targetsRoutes.js:113,262 · partnerApolloCheck.js:77 ·
+                visitorsExport.js:17 · sourceFunnel.js:29,45 · pipelineBoard.js:167
+   server literals that READ or WRITE 'opportunity' in the two columns
+                goalsRoutes.js:34,113 (LINK_TYPES, the validator) · todoEvents.js:12 · todoLink.js:29 ·
+                tidyRoutes.js:60,162 · actionsRoutes.js:34,164,173 · signalsRoutes.js:119,128 ·
+                targetsRoutes.js:188,207,235,294,301,439,440 · companyPanel.js:139,270 · clients.js:222,275,278 ·
+                pipelineBoard.js:69 · visitReport.js:30,112,137,160,171 · visitorRecords.js:93 ·
+                teamEmails/visitorEmail.js:125,128 · visitorsExport.js:71 · intakeAccept.js:57,70,106,191,212,266
+                (intake's match.type, not the column - leave, but it feeds todo links)
+   client       goals/CompanyActions.js:36,129 · goals/CompanyPanel.js:103 · goals/priorities/QuickMenu.js:22 ·
+                people/PersonDetail.js:20 · capture/QuickCapture.js:55-60
+ 39 server files and 14 client files mention matched_type / link_type in all (the full list is in the run log's grep).
+
+(b) THE PROMOTED PAIRS (accepted target -> employer by normName; 17, all 1:1, 0 ambiguous)
+ El Camino Health · Apple · IXL Learning · City of Minneapolis · Flowserve Corporation · Calpine · Berklee College of
+ Music · The Peninsula Hotels · PCL Construction · HPI Real Estate Services & Investments · Northrop Grumman ·
+ Appcast, Inc · DaVita · InShapeMD® Corporate  - headcounts equal.
+ CONFLICTS (employer wins; the target's value goes to promoted_from_note):
+   Cloudflare  target 7,330 / employer 5,200
+   Mace        target 8,200 / employer 5,000
+   Ascension   target 120,000 / employer 142,000
+ Not employer pairs (partner promotions, promoted_goal_id already set): American Family Insurance · MetLife.
+ Targets today: 249 (researching 197 · proposed 28 · accepted 19 · rejected 5).
+
+(c) APOLLO ACCOUNT ID - see finding 2. Employers 12 of 241 live; targets have no column. Ambiguous matches: 0.
+
+(d) NORMALISERS
+ JS:  normName intakeMatch.js:28 (the one) · orgKey opportunityMatch.js:8,17-18 + pipelineBoard.js:5,146,149 ·
+      local copies weekPlanContext.js:30 (no suffix strip) and callNotesRoutes.js:101.
+      Not named by K6 but also local: src/components/salesAnalytics/peopleModel.js:54 · src/utils/normAccount.js:6 ·
+      src/constants/partnerDomains.js:40 (client side; the server module cannot be imported there as is).
+ SQL: sales_norm_name defined at 20261021_company_panel_v2_links.sql:64 (plpgsql, folds accents) and
+      20261027_fix_headcount_auto_v1.sql:14 (sql, no folding) - the later one is LIVE (finding 3).
+ Dry equality run: 100 names (60 with punctuation or non-ASCII) -> 2 mismatches, both accents.
+ orgKey vs normName: differ on 21 of 241 live employers ("&" -> "and", leading "the", "corporation", parentheses).
+      Swapping orgKey for normName creates NO new collision today (0 live employers share a normName), but it
+      changes what the add-dedupe treats as "the same company" - e.g. "Flowserve Corporation" = "Flowserve".
+
+(e) PARTNER DOMAIN - see finding 4.
+
+(f) OWNER - see finding 5.
+
+(g) VISITS MATCHED TO TWO RECORDS
+ American Family Insurance: target row (1 visit row, Oct 20) and partner row (1 visit row, Oct 27). The target was
+ promoted to the partner (promoted_goal_id set) -> re-stamp the Oct 20 row to the partner.
+ Also: 1 matched company whose record name no longer normalises to its company_key - "adp" -> partner
+ "ADP TotalSource" (the id path holds; the name fallback would miss it). K10's company_key re-stamp would cover it.
+
+QUESTIONS FOR THE PLANNER BEFORE STAGE 1
+ 1. K3 fills 6 ids. Go ahead as specified (footer says most matched by name), or add a source?
+ 2. K7: do unconfirmed partner_domains rows count (49) or confirmed/primary only (fewer)?
+ 3. K2: 17 pairs incl. Ascension - confirm the list.
+ 4. K6: the three client-side normalisers - in scope or left?
+ 5. K8: no backfill; "stop writing the text" only. Confirm.

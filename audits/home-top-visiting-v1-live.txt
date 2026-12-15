@@ -1,0 +1,56 @@
+(node:5725) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jackcarlson/Projects/prospector/api/sales/touches.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jackcarlson/Projects/prospector/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5741) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jackcarlson/Projects/prospector/api/lib/checkCredentials.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jackcarlson/Projects/prospector/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[integrations] zoom: NOT configured — missing ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+week 2026-12-07 – 2026-12-13 (today 2026-12-12) · web_visits rows 1,921 · visiting companies 56 (A 2 · B 11 · C 10 · NQ 33 · untiered 0) · basis NULL
+expected rows: Flowserve Corporation A 14 pv · employer · 0 touches | Goldman Sachs A 1 pv · target · 2 touches | Hilton B 15 pv · employer · 42 touches | UFP Industries B 5 pv · target · 1 touches | Toshiba Global Commerce Solutions B 4 pv · target · 2 touches
+[5s] PASS the basis column is there and not typed (NULL = unmatched)
+1440: 23 data requests on load
+[22s] PASS the read: week = this LA week, n = the visiting companies recomputed from the pull rows - route 56 vs DB 56
+[22s] PASS n = the High-intent lives gauge's own visiting-company count (one definition) - gauge 56 (live)
+[22s] PASS the rows = the DB's: order (A, B, page views; C fills), tier, page views, identified people, record, owner, touches (touches.js) - Flowserve Corporation A 14 pv 0 t · Goldman Sachs A 1 pv 2 t · Hilton B 15 pv 42 t · UFP Industries B 5 pv 1 t · Toshiba Global Commerce Solutions B 4 pv 2 t
+[22s] PASS never NQ, never untiered, at most five
+[22s] PASS active weeks = the stored weekly buckets since the tracking start - start 2026-10-16 · 8 of 9 · 3 of 9 · 7 of 9 · 5 of 9 · 5 of 8
+[22s] PASS no address or phone in the read
+[22s] PASS 1440: after the strip and Pulse, before Insights
+[22s] PASS 1440: the title line - this week · ignores Period · All 56 on the Map ▸
+[22s] PASS 1440: the six heads - Visiting company · why | Tier | This week | Identified people | In Prospector · owner | Touches
+[22s] PASS 1440: every row prints the read - name, tier, page views, active weeks, identified people, owner or "Not in Prospector · Add ▸", touches; a record row is one link with no button - Flowserve Corporationsize 2 · 8 active weeks 3 · identified  ¦ Goldman Sachssize 2 · 3 active weeks 3 · identified people:  ¦ Hiltonsize 2 · 7 active weeks 3 · identified people: 0 0 · d ¦ UFP Industriessize 2 · 5 active weeks 3 · identified people: ¦ Toshiba Global Commerce Solutionssize 1 · 5 active weeks 3 ·
+[22s] PASS 1440: amber only on "untouched" - 1 amber
+[22s] PASS 1440: the foot line and the page-view footnote (the one component) - Top 5 of 56 visiting companies this week. A and B first, then by page views.
+[22s] PASS 1440: the words - no "visits", no "visitors" as a count
+[22s] PASS 1440: G2 has no target this week, so there is nothing to mismatch (the grey state is Jest's) - no target set
+[22s] PASS 1440: G2 is out of the bottleneck and the red-weeks run - bottleneck none · red none
+[23s] PASS 1440: axe 0 on the list and the strip (colour-contrast included)
+[23s] PASS 1440: N2 0 px - 0 px
+[23s] PASS Period → 4 weeks: the list does not move and is not read again
+NOTE no visiting company without a record in the five this week: the Add form is proven by Jest only
+[25s] PASS a row opens that company's account card - Flowserve Corporation · employer
+[34s] PASS "All n on the Map ▸" opens the Map - plain: the Map reads no filter from a link - ?business=bc69beab-effd-452d-9e81-fd652333bb95&tab=pipeline&view=priorities&owner=jack
+390: 23 data requests on load
+[46s] PASS 390: after the strip and Pulse, before Insights
+[46s] PASS 390: the title line - this week · ignores Period · All 56 on the Map ▸
+[46s] PASS 390: no head row; each row stacks
+[46s] PASS 390: every row prints the read - name, tier, page views, active weeks, identified people, owner or "Not in Prospector · Add ▸", touches; a record row is one link with no button - Flowserve CorporationA · Hot14 page views · active 8 of 9 we ¦ Goldman SachsA · Hot1 page view · active 3 of 9 weeks · iden ¦ HiltonB · Qualified15 page views · active 7 of 9 weeks · non ¦ UFP IndustriesB · Qualified5 page views · active 5 of 9 week ¦ Toshiba Global Commerce SolutionsB · Qualified4 page views ·
+[46s] PASS 390: amber only on "untouched" - 1 amber
+[46s] PASS 390: the foot line and the page-view footnote (the one component) - Top 5 of 56 visiting companies this week. A and B first, then by page views.
+[46s] PASS 390: the words - no "visits", no "visitors" as a count
+[46s] PASS 390: G2 has no target this week, so there is nothing to mismatch (the grey state is Jest's) - no target set
+[46s] PASS 390: G2 is out of the bottleneck and the red-weeks run - bottleneck none · red none
+[46s] PASS 390: axe 0 on the list and the strip (colour-contrast included)
+[46s] PASS 390: N2 0 px - 0 px
+[55s] PASS Settings › Plan: the basis row reads "Not set", never changed, with its two choices and no Save
+[55s] PASS amber typed as 90 (= green): "amber must be under green", Save off
+[55s] PASS green typed as 50 (= amber): the same refusal on the green row
+[55s] PASS Settings › Plan with the alert up: axe 0, N2 0 px -  0 px
+[55s] PASS typed back: no Save left
+[58s] PASS side by side: sidebyside-top-visiting.png
+[58s] PASS no write was tried from the browser
+[58s] PASS nothing written: the settings row, the settings events and the targets count are as before - {"settings":{"scorecard_g2_basis":null,"scorecard_green_pct":null,"scorecard_amber_pct":null},"events":0,"targets":679}
+40/40 · 101 data requests (declared 120) · 58 s · restored: yes (0 writes)
+session signed out (local): ok · last_seen_at restored: ok · sign_in rows added (kept, by rule): 1
