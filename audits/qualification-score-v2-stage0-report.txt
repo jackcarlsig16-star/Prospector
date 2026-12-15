@@ -1,0 +1,210 @@
+Spec: 2026-12-14-1745-outside-specs-rulings.txt Part 2 · HEAD = this report's commit on fad8e95 (remote matches; the hash is in the stage report)
+qualification-score-v2 STAGE 0 - READ-ONLY. Run Dec 15, 2026 on HomeLover. 0 writes · 0 Claude · Apollo 6 of 6 calls
+(declared cap reached; no 7th) · credits 0 measured over calls 1-5 (balance 8,042 -> 8,042); call 6's delta NOT read
+(a balance read would have been call 7). Script: scripts/verify/qualification-score-v2-stage0.mjs (untracked, not in
+this commit). restored: yes (nothing was written).
+
+(b) PEOPLE - stored vs Apollo's identified-visitor filter
+  company            stored people   qual people.count   Apollo, page 1 of 2 (100 of 152)   v1 tier · weeks
+  Flowserve          2               2                   1                                  A 6 · 9
+  Cloudflare         1               1                   0                                  B 4 · 5
+  Woodland Gourmet   0               0                   0                                  NQ 3 (under 500) · 3
+  Hilton             0               0                   0                                  B 5 · 9
+  Stored titles: Flowserve "Compliance Engineer", "Ingeniero Tecnotrónico" (both filed Nov 12); Cloudflare "Global
+  Total Rewards Expert" (filed Oct 28). Apollo page 1: Flowserve "Export Compliance / Distribution / Logistics".
+  THE APOLLO COLUMN IS PAGE 1 ONLY: 52 of the 152 people were not read (page 2 = a 7th call). A 0 there is "not on
+  page 1", not "not in Apollo".
+
+  Which request shape returns people (POST /mixed_people/api_search, 0 credits):
+  call 2  q_organization_domains [the four domains], no visitor filter          -> total 0
+  call 3  call 2 + website_visitors_people_from_domains + _people_from_past 90   -> total 0
+  call 4  call 2 + website_visitors_from_domains + website_visitors_from_past 90 -> total 0
+  call 6  website_visitors_from_domains + website_visitors_people_from_domains +
+          website_visitors_people_from_past 90, no company scope, per_page 100   -> total 152 · 100 returned · 97 employers
+  (calls 1 and 5 = the balance.) Reading:
+  - The people filter RETURNS PEOPLE: 152 in 90 days. Person keys: first_name, last_name_obfuscated, title, id,
+    organization, has_email / has_direct_phone / has_city / has_state / has_country flags, last_refreshed_at. No
+    address, no phone, no visit date, no full last name.
+  - NOT isolated: call 6 also carried website_visitors_from_domains, because apolloClient's guard (peopleScoped,
+    apolloClient.js:50) refuses a people search that has neither it nor q_organization_domains. That company filter
+    with from_past and no people keys returned 0 on Dec 9, so the people keys are what returned rows - inferred.
+    website_visitors_people_from_domains ALONE is untested, and the client refuses it today.
+  - Calls 2-4 proved nothing about either shape: the baseline itself was 0 for four companies that have thousands of
+    people in Apollo. Apollo's reference names the domain filter q_organization_domains_list[]; the repo sends
+    q_organization_domains (peopleFind.js:47, the People "find" search). One call, four domains in one array - the
+    one-domain form the repo uses was not tested. FLAG: that search may be returning nothing in production.
+  - 152 (Apollo today) vs 345 (that chat, Dec 14) vs 176 (the hand list): three different numbers, not reconciled.
+
+  Stored per run or replaced: NEITHER. One row per person, inserted once, never touched again.
+  - Source = the hand-kept Apollo list "Prospector · Website visitors (export)" (visitorPeoplePull.js:76-143 ->
+    fileVisitedPeople, visitorRoutes.js:220). The list holds 176; the pull ran every day Dec 11-15 (4 calls, 0
+    credits each) and added 0 - all 176 "already in".
+  - sales_people source_kind 'web_visit': 173 rows, 0 archived (164 on a record, 9 parked) + 1 partner contact
+    marked identified_visitor = 174 stored. Filed on three days only: Oct 28 (64) · Nov 12 (97) · Nov 13 (12).
+  - A person who leaves Apollo's list is NOT deleted (good for v2). But there is no last_seen, no per-pull row and no
+    role class; created_at is the day Prospector filed the person, not the day they visited.
+  - The score run counts a person for 90 days from created_at (qualification.js:95-96): the Oct 28 people drop out of
+    the people and decider points on Jan 26, 2027 with nobody having left.
+
+(a) WHERE qualification-score-v1 LIVES
+  scorer      api/sales/qualification.js - qualify() :89 (gate, 0-7 points, tier, always-on, why) · isAlwaysOn :76 ·
+              deciderTest :65 · qualSummary / qualCsv
+  config      DEFAULT_RULES qualification.js:10 (version 1) merged under sales_settings.qualification_rules by
+              mergeRules :52. The seeded row lacks partner_track_words, excluded_industries, excluded_naics - those
+              three are code defaults only.
+  run         api/sales/qualificationRun.js - qualifyBook :18, called inside the score recompute
+              (intentScoreRun.js:206, columns :207, writeSiblings :221); loadQualItems :67 is the ONE reader.
+  storage     sales_company_scores.qual_tier / qual_points / qual_parts / qual_reason / qual_always_on /
+              qual_computed_at (companies with a record) · sales_visit_qualifications (visiting companies with no
+              record, by company_key; archived, never deleted) · web_visits.hq_country / hq_city / hq_state /
+              size_band. Migration supabase/migrations/20261214_qualification_score_v1_stage1.sql.
+  history     NONE for the tier. Every recompute overwrites qual_*. sales_company_score_days keeps 30 days of the
+              INTENT score and band only (intentScoreRun.js:22, :211) - no tier, no points.
+  shipped     Stage 1 960e8a1 · Stage 2 105247a · Stage 2 fixes 919dd3c · bar 5 by Jack Dec 2 (specs/
+              qualification-score-v1.txt:228). That is all of v1: there is no Stage 3-6 in this tree; the other chat's
+              "Stage 6 write-back" does not exist here.
+  today       646 visiting companies, all tiered: A 5 · B 23 · C 155 · NQ 463.
+
+(c) WEEKLY VISIT COUNTS
+  Confirmed: toVisit reads intent_signal_account.domain_aggregates[].weekly_aggregates (visitRules.js:64-74; the
+  loop is :72, stored as web_visits.weekly :90). website_visitor_metrics is read only for page_view_aggregates (:66).
+  646 companies over 2,042 web_visits rows: 0 active weeks 0 · no weekly bucket on any row 0 · newest row without a
+  bucket 0 · stored qual_parts.repeat.weeks = 0: 0 of 646.
+  Active weeks since the tracking start (computed 2026-10-09): 1 week 445 · 2 weeks 95 · 3 weeks 48 · 4 weeks 27 ·
+  5 weeks 16 · 6+ weeks 15. v1 counts weeks since the tracking start, not a 90-day window (same thing until Jan 7).
+
+(d) WHO READS THE TIER / SCORE (every one through loadQualItems, qualificationRun.js:67, unless said)
+  daily email    teamEmails/jobs.js:97 -> loadVisitorMetrics (visitorMetrics.js:20): the gate reason decides "not
+                 counted" (:28), qual_parts.people.count and always_on feed the figures (:34); visitorEmail.js:87 and
+                 :102 read qual_always_on straight from sales_company_scores. IT NEVER READS qual_tier: its
+                 "qualified" list is its own rule (visitorEmail.js:32 - intent band P1 / P2, an identified person,
+                 2+ pages, 2+ active weeks).
+  Monday report  mondayReport.js:53 -> weeklyReads.inputs (weeklyTargets.js:59); sent by teamEmails/jobs.js:180-184;
+                 the tier reaches it only as G2 below (scorecardBlock.js:38 prints qualifiedLine).
+  G2             weeklyTargets.js:143-157 - tier per visiting company :150, A or B = high_intent_lives :152-153,
+                 A + B + C = qualified_lives_visiting; the basis switch is src/utils/weeklyTargets.js:174.
+  funnel         funnelInOut.js:53 (A, B = high intent · A, B, C = qualified), tier per company :96, stages :133,
+                 :172-175, tiers_as_of :207.
+  Top visiting   topVisiting.js:27 and :42 (tier, size, people.count), ranked A, B, C, NQ at :14 / :46.
+  also           scoresRoutes.js:96 (Top targets Tier chip), :255 (tier table), :261 (CSV) · scoutTools.js:340.
+
+(e) FIT GATE - v1 as built vs the proposed (US · 20+ staff · the partner domains), 646 companies
+  v1 (US · 500+ · partner track · Upside out)   pass 183 | under 500: 181 · size unknown 132 · non-US 119 ·
+                                                partner 27 · Upside 3 · country unknown 1
+  proposed (order: country, partner, size)      pass 222 | non-US 119 · partner 27 · under 20: 18 ·
+                                                CANNOT BE DECIDED 260
+  Difference: +39 pass (35 that v1 calls under 500 and have a stored headcount of 20-499, 4,126 lives in all; the 3
+  Upside companies, since the proposal names no Upside rule; 1 with a headcount and no stored country).
+  The 260: 128 US companies with no headcount and no 500+ band, and 132 with no country and no size. Only 213 of 646
+  hold a headcount and 203 a 500+ band, so "20+" has no stored fact for 40 % of the book. v2 needs a headcount
+  source first (GET /organizations/{id} is not on the allowlist; /organizations/enrich by domain is).
+  The domain list adds 0: three listed companies visit (MetLife, Gallagher / ajg.com, HUB International) and all
+  three are already partner track in v1. Bare names were matched as the domain's first label; 609 of 646 have a
+  domain. That chat's hand run had Partner 51 of 633 - Prospector has 27; not explained here.
+
+(f) ROLE CLASSES - the reference file's title lists over the 174 stored people (first match wins; 1 has no title)
+  NOT_INTENT 9 · PARTNER_SIGNAL 11 · BUYER_HR 2 · EXEC 24 · INFLUENCER_OTHER 2 · EMPLOYEE 126
+  - 9 of the 24 EXEC are there only because "president" matches inside "vice president" (marked below). With that
+    closed: EXEC 15, EMPLOYEE 135.
+  - 5 of the 11 PARTNER_SIGNAL come from the company being partner track, not from the title (marked [company]).
+  - A BUYER_HR at 2 companies; an EXEC at 24. v1 stores a decider title on 8 companies.
+  - Page 1 of Apollo's 152 (100 people, titles only, same lists): EMPLOYEE 73 · EXEC 17 · NOT_INTENT 5 ·
+    PARTNER_SIGNAL 3 · INFLUENCER_OTHER 2 · BUYER_HR 0.
+  NOT_INTENT (9)
+    Latina Azucena · Clinical Recruiter
+    Campbell Harvey · Professor of Finance
+    Wesley Cohen · Professor
+    Trish Shea · Second Grade Teacher
+    Sandra Dominguez Suarez · Professor
+    Peter Ricchiuti · Finance Professor
+    Beth Marsh · Senior Recruiter - Finance, Accounting, Tax, and Revenue Management (Talent Acquisition)
+    Marco Lara Hernandez · Teacher
+    Salma Abdel-Raheem · Graduate Student Researcher
+  
+  PARTNER_SIGNAL (11)
+    Laleh Shariary · Marketing Coordinator  [company]
+    Andrea Lavin · Realtor
+    Carla Slocum-Friedman · Licensed Associate Real Estate Broker
+    Angela Meinecke · Mortgage Loan Officer
+    Katie Kitchen · Vice President, Portfolio Talent - GS Value Accelerator
+    Robbie Baty · Partner - Tenant Advisory Group  [company]
+    Josh Williams · Ag Loan Officer
+    Claire Buchner · Founder, General Counsel & Principal Broker
+    Stefan Bozinovski · Vendor Account Manager  [company]
+    Mathieu Frohlich · Chief Executive Officer  [company]
+    Jamie Murphy · Assistant Vice President  [company]
+  
+  BUYER_HR (2)
+    Mary Mexicotte · Human Resources Director
+    Tabatha Cooper · Vice President Human Resources
+  
+  EXEC (24)
+    Bill Bradley · Founder/CEO
+    Amit Rajadhyaksha · Vice President, Corporate Financial Planning & Analysis
+    Victor Ellis · Vice President and Managing Director, Corporate Strategy and Business Development  [vice president]
+    Jacquelin Leech · Regional Executive Director
+    Mike Cudahy · President- Cudahy Lumber Company
+    Dmitry Filatov · CEO, Founder
+    Yoyo Murphy · Senior Vice President, Government and Community Relations  [vice president]
+    Greg Doggett · Vice President Sales, NAM Sports  [vice president]
+    Randolph Ware · Executive Director
+    Joern Morgenroth · Global CFO L'oreal Professional Products Division
+    Gina Garrubbo · President & CEO
+    Peter Garrison · Senior Vice President of Sales  [vice president]
+    Jay Golonka · Chief Financial Officer
+    Jason Portas · Vice President and District Manager  [vice president]
+    Khadijah Ali · Lead AI Governance Attorney | Attorney Managing Partner
+    Thomas Michelini · Vice President Operations  [vice president]
+    Mory Diane · Founder
+    Nick Daugherty · Founder & President
+    Dave Swartout · President
+    Tim Dockery · Vice President for Development  [vice president]
+    Dwain Hutton · Regional Vice President  [vice president]
+    Michael Kaczmarek · Vice President  [vice president]
+    Sandra Toussaint · Co-Owner
+    William Gibbs · CEO and Founder
+  
+  INFLUENCER_OTHER (2)
+    Frank Wagner · Global Total Rewards Expert
+    Cesar Casas Arteagabeitia · Director, Strategy & Operations (CoBE)
+  
+  EMPLOYEE (126) - first 25
+    Jennifer Soland · Training Manager
+    Tabitha Carver-Roberts · Oracle Partnership Program Manager
+    Kaitlyn Sullivan · Customer Support Specialist
+    Steve Hahn · General Sales Manager
+    Jessica Lapier · Assistant Director Habilitation Services- Day Services
+    Yuxin Liu · Principal Delivery Consultant
+    Biying Fu · Software Development Engineer
+    Joan Krstic · Executive Assistant
+    Tim Guiling · Financial Services Mgr.
+    Andy Chen · Enclosure GSM Manager - Mac Desktop
+    Alberto Giorgi · Engineering Leader
+    Robin Reinhard · Senior Account Executive
+    Ryan Lieberman · Purchasing Manager
+    Mitchell Martinez · Professional Missionary
+    Ilana Finkel · Chief of Staff, AMER Territory Sales
+    Nicki Collen · Head Basketball Coach
+    Melanie Grant · Assurance Intern
+    Rob Jaczko · Chair, Music Production and Engineering Dept.
+    Elaine Sabbag · Medical Technologist
+    Edlie Cayard · Senior Financial Analyst
+    Jaya Biswas · Digital Transformation Specialist
+    David Horvath · IT Director
+    Danuta Fitzsimmons · Advisory Partner
+    Margo Rodriguez · Plant Admin
+    Daniel Bois · Coordonnateur et Enseignant Programme Audioprothese
+  
+
+CONFLICTS WITH THE PLANNED v2 (for the planner)
+  1 No tier history exists. "One row per company per run", "NEW A / NEW B since the last run" and "tier moves" all
+    need a new table.
+  2 Person history needs last_seen and a role class on a row that today has created_at only; and the source decision:
+    the hand list (176, frozen since Nov 13) or the API filter (152 today, rotating).
+  3 The API people source needs two client changes before any build: the guard (apolloClient.js:50) and the domain
+    parameter name. Both are shared guardrails - Jack's OK.
+  4 "20+ staff" cannot be computed for 260 of 646 companies from stored facts.
+  5 The daily email does not read the tier today.
+  6 "president" inside "vice president" (EXEC); bare partner names need a matching rule (label, not substring -
+    "usi" is inside "business").
+  7 The four-company Apollo counts are page 1 of 2. One more call (page 2) settles them.
