@@ -101,7 +101,7 @@ test('the Settings values: empty reads 30 days and 3 people; a typed value wins;
   assert.deepEqual((await enrolRules(missing, B)).other_owner_days, 30);
 });
 
-test('who opens whose hub: a member only their own (403 for another\'s), an unknown member is 404, an owner who is no member is asked to pick - all before any other read', async () => {
+test('who opens whose hub: a member only their own (403 for another\'s), an unknown member is 404, an owner who is no member is asked to pick; the 403 and a malformed id answer before the hub\'s read', async () => {
   const db = fakeSupabase({ business_members: [[JACK, 'owner', 'Jack Zz'], [CY, 'member', 'Cyrus Yy']].map(([user_id, role, name], i) => ({ business_id: B, user_id, role, name, email: `m${i}@example.test`, created_at: `2026-09-0${i + 1}T00:00:00Z` })), profiles: [[JACK, 'Jack Zz'], [CY, 'Cyrus Yy']].map(([pid, display_name]) => ({ id: pid, display_name })) });
   const denied = await loadMine(db, B, { memberId: JACK, viewerId: CY, isOwner: false, now: NOW });
   assert.deepEqual([denied.status, denied.body.error], [403, 'A member opens their own hub; the workspace owner opens anyone’s']);

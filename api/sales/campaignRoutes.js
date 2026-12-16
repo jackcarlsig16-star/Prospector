@@ -315,13 +315,14 @@ export async function archiveCampaign(supabase, { businessId, userId, id, restor
 
 // K5. The rules over today's rows: the campaigns, the seven verticals as the records and the Funnel know them, and the
 // plan's company lines of this year and next.
-export const loadRecommendations = async (supabase, businessId, { now = Date.now() } = {}) => recommendationsOf(supabase, businessId, await board(supabase, businessId, { now }), { now });
-async function recommendationsOf(supabase, businessId, b, { now }) {
+// The plan's two years do not wait on the board: both are asked for at once, wherever the suggestions are read.
+const planYears = (supabase, businessId, now) => { const year = Number(laDateString(new Date(now)).slice(0, 4)); return Promise.all([year, year + 1].map(y => campaignReads.plan(supabase, businessId, { year: y, now }))); };
+export const loadRecommendations = async (supabase, businessId, { now = Date.now() } = {}) => { const [b, plans] = await Promise.all([board(supabase, businessId, { now }), planYears(supabase, businessId, now)]); return recommendationsOf(b, plans); };
+function recommendationsOf(b, plans) {
   const { rows } = b.d;
   const sizes = new Map([...rows.opportunities.map(r => [`employer:${r.id}`, r.employees]), ...rows.targets.map(r => [`target:${r.id}`, r.employees]), ...rows.partners.map(r => [`partner:${r.id}`, r.reach_employees ?? r.employees])]);
   const V = b.d.verticals, verticals = verticalFacts({ records: classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners, verticals: V }), sizes, companies: accountFunnel(rows), verticals: V });
-  const year = Number(b.d.today.slice(0, 4)), lines = [];
-  for (const p of await Promise.all([year, year + 1].map(y => campaignReads.plan(supabase, businessId, { year: y, now })))) if (p.status === 200) lines.push(...p.body.goals.filter(g => g.level === 'company' && g.measure));
+  const lines = plans.flatMap(p => (p.status === 200 ? p.body.goals.filter(g => g.level === 'company' && g.measure) : []));
   const campaigns = b.views.map(v => v.row);
   const list = recommendations({ campaigns, drafts: b.drafts, verticals, lines, thresholds: b.d.thresholds, today: b.d.today, words: V.VERTICAL_WORD });
   // K6: the bucket scores stand beside the ranked rules, never inside the five - silent until the five bonuses are typed.
@@ -332,12 +333,12 @@ async function recommendationsOf(supabase, businessId, b, { now }) {
 // window already keeps (recentBoard - one per workspace per CAMPAIGN_MEMO_MS), never a second load. Archived campaigns
 // are left out, as the list leaves them out. companies = each campaign's own account rows (key, name, vertical).
 export async function hubCampaigns(supabase, businessId, { now = Date.now() } = {}) {
-  const all = await recentBoard(supabase, businessId, { now });
+  const [all, plans] = await Promise.all([recentBoard(supabase, businessId, { now }), planYears(supabase, businessId, now)]);
   const b = { ...all, views: all.views.filter(v => !v.row.archived_at), drafts: all.drafts.filter(d => !d.archived_at) };
-  const recs = await recommendationsOf(supabase, businessId, b, { now });
+  const recs = recommendationsOf(b, plans);
   return { today: b.d.today, rows: b.d.rows, verticals: b.d.verticals, initials: b.d.initials, names: b.names, campaigns: b.views.map(v => v.row), drafts: b.drafts,
     companies: new Map(b.views.map(v => [v.row.id, v.companies.map(c => ({ key: c.key, name: c.name, vertical: c.vertical }))])),
-    outlook_rows: outlookRows(b.d.credit, b.names), recommendations: recs.recommendations, lines: recs.lines };
+    outlook_rows: outlookRows(b.d.credit, b.names), recommendations: recs.recommendations, lines: recs.lines, facts: recs.verticals };
 }
 export const recommendationsReply = async (supabase, businessId, o) => { const r = await loadRecommendations(supabase, businessId, o); return reply(200, { today: r.today, thresholds: r.thresholds, verticals: r.verticals, recommendations: r.recommendations, buckets: r.buckets }); };
 

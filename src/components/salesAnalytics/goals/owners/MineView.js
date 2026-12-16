@@ -6,15 +6,17 @@ import Popover from '../../../../ui/overlay/Popover';
 import { say } from '../../../../ui/overlay/Toast';
 import { goalsApi, TODOS_CHANGED, OPEN_PIPELINE_RECORD } from '../goalsApi';
 import { PageHead, Section, MemberDot, num } from './ownersUi';
+import { writeStageFocus } from '../../salesNav';
 
 // owners-and-verticals-v1 V3 - the hub (boards Mine.dc.html + MinePhone.dc.html, O19-O30; rulings Q5, Q6): one member's
 // verticals and responsibilities, their week, their campaigns by family, what is suggested next for them, their queue,
 // the companies visiting in their verticals, their pipeline and their hygiene - ONE read (goals/mine), each panel a
 // list another page already shows, narrowed to them. A member sees their own hub; the workspace owner gets a member
-// switch. The header is the page's one filled card (K4); the rest is faded lines and hairline rows. Stage 2 carries no
-// Content section (Stage 3 adds it between Next and Hygiene). No AI runs here: "Draft a brief" copies a text pack.
+// switch. The header is the page's one filled card (K4); the rest is faded lines and hairline rows. Content
+// (Stage 3: rules C1 + C2, between Next and Hygiene) is rules over stored rows. No AI runs here: "Draft a brief" copies
+// a text pack.
 const VERDICT_INK = { scale: KIT2.good, stop_or_rewrite: '#FF7878' };
-const LISTS = [['queue', 'Today’s queue'], ['campaigns', 'Campaigns'], ['next', 'Next'], ['visiting', 'Visiting companies'], ['pipeline', 'Pipeline'], ['hygiene', 'Hygiene']];
+const LISTS = [['queue', 'Today’s queue'], ['campaigns', 'Campaigns'], ['next', 'Next'], ['content', 'Content'], ['visiting', 'Visiting companies'], ['pipeline', 'Pipeline'], ['hygiene', 'Hygiene']];
 const role = r => (r === 'lead' ? 'Lead' : 'Support');
 const figures = r => [r.page_views == null ? 'page views —' : `${num(r.page_views)} page ${r.page_views === 1 ? 'view' : 'views'}`, `identified people: ${num(r.identified)}`, r.active_weeks ? `active ${num(r.active_weeks)} ${r.active_weeks === 1 ? 'week' : 'weeks'}` : null].filter(Boolean).join(' · ');
 const none = text => <div className="ov-tr ov-mono" style={{ gridTemplateColumns: '1fr', borderTop: 0 }}>{text}</div>;
@@ -122,6 +124,16 @@ export default function MineView({ businessId, lookup, canEdit, compact = false,
         {data.queue.n > data.queue.rows.length && <div className="ov-tr" style={{ gridTemplateColumns: '1fr auto' }}><span className="ov-mono">and {num(data.queue.n - data.queue.rows.length)} more</span><button type="button" className="ov-link" onClick={() => onNav('actions', null)}>Open Today ▸</button></div>}
       </>,
     },
+    content: {
+      title: `Content for ${name}`, scope: 'rules over stored rows · no model', count: data.content.length, line: data.content[0]?.suggestion || 'no rule fires',
+      body: data.content.length ? data.content.map((r, i) => (
+        <div key={r.key} className="ov-tr" data-mine-content={r.rule} style={{ gridTemplateColumns: compact ? '1fr' : '1fr auto auto', padding: '8px 0', ...top(i) }}>
+          <span style={{ minWidth: 0 }}>{r.suggestion}<div className="ov-mono" style={{ lineHeight: 1.5, whiteSpace: 'normal' }}>why: {r.why}</div></span>
+          <button type="button" className="ov-link" aria-label={`Draft a brief: ${r.suggestion}`} onClick={() => copy(r)}>Draft a brief ▸</button>
+          <button type="button" className="ov-link" aria-label={`Open the company context: ${r.vertical_word || 'All'}`} onClick={() => onNav('settings', 'company-context')}>Open context ▸</button>
+        </div>
+      )) : none(data.verticals.some(v => v.role === 'lead') || data.campaigns.total ? 'No content rule fires on today’s rows.' : `${name} leads no vertical and owns no campaign yet, so nothing is suggested.`),
+    },
     visiting: {
       title: 'Visiting companies', scope: `in ${own ? 'your' : 'their'} verticals · last ${num(data.visiting.window_days)} days`, count: data.visiting.n, line: `${num(data.visiting.untouched)} untouched`,
       body: <>
@@ -138,7 +150,7 @@ export default function MineView({ businessId, lookup, canEdit, compact = false,
     },
     pipeline: {
       title: 'Pipeline', scope: `owner ${name} · click a stage`, count: data.pipeline.total, line: data.pipeline.stages.filter(s => s.n).slice(0, 3).map(s => `${s.word} ${num(s.n)}`).join(' · ') || 'no employer owned',
-      body: <div className="ov-stages" data-mine-pipeline>{data.pipeline.stages.map(s => <button key={s.id} type="button" className="ov-stage" title={s.word} aria-label={`${s.word}: ${num(s.n)}. Open Pipeline`} onClick={() => onNav('pipeline', 'companies')}><Eyebrow style={{ fontSize: 9.5 }}>{s.word}</Eyebrow><b>{num(s.n)}</b></button>)}</div>,
+      body: <div className="ov-stages" data-mine-pipeline>{data.pipeline.stages.map(s => <button key={s.id} type="button" className="ov-stage" title={s.word} aria-label={`${s.word}: ${num(s.n)}. Open Pipeline`} onClick={() => { writeStageFocus(name, s.id); onNav('pipeline', 'companies'); }}><Eyebrow style={{ fontSize: 9.5 }}>{s.word}</Eyebrow><b>{num(s.n)}</b></button>)}</div>,
     },
   };
   const block = id => <div data-mine-panel={id}><Section title={panels[id].title} scope={panels[id].scope} /><FadedLine />{panels[id].body}</div>;
@@ -174,14 +186,14 @@ export default function MineView({ businessId, lookup, canEdit, compact = false,
             <FadedLine />
             {LISTS.map(([id, label], i) => (
               <button key={id} type="button" className="ov-row56" style={top(i)} aria-haspopup="dialog" onClick={() => setSheet(id)} data-mine-row={id}>
-                <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 600, fontSize: 14.5, display: 'block' }}>{id === 'next' ? `Next for ${name}` : label} <span className="ov-mono">{num(panels[id].count)}</span></span><span className="ov-mono ov-clip" style={{ display: 'block' }}>{panels[id].line}</span></span>
+                <span style={{ flex: 1, minWidth: 0 }}><span style={{ fontWeight: 600, fontSize: 14.5, display: 'block' }}>{id === 'next' ? `Next for ${name}` : id === 'content' ? `Content for ${name}` : label} <span className="ov-mono">{num(panels[id].count)}</span></span><span className="ov-mono ov-clip" style={{ display: 'block' }}>{panels[id].line}</span></span>
                 <span className="ov-link" aria-hidden="true">▸</span>
               </button>
             ))}
           </>
         ) : (
           <div className="ov-two">
-            <div>{block('campaigns')}{block('next')}{block('hygiene')}</div>
+            <div>{block('campaigns')}{block('next')}{block('content')}{block('hygiene')}</div>
             <div>{block('queue')}{block('visiting')}{block('pipeline')}</div>
           </div>
         )}

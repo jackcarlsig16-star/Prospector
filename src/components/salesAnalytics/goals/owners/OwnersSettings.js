@@ -29,7 +29,7 @@ function Chip({ item, role, ghost, canDrag, onDragStart, onDragEnd, onMenu }) {
 }
 
 // The same moves without dragging (O14): Make lead ▸ · Add support ▸ · Open vertical ▸ · Unassign.
-function ChipMenu({ anchorRef, subject, item, member, members, compact, onMove, onOpen, onClose }) {
+function ChipMenu({ anchorRef, subject, item, member, members, compact, onMove, onOpen, onRename, onClose }) {
   const [pick, setPick] = useState(null); // 'set_lead' | 'add_support'
   const on = [item.lead?.id, ...item.support.map(s => s.id)].filter(Boolean);
   const offer = pick === 'set_lead' ? members.filter(m => m.user_id !== item.lead?.id) : members.filter(m => !on.includes(m.user_id));
@@ -43,7 +43,8 @@ function ChipMenu({ anchorRef, subject, item, member, members, compact, onMove, 
       </> : <>
         <button type="button" role="menuitem" className="ov-mi" onClick={() => setPick('set_lead')}>Make lead<small>{names(members.filter(m => m.user_id !== item.lead?.id))} ▸</small></button>
         <button type="button" role="menuitem" className="ov-mi" onClick={() => setPick('add_support')}>Add support<small>{names(members.filter(m => !on.includes(m.user_id)))} ▸</small></button>
-        {subject === 'vertical' && <button type="button" role="menuitem" className="ov-mi" onClick={onOpen}>Open vertical<small>▸</small></button>}
+        {subject === 'vertical' ? <button type="button" role="menuitem" className="ov-mi" onClick={onOpen}>Open vertical<small>▸</small></button>
+          : <button type="button" role="menuitem" className="ov-mi" onClick={onRename}>Rename<small>▸</small></button>}
         <div style={{ height: 1, background: KIT2.hairline, margin: '4px 0' }} />
         <button type="button" role="menuitem" className="ov-mi" disabled={!member} onClick={() => onMove('unassign', member.user_id)}>{member ? `Unassign ${member.name}` : 'Unassign'}</button>
       </>}
@@ -51,7 +52,7 @@ function ChipMenu({ anchorRef, subject, item, member, members, compact, onMove, 
   );
 }
 
-function Board({ subject, items, members, lookup, compact, drag, setDrag, onDrop, onMove, onOpen, emptyHint }) {
+function Board({ subject, items, members, lookup, compact, drag, setDrag, onDrop, onMove, onOpen, onRename, emptyHint }) {
   const [menu, setMenu] = useState(null); // { key, member, ref }
   const dragging = drag?.subject === subject ? drag : null;
   const open = menu && items.find(i => i.key === menu.key);
@@ -83,8 +84,26 @@ function Board({ subject, items, members, lookup, compact, drag, setDrag, onDrop
       {column(null, items.filter(i => !i.lead).map(item => ({ item, role: null })))}
       {members.map(m => column(m, of(m)))}
       {open && <ChipMenu anchorRef={menu.ref} subject={subject} item={open} member={menu.member} members={members} compact={compact} onClose={() => setMenu(null)}
-        onOpen={() => { setMenu(null); onOpen(open); }} onMove={(move, user) => { setMenu(null); onMove({ subject, key: open.key, move, user_id: user }); }} />}
+        onOpen={() => { setMenu(null); onOpen(open); }} onRename={() => { setMenu(null); onRename(open); }} onMove={(move, user) => { setMenu(null); onMove({ subject, key: open.key, move, user_id: user }); }} />}
     </div>
+  );
+}
+
+// A responsibility's label (its key never changes): the one Modal. A save is a settings write; the done line carries
+// the settings Undo. "Use its own word" puts the code table's word back.
+function RenameModal({ item, compact, busy, onSave, onClose }) {
+  const [text, setText] = useState(item.label);
+  const clean = text.trim().replace(/\s+/g, ' '), dirty = clean !== item.label;
+  return (
+    <Modal label={`Rename “${item.label}”`} sub="the responsibility and who leads it stay; only its name changes" width={420} compact={compact} dirty={dirty} onSave={() => onSave(clean)} saving={busy} onClose={onClose} footRule data-owner-rename={item.key}
+      footer={<>
+        {item.label !== item.own_word && <K2Button disabled={busy} onClick={() => onSave(null)}>Use “{item.own_word}”</K2Button>}
+        <span style={{ flex: 1 }} />
+        <K2Button onClick={onClose}>Discard</K2Button>
+        <K2Button shape="round" disabled={busy || !clean || !dirty} onClick={() => onSave(clean)}>{busy ? 'Saving…' : 'Save'}</K2Button>
+      </>}>
+      <label className="ov-fld"><span className="k2-eb">Label</span><input className="ov-in" value={text} maxLength={40} autoFocus onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && clean && dirty && !busy) onSave(clean); }} /></label>
+    </Modal>
   );
 }
 
@@ -111,6 +130,7 @@ export default function OwnersSettings({ businessId, isOwner, lookup, compact = 
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(null); // { ref, initials, current }
   const [opened, setOpened] = useState(null);
+  const [rename, setRename] = useState(null); // the responsibility whose label is being typed
   const addRef = useRef(null), mapRef = useRef(null);
   const loadHygiene = useCallback(() => goalsApi.ownersHygiene(businessId).then(d => setHygiene(d.hygiene)).catch(() => setHygiene([])), [businessId]);
   const load = useCallback(() => goalsApi.owners(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
@@ -156,11 +176,21 @@ export default function OwnersSettings({ businessId, isOwner, lookup, compact = 
       await reload();
       say({ text: `“${row.name}”: ${row.plan_goal.lead.name} owns it.`, ms: UNDO_MS, undo: async () => { await goalsApi.updatePlanGoal(businessId, row.plan_goal.id, { owner_user_id: row.plan_goal.owner?.id || null }); await reload(); } });
     } });
+  const saveLabel = async label => {
+    setBusy(true);
+    try {
+      const r = await goalsApi.saveOwnerLabel(businessId, { key: rename.key, label });
+      setRename(null);
+      await reload();
+      if (r.unchanged) say({ text: `${r.label}: nothing to change.` });
+      else say({ text: `“${rename.label}” is now “${r.label}”.`, ms: UNDO_MS, undo: async () => { await goalsApi.undoOwnerLabel(businessId, r.event.id); await reload(); } });
+    } catch (e) { setRename(null); fail(e); } finally { setBusy(false); }
+  };
   const confirm = async () => { setBusy(true); try { await card.run(); setCard(null); } catch (e) { fail(e); } finally { setBusy(false); } };
   const onDrop = (d, member) => { setDrag(null); move({ subject: d.subject, key: d.key, move: member ? 'set_lead' : 'unassign', user_id: member ? member.user_id : d.lead }); };
 
   const unknown = hygiene?.find(h => h.id === 'initials')?.rows.map(r => r.name) || [];
-  const board = (subject, items, hint) => <Board subject={subject} items={items} members={data.members} lookup={lookup} compact={compact} drag={drag} setDrag={setDrag} onDrop={onDrop} onMove={move} onOpen={() => onNav('settings', 'verticals')} emptyHint={hint} />;
+  const board = (subject, items, hint) => <Board subject={subject} items={items} members={data.members} lookup={lookup} compact={compact} drag={drag} setDrag={setDrag} onDrop={onDrop} onMove={move} onOpen={() => onNav('settings', 'verticals')} onRename={setRename} emptyHint={hint} />;
   return (
     <KitPage>
       <section className="ov-page" aria-labelledby="h-owners" data-owners-settings>
@@ -172,7 +202,7 @@ export default function OwnersSettings({ businessId, isOwner, lookup, compact = 
         <FadedLine />
         {board('vertical', data.verticals, 'Drag a vertical here')}
 
-        <Section id="h-owners-resp" title="Responsibilities" scope="the plan’s engines and channels" />
+        <Section id="h-owners-resp" title="Responsibilities" scope="the plan’s engines and channels · rename one from its menu" />
         <FadedLine />
         {board('responsibility', data.responsibilities, 'Drag a responsibility here')}
 
@@ -212,6 +242,7 @@ export default function OwnersSettings({ businessId, isOwner, lookup, compact = 
         </div>
       </section>
       {pick && <InitialsPick anchorRef={pick.ref} title={pick.title} initials={pick.initials} current={pick.current} members={data.members} compact={compact} onClose={() => setPick(null)} onPick={(initials, member) => { const was = pick.current; setPick(null); mapInitials(initials, member, was); }} />}
+      {rename && <RenameModal item={rename} compact={compact} busy={busy} onSave={saveLabel} onClose={() => setRename(null)} />}
       {card && (
         <Modal bare label="Confirm the change" width={420} compact={compact} onClose={() => setCard(null)}>
           <ConfirmCard title={card.title} busy={busy} confirm={card.confirm} onConfirm={confirm} onCancel={() => setCard(null)} data-owner-confirm>

@@ -13,7 +13,7 @@ import { todoStatus } from './todoStatus';
 import PartnersView from './PartnersView';
 import PipelineView from './PipelineView';
 import PrioritiesView from './priorities/PrioritiesView';
-import { writePeopleCompany } from '../salesNav';
+import { writePeopleCompany, slugOf } from '../salesNav';
 import TodayList from './today/TodayList';
 import CampaignList from './campaigns/CampaignList';
 import SourcesView from './SourcesView';
@@ -54,7 +54,6 @@ import {
 const OWNER_KEY = 'prospector_goals_owner';
 const readStored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const writeStored = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-const slugOf = name => name.split(' ')[0].toLowerCase();
 
 // Design E - the one table from a link target to its home tab + sub-view.
 // Commitment link_target values live in the database, so anything unknown

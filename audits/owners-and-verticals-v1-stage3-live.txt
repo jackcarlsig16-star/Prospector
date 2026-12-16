@@ -1,0 +1,32 @@
+owners-and-verticals-v1-stage3 · declared: 6 page loads, about 500 data requests, 2 writes put back · cap 300 s · paid cap 0 (--free) · Apollo 0
+[14s] PASS Verticals: "＋ Vertical" -> the modal -> Save -> the confirm card -> Add: one new row, one event, a done line with Undo - card: "Add the vertical Verify stage three?key verify_stage_three · never changesEmployer · no codeIt joins every list that rea" · key verify_stage_three · employer · toast "Verify stage three added.Undo8 s✕"
+[17s] PASS Verticals: Edit -> Archive -> confirm: the row leaves the live list and the fold counts it; it is not deleted - Archived: 1 ▸ · an archived vertical keeps its records, filed as “archived: label”＊ not in the Apollo standard · 16 vert
+[18s] PASS Verticals: Undo on the done line brings it back (the archive event is stamped undone, an undo event beside it) - events: create -> archive -> undo
+[19s] PASS Verticals 1440: axe 0
+[19s] PASS Verticals 1440: N2 0 px
+[19s] PASS put back: this run's vertical and its events are removed (service key); the list is as it was - 3 events + 1 row removed
+[40s] PASS Owners: a vertical dragged onto a member -> "Drop to make <name> lead" -> the confirm card -> Move; Undo puts the owner rows back exactly - Hospitality: Unassigned -> Cyrus · slot "Drop to make Cyrus lead" · card "Move Hospitality lead to Cyrus?Hospitality has no lead today.Cyrus’s hub, “Next for Cyrus”" · Undo: rows identical
+[41s] PASS put back: this run's owner events (the move and its undo) are removed - 2 events removed
+[41s] PASS Owners: a responsibility's menu has Rename -> ONE modal with its label, Save off until it changes; Discard writes nothing - label "Inbound visitors" · axe 0 on the modal
+[41s] PASS Owners 1440: axe 0
+[41s] PASS Owners 1440: N2 0 px
+[73s] PASS the hub for Jack: Content sits between Next and Hygiene; its rows = rules C1 + C2 counted by hand from the DB - 1440: 7 panels · leads 0 verticals · content 0 (none: "No content rule fires on today’s rows.") = the DB's own count
+[74s] PASS the hub (Jack) 1440: axe 0
+[74s] PASS the hub (Jack) 1440: N2 0 px
+[74s] PASS the hub: a stage click lands on Pipeline › Companies with ?owner=<slug>&stage=<id> on the address - business=<workspace>&tab=pipeline&owner=jack&stage=contacted&view=companies
+[102s] PASS the hub for Cyrus, read as the owner (the switch): the same checks - 1440: 7 panels · leads 0 verticals · content 0 (none: "No content rule fires on today’s rows.") = the DB's own count
+[103s] PASS the hub (Cyrus) 1440: axe 0
+[103s] PASS the hub (Cyrus) 1440: N2 0 px
+[103s] PASS one C-row's brief, read against its sources - NO C-ROW FIRES for Jack or Cyrus today, and the sources agree: 0 verticals have a lead in sales_vertical_owners (C1 needs one) · 0 campaigns read Stop or rewrite, 0 of them owned by either (C2 needs one) - there is no brief to read
+[105s] PASS one attribution by hand: a meeting and the campaign of the last delivered touch before it - no meeting is credited to a campaign today (8 meetings, all to an engine or Outlook) - nothing to check by hand
+Scout: not asked (--free or no --paid)
+[117s] PASS 390: the hub's seven rows, Content after Next; its sheet opens - queue · campaigns · next · content · visiting · pipeline · hygiene
+[117s] PASS the hub 390: axe 0
+[117s] PASS the hub 390: N2 0 px
+hub read (GET goals/mine) through the local server, ms to first byte: 8411 · 12937 · 10905 · 8259 · 6092 · 9434
+23 of 23 checks passed · 91 data requests (declared 500) · 118 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · ledger skips 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/owners-and-verticals-v1-stage3/verticals-added-1440.png · .screenshots/owners-and-verticals-v1-stage3/owners-drag-1440.png · .screenshots/owners-and-verticals-v1-stage3/owners-rename-1440.png · .screenshots/owners-and-verticals-v1-stage3/mine-jack-1440.png · .screenshots/owners-and-verticals-v1-stage3/mine-cyrus-1440.png · .screenshots/owners-and-verticals-v1-stage3/mine-content-sheet-390.png · .screenshots/owners-and-verticals-v1-stage3/mine-jack-390.png · report: audits/owners-and-verticals-v1-stage3-live.txt

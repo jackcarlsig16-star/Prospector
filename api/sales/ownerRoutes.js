@@ -1,7 +1,7 @@
 import { getSupabase } from './goalsShared.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { loadMembers } from './teamEmails/send.js';
-import { writeSettings } from './settingsEvents.js';
+import { writeSettings, undoSettingsEvent } from './settingsEvents.js';
 import { forgetCampaigns } from './campaignRoutes.js';
 import { VERTICALS_PENDING_ERROR, verticalsMissing } from './verticals.js';
 import { loadOwners, RESPONSIBILITIES, RESPONSIBILITY_WORD, INITIALS } from './owners.js';
@@ -13,6 +13,8 @@ import { loadOwners, RESPONSIBILITIES, RESPONSIBILITY_WORD, INITIALS } from './o
 //   POST  owners/act              the move the plan described (expect = the owner set the plan showed; moved since: 409)
 //   POST  owners/events/:id/undo  take a move back (refused when it moved again since)
 //   PUT   owners/initials         { initials, user_id | null }: whose a sequence name's OWNER initials are
+//   PUT   owners/labels           { key, label | null }: what a responsibility is called (null = its own word again)
+//   POST  owners/labels/events/:id/undo   the settings Undo of one label save
 // A move: { subject: 'vertical' | 'responsibility', key, move: 'set_lead' | 'add_support' | 'unassign', user_id }.
 //   set_lead     the member becomes the lead; the lead before leaves it (a drop on a column is always this - Q4)
 //   add_support  the member supports it (the chip's menu); the lead cannot also support
@@ -38,7 +40,7 @@ const said = (b, set) => ({ lead: person(b, set.lead), support: set.support.map(
 export async function listOwners(supabase, businessId) {
   const b = await board(supabase, businessId);
   const verticals = b.verticals.live.map(v => ({ id: v.id, key: v.key, label: v.label, short_code: v.short_code, kind: v.kind, ...said(b, b.byVertical.get(v.id) || NOBODY) }));
-  const responsibilities = RESPONSIBILITIES.map(key => ({ key, label: b.labels[key] || RESPONSIBILITY_WORD[key], ...said(b, b.byResponsibility.get(key) || NOBODY) }));
+  const responsibilities = RESPONSIBILITIES.map(key => ({ key, label: b.labels[key] || RESPONSIBILITY_WORD[key], own_word: RESPONSIBILITY_WORD[key], ...said(b, b.byResponsibility.get(key) || NOBODY) }));
   return reply(200, { members: b.members.map(m => ({ user_id: m.userId, name: m.firstName || 'A member', role: m.role })), verticals, responsibilities,
     initials: Object.entries(b.initials).sort().map(([initials, user_id]) => ({ initials, member: person(b, user_id) })),
     unassigned: { verticals: verticals.filter(v => !v.lead).length, responsibilities: responsibilities.filter(r => !r.lead).length }, moves: MOVES });
@@ -130,6 +132,22 @@ export async function saveInitials(supabase, { businessId, userId, body = {} }) 
   return reply(200, { initials: Object.entries(map).sort().map(([k, v]) => ({ initials: k, member: person(b, v) })) });
 }
 
+// PUT owners/labels { key, label | null }. The eight keys never change; a label is a settings value (writeSettings ->
+// one sales_settings_events row, which the Undo takes back). The key's own word, or nothing, is stored as no label.
+export const LABEL_MAX = 40;
+export async function saveLabel(supabase, { businessId, userId, body = {} }) {
+  const key = body.key, label = body.label == null ? '' : String(body.label).trim().replace(/\s+/g, ' ');
+  if (Object.keys(body).some(k => !['key', 'label'].includes(k)) || !RESPONSIBILITIES.includes(key)) return reply(400, { error: `send key (one of ${RESPONSIBILITIES.join(', ')}) and label, or label empty for its own word` });
+  if (label.length > LABEL_MAX || /[@<>]/.test(label)) return reply(400, { error: `A label is plain words, ${LABEL_MAX} characters at most` });
+  const { labels } = await loadOwners(supabase, businessId), map = Object.fromEntries(Object.entries(labels).filter(([k, v]) => RESPONSIBILITIES.includes(k) && typeof v === 'string' && v));
+  const taken = RESPONSIBILITIES.find(k => k !== key && (map[k] || RESPONSIBILITY_WORD[k]).toLowerCase() === label.toLowerCase());
+  if (label && taken) return reply(409, { error: `“${label}” is what another responsibility is called` });
+  if (label && label !== RESPONSIBILITY_WORD[key]) map[key] = label; else delete map[key];
+  const w = await writeSettings(supabase, { businessId, userId, set: { responsibility_labels: Object.keys(map).length ? map : null } });
+  return reply(200, { key, label: map[key] || RESPONSIBILITY_WORD[key], own_word: RESPONSIBILITY_WORD[key], unchanged: !w.events.length, event: w.events[0] ? { id: w.events[0].id } : null });
+}
+export const undoLabel = (supabase, { businessId, userId, eventId }) => (UUID.test(String(eventId || '')) ? undoSettingsEvent(supabase, { businessId, userId, eventId, keys: ['responsibility_labels'] }) : reply(404, { error: 'No such settings change' }));
+
 const send = (res, r) => res.status(r.status).json(r.body);
 const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
 const ownerOnly = fn => async (req, res) => {
@@ -141,3 +159,5 @@ export const planOwnerRoute = ownerOnly(req => planOwner(getSupabase(), who(req)
 export const actOwnerRoute = ownerOnly(req => actOwner(getSupabase(), who(req)));
 export const undoOwnerEventRoute = ownerOnly(req => undoOwnerEvent(getSupabase(), { ...who(req), eventId: req.params.id }));
 export const saveInitialsRoute = ownerOnly(req => saveInitials(getSupabase(), who(req)));
+export const saveLabelRoute = ownerOnly(req => saveLabel(getSupabase(), who(req)));
+export const undoLabelRoute = ownerOnly(req => undoLabel(getSupabase(), { ...who(req), eventId: req.params.id }));

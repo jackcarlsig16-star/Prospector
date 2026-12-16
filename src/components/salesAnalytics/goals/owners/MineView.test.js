@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import MineView from './MineView';
 import { goalsApi, OPEN_PIPELINE_RECORD } from '../goalsApi';
 import { ToastHost } from '../../../../ui/overlay/Toast';
@@ -8,7 +8,7 @@ jest.mock('../goalsApi', () => ({ goalsApi: { mine: jest.fn(), planRecommendatio
 // owners-and-verticals-v1 Stage 2 - the hub over an invented GET goals/mine: the one filled header card, campaigns by
 // family with the campaign-tracking verdict words, the suggestions with "Plan it" and "Draft a brief", the queue's two
 // amber flags, visiting companies in the glossary's words with the footnote, the pipeline strip, hygiene; the owner's
-// member switch; no Content section; the phone's six rows. Invented rows, 0 network.
+// member switch; Content's two rules; the phone's seven rows. Invented rows, 0 network.
 const ver = (version, measure, verdict, verdict_word) => ({ id: `c${version}`, name: `HOS-PUSH-COLD-v${version} | CY | Hotels`, version, verdict, verdict_word, measure, partial: false, status: 'live' });
 const hub = (over = {}) => ({
   today: '2026-12-11', member: { user_id: 'u2', name: 'Cyrus', role: 'member' }, viewing_as_owner: true, can_switch: true, members: [{ user_id: 'u1', name: 'Jack' }, { user_id: 'u2', name: 'Cyrus' }],
@@ -21,6 +21,8 @@ const hub = (over = {}) => ({
   ] },
   next: [{ rule: 'R4', rule_word: 'An approached vertical gone quiet', vertical: 'hospitality', vertical_word: 'Hospitality', suggestion: 'Go back to Hospitality', why: 'Because 12 companies in Hospitality have been approached.', brief: 'THE BRIEF', serves: null, campaign_id: null, plannable: true },
     { rule: 'R3', rule_word: 'The best campaign shape so far', vertical: null, vertical_word: null, suggestion: 'No campaign shape to repeat yet', why: 'Too few to rely on.', brief: 'B2', serves: null, campaign_id: null, plannable: false }],
+  content: [{ rule: 'C1', key: 'C1:hospitality', vertical: 'hospitality', vertical_word: 'Hospitality', segment: 'hospitality', suggestion: 'Write the Hospitality context (0 proof points stored)', why: 'Hospitality has 1 live campaign, and no proof point, angle or objection is filed to Hospitality.', brief: 'C1 BRIEF' },
+    { rule: 'C2', key: 'C2:RET-LEAD-COLD', vertical: 'retail', vertical_word: 'Retail', segment: 'retail', campaign_id: 'c1', suggestion: 'Rewrite brief: RET-LEAD-COLD', why: '“RET-LEAD-COLD-v1” reads Stop or rewrite: 4 replies from 107 people on held rows.', brief: 'C2 BRIEF' }],
   queue: { n: 9, flagged: 2, rows: [
     { key: 't1', text: 'Draft the first email', company: { type: 'target', id: '11111111-1111-4111-8111-111111111111', name: 'Quarry Hotels' }, vertical_word: 'Hospitality', kind_word: 'target', flags: [] },
     { key: 't2', text: null, company: { type: 'employer', id: '22222222-2222-4222-8222-222222222222', name: 'Harbor Inns' }, vertical_word: 'Hospitality', kind_word: 'employer', flags: ['touched by Jack 4 d ago', '3 people here this week'] }] },
@@ -37,7 +39,7 @@ const mount = (props = {}) => { const onNav = jest.fn(); render(<><MineView busi
 beforeEach(() => { goalsApi.mine.mockResolvedValue(hub()); goalsApi.planRecommendation.mockResolvedValue({ todo: { text: 'Plan a campaign: Go back to Hospitality' }, serves: null }); });
 afterEach(() => jest.clearAllMocks());
 
-test('the page: titled by the member\'s name, one read, the header the one filled card - chips with Lead / Support tags and four figures; six panels in two columns and no Content section', async () => {
+test('the page: titled by the member\'s name, one read, the header the one filled card - chips with Lead / Support tags and four figures; seven panels in two columns, Content between Next and Hygiene', async () => {
   mount();
   await screen.findByRole('heading', { level: 1, name: 'Cyrus' });
   expect(goalsApi.mine).toHaveBeenCalledTimes(1);
@@ -49,8 +51,7 @@ test('the page: titled by the member\'s name, one read, the header the one fille
   expect(head).toHaveTextContent('RetailSupport');
   expect(head).toHaveTextContent('OutboundLead');
   expect([...head.querySelectorAll('.ov-stat')].map(n => n.textContent)).toEqual(['Meetings this week2no goal per member yet', 'Active opportunities3owner Cyrus', 'Signed1this year', 'Lives1,200signed headcount']);
-  expect([...document.querySelectorAll('[data-mine-panel]')].map(n => n.dataset.minePanel)).toEqual(['campaigns', 'next', 'hygiene', 'queue', 'visiting', 'pipeline']);
-  expect(screen.queryByText(/Content for/)).toBeNull();
+  expect([...document.querySelectorAll('[data-mine-panel]')].map(n => n.dataset.minePanel)).toEqual(['campaigns', 'next', 'content', 'hygiene', 'queue', 'visiting', 'pipeline']);
   expect(document.querySelector('.k2-ai')).toBeNull();
 });
 
@@ -106,6 +107,30 @@ test('the queue\'s two rules are amber flags on a row, never a block; a visiting
   expect(panel('visiting').querySelector('[data-mine-footnote]')).toHaveTextContent('on our Apollo visitor list');
 });
 
+test('content: each rule\'s row with its why; "Draft a brief" copies the row\'s own text, "Open context" goes to Settings › Company context; nothing to dismiss, nothing asked of a model; with no row it says no rule fires', async () => {
+  const writeText = jest.fn().mockResolvedValue();
+  Object.assign(navigator, { clipboard: { writeText } });
+  const { onNav } = mount();
+  await screen.findByRole('heading', { level: 1, name: 'Cyrus' });
+  const rows = [...panel('content').querySelectorAll('[data-mine-content]')];
+  expect(panel('content')).toHaveTextContent('Content for Cyrus');
+  expect(rows.map(r => r.dataset.mineContent)).toEqual(['C1', 'C2']);
+  expect(rows[0]).toHaveTextContent('Write the Hospitality context (0 proof points stored)why: Hospitality has 1 live campaign');
+  expect(within(rows[1]).getAllByRole('button').map(b => b.textContent)).toEqual(['Draft a brief ▸', 'Open context ▸']);
+  await act(async () => { fireEvent.click(within(rows[1]).getByRole('button', { name: 'Draft a brief: Rewrite brief: RET-LEAD-COLD' })); });
+  expect(writeText).toHaveBeenCalledWith('C2 BRIEF');
+  fireEvent.click(within(rows[0]).getByRole('button', { name: 'Open the company context: Hospitality' }));
+  expect(onNav).toHaveBeenCalledWith('settings', 'company-context');
+});
+
+test('content with no row: one line, no button', async () => {
+  goalsApi.mine.mockResolvedValue(hub({ content: [] }));
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Cyrus' });
+  expect(panel('content')).toHaveTextContent('No content rule fires on today’s rows.');
+  expect(within(panel('content')).queryByRole('button')).toBeNull();
+});
+
 test('pipeline is eight stage counts in one strip, each a button; hygiene rows open their list; the owner\'s chips go to Owners', async () => {
   const { onNav } = mount();
   await screen.findByRole('heading', { level: 1, name: 'Cyrus' });
@@ -113,6 +138,7 @@ test('pipeline is eight stage counts in one strip, each a button; hygiene rows o
   expect(stages.map(s => s.textContent)).toEqual(['Target2', 'Contacted4', 'Responded0', 'Meeting1', 'Proposal/Pilot0', 'Verbal0', 'Contract0', 'Launched0']);
   fireEvent.click(stages[1]);
   expect(onNav).toHaveBeenCalledWith('pipeline', 'companies');
+  expect(window.location.search).toBe('?owner=cyrus&stage=contacted');
   const h = panel('hygiene').querySelector('[data-hygiene="no_code"]');
   fireEvent.click(within(h).getByRole('button', { name: 'Open the list: Sequences with no code' }));
   expect(h).toHaveTextContent('Hotel GMs autumn');
@@ -136,14 +162,14 @@ test('a member: their own hub, no switch, chips that are not buttons, and a view
   expect(document.querySelector('[data-mine-switch]')).toBeNull();
   expect(document.querySelector('[data-mine-header] button')).toBeNull();
   expect(screen.queryByRole('button', { name: /^Plan it/ })).toBeNull();
-  expect(screen.getAllByRole('button', { name: /^Draft a brief/ })).toHaveLength(2);
+  expect(within(panel('next')).getAllByRole('button', { name: /^Draft a brief/ })).toHaveLength(2);
 });
 
-test('phone: the header card, then six rows of 56 px in the order he works - each opens its list as a full sheet; the switch is 44 px', async () => {
+test('phone: the header card, then seven rows of 56 px in the order he works - each opens its list as a full sheet; the switch is 44 px', async () => {
   mount({ compact: true });
   await screen.findByRole('heading', { level: 1, name: 'Cyrus' });
   expect(document.querySelector('[data-mine-panel]')).toBeNull();
-  expect([...document.querySelectorAll('[data-mine-row]')].map(n => n.dataset.mineRow)).toEqual(['queue', 'campaigns', 'next', 'visiting', 'pipeline', 'hygiene']);
+  expect([...document.querySelectorAll('[data-mine-row]')].map(n => n.dataset.mineRow)).toEqual(['queue', 'campaigns', 'next', 'content', 'visiting', 'pipeline', 'hygiene']);
   expect(document.querySelector('[data-mine-row="queue"]')).toHaveTextContent('Today’s queue 92 flagged: another owner, or 3 people this week');
   expect(document.querySelector('[data-mine-row="campaigns"]')).toHaveTextContent('Campaigns 4HOS-PUSH-COLD · Scale');
   expect(document.querySelector('[data-mine-switch]').style.height).toBe('44px');

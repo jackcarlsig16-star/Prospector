@@ -20,6 +20,8 @@ import { loadPulse } from './pulseRoutes.js';
 import { STAGE_ORDER } from './pipelineStages.js';
 import { STAGE_LABELS } from '../../src/components/salesAnalytics/pipelineStages.js';
 import { KIND_WORD, PLAY_WORD } from '../../src/constants/verticals.js';
+import { loadContextRows, contextMissing } from './companyContext.js';
+import { contentRecommendations } from './contentRecs.js';
 
 // owners-and-verticals-v1 V3 + V7 - a member's hub (GET goals/mine?member=) and Settings › Owners' hygiene
 // (GET goals/owners/hygiene). Nothing here is a new read of the business: every panel is a list another page already
@@ -29,6 +31,7 @@ import { KIND_WORD, PLAY_WORD } from '../../src/constants/verticals.js';
 //                    holds Outbound - R2, R3 - or Inbound visitors - R5)
 //   queue            Today's rows whose company stands in one of the member's verticals
 //   visiting         the visitor-attention lists + the funnel's visiting companies, in the member's verticals
+//   content          V6's two rules (contentRecs.js) over the campaigns and the company context - no model
 //   pipeline         the employer pipeline's stage counts, owner = the member
 //   header           the member's calendar meetings this week (the Pulse's count), opportunities, signings, lives
 // The two enrol rules are flags, never a block: "touched by another owner within N days" and "P people emailed at this
@@ -134,17 +137,21 @@ export async function ownersHygiene(supabase, businessId, { now = Date.now() } =
 
 // GET goals/mine?member=<user id> - a member reads their own hub; the workspace owner any member's.
 export async function loadMine(supabase, businessId, { memberId, viewerId, isOwner = false, now = Date.now() } = {}) {
-  const members = await loadMembers(supabase, businessId);
-  const user = memberId || viewerId, who = members.find(m => m.userId === user);
-  if (!UUID.test(String(user || '')) || !who) return reply(isOwner && !memberId ? 200 : 404, isOwner && !memberId ? { member: null, members: members.map(m => ({ user_id: m.userId, name: m.firstName || 'A member' })), can_switch: true } : { error: 'That member is not in this workspace' });
-  if (user !== viewerId && !isOwner) return reply(403, { error: 'A member opens their own hub; the workspace owner opens anyone’s' });
-  const names = new Map(members.map(m => [m.userId, m.firstName || 'A member'])), today = laDateString(new Date(now)), year = today.slice(0, 4);
-  const [o, h, rules, todayRead, funnel, attention, metrics, pulse, opps] = await Promise.all([
-    loadOwners(supabase, businessId), hubCampaigns(supabase, businessId, { now }), enrolRules(supabase, businessId),
+  const user = memberId || viewerId, known = UUID.test(String(user || ''));
+  if (known && user !== viewerId && !isOwner) return reply(403, { error: 'A member opens their own hub; the workspace owner opens anyone’s' });
+  const notHere = members => reply(isOwner && !memberId ? 200 : 404, isOwner && !memberId ? { member: null, members: members.map(m => ({ user_id: m.userId, name: m.firstName || 'A member' })), can_switch: true } : { error: 'That member is not in this workspace' });
+  if (!known) return notHere(await loadMembers(supabase, businessId));
+  // ONE Promise.all: the members list rides with the rest, nothing waits its turn.
+  const [members, o, h, rules, todayRead, funnel, attention, metrics, pulse, opps, context] = await Promise.all([
+    loadMembers(supabase, businessId), loadOwners(supabase, businessId), hubCampaigns(supabase, businessId, { now }), enrolRules(supabase, businessId),
     loadToday(supabase, businessId, { now }), recentAccountFunnel(supabase, businessId, { now }), loadVisitorAttention(supabase, businessId, { now }), loadVisitorMetrics(supabase, businessId),
     loadPulse(supabase, businessId, { period: 'this_week', owner: user }, new Date(now)),
     selectAllPages(() => supabase.from('sales_opportunities').select('id, stage, owner_user_id, client_status, signed_date, employees, archived_at').eq('business_id', businessId).eq('owner_user_id', user).is('archived_at', null).order('id')),
+    loadContextRows(supabase, businessId).catch(e => { if (contextMissing(e)) return []; throw e; }),
   ]);
+  const who = members.find(m => m.userId === user);
+  if (!who) return notHere(members);
+  const names = new Map(members.map(m => [m.userId, m.firstName || 'A member'])), today = laDateString(new Date(now)), year = today.slice(0, 4);
   const V = o.verticals, held = holdings(o, user), myKeys = new Set(held.verticals.map(v => v.key)), holds = key => held.responsibilities.some(r => r.key === key);
   const records = classifyRecords({ opportunities: h.rows.opportunities, targets: h.rows.targets, partners: h.rows.partners, verticals: V });
   const verticalOfKey = key => records.get(key)?.vertical || null, word = v => (v ? V.VERTICAL_WORD[v] || v : null);
@@ -183,7 +190,8 @@ export async function loadMine(supabase, businessId, { memberId, viewerId, isOwn
     today, member: { user_id: user, name: names.get(user), role: who.role }, viewing_as_owner: user !== viewerId, can_switch: isOwner, members: isOwner ? members.map(m => ({ user_id: m.userId, name: m.firstName || 'A member' })) : [],
     verticals: held.verticals, responsibilities: held.responsibilities, header,
     campaigns: { rows: campaignRows(mine.campaigns, mine.drafts), outlook: outlook ? { name: outlook.name, companies: outlook.companies } : null, measure: `replies per 100 ${REPLY_BASE}`, total: mine.campaigns.length + mine.drafts.length },
-    next, queue: { n: queue.length, flagged: queue.filter(r => r.flags.length).length, rows: queue.slice(0, LIST_MAX) },
+    next, content: contentRecommendations({ leads: held.verticals.filter(v => v.role === 'lead'), campaigns: h.campaigns, drafts: h.drafts, mine: mine.campaigns, context, facts: h.facts, kinds: Object.fromEntries(V.rows.map(v => [v.key, v.kind])) }),
+    queue: { n: queue.length, flagged: queue.filter(r => r.flags.length).length, rows: queue.slice(0, LIST_MAX) },
     visiting: { n: visiting.length, untouched: visiting.filter(r => r.untouched).length, rows: visiting.slice(0, LIST_MAX), window_days: attention.window_days, footnote: metrics.footnote() },
     pipeline: { total: opps.filter(x => STAGE_ORDER.includes(x.stage)).length, stages: STAGE_ORDER.map(s => ({ id: s, word: STAGE_LABELS[s], n: opps.filter(x => x.stage === s).length })) },
     hygiene: memberHygiene({ h, user, facts, rules, names }), rules, kind_words: KIND_WORD,

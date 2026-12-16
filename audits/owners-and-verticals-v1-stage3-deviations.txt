@@ -1,0 +1,16 @@
+owners-and-verticals-v1 Stage 3 - build vs boards (specs/design/owners-verticals/Mine.dc.html, MinePhone.dc.html; Owners.dc.html for the rename)
+Side-by-sides: .screenshots/owners-and-verticals-v1-stage3/sidebyside-Mine.png · sidebyside-MinePhone.png
+The boards were drawn for Stage 2. "As drawn" is not listed. Real data: no lead is assigned yet, so both hubs read empty panels where the board brackets rows.
+
+1 Mine (1440) - the board shows six panels and its note 4 says "Stage 3 adds [Content] between Next and Hygiene" · built: a seventh
+  panel "Content for <name>" there, rows "suggestion / why" with "Draft a brief ▸" and "Open context ▸" (the Next panel's row shape,
+  no "Plan it", no dismiss) · why: the board's own note + rulings 1700 option b (C1 + C2, no dismiss). The panel itself is not drawn
+  on any board. On today's rows it reads "No content rule fires on today's rows." for Jack and Cyrus.
+2 MinePhone (390) - the board shows six rows of 56 px · built: seven, "Content for <name>" after "Next for <name>" (same 56 px row,
+  opens the same full sheet) · why: follows 1; the phone board has no Content row to copy.
+3 Owners - the board's chip menu is Make lead · Add support · Open vertical · Unassign · built: a responsibility's menu reads
+  "Rename ▸" where a vertical's reads "Open vertical ▸", opening one 420 px Modal (Label, Save, Discard, "Use <own word>" once it
+  is renamed) · why: rulings 1500 (i) - "writeSettings on responsibility_labels, one Modal, the settings Undo". Not drawn on a board.
+  PNG: .screenshots/owners-and-verticals-v1-stage3/owners-rename-1440.png
+Not a deviation, a limit of the PNG: mine-jack-1440.png is one viewport of the page's scroller, so the Content panel (below 17
+campaign rows) is outside it; mine-content-sheet-390.png shows the panel's body.

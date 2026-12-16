@@ -197,6 +197,8 @@ export const goalsApi = {
   actOwner: (id, confirm) => call(id, '/owners/act', { method: 'POST', body: confirm }),
   undoOwner: (id, eventId) => call(id, `/owners/events/${eventId}/undo`, { method: 'POST' }),
   saveInitials: (id, body) => call(id, '/owners/initials', { method: 'PUT', body }),
+  saveOwnerLabel: (id, body) => call(id, '/owners/labels', { method: 'PUT', body }),
+  undoOwnerLabel: (id, eventId) => call(id, `/owners/labels/events/${eventId}/undo`, { method: 'POST' }),
   mine: (id, member = null) => call(id, `/mine${member ? `?member=${member}` : ''}`),
   companyContext: id => call(id, '/company-context'),
   planCompanyContext: (id, body) => call(id, '/company-context/plan', { method: 'POST', body }).then(sure('confirm')),

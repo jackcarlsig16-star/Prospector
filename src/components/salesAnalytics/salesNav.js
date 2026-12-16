@@ -115,3 +115,14 @@ export function writePeopleCompany(company) {
   else { url.searchParams.delete('company'); url.searchParams.delete('cname'); }
   window.history.replaceState(window.history.state, '', url);
 }
+
+// The ?owner= value: a member's first name, lower case (the Who filter's slug).
+export const slugOf = name => name.split(' ')[0].toLowerCase();
+// owners-and-verticals-v1 (rulings 1500 ii): a stage clicked on a member's hub lands on Pipeline › Companies with
+// ?owner=<slug>&stage=<stage id> on the address.
+export function writeStageFocus(name, stage) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('owner', slugOf(name));
+  url.searchParams.set('stage', stage);
+  window.history.replaceState(window.history.state, '', url);
+}

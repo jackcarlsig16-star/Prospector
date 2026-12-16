@@ -3,7 +3,7 @@ import OwnersSettings from './OwnersSettings';
 import { goalsApi } from '../goalsApi';
 import { ToastHost } from '../../../../ui/overlay/Toast';
 
-jest.mock('../goalsApi', () => ({ goalsApi: { owners: jest.fn(), ownersHygiene: jest.fn(), planOwner: jest.fn(), actOwner: jest.fn(), undoOwner: jest.fn(), saveInitials: jest.fn(), updatePlanGoal: jest.fn() } }));
+jest.mock('../goalsApi', () => ({ goalsApi: { owners: jest.fn(), ownersHygiene: jest.fn(), planOwner: jest.fn(), actOwner: jest.fn(), undoOwner: jest.fn(), saveInitials: jest.fn(), saveOwnerLabel: jest.fn(), undoOwnerLabel: jest.fn(), updatePlanGoal: jest.fn() } }));
 
 // owners-and-verticals-v1 Stage 2 - Settings › Owners over an invented GET goals/owners: columns = the members with
 // Unassigned first, a drop on a member = lead and nothing else, support from the chip's menu, every move through the
@@ -12,7 +12,7 @@ const J = { id: 'u1', name: 'Jack' }, C = { id: 'u2', name: 'Cyrus' }, S = { id:
 const MEMBERS = [{ user_id: 'u1', name: 'Jack', role: 'owner' }, { user_id: 'u2', name: 'Cyrus', role: 'member' }, { user_id: 'u3', name: 'Seif', role: 'viewer' }];
 const vert = (key, label, lead = null, support = []) => ({ id: `id-${key}`, key, label, short_code: key.slice(0, 3).toUpperCase(), kind: 'employer', lead, support });
 const board = (over = {}) => ({ members: MEMBERS, verticals: [vert('hospitality', 'Hospitality', C, [J]), vert('retail', 'Retail'), vert('real_estate', 'Real estate', S)],
-  responsibilities: [['inbound_visitors', 'Inbound visitors'], ['outbound', 'Outbound'], ['partner_intros', 'Partner intros']].map(([key, label]) => ({ key, label, lead: null, support: [] })),
+  responsibilities: [['inbound_visitors', 'Inbound visitors'], ['outbound', 'Outbound'], ['partner_intros', 'Partner intros']].map(([key, label]) => ({ key, label, own_word: label, lead: null, support: [] })),
   initials: [{ initials: 'JC', member: J }], unassigned: { verticals: 1, responsibilities: 3 }, moves: ['set_lead', 'add_support', 'unassign'], ...over });
 const HYGIENE = [
   { id: 'no_lead', label: 'Verticals with no lead', n: 1, note: 'of 3', rows: [{ name: 'Retail' }], more: 0 },
@@ -144,6 +144,31 @@ test('initials: a mapped pair with Change; the ones no member answers to are a r
   const toast = await found('[data-ui-toast]');
   await act(async () => { fireEvent.click(within(toast).getByRole('button', { name: 'Undo' })); });
   expect(goalsApi.saveInitials).toHaveBeenLastCalledWith('b1', { initials: 'CL', user_id: null });
+});
+
+test('a responsibility is renamed from its chip\'s menu in ONE modal: the label saves as a settings write, the done line carries the settings Undo; a vertical\'s menu has no Rename', async () => {
+  goalsApi.saveOwnerLabel.mockResolvedValue({ key: 'outbound', label: 'Cold outbound', own_word: 'Outbound', unchanged: false, event: { id: 'se1' } });
+  goalsApi.undoOwnerLabel.mockResolvedValue({ undone: 'se1' });
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Owners' });
+  fireEvent.click(chip('vertical', 'unassigned', 'retail'));
+  expect(within(await found('[data-owner-menu="retail"]')).queryByRole('menuitem', { name: /Rename/ })).toBeNull();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  fireEvent.click(chip('responsibility', 'unassigned', 'outbound'));
+  fireEvent.click(within(await found('[data-owner-menu="outbound"]')).getByRole('menuitem', { name: /Rename/ }));
+  const modal = await found('[data-owner-rename="outbound"]');
+  expect(document.querySelector('[data-owner-confirm]')).toBeNull();
+  const save = within(modal).getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  expect(within(modal).queryByRole('button', { name: /^Use “/ })).toBeNull();
+  fireEvent.change(within(modal).getByRole('textbox', { name: 'Label' }), { target: { value: ' Cold  outbound ' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(goalsApi.saveOwnerLabel).toHaveBeenCalledWith('b1', { key: 'outbound', label: 'Cold outbound' }));
+  const toast = await found('[data-ui-toast]');
+  expect(toast).toHaveTextContent('“Outbound” is now “Cold outbound”.');
+  expect(document.querySelector('[data-owner-rename]')).toBeNull();
+  await act(async () => { fireEvent.click(within(toast).getByRole('button', { name: 'Undo' })); });
+  expect(goalsApi.undoOwnerLabel).toHaveBeenCalledWith('b1', 'se1');
 });
 
 test('hygiene: counts in amber when there is something, each opening its rows; a plan line offers "Use lead" - a confirm, then the owner changes', async () => {

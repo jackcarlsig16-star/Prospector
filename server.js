@@ -1042,6 +1042,8 @@ app.post('/api/sales/:businessId/goals/owners/plan', salesModuleRoute('./api/sal
 app.post('/api/sales/:businessId/goals/owners/act', salesModuleRoute('./api/sales/ownerRoutes.js', 'actOwnerRoute', 'goals/owners/act POST'));
 app.post('/api/sales/:businessId/goals/owners/events/:id/undo', salesModuleRoute('./api/sales/ownerRoutes.js', 'undoOwnerEventRoute', 'goals/owners/events/:id/undo POST'));
 app.put('/api/sales/:businessId/goals/owners/initials', salesModuleRoute('./api/sales/ownerRoutes.js', 'saveInitialsRoute', 'goals/owners/initials PUT'));
+app.put('/api/sales/:businessId/goals/owners/labels', salesModuleRoute('./api/sales/ownerRoutes.js', 'saveLabelRoute', 'goals/owners/labels PUT'));
+app.post('/api/sales/:businessId/goals/owners/labels/events/:id/undo', salesModuleRoute('./api/sales/ownerRoutes.js', 'undoLabelRoute', 'goals/owners/labels/events/:id/undo POST'));
 // owners-and-verticals-v1 Stage 2 - Settings > Owners' hygiene, Settings > Verticals (everyone reads, the owner writes:
 // plan -> act -> undo) and the member's hub.
 app.get('/api/sales/:businessId/goals/owners/hygiene', salesModuleRoute('./api/sales/mine.js', 'ownersHygieneRoute', 'goals/owners/hygiene'));

@@ -7,7 +7,7 @@ import { DEFAULT_VERTICALS, CODE_VERTICALS, verticalTable, PLAYS } from '../../s
 import { standardCode, bucketForName, familyOf, CAMPAIGN_ENGINES, ENGINES } from '../../src/constants/buckets.js';
 import { loadVerticals, forgetVerticals } from './verticals.js';
 import { loadOwners, loadLeads, RESPONSIBILITIES } from './owners.js';
-import { listOwners, planOwner, actOwner, undoOwnerEvent, saveInitials } from './ownerRoutes.js';
+import { listOwners, planOwner, actOwner, undoOwnerEvent, saveInitials, saveLabel, undoLabel } from './ownerRoutes.js';
 import { deriveCampaign, familyGroups, bestVersion } from './campaignMath.js';
 import { metricRow, METRIC, outlookRows } from './campaignMetrics.js';
 import { buildPlan, verticalCard, investorPlan } from './planMath.js';
@@ -170,6 +170,20 @@ test('V2 initials: the owner maps them, a sequence name’s OWNER reads through 
   assert.deepEqual(initials, { CY, JC: JACK });
   assert.deepEqual((await saveInitials(sb, { businessId: B, userId: JACK, body: { initials: 'CY', user_id: null } })).body.initials.map(i => i.initials), ['JC']);
   assert.equal((await sb.from('sales_settings_events').select('key')).data.filter(e => e.key === 'owner_initials').length, 3, 'every change of the map leaves a settings event');
+});
+
+test('V2 responsibility labels: the owner renames one (a settings event), the board and the hub read the label, the settings Undo puts the word back; the key never moves', async () => {
+  const sb = db(), label = async key => (await listOwners(sb, B)).body.responsibilities.find(r => r.key === key).label;
+  const saved = await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'outbound', label: '  Cold   outbound ' } });
+  assert.deepEqual([saved.status, saved.body.label, saved.body.unchanged, !!saved.body.event.id, await label('outbound')], [200, 'Cold outbound', false, true, 'Cold outbound']);
+  assert.deepEqual((await loadOwners(sb, B)).labels, { outbound: 'Cold outbound' });
+  assert.deepEqual([(await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'outbound', label: 'Cold outbound' } })).body.unchanged, (await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'nope', label: 'x' } })).status,
+    (await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'outbound', label: 'x'.repeat(41) } })).status, (await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'outbound', label: 'government' } })).status], [true, 400, 400, 409]);
+  const undone = await undoLabel(sb, { businessId: B, userId: JACK, eventId: saved.body.event.id });
+  assert.deepEqual([undone.status, await label('outbound'), (await undoLabel(sb, { businessId: B, userId: JACK, eventId: saved.body.event.id })).status, (await undoLabel(sb, { businessId: B, userId: JACK, eventId: 'x' })).status], [200, 'Outbound', 409, 404]);
+  // the key's own word, or nothing, stores no label
+  await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'government', label: 'Gov' } });
+  assert.deepEqual([(await saveLabel(sb, { businessId: B, userId: JACK, body: { key: 'government', label: null } })).body.label, (await loadOwners(sb, B)).labels], ['Government', {}]);
 });
 
 test('V2 the plan line reads its vertical’s lead: "lead is <name>" when the typed owner differs; the typed owner stays; the investor version holds neither', () => {
