@@ -17,7 +17,8 @@ export const apolloFixtureCalls = [];
 // result instead of throwing (a whole Sync now against the fixture). Made-up rows only; no emails or phones.
 // visitor-to-record-v1: `people` = { <domain>: [{ id, first_name, last_name_obfuscated, title, ... }] } answers
 // POST /mixed_people/api_search by q_organization_domains_list[0] (a request without a domain never gets here: the
-// allowlist guard throws first). Made-up rows; a row may carry email / phone keys ON PURPOSE so tests prove they are
+// allowlist guard throws first); people.identified = [...] answers the identified-visitor filter
+// (website_visitors_people_from_domains), paged by per_page / page. Made-up rows; a row may carry email / phone keys ON PURPOSE so tests prove they are
 // never mapped.
 // visitor-to-record-v1 V2a: `lists` = { labels: [{ id, name, modality, cached_count }], contacts: { <label id>: [contact] } }
 // answers GET /labels and POST /contacts/search with contact_label_ids (paged). Contacts may carry email / phone keys
@@ -58,6 +59,10 @@ export function installApolloFixture(accounts, visitors = null, email = null, pe
     }
     if (people && init.method === 'POST' && path === '/mixed_people/api_search') {
       const body = JSON.parse(init.body);
+      if (body.website_visitors_people_from_domains) {
+        const all = people.identified || [], per = body.per_page || 100, at = ((body.page || 1) - 1) * per;
+        return answer({ total_entries: all.length, pagination: { total_entries: all.length, page: body.page || 1 }, people: all.slice(at, at + per) });
+      }
       const rows = people[body.q_organization_domains_list?.[0]] || [];
       return answer({ total_entries: rows.length, people: rows.slice(0, body.per_page || 10) });
     }

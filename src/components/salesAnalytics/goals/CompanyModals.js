@@ -49,6 +49,34 @@ export function NoteModal({ businessId, row, compact, onClose, onChanged, onToas
   );
 }
 
+// qualification-score-v2 Stage 1 - a visitor Apollo no longer returns, typed on the record: name, title, the day seen.
+// Only the first name and the last name's first letter are stored; the title decides the role class.
+const laToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+export function SeenPersonModal({ businessId, row, compact, onClose, onChanged, onToast }) {
+  const [d, setD] = useState({ name: '', title: '', seen_on: laToday() });
+  const s = useSave();
+  const can = !!d.name.trim() && !!d.title.trim() && !!d.seen_on;
+  const set = k => e => setD(x => ({ ...x, [k]: e.target.value }));
+  const save = () => s.run(async () => {
+    const r = await goalsApi.typeVisitorPerson(businessId, { type: row.type, id: row.id, name: d.name.trim(), title: d.title.trim(), seen_on: d.seen_on });
+    const shown = `${r.person.first_name}${r.person.last_name_initial ? ` ${r.person.last_name_initial}.` : ''}`;
+    onClose(); onChanged();
+    onToast({ text: `${shown} recorded as seen at ${row.name}.`, undo: async () => { await goalsApi.undoFlow(businessId, r.event.id); onChanged(); } });
+  });
+  return (
+    <Modal label={`Add a seen visitor · ${row.name}`} compact={compact} dirty={!!d.name.trim() || !!d.title.trim()} saving={s.busy} onSave={save} onClose={onClose} footRule data-card-modal="seen-person"
+      footer={<Foot onClose={onClose} busy={s.busy} can={can} label="Save visitor" onSave={save} />}>
+      <div className="cw-form">
+        <Field label="Name"><input aria-label="Name" data-guard-focus className="cw-in" value={d.name} onChange={set('name')} maxLength={120} placeholder="First and last name" /></Field>
+        <Field label="Title"><input aria-label="Title" className="cw-in" value={d.title} onChange={set('title')} maxLength={160} placeholder="e.g. Chief Financial Officer" /></Field>
+        <Field label="Seen on"><input aria-label="Seen on" type="date" className="cw-in" value={d.seen_on} max={laToday()} onChange={set('seen_on')} /></Field>
+        <span className="cw-eb">Stored: the first name, the last name's first letter and the title. No email, no phone.</span>
+        {s.error && <span className="cw-err" role="alert">{s.error}</span>}
+      </div>
+    </Modal>
+  );
+}
+
 // "+ Decision maker" on an employer (appends to decision_makers), "+ Contact" on a partner (a partner_contacts row).
 export function ContactModal({ businessId, row, compact, onClose, onChanged, onToast, onConvert }) {
   const [d, setD] = useState({ name: '', title: '', linkedin: '' });

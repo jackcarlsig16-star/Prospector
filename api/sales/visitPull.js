@@ -12,7 +12,7 @@ import { windowFor, LOOKBACK_CAP } from './visitWindow.js';
 import { autoCreateFromVisits, autoAddVisitors, salesSettings } from './visitorRoutes.js';
 import { hasRole } from '../lib/requireAuth.js';
 import { scheduleRecompute } from './intentScoreRun.js';
-import { schedulePeoplePull } from './visitorPeoplePull.js';
+import { scheduleHistoryPull } from './visitorPeopleHistory.js';
 import { laInstant } from './teamEmails/visitorEmail.js';
 
 // signals-v1 REV4 Stage 4 (D9) - Prospector's own daily website-visitor
@@ -191,7 +191,7 @@ export async function runVisitPull(supabase, { businessId, userId, trigger = 'ma
   } catch (e) {
     return reply(e.status || 500, { error: e.message });
   }
-  const people = () => { if (trigger === 'pageload') schedulePeoplePull(supabase, { businessId, userId }); };
+  const people = () => { if (trigger === 'pageload') scheduleHistoryPull(supabase, { businessId }); };
   if (claim.done) { people(); return reply(200, { ran: false, reason: win.kind === 'backfill' ? 'Already backfilled today' : 'Visitors already pulled today', last_run: claim.done }); }
   if (claim.busy) return reply(409, { error: 'A visitor pull is running - try again in a minute' });
   const ctx = { callCounter: { count: 0, max: 2 + (1 + SIZE_BANDS.length) * MAX_PAGES }, endpointCounts: {}, deadline };

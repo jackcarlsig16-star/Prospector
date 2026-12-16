@@ -235,6 +235,7 @@ export const goalsApi = {
   uploadVisitedPeople: (id, text, { preview = false } = {}) => call(id, '/visits/people-csv', { method: 'POST', body: { text, ...(preview ? { preview: true } : {}) } }),
   // visitor-to-record-v1 V2a - the Apollo contacts list "Prospector · Website visitors (export)" pulled into sales_people (Members).
   visitPeoplePull: (id, { force = false } = {}) => call(id, '/visits/people-pull', { method: 'POST', body: { force } }),
+  typeVisitorPerson: (id, body) => call(id, '/visits/people-history', { method: 'POST', body }),
   people: (id, params = {}) => call(id, `/people?${q(params)}`),
   // people-v2: the one read behind Pipeline › People.
   // snoozed = 'only' lists the people Scout snoozed until a date (hidden by default; the route counts them).

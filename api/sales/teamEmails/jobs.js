@@ -40,7 +40,8 @@ const raced = async (work, timeoutMs, error) => {
 
 // The scheduler's visit pull: the page-load pull's code with trigger cron and a hard 5-minute stop. The per-LA-day
 // guard is runVisitPull's own (a pull already done today answers ran:false), so two pulls never run in one day.
-// Rulings Nov 4 (4): then the visitor people step (the Apollo contacts list - 0 credits, measured 6 runs Oct 28 - Nov 3),
+// Rulings Nov 4 (4): then the visitor people step (since qualification-score-v2 Stage 1 the identified-visitor history
+// pull, visitorPeopleHistory.js: people_pull_pages Apollo calls, 0 credits),
 // awaited, because on a cron day the page load finds the pull done; its own once-per-LA-day guard makes a second
 // call (07:00, or a page load) a no-op. It runs even when the visit pull failed - the list doesn't depend on it.
 export async function cronPull(supabase, businessId, { pull, people = null, now = Date.now(), timeoutMs = PULL_TIMEOUT_MS }) {
@@ -53,7 +54,7 @@ export async function cronPull(supabase, businessId, { pull, people = null, now 
   if (people) {
     const p = await raced(people(supabase, { businessId, userId: owner.userId, now }), timeoutMs, 'Visitor people pull timed out after 5 min');
     const pb = p.body || {};
-    out.people = { ran: !!pb.ran, calls: pb.calls ?? 0, credits: pb.credits ?? 0, added: pb.counts?.people_added ?? 0, ...(p.status !== 200 ? { error: pb.error || `HTTP ${p.status}` } : {}) };
+    out.people = { ran: !!pb.ran, calls: pb.calls ?? 0, credits: pb.credits ?? 0, added: pb.counts?.added ?? 0, ...(p.status !== 200 ? { error: pb.error || `HTTP ${p.status}` } : {}) };
   }
   return out;
 }

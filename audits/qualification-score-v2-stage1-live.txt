@@ -1,0 +1,26 @@
+qualification-score-v2-stage1 · declared: ONE pull, Apollo <= 2 calls ever (made before this run: 0), 0 credits, no balance read · 0 Claude · writes kept: the history rows + the pull's state · cap 180 s
+before: people_pull_pages NULL (= 2) · qualification_version NULL · state {"day":null,"calls":0,"last_pull_on":null,"hand_list_imported_on":null} · history rows 0
+pull: HTTP 200 · ran true · Apollo calls 2 (the function says 2; ledger 2 of 2) · credits not measured (no balance read)
+PASS the pull ran
+PASS Apollo calls <= 2 - 2 this run
+PULL COUNTS: people 160 · employers 154 · NOT_INTENT 7 · PARTNER_SIGNAL 12 · BUYER_HR 0 · EXEC 15 · INFLUENCER_OTHER 3 · EMPLOYEE 123
+  Apollo total 160 · pages 2 · new rows 160 · seen again 0 · skipped (no id / first name / employer) 0 · partial false
+HAND LIST (imported once): stored 177 · rows 177 · skipped 0 · NOT_INTENT 9 · PARTNER_SIGNAL 11 · BUYER_HR 4 · EXEC 15 · INFLUENCER_OTHER 4 · EMPLOYEE 134
+history now: 337 rows · 314 employers · by source apollo 160 · hand_list 177 · typed 0 · NOT_INTENT 16 · PARTNER_SIGNAL 23 · BUYER_HR 4 · EXEC 30 · INFLUENCER_OTHER 7 · EMPLOYEE 257
+PASS no row carries an address or a number
+PASS no email / phone column came back - 18 columns
+PASS every last name is one letter or empty
+PASS every row carries today's class stamp - v2:043a964a68
+PASS hand-list rows: seen_runs 0 unless the pull returned the person; first_seen = the filing day - 0 also in today's pull · filing days 2026-10-27, 2026-11-12, 2026-11-13, 2026-12-16
+PASS apollo rows: first_seen = last_seen = today, seen_runs 1
+THE FOUR COMPANIES (history rows; titles only)
+  flowserve: 3 · Ingeniero Tecnotrónico [EMPLOYEE · hand_list · first 2026-11-12 · last 2026-11-12 · runs 0]; Export Compliance / Distribution / Logistics [EMPLOYEE · apollo · first 2026-12-16 · last 2026-12-16 · runs 1]; Compliance Engineer [EMPLOYEE · hand_list · first 2026-11-12 · last 2026-11-12 · runs 0]
+  cloudflare: 1 · Global Total Rewards Expert [INFLUENCER_OTHER · hand_list · first 2026-10-27 · last 2026-10-27 · runs 0]
+  woodland gourmet: 0 · nobody on file
+  hilton: 0 · nobody on file
+PASS the ledger is on the settings row - {"day":"2026-12-16","calls":2,"last_pull_on":"2026-12-16","hand_list_imported_on":"2026-12-16"}
+PASS settings: only the pull's state moved
+watched tables: sales_visitor_people_history 0 -> 337 (kept: the people history, kept by the go)
+supabase: 31 reads · writes sales_visitor_people_history 2 · sales_settings 1 · Claude 0
+restored: yes (declared kept: the history rows and the pull's state on the settings row)
+10/10 PASS

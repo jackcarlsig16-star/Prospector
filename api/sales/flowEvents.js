@@ -11,8 +11,9 @@ import { cleanText } from './scrubText.js';
 // needs 20261121_data_keys_v1_stage1b_flow_kind.sql, 'call_link' / 'call_unlink' (fathom-notes-v1 F12, written by
 // callLinks.js) 20261124_fathom_notes_v1_stage3b_flow_kind.sql, 'funnel_check' (audience-funnel-v1 A-3: a member's check of one
 // company in one funnel step; changes no column, so its Undo only stamps it) 20261204_audience_funnel_v1_polish.sql: the
-// table's CHECK lists the kinds.
-export const FLOW_KINDS = ['deprioritize', 'bring_back', 'fit_set', 'assign', 'reply_move', 'meeting_move', 'they_replied', 'pin', 'pin_renew', 'unpin', 'restamp', 'call_link', 'call_unlink', 'funnel_check', 'vertical_set', 'engine_set', 'vertical_fill', 'undo'];
+// table's CHECK lists the kinds. 'person_typed' (qualification-score-v2 Stage 1, 20261220: a visitor typed on a company card,
+// written by visitorPeopleHistory.js) changes no record column either: its Undo archives the history row in meta.history_id.
+export const FLOW_KINDS = ['deprioritize', 'bring_back', 'fit_set', 'assign', 'reply_move', 'meeting_move', 'they_replied', 'pin', 'pin_renew', 'unpin', 'restamp', 'call_link', 'call_unlink', 'funnel_check', 'vertical_set', 'engine_set', 'vertical_fill', 'person_typed', 'undo'];
 export const UNDO_WINDOW_MS = 2 * 60e3; // the client shows 10 s; the slack covers slow networks
 export const AUTO_UNDO_WINDOW_MS = 7 * 864e5; // an automatic move (by_user null) stays undoable for 7 days (F7)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,6 +79,7 @@ export async function undoFlow(supabase, { businessId, eventId, byUser = null, n
     const drift = Object.keys(set).find(k => String(cur?.[k] ?? '') !== String(set[k] ?? ''));
     if (drift) return reply(409, { error: `${drift} changed since - undo skipped`, code: 'drift' });
     if (Object.keys(prev).length) await restoreRow(supabase, businessId, ev, prev, now);
+    if (ev.kind === 'person_typed' && ev.meta?.history_id) must(await supabase.from('sales_visitor_people_history').update({ archived_at: now.toISOString(), updated_at: now.toISOString() }).eq('business_id', businessId).eq('id', ev.meta.history_id).select('id'));
     must(await supabase.from('sales_flow_events').update({ undone_at: now.toISOString(), undone_by: byUser }).eq('id', ev.id).select('id'));
     const undo = await logFlow(supabase, { businessId, recordType: ev.record_type, recordId: ev.record_id, kind: 'undo', text: `Undid: ${ev.text}`, prev: set, set: prev, meta: { undid: ev.id, undid_kind: ev.kind }, byUser, now });
     return reply(200, { restored: prev, undid: { id: ev.id, kind: ev.kind, record_type: ev.record_type, record_id: ev.record_id }, event: { id: undo.id } });

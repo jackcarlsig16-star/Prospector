@@ -13,6 +13,7 @@ import { Link } from '../../../ui/Button';
 import { SOURCE_LABEL } from '../../../constants/leadSources';
 import AssignButton, { OwnerMark } from '../people/AssignPerson';
 import { useAssign, AssignDoneLine } from '../people/AssignDoneLine';
+import { SeenPersonModal } from './CompanyModals';
 
 // company-panel-v2 L6 - the body cards. Each is a card with a label, a count
 // pill and at most one link-button. LEFT: Signals & visits · Open to-dos ·
@@ -172,8 +173,11 @@ export function PeopleCard({ businessId, row, detail, canEdit, members = [], onC
   const ownerNow = p => (p.person_key in owners ? owners[p.person_key] : p.owner_user_id || null);
   const assigner = useAssign({ businessId, members, onChanged, onLocal: (key, userId) => setOwners(o => { const n = { ...o }; if (userId === undefined) delete n[key]; else n[key] = userId; return n; }) });
   const assign = (p, to) => assigner.assign({ key: p.person_key, name: p.name, from: ownerNow(p) }, to);
+  const [typing, setTyping] = useState(false);
   const people = filterPeople(detail.people, q);
-  const filter = detail.people.length > 5 ? <input type="search" aria-label="Filter people" placeholder="Filter" value={q} onChange={e => setQ(e.target.value)} className="ui-input" style={{ width: 120, minHeight: 26, height: 26, padding: '0 8px', fontSize: 12 }} /> : null;
+  const search = detail.people.length > 5 ? <input type="search" aria-label="Filter people" placeholder="Filter" value={q} onChange={e => setQ(e.target.value)} className="ui-input" style={{ width: 120, minHeight: 26, height: 26, padding: '0 8px', fontSize: 12 }} /> : null;
+  const canType = canEdit && ['partner', 'employer', 'target', 'visitor'].includes(row.type);
+  const filter = search || canType ? <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{search}{canType && <Mini onClick={() => setTyping(true)} title="A visitor you saw in Apollo: name, title, the day seen">+ Seen visitor</Mini>}</span> : null;
   const unlink = async p => {
     try { await unlinkProspect(businessId, p.contact_id, row.type === 'partner' ? 'goal' : 'opportunity'); onChanged(); onToast({ text: `${p.name} is no longer linked to ${row.name}` }); } catch (e) { onToast({ text: e.message }); }
   };
@@ -201,6 +205,7 @@ export function PeopleCard({ businessId, row, detail, canEdit, members = [], onC
       ))}
       {detail.people.length > 0 && !people.length && <Empty>Nobody matches.</Empty>}
       <AssignDoneLine line={assigner.line} onClear={assigner.clear} />
+      {typing && <SeenPersonModal businessId={businessId} row={row} onClose={() => setTyping(false)} onChanged={onChanged} onToast={onToast} />}
     </Card>
   );
 }

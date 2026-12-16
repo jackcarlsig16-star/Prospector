@@ -896,6 +896,8 @@ app.post('/api/sales/:businessId/goals/visits/priority', salesModuleRoute('./api
 app.post('/api/sales/:businessId/goals/signals/:id/auto-create', salesModuleRoute('./api/sales/visitorRoutes.js', 'autoCreateSignalRoute', 'goals/signals/:id/auto-create POST'));
 app.post('/api/sales/:businessId/goals/visits/people-csv', salesModuleRoute('./api/sales/visitorRoutes.js', 'uploadVisitedPeopleRoute', 'goals/visits/people-csv POST'));
 app.post('/api/sales/:businessId/goals/visits/people-pull', salesModuleRoute('./api/sales/visitorPeoplePull.js', 'runVisitorPeoplePullRoute', 'goals/visits/people-pull POST'));
+// qualification-score-v2 Stage 1 - a visitor typed on a company card (undo = goals/flow/:id/undo).
+app.post('/api/sales/:businessId/goals/visits/people-history', salesModuleRoute('./api/sales/visitorPeopleHistory.js', 'addTypedPersonRoute', 'goals/visits/people-history POST'));
 app.get('/api/sales/:businessId/goals/people', salesModuleRoute('./api/sales/visitorRoutes.js', 'peopleSearchRoute', 'goals/people'));
 // people-v2 Stage 1 - the one read behind Pipeline › People (the merged union + the materialised email summary + company visits).
 app.get('/api/sales/:businessId/goals/people/activity', salesModuleRoute('./api/sales/peopleActivityRoutes.js', 'peopleActivityRoute', 'goals/people/activity'));
@@ -1201,7 +1203,7 @@ if (!hlSchedulerStarted && process.env.RENDER === 'true') {
   Promise.all([
     import('./api/sales/teamEmails/scheduler.js'), import('./api/sales/teamEmails/jobs.js'), import('./api/sales/allowlist.js'),
     import('./api/sales/visitPull.js'), import('./api/sales/intentScoreRun.js'), import('./api/sales/goalsShared.js'),
-    import('./api/sales/visitorPeoplePull.js'),
+    import('./api/sales/visitorPeopleHistory.js'),
   ]).then(([sched, jobs, allow, pull, scores, shared, people]) => {
     const supabase = shared.getSupabase();
     const runApolloSync = async () => {
@@ -1215,7 +1217,7 @@ if (!hlSchedulerStarted && process.env.RENDER === 'true') {
       return out;
     };
     const list = jobs.hlJobs({
-      runApolloSync, pull: pull.runVisitPull, people: people.runVisitorPeoplePull,
+      runApolloSync, pull: pull.runVisitPull, people: people.runPeopleHistoryPull,
       recompute: (sb, businessId) => scores.scheduleRecompute(sb, businessId, 'visit_pull'),
     });
     sched.startScheduler(supabase, {

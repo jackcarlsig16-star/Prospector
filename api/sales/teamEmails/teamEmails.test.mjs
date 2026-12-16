@@ -631,7 +631,7 @@ test('rulings (4): on a cron day (no page load) the 06:30 job pulls visitors AND
     seen.people.push(a.userId);
     sb_.db.sales_people.push({ id: 'pp1', business_id: B, visit_id: visit.id, name: 'Lee Personname', title: 'Head of Total Rewards', archived_at: null });
     (sb_.db.sales_visit_qualifications ||= []).push({ business_id: B, company_key: 'globex', company_name: 'Globex Benefits', qual_tier: 'C', qual_points: 2, qual_parts: { people: { count: 1 }, repeat: { weeks: 1 } }, qual_reason: null, qual_always_on: false, archived_at: null });
-    return { status: 200, body: { ran: true, calls: 3, credits: 0, counts: { people_added: 1 } } };
+    return { status: 200, body: { ran: true, calls: 3, credits: 0, counts: { added: 1 } } };
   };
   const g = graph();
   const jobs = hlJobs({ runApolloSync: async () => ({}), pull, people, deps: g.deps }).filter(j => j.at && j.name !== 'apollo-sync');
@@ -654,7 +654,7 @@ test('rulings (4): on a cron day (no page load) the 06:30 job pulls visitors AND
   assert.match(body, /Page views: 3 this week · 0 since Oct 16 · active 0 of 3 weeks · identified people: 1 · pages: \/employers · titles: Head of Total Rewards/);
   assert.ok(!/Lee|Personname/.test(body));
   const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-  assert.match(server, /people: people\.runVisitorPeoplePull/);
+  assert.match(server, /people: people\.runPeopleHistoryPull/);
 });
 
 // ---- FIX visitor-email-top10-v1 ---------------------------------------------------------------------------------------
