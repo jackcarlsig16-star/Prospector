@@ -46,7 +46,8 @@ test('role classes: one title per class, first match wins, whole words only', ()
 
 test('config v2: a settings row\'s v2 lists merge under the code default and move the stamp', () => {
   assert.equal(mergeConfigV2(null), CONFIG_V2);
-  assert.equal(mergeConfigV2({ version: 1, gate: {} }), CONFIG_V2, 'v1 keys at the top level are not v2\'s');
+  const v1Only = mergeConfigV2({ version: 1, gate: {} });
+  assert.deepEqual([v1Only.version, v1Only.window_days, v1Only.role_classes, roleClassStamp(v1Only)], ['v2', 90, CONFIG_V2.role_classes, roleClassStamp()], 'v1 keys at the top level are not v2\'s');
   const own = mergeConfigV2({ v2: { window_days: 60, role_classes: { exec: ['ceo'] } } });
   assert.equal(own.window_days, 60);
   assert.equal(own.version, 'v2');

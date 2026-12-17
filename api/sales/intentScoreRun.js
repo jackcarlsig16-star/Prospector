@@ -59,7 +59,7 @@ export async function gatherInputs(supabase, businessId, { now = Date.now() } = 
     all('sales_goals', 'id, name, pipeline_status, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, category, apollo_firmographics, last_touch_at, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at', x => x.eq('goal_type', 'partnership')),
     all('sales_opportunities', 'id, organization, stage, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, priority, priority_set_at, pinned_until, pinned_at, archived_at, updated_at, created_at, notes'),
     all('sales_targets', 'id, name, kind, status, employer_id, owner_user_id, owner_team, co_owner_name, no_double_touch, source_kind, source_partner_id, source_person, source_set_by, source_set_at, employees, employees_source, vertical, apollo_firmographics, pinned_until, pinned_at, updated_at, created_at, decided_at, promoted_goal_id'),
-    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, seen_to, weekly, hq_country, size_band, naics_codes'),
+    all('web_visits', 'id, company_key, company_name, matched_type, matched_id, priority, visits_7d, apollo_intent, intent_score, top_paths, maybe_user, us_500, first_visit, last_visit, pulled_on, seen_from, seen_to, weekly, hq_country, size_band, naics_codes, domain'),
     all('sales_visit_skip', 'company_key'),
     all('research_runs', 'entity_type, entity_id, status, result, created_at', x => x.eq('status', 'done')),
     all('sales_people', 'title, source_kind, opportunity_id, target_id, archived_at, created_at', x => x.eq('source_kind', 'web_visit').is('archived_at', null)),
@@ -203,7 +203,8 @@ export async function recomputeScores(supabase, { businessId, trigger = 'manual'
   const { inputs, weights, settings, visits } = await gatherInputs(supabase, businessId, { now });
   const chosen = only ? inputs.filter(i => i.type === only.type && i.id === only.id) : inputs;
   if (only && !chosen.length) throw Object.assign(new Error(`${only.type} not found`), { status: 404 });
-  const book = qualifyBook({ inputs, visits, settings, verticals: await loadVerticals(supabase, businessId), now });
+  const history = await selectAllPages(() => supabase.from('sales_visitor_people_history').select('company_key, title, last_seen, archived_at').eq('business_id', businessId).is('archived_at', null).order('id'));
+  const book = qualifyBook({ inputs, visits, settings, history, verticals: await loadVerticals(supabase, businessId), now });
   const rows = chosen.map(i => ({ ...scoreRow(i, weights, { businessId, now, fitSettings: settings?.fit_settings || null }), ...book.columns(i) }));
   const today = laDateString(new Date(now));
   for (let i = 0; i < rows.length; i += 200) must(await supabase.from('sales_company_scores').upsert(rows.slice(i, i + 200), { onConflict: 'business_id,company_type,company_id' }).select('company_id'));
@@ -219,11 +220,18 @@ export async function recomputeScores(supabase, { businessId, trigger = 'manual'
     }
     must(await supabase.from('sales_company_score_days').delete().eq('business_id', businessId).lt('day', laDateString(new Date(now - SNAPSHOT_KEEP_DAYS * DAY))));
     await book.writeSiblings(supabase, businessId);
+    await book.writeRuns(supabase, businessId);
   }
   const ranked = rows.filter(r => !r.flagged_out && !r.duplicate_of);
   const counts = { companies: rows.length, ranked: ranked.length, removed, closed: rows.filter(r => r.closed).length, live: rows.filter(r => r.flagged_out).length, duplicates: rows.filter(r => r.duplicate_of).length };
   for (const b of ['P1', 'P2', 'P3', 'P4']) counts[b] = ranked.filter(r => r.band === b).length;
   return { ran: true, trigger, computed_at: new Date(now).toISOString(), counts, rows, qualification: only ? null : book.summary };
+}
+
+// GET …/qualification?version=v1 - the other version's grade of today's book, computed for the reply and never stored.
+export async function qualItemsAs(supabase, businessId, version, { now = Date.now() } = {}) {
+  const { inputs, settings, visits } = await gatherInputs(supabase, businessId, { now });
+  return qualifyBook({ inputs, visits, settings, version, verticals: await loadVerticals(supabase, businessId), now }).items;
 }
 
 export async function lastComputedAt(supabase, businessId) {

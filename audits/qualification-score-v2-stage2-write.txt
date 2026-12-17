@@ -1,0 +1,233 @@
+qualification-score-v2-stage2 · WRITE run (ONE recompute) · declared: 1 workspace, under 30,000 rows, cap 240 s · 0 Claude · 0 Apollo · writes: sales_company_scores, sales_company_score_days, sales_visit_qualifications, sales_qualification_runs
+book: 679 visiting companies · 2152 visit rows · people history 343 rows / 320 employers (apollo 166 · hand_list 177 · typed 0) · settings version NULL (= v2)
+
+TRACK COUNTS - v2 on today's book beside the Dec 14 hand run
+  track          hand run   v2 today   v2 without the after-Dec-14 movers   v1 today (tier)
+  A                     9          4          2                              5
+  Review                6          8          3                              always-on 3
+  B                    45         36         31                              27
+  C                   220        178        163                              161
+  Partner              51         30         25                              28
+  Out                 302        140        130                              NQ 486 in all
+  Cannot place          -        283        243                              -
+  total               633        679        597                              679
+  Out today = Non-US 119 + Under 20 staff 18 + Upside-owned or joint 3 (hand run: 244 + 58, no Upside rule)
+A SPLIT: BUYER_SEEN 3 · INFLUENCER_SEEN + 2 active weeks 1
+  A 6  Cloudflare · 5200 staff · Sales-ready: influencer seen (Global Total Rewards Expert) · 5 active weeks · identified people: 1
+  A 6  Sixth Street · band 500_10k staff · Sales-ready: buyer seen (Co-Chief Operating Officer & Head of Human Capital Management; Vice President, Human Capital Management) · 2 active weeks · identified people: 4
+  A 4  Ilitch Sports + Entertainment · 690 staff · Sales-ready: buyer seen (Human Resources Director) · 1 active week · identified people: 1
+  A 4  New Horizons · band 500_10k staff · Sales-ready: buyer seen (Sr. Director of Human Resources) · 1 active week · identified people: 1
+REVIEW (always-on): IXL Learning (9 wk) · Flowserve Corporation (9 wk) · Berklee College of Music (7 wk) · Hilton (8 wk) · Qubika (7 wk) · Pekin Insurance (7 wk) · The Astro Society (9 wk) · Parkway Baptist Church (6 wk)
+HIGH INTENT (tier A + B; review-flagged companies sit on tier C, outside it): 40 companies · 587,986 lives (known for 33 of 40)
+
+HAND RUN, COMPANY BY COMPANY: 330 listed (A 9 · Review 6 · B 45 · C 219 · Partner 51; its 302 Out are a count, not a list) · movers after Dec 14 excluded 24 · compared 306 · same track 194 · different 112 · unexplained 0 = 0.0 % of 306
+  by cause: 85 no headcount in Prospector ; the hand run read staff from Ap | 14 not partner track under Prospector's rules : no partner reco | 3 active weeks: Prospector vs the hand run's no visit after De | 2 people on file: Prospector vs the hand run's | 2 Upside-owned or joint in Prospector: v's exclusion kept ; th | 2 partner track in Prospector ; the hand run graded it an empl | 2 headcount: Prospector vs the hand run's | 2 employer by override - the hand run listed it under Partner
+DIFFERENT TRACK, WITH THE CAUSE (hand -> v2)
+  A -> Cannot place  Pat Milliken Ford: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  A -> Cannot place  Little Greek Fresh Grill: no headcount in Prospector (HQ country and headcount unknown); the hand run read 350 staff from Apollo
+  A -> Cannot place  Downtown Detroit Partnership: no headcount in Prospector (HQ country and headcount unknown); the hand run read 35 staff from Apollo
+  A -> Cannot place  National Public Media: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  A -> Cannot place  Causeway: no headcount in Prospector (HQ country and headcount unknown); the hand run read 35 staff from Apollo
+  A -> Cannot place  Woodland Gourmet: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  B -> C  Amazon: people on file: Prospector 0 vs the hand run's 2 (stored history vs Apollo's Dec 14 list)
+  B -> C  Engineering: active weeks: Prospector 2 vs the hand run's 3, no visit after Dec 14
+  B -> C  BPM LLP: people on file: Prospector 1 vs the hand run's 2 (stored history vs Apollo's Dec 14 list)
+  B -> Cannot place  Dash0: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  B -> Cannot place  Gold Data: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  B -> Cannot place  tvScientific: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  B -> Cannot place  Poppin: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  B -> Cannot place  RTM Business Group: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  B -> Cannot place  SupplyChainBrain: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Railway: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Adrian Jules Custom Clothier: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Tandem Interactive: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Purplepatch Services: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Noren Thermal Solutions: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  Andor Labs: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  B -> Cannot place  TachTech: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> B  The Associated Press: active weeks: Prospector 3 vs the hand run's 2, no visit after Dec 14
+  C -> Cannot place  Yugabyte: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Advanced Solutions International: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  NORD Gear Corporation: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Kidde: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  PEACE, Inc.: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Neighborly Software: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  EchoNous: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Radicle Health: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  SimpsonScarborough: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  Endear: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  Ruli: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> B  Lerner Solutions: active weeks: Prospector 3 vs the hand run's 2, no visit after Dec 14
+  C -> Cannot place  Bublup: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Out  Macy's: Upside-owned or joint in Prospector: v1's exclusion kept (ruling 4); the hand run had no Upside rule
+  C -> Partner  American Family Insurance: partner track in Prospector (record, vertical, name word or industry); the hand run graded it an employer
+  C -> Out  Driscoll's: Upside-owned or joint in Prospector: v1's exclusion kept (ruling 4); the hand run had no Upside rule
+  C -> Out  Morris Communications: headcount: Prospector 6 vs the hand run's 1,100 (under 20 vs 500+)
+  C -> Cannot place  Crohn's & Colitis Foundation: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Fingerprint: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Impossible Foods: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Cloudinary: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Azul: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Oklahoma Health Care Authority: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  SES AI: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  MOGAS, A Flowserve Company: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  NARA Northwest: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Listrak: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Assemblies of God World Missions: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  C -> Cannot place  Operation Homefront: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Public Policy Institute of California: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Desktop Metal: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Xgrid.co: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Leapsome: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  RedSeal, Inc.: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  TRUE Fitness: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  23rd Group: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Fayez Sarofim & Co.: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Alliance Maintenance Commercial Cleaning: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  ICC NTA, LLC: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Nashville Ballet: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  EGI: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  C -> Cannot place  Embark Veterinary: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  IPinfo: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  The College Sports Company: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  EM Structural: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Out  City of Gonzales: headcount: Prospector 4 vs the hand run's 75 (under 20 vs 20-499)
+  C -> Cannot place  Standard Heating & Air Conditioning: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  American Eagle Transport, LLC: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  Stahly Engineering & Associates: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Cannot place  DonutNV: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  C -> Partner  Shortlister: partner track in Prospector (record, vertical, name word or industry); the hand run graded it an employer
+  C -> Cannot place  Ionic Mineral Technologies: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  IMA Schelling Group USA: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  GoWest Credit Union Association: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  Align Business Advisory Services: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  JamBase: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  J2 Marketing: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  Access Hardware Supply: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  Sales Optimizer, LLC: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  Donovan-Hill Group: no headcount in Prospector (HQ country and headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  New Hampshire Retirement System: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  C -> Cannot place  ETC (Media & Events): no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  Partner -> C  World Financial Group (WFG): not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  Blackstone: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  Affirm: employer by override - the hand run listed it under Partner "(employer override)"
+  Partner -> C  K. Hovnanian Homes: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  PSCU: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> B  Cover Genius: employer by override - the hand run listed it under Partner "(employer override)"
+  Partner -> C  Bank of the West: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  TruStage: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  Walker & Dunlop: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  RxBenefits: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> Review  Pekin Insurance: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> B  Marcus & Associates: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> B  Luana Savings Bank: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> C  Glassdoor: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> Cannot place  Evolve Companies: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  Partner -> Cannot place  Virginia Commonwealth Bank: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  Partner -> Cannot place  Sterling Funding: no headcount in Prospector (headcount unknown); the hand run read 5 staff from Apollo
+  Partner -> Cannot place  JG Capital Partners: no headcount in Prospector (headcount unknown); the hand run read 5 staff from Apollo
+  Partner -> Cannot place  Haven Healthcare Staffing: no headcount in Prospector (headcount unknown); the hand run read 5 staff from Apollo
+  Partner -> Cannot place  RippleMatch: no headcount in Prospector (headcount unknown); the hand run read 350 staff from Apollo
+  Partner -> C  SunFire: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> Cannot place  RemoteReps: no headcount in Prospector (headcount unknown); the hand run read 150 staff from Apollo
+  Partner -> C  Kitestring Technical Services: not partner track under Prospector's rules (v1's lists + the 13 domains): no partner record, vertical, name word, industry or NAICS 531
+  Partner -> Cannot place  NPHub: no headcount in Prospector (headcount unknown); the hand run read 75 staff from Apollo
+  Partner -> Cannot place  O'Neill Marketing: no headcount in Prospector (headcount unknown); the hand run read 35 staff from Apollo
+  Partner -> Cannot place  Rad Hires: no headcount in Prospector (headcount unknown); the hand run read 15 staff from Apollo
+  Partner -> Cannot place  First National Bank: no headcount in Prospector (headcount unknown); the hand run read 15 staff from Apollo
+MOVERS (a visit after Dec 14; listed apart, not in the rate): 24
+  A -> Review  Flowserve Corporation · last visit 2026-12-16 · weeks 9 -> 9
+  Review -> Review  Hilton · last visit 2026-12-16 · weeks 9 -> 8
+  Review -> Review  IXL Learning · last visit 2026-12-16 · weeks 9 -> 9
+  Review -> Review  The Astro Society · last visit 2026-12-16 · weeks 9 -> 9
+  Review -> Cannot place  CaptivateIQ · last visit 2026-12-16 · weeks 9 -> 9
+  B -> B  CivicPlus · last visit 2026-12-15 · weeks 3 -> 3
+  B -> Cannot place  Patriot Mobile · last visit 2026-12-15 · weeks 3 -> 5
+  B -> Review  Parkway Baptist Church · last visit 2026-12-15 · weeks 5 -> 6
+  C -> C  Colorado Department of Transportation · last visit 2026-12-15 · weeks 2 -> 2
+  C -> C  The Boca Raton · last visit 2026-12-15 · weeks 2 -> 2
+  C -> Cannot place  Atlanta Heart Associates · last visit 2026-12-16 · weeks 2 -> 3
+  C -> C  Pi Core Team · last visit 2026-12-15 · weeks 2 -> 2
+  C -> Cannot place  Rayobyte · last visit 2026-12-15 · weeks 2 -> 3
+  C -> B  U.S. Department of Veterans Affairs · last visit 2026-12-16 · weeks 1 -> 1
+  C -> B  Cisco · last visit 2026-12-16 · weeks 1 -> 2
+  C -> C  Android Industries · last visit 2026-12-17 · weeks 1 -> 2
+  C -> C  Hubbard Broadcasting · last visit 2026-12-16 · weeks 1 -> 1
+  Partner -> Partner  MetLife · last visit 2026-12-16 · weeks 7 -> 8
+  Partner -> Partner  CrossCountry Mortgage · last visit 2026-12-16 · weeks 6 -> 7
+  Partner -> Out  NurseDeck · last visit 2026-12-16 · weeks 4 -> 5
+  Partner -> Partner  SWBC Mortgage Corporation · last visit 2026-12-16 · weeks 1 -> 2
+  Partner -> Cannot place  Kevin M. Downey · last visit 2026-12-16 · weeks 2 -> 2
+  Partner -> B  DealSumm · last visit 2026-12-16 · weeks 2 -> 4
+  Partner -> Cannot place  Flex · last visit 2026-12-15 · weeks 1 -> 1
+
+CANNOT PLACE: 283 companies, lives unknown (no headcount: 128 · no HQ country: 155); 18 of them have a buyer / influencer title on file
+  title on file: ALEX CROCKFORD app · Owner/Director/Founder · 1 active wk
+  title on file: America's Best Franchises, LLC · Founder/CEO · 1 active wk
+  title on file: Apr Contracting · Managing Partner · 1 active wk
+  title on file: Belle Firma · President · 1 active wk
+  title on file: Crohn's & Colitis Foundation · Regional Executive Director · 1 active wk
+  title on file: CUDAHY LUMBER COMPANY · President- Cudahy Lumber Company · 1 active wk
+  title on file: Culturati · CEO & Co-Founder · 1 active wk
+  title on file: ElectroLeague · Co-Founder / Writer / Director · 1 active wk
+  title on file: FLYMAR · CEO, Founder · 1 active wk
+  title on file: Javelin ASIC Devices · Co-Founder, CMO · 1 active wk
+  title on file: KIRKPATRICK FOUNDATION INC · Executive Director · 1 active wk
+  title on file: National Public Media · President & CEO · 1 active wk
+  title on file: Piovra AI Law LLP · Lead AI Governance Attorney | Attorney Managing Partner · 1 active wk
+  title on file: Spotlead AI · Chief Executive Officer · 1 active wk
+  title on file: Swartout Wall, Inc. · President · 1 active wk
+  title on file: TalentGrow LLC · President and Founder · 2 active wk
+  title on file: TOTAL ACTION AGAINST POVERTY IN ROANOKE VALLEY · Vice President Human Resources · 1 active wk
+  title on file: Zingle AI Lab · Chief Data Officer & Co-Founder · 1 active wk
+  23rd Group · 8tree · A.d.p. Inspections, Inc · Access Hardware Supply · ACE DATA CENTERS · Acorai · Acura Of Mission Viejo · Adrian Jules Custom Clothier
+  Advanced Solutions International, Inc. · AdvisorFinder · AFLCMC Office of Small Business · AIDA Cruises · AiDASH · ALEX CROCKFORD app · Aleyant · Align Business Advisory Services
+  All4Labels - Global Packaging Group · Alliance Maintenance Commercial Cleaning · AlphaSights · Althouse Transportation Inc · America's Best Franchises, LLC · American Eagle Transport, LLC · Andor Labs · ANew Mind Body Connect
+  API Studios™ · Apr Contracting · Aqueous Technologies · Armstrong Watson · Assemblies of God World Missions · Atlanta Heart Associates Pc · Atos · Aventice
+  Azul · B Fresh Gear · B4B Partners · bbg talent acquisitions · Behavioral & Educational Strategies & Training (B.E.S.T.) · Belle Firma · Bentley Seeds · BlueChimp
+  Bodewell Group · Brunner and Jeffries Co LPA · Bublup · Building Service 32BJ Benefit Funds · Bureau des Élèves Télécom SudParis & Institut Mines-Télécom Business School · Cambr · Camp Hideaway · Capital Linguists
+  CaptivateIQ · Carolina Museum of the Marine · Causeway · CBP Office of the Chief Counsel · Cecy Insurance Services · Celebal Technologies · Chargeback · Chicago Tribune
+  Citizen Agency 🐻 · City Of Guelph · Cloudinary · CNC Agency (Coffee 'n Clothes) · Coastal Fish Company · CoinTracker · Colonial Companies · Comisión Federal de Electricidad
+  Community First Coalition · Complete Automation · Concello de Cervo · Corden BioChem · Costa Crociere S.p.A. · Craftware · Crohn's & Colitis Foundation · CRU
+  CtrlPlain · CUDAHY LUMBER COMPANY · Culturati · Dalhousie University · Dance Camera West · Dash0 · DBS Bank · Desktop Metal
+  Donovan-Hill Group · DonutNV · Downtown Detroit Partnership · EchoNous · EDSTONE · EGI · Ekohe · Elastik Labs Recording Studio
+  ElectroLeague · Elephant Insurance · ElevenSEO, LLC · EM Structural · Embark Veterinary · Endear · Endurance Energy · EngageIQ Global
+  EPS Industry Alliance · Estabrook Capital Management LLC · ETC (Media & Events) · Evolve Companies · ExamFlow · Exclaimer · ExpressVPN · EY
+  Facebook · Fayez Sarofim & Co. · Fingerprint · First National Bank · Fixefy · Flex · FLYMAR · Foschini Group Ltd
+  FreeWill · Gold Data · GolfBox · Gotapex.com · GoWest Credit Union Association · Greater Commonwealth Virtual School · Haven Healthcare Staffing · HBHR
+  HBLAB Joint Stock Company · Heartland · Homes by WestBay · Howerton+White · IBA Music · ICC NTA, LLC · IMA Schelling Group USA · IME Egészségügyi vezetők szaklapja / Journal for Healthcare managers
+  Impossible Foods · Infrastructure Platform · International School of Tianjin · Ionic Mineral Technologies · IPinfo · IQGeo · Ironhorse Wealth Management / Steve Kaestner · J2 Marketing
+  Jahn C.A. · JamBase · Javelin ASIC Devices · JG Capital Partners · Journey Wilderness Adventures · Kay L. Chapman CPA PC · Kerentech · Kevin M. Downey
+  Kidde · KIRKPATRICK FOUNDATION INC · Kohberg Bakery Group · Krisp · lcmd · Leapsome · Level Health · LibGem Solutions
+  LibreQoS · Listrak · Little Greek Fresh Grill · MarketWatch · Matter Marketing · May Mobility · MedEquip Depot · Medical University of Vienna
+  MHz Networks LLC · Mitto · MOGAS, A Flowserve Company · Movemint · MyWhistleBox · Nani Talent · Nashville Ballet · National Digital Roundtable
+  National Geographic Learning · National Public Media · Native American Rehabilitation Association of the Northwest, Inc. (NARA) · Neighborly Software · Netconomy · New Hampshire Retirement System · New River Computing · Newtown Partners
+  NORD Gear Corporation · Noren Thermal Solutions · NPHub · Nylas · O'Neill Marketing · Ocado Group · ODDIN · OfferUp
+  Oklahoma Health Care Authority · Oklahoma State Regents for Higher Education · Omella · Operation Homefront · OREMULD ENGINEERING & CONSTRUCTIONS · OurCrowd · Palmetto · Panorama Education
+  Pat Milliken Ford · Patriot Mobile · PEACE, Inc. · Peachtree Packaging & Display · Pegasus Automotive Group UAE · Penn Systems Group, Inc. · Phone Assassin Labs · Piovra AI Law LLP
+  Planner Hero · Plug In America · Plugchoice · Ponte Vedra Presbyterian Church · Poppin · Pract.us · Pryon · Public Policy Institute of California
+  Purplepatch Services · Qatar Foundation · QuilrAI · Rad Hires · Radicle Health · Railway · Rayobyte · Rebel Hotel Company
+  RedSeal, Inc. · RemoteReps · Rīgas ūdens · RippleMatch · RTM Business Group · Ruli · Sacramento Jet Center · Safecor Health
+  Sales Optimizer, LLC · sandalyeonline · Self Storage Association (SSA) - USA · Senius Creative · Serenity · SES AI · Shed · SimpsonScarborough
+  Slotted · Southeastern · Special Strong · Spotlead AI · Staffing Future · Stahly Engineering & Associates · Standard Heating & Air Conditioning · Startup CPG
+  Sterling Funding, Inc. · Struck Studio · SupplyChainBrain · Swartout Wall, Inc. · Synctera · Synergy Billing · TachTech · TalentGrow LLC
+  Tandem Interactive · TATA POWER SOLAR pvt ltd · The CFO Project · The College Sports Company · The Global Broadcast Industry News site · The Stepstone Group · Todd's Accounting Services · Toku
+  TOTAL ACTION AGAINST POVERTY IN ROANOKE VALLEY · TRUE Fitness · TUM School of Management · tvScientific · Umami · University of Sopron · University of Sydney · V&A Consulting Engineers
+  Vector Media · Viastara · ViB · Virginia Commonwealth Bank · vittae360 · VOLLRATH LAW PA · Vumedi · We are Chain
+  Woodland Gourmet · WorkGenius Group · WSI Digital Consulting Services · Xgrid.co · Yama Creator Agency (formerly Ad Society) · yoummday · Young America Capital · Yugabyte
+  Zappie Host · Zee Entertainment Enterprises Limited · Zingle AI Lab
+
+PASS unexplained differences within 3 % - 0 of 306
+PASS every v2 reason is in words
+PASS every tier is one of the four
+PASS no address in a reason or a title
+WRITE RUN: ran true · computed_at 2026-12-17T21:45:18.143Z · score rows 999 · tiers A 4 · B 36 · C 186 · NQ 453 · always-on 8
+STORED NOW: 679 companies · v2 rows 679 · A 4 · B 36 · C 186 · NQ 453 · tier history 679 rows, newest run 2026-12-17T21:45:18.143+00:00 (679 companies)
+PASS the stored tiers are v2's - 679 of 679 v2 · 0 differ from this read
+PASS no scored record has an empty qual_reason - 321 rows
+PASS one history row per company for the newest full run - 679 companies
+PASS ?version=v1 still grades the book the old way, nothing written - A 5 · B 27 · C 161 · NQ 486
+watched tables: sales_qualification_runs 0 -> 679 (kept: the one declared write run)
+supabase: 158 reads · writes sales_company_scores 5 · sales_company_score_days 6 · sales_visit_qualifications 2 · sales_qualification_runs 4 · Claude 0 · Apollo 0
+restored: yes (declared kept: the write run's tiers and tier history)
+8/8 PASS

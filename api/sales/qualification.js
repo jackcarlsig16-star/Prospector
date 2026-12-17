@@ -40,10 +40,10 @@ export const DEFAULT_RULES = {
 };
 export const TIERS = ['A', 'B', 'C', 'NQ'];
 export const TIER_WORD = { A: 'A · Hot', B: 'B · Qualified', C: 'C · Watch', NQ: 'NQ' };
-export const REASONS = ['non_us', 'partner_kind', 'upside', 'under_500', 'size_unknown', 'country_unknown', 'low_intent'];
+export const REASONS = ['non_us', 'partner_kind', 'upside', 'under_500', 'under_20', 'size_unknown', 'country_unknown', 'low_intent'];
 export const REASON_WORD = {
   non_us: 'HQ outside the US', partner_kind: 'Partner track (broker, PEO / HR platform, real estate, lending)', upside: 'Upside-owned or joint',
-  under_500: 'Under 500 employees', size_unknown: 'Size unknown', country_unknown: 'HQ country unknown', low_intent: '0–1 points',
+  under_500: 'Under 500 employees', under_20: 'Under 20 staff', size_unknown: 'Size unknown', country_unknown: 'HQ country unknown', low_intent: '0–1 points',
 };
 const DAY = 864e5;
 const industryKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -81,6 +81,16 @@ export function isAlwaysOn(rows, rules = DEFAULT_RULES, now = Date.now()) {
   return grid.length > 0 && grid.every(w => Number(w.count) > 0);
 }
 
+// Any one sends a company to the partner track; a stored employer vertical never overrides it (rulings 1410 #1). An
+// Insurance industry alone is not on the list: an insurer is an employer unless its record is a partner (#2).
+export function isPartnerTrack(inp, g = DEFAULT_RULES.gate) {
+  const excludedName = wordsRe([...(g.excluded_name_words || []), ...(g.partner_track_words || [])]);
+  const industry = industryKey(inp.industry);
+  return inp.kind === 'partner' || (g.excluded_verticals || []).includes(inp.vertical)
+    || !!(excludedName && excludedName.test(inp.name || ''))
+    || (industry ? (g.excluded_industries || []).some(x => industryKey(x) === industry) : (g.excluded_naics || []).some(x => String(inp.naics || '').startsWith(x)));
+}
+
 // inputs: { name, kind ('employer'|'partner'|'other'|null), vertical, industry (the record's Apollo industry), naics (the newest visit's primary code), owner_team, employees (the record's), size_band
 // ('500_10k'|'10k_plus'|null, from the pull's US-filtered searches), hq_country, place_known (the pull that wrote
 // hq_country also ran the band searches, so no band there = under 500), visits: web_visits rows { weekly, pulled_on },
@@ -105,13 +115,7 @@ export function qualify(inp, rules = DEFAULT_RULES, { now = Date.now(), start = 
     decider: { points: deciders.length ? p.decider : 0, titles: deciders },
   };
   const points = Math.min(7, parts.size.points + parts.repeat.points + parts.people.points + parts.decider.points);
-  const excludedName = wordsRe([...(g.excluded_name_words || []), ...(g.partner_track_words || [])]);
-  const industry = industryKey(inp.industry);
-  // Any one sends a company to the partner track; a stored employer vertical never overrides it (rulings 1410 #1). An
-  // Insurance industry alone is not on the list: an insurer is an employer unless its record is a partner (#2).
-  const partnerTrack = inp.kind === 'partner' || (g.excluded_verticals || []).includes(inp.vertical)
-    || (excludedName && excludedName.test(inp.name || ''))
-    || (industry ? (g.excluded_industries || []).some(x => industryKey(x) === industry) : (g.excluded_naics || []).some(x => String(inp.naics || '').startsWith(x)));
+  const partnerTrack = isPartnerTrack(inp, g);
   let reason = null;
   if (country === 'other') reason = 'non_us';
   else if (partnerTrack) reason = 'partner_kind';

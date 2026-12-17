@@ -5,7 +5,7 @@ import { TIER_WORD, TIER_ORDER, livesWord } from './TierChip';
 // qualification-score-v1 D6 / D7 - the numbers Seif reads, over the whole book (every visiting company, record or not):
 // "Qualified (A+B): n companies · lives", the tier table with NQ by reason, and the Qualification CSV. Lives sum real
 // headcounts only and say how many companies have one; nothing here is a constant.
-const REASON_SHORT = { non_us: 'non-US', partner_kind: 'partner track', upside: 'Upside', under_500: 'under 500', size_unknown: 'size unknown', country_unknown: 'country unknown', low_intent: '0–1 points' };
+const REASON_SHORT = { non_us: 'non-US', partner_kind: 'partner track', upside: 'Upside', under_500: 'under 500', under_20: 'under 20', size_unknown: 'size unknown', country_unknown: 'country unknown', low_intent: '0–1 points' };
 const lives = t => `${livesWord(t.lives)} lives${t.known < t.companies ? ` (known for ${t.known} of ${t.companies})` : ''}`;
 
 export default function QualSummary({ businessId, phone }) {

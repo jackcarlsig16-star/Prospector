@@ -4,14 +4,14 @@ import { hasRole } from '../lib/requireAuth.js';
 import { laDateString } from './laDate.js';
 import { cleanText } from './scrubText.js';
 import { DEFAULT_WEIGHTS, SOURCE_ORDER, trendOf, COMPONENTS, groupScore } from './intentScore.js';
-import { recomputeScores, mergeWeights, isStale, NEEDS_TOUCH_MIN, TOUCH_WINDOWS } from './intentScoreRun.js';
+import { recomputeScores, qualItemsAs, mergeWeights, isStale, NEEDS_TOUCH_MIN, TOUCH_WINDOWS } from './intentScoreRun.js';
 import { sourceLabelOf } from './companyBrief.js';
 import { breakdownLines } from './intentScore.js';
 import { dueMap, inFitFilter } from './fitLevel.js';
 import { FIT_LEVELS, DUE_LEVELS } from '../../src/constants/fitLevels.js';
 import { headcountCsv, headcountSourceWord, SIZE_BUCKETS, sizeBucketOf } from '../../src/constants/headcount.js';
 import { qualSummary, qualCsv, TIERS as QUAL_TIERS } from './qualification.js';
-import { loadQualItems } from './qualificationRun.js';
+import { loadQualItems, reasonCode } from './qualificationRun.js';
 
 // intent-score-v1 Stage 2 - GET goals/scores (the ranked rows + components under the S3 filters, with yesterday's band
 // for the ▲ / ▼ markers), POST goals/scores/recompute (owner / admin, optional one company), GET goals/scores/export.csv.
@@ -93,7 +93,7 @@ export function publicRow(s, prev, now = Date.now()) {
     us_footprint: fit.us_footprint || null, axes,
     first_seen: meta.first_seen || null, new_today: !!meta.first_seen && meta.first_seen === laDateString(new Date(now)), due: null, due_date: null,
     // qualification-score-v1 D6: the tier beside the intent score (null until a recompute scored the company's visits).
-    qual: s.qual_tier ? { tier: s.qual_tier, points: s.qual_points ?? 0, reason: s.qual_reason || null, always_on: !!s.qual_always_on, why: s.qual_parts?.why || null, active_weeks: s.qual_parts?.repeat?.weeks ?? null } : null,
+    qual: s.qual_tier ? { tier: s.qual_tier, points: s.qual_points ?? 0, reason: reasonCode(s.qual_parts, s.qual_reason), always_on: !!s.qual_always_on, why: s.qual_parts?.why || null, active_weeks: s.qual_parts?.repeat?.weeks ?? null } : null,
     prev_score: prev?.score ?? null, prev_band: prev?.band ?? null, trend: trendOf(s.score, prev?.score ?? null), band_changed: !!prev && prev.band !== s.band,
   };
 }
@@ -250,15 +250,17 @@ export async function exportScoresRoute(req, res) {
 
 // qualification-score-v1 D6 / D7: GET goals/scores/qualification -> the tier table (companies + real lives per tier,
 // NQ by reason, always-on); GET goals/scores/qualification.csv -> one row per visiting company, titles only.
+// ?version=v1 = v1's grade of today's book beside the stored one, for comparison only (nothing is written).
+const qualItems = (supabase, businessId, version) => (version === 'v1' ? qualItemsAs(supabase, businessId, 'v1') : loadQualItems(supabase, businessId));
 export async function qualificationRoute(req, res) {
   try {
-    const items = await loadQualItems(getSupabase(), req.params.businessId);
+    const items = await qualItems(getSupabase(), req.params.businessId, req.query.version);
     res.status(200).json({ ...qualSummary(items), computed_at: items.reduce((m, i) => (i.computed_at > m ? i.computed_at : m), '') || null });
   } catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function qualificationCsvRoute(req, res) {
   try {
-    const items = await loadQualItems(getSupabase(), req.params.businessId);
+    const items = await qualItems(getSupabase(), req.params.businessId, req.query.version);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="qualification-${laDateString(new Date())}.csv"`);
     res.send(qualCsv(items));

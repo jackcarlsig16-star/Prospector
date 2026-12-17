@@ -85,7 +85,7 @@ test('not partner track: insurers as employers, a homebuilder by primary NAICS, 
 test('the recompute carries the record industry and the visit primary NAICS into the gate', () => {
   const visits = [{ company_key: 'coldwell banker', company_name: 'Coldwell Banker', pulled_on: '2026-12-02', hq_country: 'United States', size_band: '10k_plus', naics_codes: ['531210'], weekly: row(['2026-11-20']).weekly },
     { company_key: 'compass', company_name: 'Compass', pulled_on: '2026-12-02', hq_country: 'United States', size_band: '500_10k', naics_codes: ['72231', '531210'], weekly: row(['2026-11-20']).weekly }];
-  const book = qualifyBook({ inputs: [{ type: 'target', id: 't1', name: 'Compass', kind: 'employer', vertical: null, industry: 'real estate', employees: null, people: [], visit: { company_key: 'compass' } }], visits, settings: { qualification_rules: SEEDED }, now: NOW });
+  const book = qualifyBook({ inputs: [{ type: 'target', id: 't1', name: 'Compass', kind: 'employer', vertical: null, industry: 'real estate', employees: null, people: [], visit: { company_key: 'compass' } }], visits, settings: { qualification_rules: SEEDED }, version: 'v1', now: NOW });
   assert.equal(book.columns({ type: 'target', id: 't1' }).qual_reason, 'partner_kind');
   assert.equal(book.summary.nq_reasons.partner_kind, 2);
 });
@@ -206,7 +206,7 @@ test('the recompute pass: a record is scored from its visit rows, a company with
     { type: 'target', id: 't1', name: 'Harbor Lane Foods', kind: 'employer', vertical: null, owner_team: null, employees: null, visit: visits[0], people: [] },
     { type: 'employer', id: 'e1', name: 'Quiet Records Inc', kind: 'employer', employees: 5000, visit: null, people: [] },
   ];
-  const book = qualifyBook({ inputs, visits, settings: null, now: NOW });
+  const book = qualifyBook({ inputs, visits, settings: null, version: 'v1', now: NOW });
   const cols = book.columns(inputs[0]);
   assert.equal(cols.qual_points, 3); // band 10k+ = 2, one week = 1
   assert.equal(cols.qual_tier, 'C');
