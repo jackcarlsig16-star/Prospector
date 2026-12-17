@@ -5,6 +5,7 @@ import { weeklyReads, weekBody, weekMeasures, firstMeetings, toDateReads, target
 import { isSigned, funnelRollup } from './accountFunnel.js';
 import { loadTiers, ruleGaps } from './accountFunnelRoutes.js';
 import { tierTable } from './funnelTiers.js';
+import { trackFlag } from '../../src/utils/visitorTracks.js';
 import { funnelGaps, GAP_WORD } from './funnelGaps.js';
 import { funnelContext, funnelWindow } from './funnelMath.js';
 import { companyFold } from './touches.js';
@@ -77,6 +78,13 @@ export function narrowTo(inputs, who, owners) {
   };
 }
 
+// The partner-track companies the count below leaves out: their pull rows, for the pill beside it.
+export function partnerVisitors({ rows, qualItems = [] }) {
+  const partner = new Set(qualItems.filter(i => trackFlag(i) === 'partner').map(i => i.key)), byKey = new Map();
+  for (const r of rows.visits || []) if (partner.has(r.company_key)) { if (!byKey.has(r.company_key)) byKey.set(r.company_key, []); byKey.get(r.company_key).push(r); }
+  return [...byKey.values()];
+}
+
 // Every counted visiting company (partners, non-US and exclusions out), with its tier, headcount, first visit and the
 // approached company it answers to, if any.
 export function visitors(inputs) {
@@ -93,7 +101,7 @@ export function visitors(inputs) {
     const firstVisit = list.map(r => day(r.first_visit)).filter(Boolean).sort()[0], firstPull = list.map(r => day(r.pulled_on)).filter(Boolean).sort()[0];
     const matched = list.find(r => r.matched_type && r.matched_id);
     out.push({
-      key, list, name: q?.name || list.find(r => r.company_name)?.company_name || key, tier: q?.tier || null, employees: Number(q?.employees) || 0,
+      key, list, name: q?.name || list.find(r => r.company_name)?.company_name || key, tier: q?.tier || null, flag: trackFlag(q), employees: Number(q?.employees) || 0,
       active_weeks: q?.parts?.repeat?.weeks ?? null, first: firstVisit || firstPull || null,
       company: approached.get(`name:${key}`) || (matched ? approached.get(canon(`${matched.matched_type}:${matched.matched_id}`)) : null) || null,
     });
@@ -203,6 +211,7 @@ export function buildFunnelInOut({ inputs, gapInputs = inputs, targets = [], act
       },
       visiting: {
         n: visiting.length, from: w.from, to: w.to, qualified: qualifiedLives, high_intent: highLives,
+        flags: { review: visiting.filter(v => v.flag === 'review').length, partner: partnerVisitors(inputs).filter(list => pageViewsInWeek(list, inW) > 0).length },
         fresh: { companies: fresh.length, a_week: fresh.length / w.weeks },
         tiers_as_of: day(inputs.qualItems.map(i => i.computed_at).filter(Boolean).sort().pop()) || null,
       },

@@ -8,12 +8,13 @@ import { DEFAULT_WEIGHTS } from '../intentScore.js';
 import { esc, recordUrl, visitorUrl, MAP_URL, VISITORS_URL, ORIGIN, DARK, BAND_HUE, SANS, MONO, dlink, tagPill, outlinePill, memberDot, tileGrid, dataTable, darkShell } from './format.js';
 import { STEPS, STEP_WORD } from '../funnelMath.js';
 import { scorecardRow } from './scorecardBlock.js';
+import { itemTrack, TRACK_WORD } from '../../../src/utils/visitorTracks.js';
+import { tierNewsBlock } from './tierNews.js';
 import { GLOSSARY, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG, PAGE_VIEWS_WEEK_TILE, figuresLine, notCountedLine } from '../../../src/utils/visitorMetrics.js';
 
 // homelover-team-emails-v1 T4 (REV2) - the weekday visitor email. Pure builder over rows the loader reads; no person
 // names, emails or phones ever reach it (people = a count + job titles).
-// FIX visitor-email-top10-v1 V1 - list A gated to real intent (qualifies: a named person, 2+ pages, 2+ active weeks,
-// or Warm or hotter), never padded; list B = the top TOP_N of the whole ranked book (loadRankedBook: the Map's order with
+// FIX visitor-email-top10-v1 V1 - list A gated to real intent (highIntent: the stored tier A or B), never padded; list B = the top TOP_N of the whole ranked book (loadRankedBook: the Map's order with
 // live / closed / duplicates / Deprioritized out) with ▲ ▼ against the last sales_company_score_days snapshot.
 // FIX visitor-email-period-v1 - P1 the window is the previous CALENDAR day in LA; Monday's covers Fri + Sat + Sun, each
 // row tagged with the day(s) its pull window covered - never a silent merge. A row belongs to the window when the pull
@@ -29,8 +30,10 @@ import { GLOSSARY, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG, PAGE_VIEWS_WEEK_T
 // table-based HTML with % column widths so a 390 phone keeps all four columns.
 export const TOP_N = 10;
 const DAY_MS = 864e5;
-export const qualifies = c => c.figures.identified >= 1 || c.pages >= 2 || c.figures.active_weeks >= 2 || c.band === 'P1' || c.band === 'P2';
-export const QUALIFIED_WORDS = 'Warm or hotter, an identified person, 2+ active weeks, or 2+ pages';
+// qualification-score-v2 Stage 3: "worth a look" is the stored tier, A or B - the one definition G2 and the funnel
+// call high intent. The email's own rule (a band, a person, 2+ weeks or 2+ pages) is retired.
+export const highIntent = c => c.tier === 'A' || c.tier === 'B';
+export const HIGH_INTENT_WORDS = 'tier A (sales-ready) or B (employee-led interest)';
 export const BANDS = ['P1', 'P2', 'P3', 'P4'];
 export const BAND_WORD = { P1: 'Hot', P2: 'Warm', P3: 'Cool', P4: 'Cold' };
 export const SETTINGS_URL = `${ORIGIN}/?tab=settings&view=team-emails`;
@@ -156,6 +159,7 @@ export async function loadVisitorData(supabase, businessId, { window: w, members
     const paths = Array.isArray(v.top_paths) ? v.top_paths.map(p => String(p?.path || p)).filter(Boolean) : [];
     return {
       company: v.company_name, company_key: v.company_key, type, id: v.matched_id || null, visit_id: v.id,
+      tier: metrics.qual.get(v.company_key)?.tier || null, track: itemTrack(metrics.qual.get(v.company_key)),
       score: s ? s.score : v.intent_score != null ? Math.round(Number(v.intent_score)) : null, band: s ? s.band : v.priority,
       figures: metrics.figuresOf(v.company_key, { asOf: w.date }), not_counted: metrics.notCounted(v.company_key) || (metrics.visiting(v.company_key, d => pulledIn.get(v.company_key).has(d)) ? null : NO_VIEWS_ADDED), buyers: ppl.filter(p => isBuyer(p.title)).length, titles,
       pages: paths.length, paths: paths.slice(0, 2), top_page: paths[0] || null,
@@ -163,10 +167,10 @@ export async function loadVisitorData(supabase, businessId, { window: w, members
       is_new: isNewCompany(v.company_key, seenBefore), days: dayTag(v, w),
     };
   });
-  // Touches for the rows the two lists can show (A0 = the new, A = the qualified): a record by its id, a company with no
+  // Touches for the rows the two lists can show (A0 = the new, A = tier A or B): a record by its id, a company with no
   // record by its name (the Apollo emails the funnel's join ties to that name) - one read set for all of them.
   const counted = out.filter(c => !c.not_counted);
-  const shown = [...new Set([...rankVisitors(counted.filter(c => c.is_new)).slice(0, TOP_N), ...rankVisitors(counted.filter(qualifies)).slice(0, TOP_N)])];
+  const shown = [...new Set([...rankVisitors(counted.filter(c => c.is_new)).slice(0, TOP_N), ...rankVisitors(counted.filter(highIntent)).slice(0, TOP_N)])];
   const touches = shown.length ? await touchesFor(supabase, businessId, shown.map(c => (c.type ? { type: c.type, id: c.id } : { name: c.company }))) : [];
   shown.forEach((c, i) => { c.touches = touchCellOf(touches[i], nameOf); });
   return out;
@@ -255,7 +259,7 @@ export function funnelTables(funnel, { when = 'yesterday' } = {}) {
 }
 
 // metrics = { footnote, settings } from loadVisitorMetrics (the footnote text is built there, once).
-export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds, metrics, scorecard = null }) {
+export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(date), pullNote = null, overall = null, cumulative = null, trend = null, businessId = null, funnel = null, funnelTablesOn = false, thresholds = overall?.thresholds || DEFAULT_WEIGHTS.thresholds, metrics, scorecard = null, tierNews = null }) {
   const strip = trendStrip(trend), targets = scorecardRow(scorecard);
   const notCounted = notCountedLine(companies.map(c => c.not_counted));
   const sorted = rankVisitors(companies.filter(c => !c.not_counted));
@@ -264,7 +268,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   // FIX email-simplify-v1 E2: the tables ship only when the owner's switch is on (HTML and text alike).
   const funnelT = funnelTablesOn ? funnelTables(funnel, { when }) : null;
   const fresh = sorted.filter(c => c.is_new), returning = n - fresh.length;
-  const qualified = sorted.filter(qualifies), q = qualified.length;
+  const qualified = sorted.filter(highIntent), q = qualified.length;
   const listNew = fresh.slice(0, TOP_N), listQ = qualified.slice(0, TOP_N);
   const book = overall?.rows || [];
   const bands = Object.fromEntries(BANDS.map(b => [b, sorted.filter(c => c.band === b).length]));
@@ -276,18 +280,19 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const head = `${days} — ${plural(n, 'company', 'companies')} visited, ${fresh.length} for the first time`;
   const subWords = `Companies Apollo matched to page views on homelover.com, ${multi ? 'Friday through Sunday, ' : ''}midnight to midnight PT. Sent ${sentDay} 7:00 AM.`;
   const subject = `Website visitors · ${days} — ${fresh.length} new, ${q} worth a look${book[0] ? `, top: ${book[0].company}` : ''}`;
-  const tiles = [[n, 'visited', `companies on the site ${when}`], [fresh.length, 'new', 'never seen before', BAND_HUE.P1], [returning, 'returning', 'seen before, came back', BAND_HUE.P3], [q, 'worth a look', QUALIFIED_WORDS]];
+  const tiles = [[n, 'visited', `companies on the site ${when}`], [fresh.length, 'new', 'never seen before', BAND_HUE.P1], [returning, 'returning', 'seen before, came back', BAND_HUE.P3], [q, 'worth a look', HIGH_INTENT_WORDS]];
   const inProspectorWords = `already in Prospector: ${plural(matched('employer'), 'employer', 'employers')} · ${plural(matched('target'), 'target', 'targets')} · ${plural(matched('partner'), 'partner', 'partners')}`;
   const intentWords = n ? `Intent of ${whose} ${n}: ${BANDS.map(b => `${BAND_WORD[b]} ${bands[b]}`).join(' · ')} · ${inProspectorWords} · ${notIn} not yet` : `No identified visitors ${when} — most traffic stays anonymous.`;
   const newSub = fresh.length ? `${plural(fresh.length, 'company', 'companies')} we had never seen on the site before. ${newIn ? `${newIn} already in Prospector — Add puts the rest on the Map as targets.` : 'None are in Prospector yet — Add puts them on the Map as a target.'}` : `No new companies ${when}.`;
   const newFoot = fresh.length > TOP_N ? `Showing ${TOP_N} of ${fresh.length} · all ${fresh.length} on the Map →` : null;
-  const qSub = q ? `${q > TOP_N ? `The ${TOP_N} strongest of the ${q} qualified` : `All ${q} qualified`}, ranked by intent. Qualified = ${QUALIFIED_WORDS}.` : `No company qualified ${when} (${QUALIFIED_WORDS}).`;
-  const qFoot = n ? [q > TOP_N ? `and ${q - TOP_N} more qualified` : null, n - q > 0 ? `${n - q} not qualified` : null, `all ${n} on the Map →`].filter(Boolean).join(' · ') : null;
+  const qSub = q ? `${q > TOP_N ? `The ${TOP_N} strongest of the ${q} in tier A or B` : `All ${q} in tier A or B`}, ranked by intent. Worth a look = ${HIGH_INTENT_WORDS}.` : `No company in tier A or B ${when} (${HIGH_INTENT_WORDS}).`;
+  const qFoot = n ? [q > TOP_N ? `and ${q - TOP_N} more in tier A or B` : null, n - q > 0 ? `${n - q} in other tiers` : null, `all ${n} on the Map →`].filter(Boolean).join(' · ') : null;
   const bookSub = overall ? `All ${overall.total.toLocaleString('en-US')} ranked companies in the Map's order, not just ${whose} visitors. ▲ ▼ = score change since the last email.` : null;
   const cumulativeWords = cumulative ? `${cumulative.companies.toLocaleString('en-US')} companies identified since ${cumulative.since ? mdOf(cumulative.since) : 'the first pull'}.` : null;
   const glossary = [
     ['NEW / RETURNING', `whether we had seen the company on the site before ${when}.`],
     ...GLOSSARY.filter(g => g.shown !== false).map(g => [g.term, g.means]),
+    ['Tier', 'the title decides it: A sales-ready (a buyer seen, or an influencer with 2+ active weeks) · B employee-led interest · C the rest that pass the gate · Review = an Always-on company with no buyer or influencer seen. Worth a look = A or B.'],
     ['Always-on', 'a page view in every week since tracking began and no decision maker identified yet: the next task is to find the buyer.'],
     ['Pages', 'the paths Apollo reported on this pull.'],
     ['Intent', `the Map's score, 0–100: ${thresholdWords(thresholds)}.`],
@@ -297,7 +302,9 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
 
   const intent = c => (c.band in BAND_WORD ? `${BAND_WORD[c.band]}${c.score != null ? ` ${c.score}` : ''}` : c.score != null ? String(c.score) : '—');
   const alwaysOn = c => !!(c.figures ? c.figures.always_on : c.always_on);
-  const intentText = c => `${intent(c)}${alwaysOn(c) ? ` · ${ALWAYS_ON_TAG}` : ''}`;
+  // Tier C prints its letter alone: the email carries no action word for it.
+  const trackWord = c => (!c.track ? null : c.track === 'C' ? 'Tier C' : TRACK_WORD[c.track]);
+  const intentText = c => `${intent(c)}${trackWord(c) ? ` · ${trackWord(c)}` : ''}${alwaysOn(c) ? ` · ${ALWAYS_ON_TAG}` : ''}`;
   const tagOf = c => (c.is_new ? 'NEW' : 'RETURNING');
   const inProspector = c => (c.type ? `${KIND_LABEL[c.type]} · ${c.stage ? sentence(c.stage) : 'No stage'} · ${c.owner || 'Unassigned'}` : 'Not in Prospector');
   const touch = c => (c.touches?.count ? `${c.touches.count} · last ${[shortDay(c.touches.at), c.touches.what].filter(Boolean).join(' ')}${c.touches.by ? ` · ${c.touches.by}` : ''}` : 'None yet');
@@ -305,6 +312,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   // A row's link names its workspace (?business=), so it opens there even in a browser that has no workspace open.
   const inWorkspace = u => (businessId ? `${u}&business=${businessId}` : u);
   const url = c => inWorkspace(c.type ? recordUrl(c.type, c.id) : c.company_key ? visitorUrl(c.company_key) : VISITORS_URL);
+  const news = tierNewsBlock(tierNews, { url });
 
   const textRow = (c, i) => [`${i + 1}. ${c.company} [${tagOf(c)}${c.days ? ` · ${c.days}` : ''}] — ${intentText(c)} · ${inProspector(c)}${c.type ? '' : ` · Add → ${url(c)}`} · Touches ${touch(c)}`, `   ${detailOf(c, metrics.settings)}`, `   ${url(c)}`].join('\n');
   const textBook = c => [`${c.rank}. ${c.company} — ${intentText(c)} · ${trendText(c)} · ${inProspector(c)} · Touches ${touch(c)}`, `   ${url(c)}`].join('\n');
@@ -314,6 +322,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
     ...(strip ? [strip.text, ''] : []),
     ...(funnelT ? [funnelT.text, ''] : []),
     `${n} visited · ${fresh.length} new · ${returning} returning · ${q} worth a look`, intentWords, '',
+    ...(news ? [news.text, ''] : []),
     `NEW ${when.toUpperCase()}`, newSub, ...listNew.map(textRow), ...(newFoot ? [`${newFoot} ${MAP_URL}`] : []), '',
     `WORTH A LOOK ${when.toUpperCase()}`, qSub, ...listQ.map(textRow), ...(qFoot ? [`${qFoot} ${MAP_URL}`] : []),
     ...(overall ? ['', `TOP ${TOP_N} RIGHT NOW — WHOLE BOOK`, bookSub, ...(book.length ? book.map(textBook) : ['No ranked companies yet'])] : []),
@@ -328,7 +337,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
   const sub = t => `<div style="font:13px ${SANS};color:${DARK.muted};margin-top:3px">${esc(t)}</div>`;
   const foot = t => `<div style="font:12.5px ${SANS};color:${DARK.muted};margin-top:10px">${esc(t.replace(/ · all .*$/, ''))}${/ · all /.test(t) ? ` · ${dlink(MAP_URL, t.slice(t.indexOf('all ')))}` : dlink(MAP_URL, t)}</div>`;
   const section = inner => `<tr><td style="padding:26px 0 0">${inner}</td></tr>`;
-  const pillOf = c => `${c.band in BAND_HUE ? outlinePill(intent(c), BAND_HUE[c.band]) : `<span style="color:${DARK.faint}">${esc(intent(c))}</span>`}${alwaysOn(c) ? `<div style="font-size:11px;color:${DARK.muted};line-height:1.35;margin-top:4px">${esc(ALWAYS_ON_TAG)}</div>` : ''}`;
+  const pillOf = c => `${c.band in BAND_HUE ? outlinePill(intent(c), BAND_HUE[c.band]) : `<span style="color:${DARK.faint}">${esc(intent(c))}</span>`}${trackWord(c) ? `<div style="font-size:11px;color:${DARK.soft};line-height:1.35;margin-top:4px">${esc(trackWord(c))}</div>` : ''}${alwaysOn(c) ? `<div style="font-size:11px;color:${DARK.muted};line-height:1.35;margin-top:4px">${esc(ALWAYS_ON_TAG)}</div>` : ''}`;
   const whoCell = c => (c.type ? `${esc(`${KIND_LABEL[c.type]} · ${c.stage ? sentence(c.stage) : 'No stage'}`)} · ${memberDot(c.owner_color)}${esc(c.owner || 'Unassigned')}</span>` : `<span style="color:${DARK.muted}">Not in Prospector</span> · ${dlink(url(c), 'Add →', true)}`);
   const touchCell = c => (c.touches?.count ? esc(touch(c)) : `<span style="color:${DARK.faint}">None yet</span>`);
   const row = c => [
@@ -347,6 +356,7 @@ ${strip ? `<tr><td style="padding:0">${strip.html}</td></tr>` : ''}
 ${funnelT ? `<tr><td style="padding:4px 0 0">${funnelT.html}</td></tr>` : ''}
 <tr><td style="padding:18px 0 0">${tileGrid(tiles)}</td></tr>
 <tr><td style="padding:12px 0 0;font:12.5px ${SANS};color:${DARK.muted}">${n ? `Intent of ${esc(whose)} ${n}: ${BANDS.map(b => outlinePill(`${BAND_WORD[b]} ${bands[b]}`, BAND_HUE[b])).join(' ')} &nbsp;·&nbsp; ${esc(inProspectorWords)} &nbsp;·&nbsp; ${notIn} not yet` : esc(intentWords)}</td></tr>
+${news ? `<tr><td style="padding:6px 0 0">${news.html}</td></tr>` : ''}
 ${section(`${h2(`New ${when}`, 'NEW')}${sub(newSub)}${listNew.length ? dataTable(HEADS, WIDTHS, listNew.map(row)) : ''}${newFoot ? foot(newFoot) : ''}`)}
 ${section(`${h2(`Worth a look ${when}`, 'RETURNING')}${sub(qSub)}${listQ.length ? dataTable(HEADS, WIDTHS, listQ.map(row)) : ''}${qFoot ? foot(qFoot) : ''}`)}
 ${overall ? section(`${h2(`Top ${TOP_N} right now — whole book`)}${sub(bookSub)}${book.length ? dataTable(['Company', 'Intent', 'Trend', 'In Prospector · owner', 'Touches'], [25, 17, 16, 22, 20], book.map(bookRow)) : sub('No ranked companies yet')}`) : ''}
@@ -358,5 +368,5 @@ ${pullNote ? `<tr><td style="padding:16px 0 0;font:12.5px ${SANS};color:${DARK.m
 <div style="font:12px ${SANS};color:${DARK.faint};margin-top:14px">Sent by Prospector to the HomeLover team · ${dlink(SETTINGS_URL, 'manage recipients')} · Sales › Settings › Team emails</div></div></td></tr>
 </table>`;
   const html = darkShell({ eyebrow, title: head, sub: `${esc(subWords)} ${dlink(MAP_URL, 'Open the Map →')}`, body });
-  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, not_counted: companies.length - n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0, scorecard: targets?.gauges ?? 0 };
+  return { subject, html, text, rows: listQ.length, new_rows: listNew.length, qualified: q, visited: n, not_counted: companies.length - n, more: Math.max(0, q - listQ.length), overall: book.length, new: fresh.length, returning, cumulative: cumulative?.companies ?? null, strip: strip?.windows ?? 0, funnel: funnelT?.tables ?? 0, scorecard: targets?.gauges ?? 0, new_a: news?.new_a ?? 0, new_b: news?.new_b ?? 0, a_untouched: news?.a_untouched ?? 0 };
 }

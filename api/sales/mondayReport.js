@@ -11,6 +11,8 @@ import { loadTopVisiting } from './topVisiting.js';
 import { SCORECARD_SETTING_KEYS, scorecardSettings, mondayOf, closedWeekStart, addDays, inWeek } from '../../src/utils/weeklyTargets.js';
 import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf, writerGapLine } from '../../src/utils/mondayReport.js';
 import { yearToDate } from '../../src/utils/yearToDate.js';
+import { tierMoves, loadRuns } from './visitorTracks.js';
+import { trackSummary } from '../../src/utils/visitorTracks.js';
 
 // scorecard-2027-v1 Stage 3 (S5) - the Monday report: one body for the email and the Home › Overview panel.
 //   GET goals/weekly-targets/monday?week=YYYY-MM-DD (Viewer)   default: the week that closed last Sunday
@@ -21,6 +23,8 @@ import { yearToDate } from '../../src/utils/yearToDate.js';
 // only. For Home › Overview (the route only): top_visiting = the running week's visiting companies (topVisiting.js)
 // and to_date = the "2027 to date" row (yearToDate.js) - which is why every target and actual row is read, not the
 // report's few weeks.
+// qualification-score-v2 Stage 3: tracks = the companies and lives on each track as stored now, and the track moves
+// from the report week's Monday to the day it is read (the tier history; nothing until it reaches back to that Monday).
 // 0 Apollo, 0 Claude, no write.
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const reply = (status, body) => ({ status, body });
@@ -46,6 +50,16 @@ export function meetingsByEngine(inputs, weekStart, typed = new Map()) {
   return tallies;
 }
 
+export async function loadTracks(supabase, businessId, { qualItems = [], weekStart, today }) {
+  const m = tierMoves(await loadRuns(supabase, businessId, { fromDay: weekStart, lookback: 1 }), { fromDay: weekStart, toDay: today });
+  const name = new Map(qualItems.map(i => [i.key, i.name]));
+  return {
+    ...trackSummary(qualItems), as_of: day(qualItems.map(i => i.computed_at).filter(Boolean).sort().pop()) || null,
+    has_history: m.has_history, history_starts: m.starts, moves_from: weekStart, moves_to: today,
+    moves: m.moves.map(x => ({ company: name.get(x.company_key) || x.company_key, from: x.from, to: x.to })).sort((a, b) => a.company.localeCompare(b.company)),
+  };
+}
+
 export async function loadMondayReport(supabase, businessId, { week = null, now = Date.now(), home = false } = {}) {
   const today = laDateString(new Date(now)), current = mondayOf(today), closed = closedWeekStart(today), weekStart = week || closed;
   if (typeof weekStart !== 'string' || mondayOf(weekStart) !== weekStart) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
@@ -66,6 +80,7 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
   const engines = engineRows(meetingsByEngine(inputs, weekStart, typed), inputs.settings);
   const set = hasTargetSet(report.gauges), last = events[0] || null;
   // Home's list rides this read (the email does not ask for it); its own failure never takes the report down.
+  const tracks = await loadTracks(supabase, businessId, { qualItems: inputs.qualItems, weekStart, today }).catch(e => ({ error: e.message }));
   const top = home ? await loadTopVisiting(supabase, businessId, { inputs, weekStart: current }).catch(e => ({ error: e.message })) : null;
   return reply(200, {
     ...report, today, has_target: set, settings: inputs.settings, this_week: thisWeek,
@@ -75,7 +90,7 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
       text: row?.decision_text || null, by: row?.decision_by ? members.find(m => m.userId === row.decision_by)?.firstName || 'a former member' : null, at: row?.decision_at || null, has_row: !!row,
       undo_event: last && !last.undone_at && day(last.week_start) === weekStart ? last.id : null,
     },
-    red: redRuns(redWeeks.map(body), n), red_weeks: n, red_through: newest,
+    red: redRuns(redWeeks.map(body), n), red_weeks: n, red_through: newest, tracks,
     ...(home ? { top_visiting: top, to_date: yearToDate({ targets, actuals, thisWeek, current, settings: inputs.settings }) } : {}),
   });
 }

@@ -111,3 +111,16 @@ test('the number shapes: lives, shares and a-week figures', () => {
   expect([perWeek(56.28), perWeek(0.4286), perWeek(2), perWeek(null)]).toEqual(['56', '0.4', '2', '—']);
   expect([shown(14.5), shown(1200), shown(null)]).toEqual(['14.5', '1,200', '—']);
 });
+
+test('qualification-score-v2 Stage 3: the visiting box carries the review / partner tallies as round pills; with neither, no pill row', () => {
+  const body = funnelInOutBody();
+  const { unmount } = render(<FunnelInOut data={{ ...body, boxes: { ...body.boxes, visiting: { ...body.boxes.visiting, flags: { review: 6, partner: 29 } } } }} />);
+  const box = document.querySelector('[data-fio-box="visiting"]');
+  expect(all('[data-fio-box="visiting"] [data-track-flag]').map(p => [p.dataset.trackFlag, p.textContent, p.dataset.k2Shape])).toEqual([['review', 'Review 6', 'round'], ['partner', 'Partner 29', 'round']]);
+  expect(box.querySelector('[data-fio-big]').textContent).toBe('40');
+  unmount();
+  render(<FunnelInOut data={{ ...body, boxes: { ...body.boxes, visiting: { ...body.boxes.visiting, flags: { review: 0, partner: 0 } } } }} />);
+  expect(document.querySelector('[data-fio-flags]')).toBeNull();
+  view();
+  expect(all('[data-fio-flags]')).toHaveLength(0);
+});

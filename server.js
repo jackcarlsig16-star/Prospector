@@ -898,6 +898,9 @@ app.post('/api/sales/:businessId/goals/visits/people-csv', salesModuleRoute('./a
 app.post('/api/sales/:businessId/goals/visits/people-pull', salesModuleRoute('./api/sales/visitorPeoplePull.js', 'runVisitorPeoplePullRoute', 'goals/visits/people-pull POST'));
 // qualification-score-v2 Stage 1 - a visitor typed on a company card (undo = goals/flow/:id/undo).
 app.post('/api/sales/:businessId/goals/visits/people-history', salesModuleRoute('./api/sales/visitorPeopleHistory.js', 'addTypedPersonRoute', 'goals/visits/people-history POST'));
+// qualification-score-v2 Stage 3 - Pipeline › Web visitors by track, and one company's people history.
+app.get('/api/sales/:businessId/goals/visits/tracks', salesModuleRoute('./api/sales/visitorTracks.js', 'visitorTracksRoute', 'goals/visits/tracks'));
+app.get('/api/sales/:businessId/goals/visits/tracks/people', salesModuleRoute('./api/sales/visitorTracks.js', 'trackPeopleRoute', 'goals/visits/tracks/people'));
 app.get('/api/sales/:businessId/goals/people', salesModuleRoute('./api/sales/visitorRoutes.js', 'peopleSearchRoute', 'goals/people'));
 // people-v2 Stage 1 - the one read behind Pipeline › People (the merged union + the materialised email summary + company visits).
 app.get('/api/sales/:businessId/goals/people/activity', salesModuleRoute('./api/sales/peopleActivityRoutes.js', 'peopleActivityRoute', 'goals/people/activity'));

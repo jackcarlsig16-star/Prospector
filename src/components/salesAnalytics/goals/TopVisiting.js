@@ -8,6 +8,7 @@ import { companyWindowUrl } from '../salesNav';
 import { OPEN_PIPELINE_RECORD } from './goalsApi';
 import { ErrorNote } from './goalsUi';
 import TierChip from './topTargets/TierChip';
+import TrackPill from './TrackPill';
 import VisitorMetricsNote from './VisitorMetricsNote';
 import AddFlows from './AddFlows';
 import PeopleCompanyPanel from '../PeopleCompanyPanel';
@@ -78,14 +79,14 @@ function Row({ row, stacked, lookup, canEdit, onAdd, onOpen }) {
   const qual = row.tier ? { tier: row.tier, why: row.why } : null;
   const inner = stacked ? (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1, minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</b><TierChip qual={qual} /></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1, minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</b><TierChip qual={qual} /><TrackPill flag={row.flag} /></div>
       <div className="tv-mono" style={{ marginTop: 4, lineHeight: 1.5 }}>{pageViews(row.page_views)} · {activeOf(row)} · {identifiedWord(row.identified)}</div>
       <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><Owner row={row} lookup={lookup} canEdit={canEdit} onAdd={onAdd} /><span className="tv-mono" aria-hidden="true">·</span><Touches row={row} /></div>
     </>
   ) : (
     <>
       <span><b style={{ fontWeight: 600 }}>{row.name}</b>{row.why && <span className="tv-mono tv-clip" style={{ display: 'block' }}>{row.why}</span>}</span>
-      <span><TierChip qual={qual} /></span>
+      <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><TierChip qual={qual} /><TrackPill flag={row.flag} /></span>
       <span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{views}</b> <span style={{ color: KIT2.muted }}>{unit.join(' ')}</span><span className="tv-mono" style={{ display: 'block', whiteSpace: 'nowrap' }}>{activeOf(row)}</span></span>
       <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.identified > 0 ? <><span className="k2-sr">identified people </span>{Number(row.identified).toLocaleString('en-US')}</> : <span style={{ color: KIT2.muted }}>none identified</span>}</span>
       <span><Owner row={row} lookup={lookup} canEdit={canEdit} onAdd={onAdd} /></span>

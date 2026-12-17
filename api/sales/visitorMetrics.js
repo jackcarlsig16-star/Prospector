@@ -27,7 +27,7 @@ export async function loadVisitorMetrics(supabase, businessId) {
   const lastAdded = lastPerson[0]?.created_at ? String(lastPerson[0].created_at).slice(0, 10) : null;
   const notCounted = key => notCountedReason(qual.get(key)?.reason || null, { company_key: key, domain: byKey.get(key)?.find(r => r.domain)?.domain || null }, settings);
   return {
-    settings, start, last_added: lastAdded, qual, notCounted,
+    settings, start, last_added: lastAdded, qual, notCounted, rowsOf: key => byKey.get(key) || [],
     // The ONE visiting-company test over a caller's own window (inWindow = a test on a pull's day): counted, and page
     // views added on a pull in it. The gauge, Home and the Funnel run the same pageViewsInWeek over their weeks.
     visiting: (key, inWindow) => !notCounted(key) && pageViewsInWeek(byKey.get(key) || [], inWindow) > 0,

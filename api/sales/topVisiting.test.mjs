@@ -73,7 +73,7 @@ test('the rows: page views of the week, active weeks from the stored buckets, th
   assert.deepEqual([body.week_start, body.n, body.last_pull], [THIS, 3, '2026-12-08']);
   assert.deepEqual(body.rows.map(r => r.name), ['Hilton', 'Newco', 'Snap-on']);
   const [hilton, newco, snap] = body.rows;
-  assert.deepEqual(hilton, { company_key: 'hilton', name: 'Hilton', tier: 'A', why: '10,000+ staff · active 2 of 3 weeks · 3 identified people', page_views: 12, active_weeks: 2, weeks_total: 3, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: OWNER, touches: 2 });
+  assert.deepEqual(hilton, { company_key: 'hilton', name: 'Hilton', tier: 'A', flag: null, why: '10,000+ staff · active 2 of 3 weeks · 3 identified people', page_views: 12, active_weeks: 2, weeks_total: 3, identified: 3, record: { type: 'employer', id: O1 }, owner_user_id: OWNER, touches: 2 });
   assert.deepEqual([snap.record, snap.owner_user_id, snap.touches, snap.identified, snap.active_weeks], [{ type: 'target', id: T1 }, null, 0, 0, 1]);
   assert.deepEqual([newco.record, newco.owner_user_id, newco.touches], [null, null, 1], 'no record: its Apollo emails are still counted, by name');
   assert.deepEqual([snap.why, newco.why], ['500+ staff · active 1 of 3 weeks · none identified', '500+ staff · active 1 of 3 weeks · none identified']);

@@ -4,6 +4,7 @@ import { visitorMetricsBody, VISIT_COLS } from './visitorMetrics.js';
 import { inWeek } from '../../src/utils/weeklyTargets.js';
 import { notCountedReason, pageViewsInWeek, companyFigures, visitingWhy } from '../../src/utils/visitorMetrics.js';
 import { DEFAULT_RULES } from './qualification.js';
+import { trackFlag } from '../../src/utils/visitorTracks.js';
 
 // home-top-visiting-v1 (H27-H37) + dashboard-rev-v1 D3 - Home › Overview's "Visiting companies this week": every
 // visiting company of the running week (the High-intent lives gauge's own test, so n here = that gauge's
@@ -39,7 +40,7 @@ export function rankVisiting(inputs, weekStart) {
     if (!views) continue;
     const pulls = [...list].sort(newestFirst), matched = pulls.find(r => RECORD_TYPES.includes(r.matched_type) && r.matched_id);
     visiting.push({
-      company_key: key, name: pulls[0].company_name || q?.name || 'Unnamed company', tier: q?.tier || null, size: q?.parts?.size || null, page_views: views,
+      company_key: key, name: pulls[0].company_name || q?.name || 'Unnamed company', tier: q?.tier || null, flag: trackFlag(q), size: q?.parts?.size || null, page_views: views,
       identified: Number(q?.parts?.people?.count) || 0, always_on: !!q?.always_on, record: matched ? { type: matched.matched_type, id: matched.matched_id } : null,
     });
   }
@@ -66,7 +67,7 @@ export async function loadTopVisiting(supabase, businessId, { inputs, weekStart 
     rows: picked.map(p => {
       const figures = companyFigures(pullsOf.get(p.company_key) || [], { start: metrics.start, identified: p.identified, alwaysOn: p.always_on });
       return {
-        company_key: p.company_key, name: p.name, tier: p.tier, why: visitingWhy({ size: p.size, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified }, BANDS), page_views: p.page_views, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified,
+        company_key: p.company_key, name: p.name, tier: p.tier, flag: p.flag, why: visitingWhy({ size: p.size, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified }, BANDS), page_views: p.page_views, active_weeks: figures.active_weeks, weeks_total: figures.weeks_total, identified: p.identified,
         record: p.record, owner_user_id: p.record ? ownerOf.get(p.record.id) ?? null : null, touches: summarize(touches.get(keyOfRecord(p.record || { name: p.name })) || null).count,
       };
     }),

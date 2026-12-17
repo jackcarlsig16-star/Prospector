@@ -118,8 +118,8 @@ export async function loadQualItems(supabase, businessId) {
   for (const s of scores) {
     const key = s.qual_parts?.company_key || `${s.company_type}:${s.company_id}`;
     if (s.duplicate_of || items.has(key)) continue;
-    items.set(key, { key, name: s.components?.meta?.name || '', tier: s.qual_tier, points: s.qual_points, parts: s.qual_parts, reason: reasonCode(s.qual_parts, s.qual_reason), always_on: s.qual_always_on, employees: s.qual_parts?.size?.employees ?? null, computed_at: s.qual_computed_at });
+    items.set(key, { key, name: s.components?.meta?.name || '', tier: s.qual_tier, points: s.qual_points, parts: s.qual_parts, reason: reasonCode(s.qual_parts, s.qual_reason), always_on: s.qual_always_on, employees: s.qual_parts?.size?.employees ?? null, computed_at: s.qual_computed_at, record: { type: s.company_type, id: s.company_id } });
   }
-  for (const s of siblings) if (!items.has(s.company_key)) items.set(s.company_key, { key: s.company_key, name: s.company_name, tier: s.qual_tier, points: s.qual_points, parts: s.qual_parts, reason: reasonCode(s.qual_parts, s.qual_reason), always_on: s.qual_always_on, employees: null, computed_at: s.qual_computed_at });
+  for (const s of siblings) if (!items.has(s.company_key)) items.set(s.company_key, { key: s.company_key, name: s.company_name, tier: s.qual_tier, points: s.qual_points, parts: s.qual_parts, reason: reasonCode(s.qual_parts, s.qual_reason), always_on: s.qual_always_on, employees: null, computed_at: s.qual_computed_at, record: null });
   return [...items.values()];
 }

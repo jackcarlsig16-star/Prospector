@@ -1,0 +1,39 @@
+qualification-score-v2-stage3 · declared: 2 page loads + 1 drill-in, about 60 data requests · cap 300 s · 0 Claude · 0 Apollo · 0 sends · 0 writes
+DB: 679 companies with a stored tier · A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423 · cannot place 283 (inside NQ)
+  A · Sales-ready: 4 companies · 6K lives (2 of 4 with headcount)
+  Review · always-on: 8 companies · 207K lives
+  B · Employee-led interest: 36 companies · 582K lives (31 of 36 with headcount)
+  C · Watch: 178 companies · 1.7M lives (102 of 178 with headcount)
+  Partner track: 30 companies · 272K lives (14 of 30 with headcount)
+  Not qualified: 423 companies · 1.3M lives (53 of 423 with headcount)
+[15s] PASS 1440: Web visitors shows the tracks section - 13 s to settle
+[15s] PASS 1440: the six groups in order, each count = the database's - A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423
+[15s] PASS 1440: cannot place is its own line inside NQ with "lives unknown" - 283 companies
+[15s] PASS 1440: track A is open and in order - score, then employees - Cloudflare, Sixth Street, Ilitch Sports + Entertainment, New Horizons
+[15s] PASS 1440: the eleven columns in R12's words
+[18s] PASS 1440: one drill-in - the score parts and the people history = the database's rows; "+ Seen visitor" opens its Modal (nothing typed, nothing saved) - Cloudflare: 6 of 9 = size 3 + active weeks 2 + identified people 0 + buyer or influencer 1 · 1 people (INFLUENCER_OTHER)
+[19s] PASS 1440: axe 0 with the drill-in open
+[21s] PASS 1440: N2 0 px
+[35s] PASS 390: Web visitors shows the tracks section - 10 s to settle
+[35s] PASS 390: the six groups in order, each count = the database's - A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423
+[35s] PASS 390: cannot place is its own line inside NQ with "lives unknown" - 283 companies
+[35s] PASS 390: track A is open and in order - score, then employees - Cloudflare, Sixth Street, Ilitch Sports + Entertainment, New Horizons
+[35s] PASS 390: axe 0
+[35s] PASS 390: N2 0 px
+  subject: Website visitors · Wed Dec 16 — 23 new, 3 worth a look
+  47 visited · 3 in tier A or B · history starts 2026-12-17 (nothing to compare with 2026-12-16 yet)
+[41s] PASS the daily email from real rows (not sent): the tier news block and "worth a look" = tier A or B - new A 0 · new B 0 · A with no touch 0 · loaders 3 s
+  A · Sales-ready: 4 companies · 6K lives (2 of 4 with headcount)
+  Review · always-on: 8 companies · 207K lives
+  B · Employee-led interest: 36 companies · 582K lives (31 of 36 with headcount)
+  C · Watch: 178 companies · 1.7M lives (102 of 178 with headcount)
+  Partner track: 30 companies · 272K lives (14 of 30 with headcount)
+  Not qualified: 423 companies · 1.3M lives (53 of 423 with headcount)
+  moves since 2026-12-07: none listed - the history starts 2026-12-17
+[48s] PASS the Monday report from real rows (not sent): counts and lives per track = the database's, and the moves since the week's Monday - week of 2026-12-07 · 6 tracks · 0 moves
+16 of 16 checks passed · 43 data requests (declared 60) · 48 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/qualification-score-v2/qualification-score-v2-stage3-modal-1440.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3-drill-1440.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3-1440.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3-390.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3-daily-email.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3-monday-email.png · report: audits/qualification-score-v2-stage3-live.txt

@@ -12,6 +12,7 @@ import VisitorTrendChart, { summaryLine } from './VisitorTrendChart';
 import EmailFunnel from './EmailFunnel';
 import { cardStyle, labelStyle, h2Style, h3Style, subStyle, numStyle, inputStyle, Chip, Btn, ErrorNote } from './goalsUi';
 import VisitorMetricsNote from './VisitorMetricsNote';
+import VisitorTracks from './VisitorTracks';
 import { IDENTIFIED_HEAD, PAGE_VIEWS_7D_HEAD, PAGE_VIEWS_APOLLO_HEAD, pageViews } from '../../../utils/visitorMetrics';
 
 // signals-v1 Stage 5 (D12) - the daily visitor report from Prospector's own
@@ -267,6 +268,8 @@ export default function VisitorReport({ businessId, canEdit, isAdmin = false, on
 
       {skipOpen && <SkipList businessId={businessId} canEdit={canEdit} onChanged={load} />}
       {exportOpen && isAdmin && <ExportVisitors businessId={businessId} onNotice={setNotice} trendLine={trend ? summaryLine(trend) : null} />}
+
+      <VisitorTracks businessId={businessId} canEdit={canEdit} narrow={narrow} />
 
       <section aria-label="Hot" style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h3 style={h3Style}>Hot ({hot.length})</h3>

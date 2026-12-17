@@ -1,6 +1,7 @@
 import { KIT2 } from '../../../../ui/tokens';
 import { SectionHead } from '../../../../ui/kit2';
 import useMediaQuery from '../../../../utils/useMediaQuery';
+import TrackPill from '../TrackPill';
 import { num, lives, perWeek, span, dayWord, cos, rateLine, actualLine, stageValue, rateIn, cautionLines, inputNote, outputNote, shown, WINDOW_WORD } from './funnelInOutText';
 
 // funnel-in-out-v1 F2 - Home › Funnel's top, to boards specs/design/funnel-io (IO1-IO14): five boxes left to right
@@ -66,12 +67,13 @@ if (typeof document !== 'undefined' && !document.getElementById('funnel-in-out-c
 
 const Tag = ({ tag, tags }) => <span className={`fio-tag fio-tag--${tag === tags.measured ? 'measured' : 'model'}`} data-tag={tag}>{tag === tags.measured ? 'measured' : 'model'}</span>;
 const Row = ({ label, value, note }) => <li><span>{label}</span><span>{value != null && <b className="fio-num">{value}</b>} {note && <span className="fio-mono" style={{ fontSize: 11.5 }}>{note}</span>}</span></li>;
-function Box({ id, title, big, gap = false, scope, rows = [], one, compact }) {
+function Box({ id, title, big, gap = false, scope, rows = [], one, compact, flags = null }) {
   return (
     <div className="fio-box" data-fio-box={id} role="group" aria-label={title}>
       <h3 className="fio-h">{title}</h3>
       <div className={`fio-big fio-num${gap ? ' fio-gap' : ''}`} data-fio-big>{big}</div>
       <div className="fio-mono">{compact ? one : scope}</div>
+      {flags && (flags.review > 0 || flags.partner > 0) && <div data-fio-flags style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>{flags.review > 0 && <TrackPill flag="review" count={flags.review} />}{flags.partner > 0 && <TrackPill flag="partner" count={flags.partner} />}</div>}
       {!compact && <ul className="fio-rows">{rows.map(r => <Row key={r.label} {...r} />)}</ul>}
     </div>
   );
@@ -90,7 +92,7 @@ function boxes(d) {
       ],
     },
     visiting: {
-      id: 'visiting', title: 'Visiting companies', big: num(b.visiting.n), scope: `${windowWord} · tiers as of ${dayWord(b.visiting.tiers_as_of) || '—'}`, one: `${num(b.visiting.high_intent.companies)} high intent · ${lives(b.visiting.high_intent.lives)}`,
+      id: 'visiting', title: 'Visiting companies', flags: b.visiting.flags || null, big: num(b.visiting.n), scope: `${windowWord} · tiers as of ${dayWord(b.visiting.tiers_as_of) || '—'}`, one: `${num(b.visiting.high_intent.companies)} high intent · ${lives(b.visiting.high_intent.lives)}`,
       rows: [
         { label: 'Qualified', value: num(b.visiting.qualified.companies), note: `· ${lives(b.visiting.qualified.lives)} lives` },
         { label: 'High intent', value: num(b.visiting.high_intent.companies), note: `· ${lives(b.visiting.high_intent.lives)} lives` },

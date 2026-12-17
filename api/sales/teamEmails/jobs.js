@@ -5,6 +5,7 @@ import { loadVisitorData, loadRankedBook, loadCumulative, buildVisitorEmail, day
 import { dueAlerts, sendClientAlert } from './clientAlert.js';
 import { visitorsTrend } from '../visitTrend.js';
 import { loadVisitorMetrics } from '../visitorMetrics.js';
+import { loadTierNews } from './tierNews.js';
 import { loadFunnel } from '../funnelRoutes.js';
 import { FUNNEL_WINDOWS } from './visitorEmail.js';
 import { loadWeekly } from '../weeklyRoutes.js';
@@ -97,8 +98,9 @@ export async function visitorEmailJob(supabase, businessId, { now = Date.now(), 
   // only when the owner's switch is on (FIX email-simplify-v1 E2: off by default, and then the funnel is not read).
   const metrics = await loadVisitorMetrics(supabase, businessId);
   // scorecard-2027-v1 S3b: the one row under the header reads the gauges body (null when it cannot be read).
-  const [companies, overall, cumulative, trend, funnel, scorecard] = await Promise.all([loadVisitorData(supabase, businessId, { window, members, metrics }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null, gaugesForEmail(supabase, businessId, { now })]);
-  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId, scorecard, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
+  // qualification-score-v2 Stage 3: the tier news reads the tier history; its own failure never takes the email down.
+  const [companies, overall, cumulative, trend, funnel, scorecard, tierNews] = await Promise.all([loadVisitorData(supabase, businessId, { window, members, metrics }), loadRankedBook(supabase, businessId, { now, members }), loadCumulative(supabase, businessId), visitorsTrend(supabase, businessId, { now }).then(r => r.body), settings.funnel_tables ? loadFunnel(supabase, businessId, { windows: FUNNEL_WINDOWS, custom: { from: window.days[0], to: window.days[window.days.length - 1] }, now }).then(r => r.body) : null, gaugesForEmail(supabase, businessId, { now }), loadTierNews(supabase, businessId, { window, metrics }).catch(e => { console.error('[team-emails] tier news', e.message); return null; })]);
+  const mail = buildVisitorEmail(companies, { date, window, pullNote, overall, cumulative, trend, funnel, funnelTablesOn: !!settings.funnel_tables, businessId, scorecard, tierNews, metrics: { footnote: metrics.footnote(), settings: metrics.settings } });
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'visitor', subject: mail.subject, html: mail.html, text: mail.text, slot: date, test }, deps);
   return { ...sent, rows: mail.rows, new_rows: mail.new_rows, visited: mail.visited, not_counted: mail.not_counted, more: mail.more, overall: mail.overall, strip: mail.strip, funnel: mail.funnel, scorecard: mail.scorecard, subject: mail.subject, pull: p };
 }

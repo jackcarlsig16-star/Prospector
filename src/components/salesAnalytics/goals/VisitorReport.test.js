@@ -6,7 +6,7 @@ import { FUNNEL } from './funnelFixture';
 jest.mock('./goalsApi', () => ({ goalsApi: {
   visitReport: jest.fn(), visitStatus: jest.fn(), visitPull: jest.fn(), visitSkip: jest.fn(), addVisitSkip: jest.fn(), removeVisitSkip: jest.fn(),
   visitExportUrl: id => `/api/sales/${id}/goals/visits/export`, uploadVisitedPeople: jest.fn(),
-  visitorsExportUrl: (id, p) => `/api/sales/${id}/goals/visits/export-visitors?window=${p.window}&format=csv`, visitorsExport: jest.fn(), visitorsTrend: jest.fn(), funnel: jest.fn(),
+  visitorsExportUrl: (id, p) => `/api/sales/${id}/goals/visits/export-visitors?window=${p.window}&format=csv`, visitorsExport: jest.fn(), visitorsTrend: jest.fn(), funnel: jest.fn(), visitTracks: jest.fn(),
 } }));
 // visitor-trend-v1 T2 / T6: the 30-day trend the chart draws and the PDF's summary line reads.
 const TREND = { days: 30, today: '2026-11-06', since: '2026-10-21', windows: [{ start: '2026-11-05', end: '2026-11-06', days: ['2026-11-05'], label: 'Thu Nov 5', merged: 1, companies: 25, new: 9, returning: 16, visits_7d: 68, company_keys: [], new_keys: [], record_keys: [] }], summary: { windows: 1, companies: 25, company_windows: 25, new: 9, returning: 16, visits_7d: 68, busiest: { label: 'Thu Nov 5', start: '2026-11-05', companies: 25 } } };
@@ -32,6 +32,7 @@ beforeEach(() => {
   goalsApi.visitSkip.mockResolvedValue({ skip: [{ id: 's1', company_key: 'vendor', reason: 'Seed (D10)' }] });
   goalsApi.visitorsTrend.mockResolvedValue(TREND);
   goalsApi.funnel.mockResolvedValue({ ready: false });
+  goalsApi.visitTracks.mockResolvedValue({ groups: [], summary: { rows: [], cannot_place: 0, companies: 0 }, page_views_since: null, tiers_as_of: null });
 });
 afterEach(() => jest.clearAllMocks());
 
@@ -42,7 +43,7 @@ test('headline, Hot, Apollo-labeled uniques, P4 hidden until asked; the 30-day c
   const chart = await screen.findByRole('region', { name: 'Visitors, last 30 days' });
   expect(chart.dataset.bars).toBe('1');
   const regions = [...document.querySelectorAll('[data-visitor-report] > section')].map(s => s.getAttribute('aria-label'));
-  expect(regions.slice(0, 3)).toEqual(['Website visitors summary', 'Visitors, last 30 days', 'Hot']);
+  expect(regions.slice(0, 4)).toEqual(['Website visitors summary', 'Visitors, last 30 days', 'Visiting companies by track', 'Hot']);
   const svg = chart.querySelector('svg');
   svg.getBoundingClientRect = () => ({ left: 0, width: 1340 });
   fireEvent.click(svg, { clientX: 670 });

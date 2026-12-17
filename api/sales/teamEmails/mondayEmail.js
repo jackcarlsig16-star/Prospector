@@ -1,6 +1,7 @@
 import { DARK, SANS, MONO, ORIGIN, esc, dlink, dataTable, darkShell } from './format.js';
 import { SETTINGS_URL } from './visitorEmail.js';
 import { gaugeFigure, gaugeBase, colourWord, gaugeNumber } from '../../../src/utils/weeklyTargets.js';
+import { TRACK_SHORT, CANNOT_PLACE_WORD, LIVES_UNKNOWN, livesWord, trackLine } from '../../../src/utils/visitorTracks.js';
 import { engineFigure, engineLine, NO_BOTTLENECK, NO_BOTTLENECK_NO_TARGET, NO_DECISION } from '../../../src/utils/mondayReport.js';
 
 // scorecard-2027-v1 Stage 3 (S5) - "This week vs target": the Monday report as an email, pure over the body GET
@@ -13,6 +14,7 @@ const HUE = { green: DARK.good, amber: '#F2B544', red: DARK.bad, grey: DARK.mute
 const md = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const word = x => (colourWord(x) ? ` (${colourWord(x)})` : '');
 
+export const MOVES_SHOWN = 20;
 export function buildMondayEmail(r) {
   const title = `This week vs target · week of ${md(r.week_start)}`;
   const sub = `${r.closed ? 'The closed week, as written' : 'The week so far, read now'} · ${r.target ? `targets: ${r.target.label}${r.target.phase ? ` · ${r.target.phase}` : ''}` : 'no target row'}`;
@@ -21,6 +23,15 @@ export function buildMondayEmail(r) {
   const subject = `${title} — ${r.bottleneck ? `bottleneck ${r.bottleneck.key}` : r.has_target ? 'no gauge below amber' : 'no target set'}`;
   const actuals = r.measures.map(m => `${m.label}: ${m.value == null ? m.text || '—' : gaugeNumber(m.value)}`);
   const engineTotal = `${gaugeNumber(r.meetings)} first ${r.meetings === 1 ? 'meeting' : 'meetings'} in the week`;
+
+  // qualification-score-v2 Stage 3: the tracks block - counts and lives as stored now, and the moves since the week's Monday.
+  const t = r.tracks && !r.tracks.error ? r.tracks : null;
+  const moveWord = x => `${x.company}: ${x.from ? TRACK_SHORT[x.from] : 'first visit'} → ${TRACK_SHORT[x.to]}`;
+  const cannotLine = t ? `${CANNOT_PLACE_WORD} (inside Not qualified): ${gaugeNumber(t.cannot_place)} ${t.cannot_place === 1 ? 'company' : 'companies'} · ${LIVES_UNKNOWN}` : null;
+  const movesHead = t ? `Track moves since ${md(t.moves_from)}` : null;
+  const movesNone = t ? (t.has_history ? 'No company changed track.' : `The tier history starts ${t.history_starts ? md(t.history_starts) : 'with the next run'}: moves are listed once it reaches back to ${md(t.moves_from)}.`) : null;
+  const movesShown = t && t.has_history ? t.moves.slice(0, MOVES_SHOWN) : [];
+  const movesMore = t && t.has_history && t.moves.length > MOVES_SHOWN ? `and ${t.moves.length - MOVES_SHOWN} more` : null;
 
   const h = t => `<div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${DARK.muted};margin-top:26px">${esc(t)}</div>`;
   const tinted = x => `${esc(gaugeFigure(x))}${colourWord(x) ? ` <span style="color:${HUE[x.colour]}">(${esc(colourWord(x))})</span>` : ''}`;
@@ -38,6 +49,11 @@ ${h('Actuals')}
 ${h('Meetings by engine')}
 ${dataTable(['Engine', 'Meetings / target', 'Sent', 'Replied'], [34, 34, 16, 16], r.engines.map(e => [strong(e.word), engineCell(e), esc(gaugeNumber(e.sent)), esc(gaugeNumber(e.replied))]))}
 <div style="font:12px ${SANS};color:${DARK.muted};line-height:1.5;margin-top:8px">${esc(`${engineTotal}. A company counts once, at its first dated meeting, under that meeting's typed source or else its engine. Sent and replied are that engine's companies.`)}</div>
+${t ? `${h(`Web visitors by track${t.as_of ? ` · as of ${md(t.as_of)}` : ''}`)}
+${dataTable(['Track', 'Companies', 'Lives'], [50, 22, 28], t.rows.map(x => [strong(x.word), esc(gaugeNumber(x.companies)), esc(x.known ? `${livesWord(x.lives)}${x.known < x.companies ? ` · ${x.known} of ${x.companies} with headcount` : ''}` : x.companies ? LIVES_UNKNOWN : '0')]))}
+<div style="font:12px ${SANS};color:${DARK.muted};line-height:1.5;margin-top:8px">${esc(cannotLine)}</div>
+${h(`${movesHead} · ${t.has_history ? t.moves.length : 0}`)}
+<div style="font:12.5px ${SANS};color:${DARK.soft};line-height:1.7;margin-top:10px">${movesShown.length ? movesShown.map(x => esc(moveWord(x))).join('<br>') : esc(movesNone)}${movesMore ? `<br>${esc(movesMore)}` : ''}</div>` : ''}
 ${h('The bottleneck')}
 ${box(`<span style="font:600 14px ${SANS};color:${r.bottleneck ? DARK.bad : DARK.text}">${esc(bottleneck)}</span>${r.bottleneck ? small('The first gauge below amber, reading G1 to G6.') : ''}`, r.bottleneck ? DARK.bad : DARK.rule)}
 ${h('One decision')}
@@ -52,10 +68,11 @@ ${box(r.red.map(x => `<div style="color:${DARK.bad};font-weight:600">${esc(x.lin
     ...(r.has_target ? ['THE SIX GAUGES', ...r.gauges.map(x => `${x.label}: ${gaugeFigure(x)}${word(x)}${gaugeBase(x) ? ` · ${gaugeBase(x)}` : ''}`), ''] : ['No target is set for this week: the gauges are not printed.', '']),
     'ACTUALS', actuals.join(' · '), '',
     'MEETINGS BY ENGINE', ...r.engines.map(e => `${engineLine(e)}${e.companies.length ? ` · ${e.companies.join(', ')}` : ''}`), engineTotal, '',
+    ...(t ? ['WEB VISITORS BY TRACK', ...t.rows.map(trackLine), cannotLine, '', movesHead.toUpperCase(), ...(movesShown.length ? movesShown.map(moveWord) : [movesNone]), ...(movesMore ? [movesMore] : []), ''] : []),
     'THE BOTTLENECK', bottleneck, '',
     'ONE DECISION', `${decision}${r.decision?.text && r.decision.by ? ` (typed by ${r.decision.by})` : ''}`, '',
     ...(r.red.length ? [`RED ${r.red[0].weeks} WEEKS RUNNING`, ...r.red.map(x => x.line), ''] : []),
     `Open Home › Overview: ${MONDAY_URL}`, MONDAY_FOOT,
   ].join('\n');
-  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length };
+  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length, tracks: t ? t.rows.length : 0, moves: t?.has_history ? t.moves.length : 0 };
 }

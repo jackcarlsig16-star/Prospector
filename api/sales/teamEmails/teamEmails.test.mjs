@@ -7,7 +7,7 @@ import { MICROSOFT_SCOPES, missingScopes, grantedScopes, refreshBody, canSendTea
 import * as sendModule from './send.js';
 import { sendTeamEmail, loadMembers, RECONNECT_NOTE, MAX_RECIPIENTS } from './send.js';
 import { laClock, dueSlots, tick, WEEKDAYS } from './scheduler.js';
-import { dayWindowFor, windowDays, laInstant, buildVisitorEmail as buildMail, loadVisitorData as loadData, NO_VIEWS_ADDED, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, QUALIFIED_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
+import { dayWindowFor, windowDays, laInstant, buildVisitorEmail as buildMail, loadVisitorData as loadData, NO_VIEWS_ADDED, loadRankedBook, loadCumulative, TOP_N, BAND_WORD, HIGH_INTENT_WORDS, FOOTER_WORDS, SETTINGS_URL, thresholdWords, trendStrip, TREND_URL } from './visitorEmail.js';
 import { DEFAULT_WEIGHTS } from '../intentScore.js';
 import { loadVisitorMetrics } from '../visitorMetrics.js';
 import { footnote, DEFAULTS as METRIC_DEFAULTS, ALWAYS_ON_TAG } from '../../../src/utils/visitorMetrics.js';
@@ -302,7 +302,7 @@ test('P1: Tuesday covers Monday 12:00 AM – 11:59 PM PT; Monday after the fall-
   assert.equal(windowDays(mon), 'Fri Oct 30 – Sun Nov 1');
   assert.equal(windowDays(dayWindowFor('2027-03-15')), 'Fri Mar 12 – Sun Mar 14'); // the spring-forward weekend
   const mk = (id, n, seen_from, seen_to, pulled_on = seen_to) => ({ id: `00000000-0000-4000-8000-00000000d0${id}`, business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, visits_7d: 1, unique_visitors_7d: 2, weekly: [{ week_start: '2026-10-16', count: 1 }, { week_start: '2026-10-23', count: 1 }], top_paths: [], intent_score: 50, priority: 'P3', matched_type: null, matched_id: null, pulled_on, seen_from, seen_to, created_at: `${pulled_on}T14:30:00Z`, updated_at: `${pulled_on}T14:30:00Z` });
-  const s = sb({ web_visits: [
+  const s = sb({ sales_visit_qualifications: [1, 3].map(n => ({ business_id: B, company_key: `k${n}`, company_name: `Co ${n}`, qual_tier: 'B', qual_points: 2, qual_parts: {}, qual_reason: null, qual_always_on: false, archived_at: null })), web_visits: [
     { ...mk('01', 1, '2026-10-30', '2026-11-02'), unique_visitors_7d: 3 }, // Monday's 06:30 pull (Fri -> Mon): in, tagged Fri–Sun; its total stepped up since Oct 21
     mk('02', 2, '2026-10-29', '2026-10-30'), // Friday's own pull (Thu -> Fri): out - Friday's email carried it
     mk('03', 3, '2026-10-31', '2026-10-31'), // a Saturday page-load pull: in, tagged Sat
@@ -333,7 +333,11 @@ const METRICS = { footnote: NOTE, settings: METRIC_DEFAULTS };
 const fig = ({ views = 2, weeks = 2, identified = 0, always_on = false } = {}) => ({ this_week: views, since_start: views * 4, start: '2026-10-16', active_weeks: weeks, weeks_total: 8, identified, always_on });
 const buildVisitorEmail = (rows, opts) => buildMail(rows, { metrics: METRICS, ...opts });
 const loadVisitorData = async (s, b, o) => loadData(s, b, { ...o, metrics: await loadVisitorMetrics(s, b) });
-const co = (i, { views, weeks, identified, always_on, ...extra } = {}) => ({ company: `Company ${String(i).padStart(2, '0')}`, type: null, id: null, score: 100 - i, band: i < 3 ? 'P1' : 'P3', figures: fig({ views, weeks, identified, always_on }), not_counted: null, buyers: 0, pages: 1, paths: ['/'], titles: [], top_page: '/', stage: null, owner: 'Unassigned', is_new: i % 2 === 0, ...extra });
+// qualification-score-v2 Stage 3: the lists read the stored tier. A fixture company stands on B where the retired rule
+// (a band, an identified person, 2+ active weeks, 2+ pages) held and on C where it did not, so every count below is kept.
+const tiered = c => ({ tier: c.figures.identified >= 1 || c.pages >= 2 || c.figures.active_weeks >= 2 || c.band === 'P1' || c.band === 'P2' ? 'B' : 'C', ...c });
+const co = (i, o) => tiered(co0(i, o));
+const co0 = (i, { views, weeks, identified, always_on, ...extra } = {}) => ({ company: `Company ${String(i).padStart(2, '0')}`, type: null, id: null, score: 100 - i, band: i < 3 ? 'P1' : 'P3', figures: fig({ views, weeks, identified, always_on }), not_counted: null, buyers: 0, pages: 1, paths: ['/'], titles: [], top_page: '/', stage: null, owner: 'Unassigned', is_new: i % 2 === 0, ...extra });
 
 test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four stat tiles as two rows of 50 % cells; the intent line with outlined band pills and the in-Prospector split; nothing padded', () => {
   const cumulative = { companies: 283, since: '2026-10-20' };
@@ -348,7 +352,7 @@ test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four sta
   assert.match(h, />14<\/div><div[^>]*>visited<\/div><div[^>]*>companies on the site yesterday</);
   assert.match(h, /color:#FF9F57">7<\/div><div[^>]*>new<\/div><div[^>]*>never seen before</);
   assert.match(h, /color:#4FD1C5">7<\/div><div[^>]*>returning<\/div><div[^>]*>seen before, came back</);
-  assert.match(h, />14<\/div><div[^>]*>worth a look<\/div><div[^>]*>Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages</);
+  assert.match(h, />14<\/div><div[^>]*>worth a look<\/div><div[^>]*>tier A \(sales-ready\) or B \(employee-led interest\)</);
   for (const [b, w] of Object.entries(BAND_WORD)) assert.match(h, new RegExp(`border:1px solid #[0-9A-F]{6};color:#[0-9A-F]{6};[^"]*">${w} \\d+</span>`), `${b} outlined pill`);
   assert.ok(h.indexOf('>Hot 3<') < h.indexOf('>Warm 0<') && h.indexOf('>Warm 0<') < h.indexOf('>Cool 11<') && h.indexOf('>Cool 11<') < h.indexOf('>Cold 0<'));
   assert.match(h, /already in Prospector: 0 employers · 0 targets · 0 partners &nbsp;·&nbsp; 14 not yet/);
@@ -356,11 +360,11 @@ test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four sta
   assert.ok(!/act today|today|tonight|tomorrow|watch|noise/i.test(big.text.replace(/Website visitors/g, '')), 'no time words ("this week" is the page-view window, rulings 1530 R12)');
   const small = buildVisitorEmail(Array.from({ length: 10 }, (_, i) => co(i)), { date: '2026-11-04' });
   assert.deepEqual([small.rows, small.new_rows], [10, 5]);
-  assert.match(small.text, /WORTH A LOOK YESTERDAY\nAll 10 qualified, ranked by intent\./);
-  assert.ok(!/more qualified|Showing \d+ of/.test(small.text));
+  assert.match(small.text, /WORTH A LOOK YESTERDAY\nAll 10 in tier A or B, ranked by intent\./);
+  assert.ok(!/more in tier A or B|Showing \d+ of/.test(small.text));
   const none = buildVisitorEmail([], { date: '2026-11-04' });
   assert.equal(none.subject, 'Website visitors · Tue Nov 3 — 0 new, 0 worth a look');
-  assert.match(none.text, /Tue Nov 3 — 0 companies visited, 0 for the first time\n[^\n]+\n\n0 visited · 0 new · 0 returning · 0 worth a look\nNo identified visitors yesterday — most traffic stays anonymous\.\n\nNEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\)\.\n/, 'the three sections always render');
+  assert.match(none.text, /Tue Nov 3 — 0 companies visited, 0 for the first time\n[^\n]+\n\n0 visited · 0 new · 0 returning · 0 worth a look\nNo identified visitors yesterday — most traffic stays anonymous\.\n\nNEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company in tier A or B yesterday \(tier A \(sales-ready\) or B \(employee-led interest\)\)\.\n/, 'the three sections always render');
   assert.match(none.html, /No identified visitors yesterday — most traffic stays anonymous\./);
   assert.ok(!/table-layout:fixed/.test(none.html), 'no data table on an empty day');
   assert.match(none.text, /\n—\nSent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails$/);
@@ -403,6 +407,7 @@ test('v2 E8 / V3: "How to read this" - the glossary, the band thresholds read fr
     'Visiting company — a US employer Apollo matched to at least one page view. Partners, companies outside the US and our own or contractor traffic are left out.',
     'Active week — a week (Apollo’s, starting Friday) in which a company had at least one page view.',
     'Identified person — someone Apollo can name; the only Apollo number that counts individuals.',
+    'Tier — the title decides it: A sales-ready (a buyer seen, or an influencer with 2+ active weeks) · B employee-led interest · C the rest that pass the gate · Review = an Always-on company with no buyer or influencer seen. Worth a look = A or B.',
     'Always-on — a page view in every week since tracking began and no decision maker identified yet: the next task is to find the buyer.',
     'Pages — the paths Apollo reported on this pull.',
     'Intent — the Map\'s score, 0–100: Hot ≥ 70 · Warm 45–69 · Cool 20–44 · Cold < 20.',
@@ -421,7 +426,7 @@ test('v2 E8 / V3: "How to read this" - the glossary, the band thresholds read fr
   const plain = buildVisitorEmail([co(0)], { date: '2026-11-04' });
   assert.match(plain.text, /Intent — the Map's score, 0–100: Hot ≥ 60 · Warm 40–59 · Cool 15–39 · Cold < 15\./, 'no book = the scores route\'s defaults');
   assert.match(plain.text, /match the traffic\.\n\nPage views, not people\./, 'no cumulative = no count sentence');
-  assert.equal(QUALIFIED_WORDS, 'Warm or hotter, an identified person, 2+ active weeks, or 2+ pages');
+  assert.equal(HIGH_INTENT_WORDS, 'tier A (sales-ready) or B (employee-led interest)');
   assert.equal(FOOTER_WORDS, 'Sent by Prospector to the HomeLover team · manage recipients · Sales › Settings › Team emails');
 });
 
@@ -673,7 +678,7 @@ test('v2 E5-E7: three lists in order - New yesterday (A0) · Worth a look yester
   assert.match(h, /New yesterday<span style="[^"]*background:#FF9F57;[^"]*">NEW<\/span>/);
   assert.match(h, /Worth a look yesterday<span style="[^"]*background:#4FD1C5;[^"]*">RETURNING<\/span>/);
   assert.match(h, /2 companies we had never seen on the site before\. 1 already in Prospector — Add puts the rest on the Map as targets\./);
-  assert.match(h, /All 3 qualified, ranked by intent\. Qualified = Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\./);
+  assert.match(h, /All 3 in tier A or B, ranked by intent\. Worth a look = tier A \(sales-ready\) or B \(employee-led interest\)\./);
   assert.match(h, /All 435 ranked companies in the Map&#39;s order, not just yesterday&#39;s visitors\. ▲ ▼ = score change since the last email\./);
   assert.equal((h.match(/Ranked 03/g) || []).length, 3, 'in all three lists');
   assert.match(h, /color:#3DD68C">▲ 85→90</); assert.match(h, /color:#FF7878">▼ 94→89</); assert.match(h, /color:#6B7480">—</); assert.match(h, /color:#6B7480">new</);
@@ -689,7 +694,7 @@ test('v2 E5-E7: three lists in order - New yesterday (A0) · Worth a look yester
   assert.ok(!/@|\d{3}-\d{3}-\d{4}/.test(m.html + m.text), 'no address, no phone');
   // A quiet day keeps all three sections: the two one-liners, then B.
   const quiet = buildVisitorEmail([], { date: '2026-11-04', overall });
-  assert.match(quiet.text, /No identified visitors yesterday[\s\S]*NEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company qualified yesterday[\s\S]*TOP 10 RIGHT NOW — WHOLE BOOK[\s\S]*1\. Ranked 00 — Hot 90/);
+  assert.match(quiet.text, /No identified visitors yesterday[\s\S]*NEW YESTERDAY\nNo new companies yesterday\.\n\nWORTH A LOOK YESTERDAY\nNo company in tier A or B yesterday[\s\S]*TOP 10 RIGHT NOW — WHOLE BOOK[\s\S]*1\. Ranked 00 — Hot 90/);
   assert.equal(quiet.subject, 'Website visitors · Tue Nov 3 — 0 new, 0 worth a look, top: Ranked 00');
   assert.equal((quiet.html.match(/table-layout:fixed/g) || []).length, 1, 'only B has a table');
 });
@@ -799,18 +804,13 @@ test('V2 / V1 job: "Send a test to me only" and the 07:00 job both carry list B;
 });
 
 // ---- follow-up addition: list A gates, rank, why, never padded; Send to team now (check / again / manual) -----------
-import { qualifies, detailOf, rankVisitors } from './visitorEmail.js';
+import { highIntent, detailOf, rankVisitors } from './visitorEmail.js';
 
-test('gates: an identified person, 2+ pages, 2+ active weeks, or Warm+ each qualify alone; one page view in one week does not (rulings 1700 choice 9: page views alone never qualify)', () => {
+test('gates: worth a look is the stored tier, A or B - the email holds no rule of its own (qualification-score-v2 Stage 3); a band, a person, weeks or pages alone never decide it', () => {
   const bare = (over = {}, f = {}) => ({ figures: fig({ views: 1, weeks: 1, ...f }), pages: 1, band: 'P3', ...over });
-  assert.equal(qualifies(bare()), false);
-  assert.equal(qualifies(bare({}, { identified: 1 })), true, 'identified person');
-  assert.equal(qualifies(bare({ pages: 2 })), true, '2 pages');
-  assert.equal(qualifies(bare({}, { weeks: 2 })), true, '2 active weeks');
-  assert.equal(qualifies(bare({}, { views: 400 })), false, 'many page views in one week is not a reason');
-  assert.equal(qualifies(bare({ band: 'P2' })), true, 'Warm');
-  assert.equal(qualifies(bare({ band: 'P1' })), true, 'Hot');
-  assert.equal(qualifies(bare({ band: 'P4', pages: 0 }, { weeks: 0 })), false, 'Cold, nothing else');
+  assert.deepEqual(['A', 'B', 'C', 'NQ', null].map(tier => highIntent(bare({ tier }))), [true, true, false, false, false]);
+  assert.equal(highIntent(bare({ tier: 'C', band: 'P1', pages: 9 }, { identified: 3, weeks: 6 })), false, 'Hot, identified people, 6 active weeks and 9 pages on tier C: not worth a look');
+  assert.equal(highIntent(bare({ tier: 'B', band: 'P4', pages: 0 }, { weeks: 0 })), true, 'Cold on tier B: worth a look');
 });
 
 test('v2 V1 rank: score desc, then page views this week, then pages, then the name; line 2 reads "Page views: 2 this week · 8 since Oct 16 · active 3 of 8 weeks · identified people: 2 · pages: /pricing, / (home) +2 · titles: VP HR, Analyst"', () => {
@@ -826,19 +826,19 @@ test('v2 V1 rank: score desc, then page views this week, then pages, then the na
   assert.equal(detailOf(co(9, { weeks: 0, pages: 0, paths: [] })), 'Page views: 2 this week · 8 since Oct 16 · active 0 of 8 weeks · identified people: 0', 'identified people always prints, 0 included, with the footnote below');
 });
 
-test('v2 never padded: 4 qualify of 14 visited -> 4 rows in A under "All 4 qualified", "10 not qualified · all 14 on the Map →"; A0 caps at 10 with "Showing 10 of 14"; 0 qualify says why; the subject counts', () => {
+test('v2 never padded: 4 qualify of 14 visited -> 4 rows in A under "All 4 qualified", "10 in other tiers · all 14 on the Map →"; A0 caps at 10 with "Showing 10 of 14"; 0 qualify says why; the subject counts', () => {
   const rows = Array.from({ length: 14 }, (_, i) => co(i, { weeks: 1, pages: 1, band: i < 4 ? 'P2' : 'P3', identified: 0 }));
   const m = buildVisitorEmail(rows, { date: '2026-11-04' });
   assert.deepEqual([m.rows, m.new_rows, m.qualified, m.visited, m.more, m.new, m.returning], [4, 7, 4, 14, 0, 7, 7]);
   assert.equal(m.subject, 'Website visitors · Tue Nov 3 — 7 new, 4 worth a look');
-  assert.match(m.text, /WORTH A LOOK YESTERDAY\nAll 4 qualified, ranked by intent\. Qualified = Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\.\n1\. /);
-  assert.match(m.text, /\n10 not qualified · all 14 on the Map → https:/);
-  assert.match(m.html, /<div[^>]*>10 not qualified · <a href="[^"]*view=priorities"[^>]*>all 14 on the Map →<\/a><\/div>/);
+  assert.match(m.text, /WORTH A LOOK YESTERDAY\nAll 4 in tier A or B, ranked by intent\. Worth a look = tier A \(sales-ready\) or B \(employee-led interest\)\.\n1\. /);
+  assert.match(m.text, /\n10 in other tiers · all 14 on the Map → https:/);
+  assert.match(m.html, /<div[^>]*>10 in other tiers · <a href="[^"]*view=priorities"[^>]*>all 14 on the Map →<\/a><\/div>/);
   assert.equal((m.text.match(/^\d+\. /gm) || []).length, 7 + 4);
-  const none = buildVisitorEmail(rows.map(r => ({ ...r, band: 'P4' })), { date: '2026-11-04' });
+  const none = buildVisitorEmail(rows.map(r => ({ ...r, tier: 'C' })), { date: '2026-11-04' });
   assert.deepEqual([none.rows, none.qualified, none.visited], [0, 0, 14]);
-  assert.match(none.text, /WORTH A LOOK YESTERDAY\nNo company qualified yesterday \(Warm or hotter, an identified person, 2\+ active weeks, or 2\+ pages\)\.\n14 not qualified · all 14 on the Map →/);
-  assert.match(none.html, /No company qualified yesterday/);
+  assert.match(none.text, /WORTH A LOOK YESTERDAY\nNo company in tier A or B yesterday \(tier A \(sales-ready\) or B \(employee-led interest\)\)\.\n14 in other tiers · all 14 on the Map →/);
+  assert.match(none.html, /No company in tier A or B yesterday/);
   assert.equal((none.text.match(/^\d+\. /gm) || []).length, 7, 'A0 still lists the new');
   const many = buildVisitorEmail(Array.from({ length: 14 }, (_, i) => co(i, { is_new: true })), { date: '2026-11-04' });
   assert.deepEqual([many.new_rows, many.new], [10, 14]);
@@ -851,7 +851,7 @@ test('loader: pages = top_paths length, buyers from sales_settings.buyer_titles 
   const s = sb({
     sales_settings: [{ business_id: B, buyer_titles: ['hr', 'benefits'] }],
     web_visits: [visit(1, { first_visit: '2026-10-20', last_visit: '2026-11-03', weekly: [{ week_start: '2026-10-16', count: 3 }, { week_start: '2026-10-23', count: 0 }, { week_start: '2026-10-30', count: 2 }] }), visit(2, { top_paths: [], unique_visitors_7d: 1 })],
-    sales_visit_qualifications: [{ business_id: B, company_key: 'k1', company_name: 'Co 1', qual_tier: 'C', qual_points: 3, qual_parts: { people: { count: 2 }, repeat: { weeks: 2 } }, qual_reason: null, qual_always_on: true, archived_at: null }],
+    sales_visit_qualifications: [{ business_id: B, company_key: 'k1', company_name: 'Co 1', qual_tier: 'B', qual_points: 3, qual_parts: { people: { count: 2 }, repeat: { weeks: 2 } }, qual_reason: null, qual_always_on: true, archived_at: null }],
     sales_people: [{ id: 'p1', business_id: B, visit_id: '00000000-0000-4000-8000-00000000f001', name: 'Jordan Visitorperson', title: 'Analyst', archived_at: null }, { id: 'p2', business_id: B, visit_id: '00000000-0000-4000-8000-00000000f001', name: 'Sam Otherperson', title: 'VP HR', archived_at: null }],
   });
   const rows = await loadVisitorData(s, B, { window: dayWindowFor('2026-11-04'), members: await loadMembers(s, B) });
@@ -861,7 +861,7 @@ test('loader: pages = top_paths length, buyers from sales_settings.buyer_titles 
   assert.equal(by['Co 2'].figures.identified, 0);
   assert.deepEqual(by['Co 1'].paths, ['/pricing', '/about']);
   assert.equal(detailOf(by['Co 1']), 'Page views: 2 this week · 5 since Oct 16 · active 2 of 3 weeks · identified people: 2 · pages: /pricing, /about +1 · titles: VP HR, Analyst');
-  assert.deepEqual([by['Co 2'].pages, by['Co 2'].figures.identified, qualifies(by['Co 2'])], [0, 0, false]);
+  assert.deepEqual([by['Co 2'].pages, by['Co 2'].figures.identified, highIntent(by['Co 2'])], [0, 0, false]);
   const mail = buildVisitorEmail(rows, { date: '2026-11-04' });
   assert.deepEqual([mail.rows, mail.qualified, mail.visited], [1, 1, 2]);
   assert.ok(!/Jordan|Visitorperson|Otherperson|Sam |@/.test(mail.html + mail.text));
@@ -901,8 +901,8 @@ test('v2: the Nov 5 fixture (25 visited, 9 new, 16 qualified, Hilton on top) rea
   assert.equal(m.subject, 'Website visitors · Thu Nov 5 — 9 new, 16 worth a look, top: Hilton');
   assert.match(m.text, /^HOMELOVER · WEBSITE VISITORS · YESTERDAY\nThu Nov 5 — 25 companies visited, 9 for the first time\n[^\n]*Sent Fri 7:00 AM\./);
   assert.match(m.text, /25 visited · 9 new · 16 returning · 16 worth a look\nIntent of yesterday's 25: Hot 2 · Warm 0 · Cool 21 · Cold 2 · already in Prospector: 1 employer · 0 targets · 0 partners · 24 not yet/);
-  assert.match(m.text, /The 10 strongest of the 16 qualified, ranked by intent\./);
-  assert.match(m.text, /\nand 6 more qualified · 9 not qualified · all 25 on the Map → https:/);
+  assert.match(m.text, /The 10 strongest of the 16 in tier A or B, ranked by intent\./);
+  assert.match(m.text, /\nand 6 more in tier A or B · 9 in other tiers · all 25 on the Map → https:/);
   const tables = m.html.split('<table').slice(1).filter(t => t.includes('table-layout:fixed'));
   assert.equal(tables.length, 3, 'A0, A, B');
   for (const t of tables) {

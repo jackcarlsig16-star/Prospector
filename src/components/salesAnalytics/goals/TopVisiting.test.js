@@ -161,3 +161,12 @@ test('the why line is the three qualification facts in words: headcount band · 
   mount();
   for (const r of document.querySelectorAll('[data-tv-row] .tv-clip')) expect(r.textContent).not.toMatch(/size|decider|points|=|\d active week/);
 });
+
+test('qualification-score-v2 Stage 3: a row with the review flag carries the round Review pill beside its tier chip; a row with no flag carries none', () => {
+  render(<TopVisiting businessId="b1" data={{ ...DATA, rows: [{ ...ROWS[3], flag: 'review' }, ROWS[0]] }} lookup={lookup} canEdit onOpenMap={jest.fn()} />);
+  const pill = row('snap').querySelector('[data-track-flag="review"]');
+  expect(pill).toHaveTextContent('Review');
+  expect(pill).toHaveAttribute('data-k2-shape', 'round');
+  expect(row('snap').querySelector('[data-tier="C"]')).not.toBeNull();
+  expect(row('hilton').querySelector('[data-track-flag]')).toBeNull();
+});
