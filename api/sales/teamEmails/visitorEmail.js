@@ -302,8 +302,7 @@ export function buildVisitorEmail(companies, { date, window: w = dayWindowFor(da
 
   const intent = c => (c.band in BAND_WORD ? `${BAND_WORD[c.band]}${c.score != null ? ` ${c.score}` : ''}` : c.score != null ? String(c.score) : '—');
   const alwaysOn = c => !!(c.figures ? c.figures.always_on : c.always_on);
-  // Tier C prints its letter alone: the email carries no action word for it.
-  const trackWord = c => (!c.track ? null : c.track === 'C' ? 'Tier C' : TRACK_WORD[c.track]);
+  const trackWord = c => (c.track ? TRACK_WORD[c.track] : null);
   const intentText = c => `${intent(c)}${trackWord(c) ? ` · ${trackWord(c)}` : ''}${alwaysOn(c) ? ` · ${ALWAYS_ON_TAG}` : ''}`;
   const tagOf = c => (c.is_new ? 'NEW' : 'RETURNING');
   const inProspector = c => (c.type ? `${KIND_LABEL[c.type]} · ${c.stage ? sentence(c.stage) : 'No stage'} · ${c.owner || 'Unassigned'}` : 'Not in Prospector');

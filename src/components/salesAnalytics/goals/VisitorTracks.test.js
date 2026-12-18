@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine } from './VisitorTracks';
 import { goalsApi } from './goalsApi';
 
@@ -40,7 +40,7 @@ const mount = async (props = {}) => {
   goalsApi.visitTracks.mockResolvedValue(DATA);
   goalsApi.visitTrackPeople.mockResolvedValue(PEOPLE);
   render(<VisitorTracks businessId="b1" canEdit narrow={false} {...props} />);
-  await screen.findByRole('heading', { name: 'Visiting companies by track' });
+  await waitFor(() => expect(group('A')).not.toBeNull());
 };
 beforeEach(() => jest.clearAllMocks());
 
@@ -133,5 +133,18 @@ test('a failed read shows the error and nothing else', async () => {
   goalsApi.visitTracks.mockRejectedValue(new Error('Could not read the tracks'));
   render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
   expect(await screen.findByText('Could not read the tracks')).toBeInTheDocument();
-  expect(document.querySelector('[data-visitor-tracks]')).toBeNull();
+  expect(document.querySelector('[data-track-group]')).toBeNull();
+  expect(screen.queryByText('Loading tracks…')).toBeNull();
+});
+
+test('Stage 3b: the page\'s actions sit at the head of the section, above the first group, and stay while the tracks load or fail', async () => {
+  await mount({ actions: <button type="button">Export for Brad (.xlsx)</button> });
+  const btn = within(document.querySelector('[data-track-actions]')).getByRole('button', { name: 'Export for Brad (.xlsx)' });
+  expect(btn.compareDocumentPosition(group('A')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  cleanup();
+  goalsApi.visitTracks.mockRejectedValue(new Error('Could not read the tracks'));
+  render(<VisitorTracks businessId="b1" canEdit narrow={false} actions={<button type="button">Export for Brad (.xlsx)</button>} />);
+  expect(screen.getByText('Loading tracks…')).toBeInTheDocument();
+  expect(await screen.findByText('Could not read the tracks')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Export for Brad (.xlsx)' })).toBeInTheDocument();
 });

@@ -357,7 +357,15 @@ test('v2 E1-E4: eyebrow · dated headline · subhead with the send day; four sta
   assert.ok(h.indexOf('>Hot 3<') < h.indexOf('>Warm 0<') && h.indexOf('>Warm 0<') < h.indexOf('>Cool 11<') && h.indexOf('>Cool 11<') < h.indexOf('>Cold 0<'));
   assert.match(h, /already in Prospector: 0 employers · 0 targets · 0 partners &nbsp;·&nbsp; 14 not yet/);
   assert.ok(!/<img|pixel|<style|<script/i.test(h));
-  assert.ok(!/act today|today|tonight|tomorrow|watch|noise/i.test(big.text.replace(/Website visitors/g, '')), 'no time words ("this week" is the page-view window, rulings 1530 R12)');
+  // rulings 1610 #6: tier C reads "C · Watch" here as everywhere; that exact string is the only "watch" the email may print.
+  const ALLOWED_LINES = ['C · Watch'];
+  const banned = text => /act today|today|tonight|tomorrow|watch|noise/i.test(ALLOWED_LINES.reduce((t, line) => t.replace(new RegExp(`${line}\\b`, 'g'), ''), text.replace(/Website visitors/g, '')));
+  assert.ok(!banned(big.text), 'no time words ("this week" is the page-view window, rulings 1530 R12)');
+  const onC = buildVisitorEmail([co(0, { track: 'C' }), co(1, { track: 'B' })], { date: '2026-11-04' });
+  assert.match(onC.text, / · C · Watch\b/);
+  assert.match(onC.html, />C · Watch</);
+  assert.ok(!/Tier C\b/.test(onC.text + onC.html) && !banned(onC.text));
+  assert.ok(banned('Watch Company 00') && banned('C · Watching'), 'the ban holds outside the exact string');
   const small = buildVisitorEmail(Array.from({ length: 10 }, (_, i) => co(i)), { date: '2026-11-04' });
   assert.deepEqual([small.rows, small.new_rows], [10, 5]);
   assert.match(small.text, /WORTH A LOOK YESTERDAY\nAll 10 in tier A or B, ranked by intent\./);

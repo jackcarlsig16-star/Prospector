@@ -112,7 +112,7 @@ function Rows({ rows, narrow, open, onToggle, detailProps }) {
   );
 }
 
-export default function VisitorTracks({ businessId, canEdit, narrow }) {
+export default function VisitorTracks({ businessId, canEdit, narrow, actions = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [shown, setShown] = useState(OPEN_AT_START);
@@ -120,23 +120,26 @@ export default function VisitorTracks({ businessId, canEdit, narrow }) {
   const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState(null);
   useEffect(() => { goalsApi.visitTracks(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)); }, [businessId]);
-  if (error) return <ErrorNote message={error} />;
-  if (!data) return <span style={subStyle}>Loading tracks…</span>;
   const toggle = t => setShown(s => (s.includes(t) ? s.filter(x => x !== t) : [...s, t]));
   const rowsProps = { narrow, open, onToggle: k => setOpen(o => (o === k ? null : k)), detailProps: { businessId, canEdit, onNotice: setNotice } };
   return (
     <section aria-label="Visiting companies by track" data-visitor-tracks style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 14, padding: narrow ? 16 : 24, minWidth: 0 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <h3 style={h3Style}>Visiting companies by track</h3>
-        <span style={{ ...subStyle, fontSize: 13 }}>{cos(data.summary.companies)} with a stored tier{data.tiers_as_of ? `, as of ${md(data.tiers_as_of)}` : ''}. The title decides the track; inside a track the order is score, then employees. Page views count since {md(data.page_views_since)}.</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 320px', minWidth: 0 }}>
+          <h3 style={h3Style}>Visiting companies by track</h3>
+          {data && <span style={{ ...subStyle, fontSize: 13 }}>{cos(data.summary.companies)} with a stored tier{data.tiers_as_of ? `, as of ${md(data.tiers_as_of)}` : ''}. The title decides the track; inside a track the order is score, then employees. Page views count since {md(data.page_views_since)}.</span>}
+        </div>
+        {actions && <div data-track-actions className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>}
       </div>
+      {error && <ErrorNote message={error} />}
+      {!data && !error && <span style={subStyle}>Loading tracks…</span>}
       {notice && (
         <span role="status" style={{ fontSize: 13, color: SA.soft, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           {notice.text}
           {notice.undo && <button type="button" style={linkBtn} onClick={async () => { const u = notice.undo; setNotice(null); try { await u(); } catch (e) { setNotice({ text: e.message }); } }}>Undo</button>}
         </span>
       )}
-      {data.groups.map(g => {
+      {data && data.groups.map(g => {
         const isOpen = shown.includes(g.track);
         const placed = g.rows.filter(r => !r.cannot_place), cannot = g.rows.filter(r => r.cannot_place);
         return (

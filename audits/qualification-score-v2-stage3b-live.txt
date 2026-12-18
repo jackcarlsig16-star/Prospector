@@ -1,0 +1,27 @@
+qualification-score-v2-stage3b · declared: 2 page loads + 1 export read, about 40 data requests · cap 300 s · 0 Claude · 0 Apollo · 0 sends · 0 writes
+DB: 679 companies with a stored tier · A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423
+[14s] PASS 1440: order = header line · Visiting companies by track · Email → site · Last 30 days - head · Visiting companies by track · Email to site funnel · Visitors, last 30 days
+[14s] PASS 1440: the 7-day block is gone - no Hot list, no priority table, no filters, no Created chip, no "Unique visitors (Apollo)"
+[14s] PASS 1440: "Upload Visited People CSV" and "Export for Brad (.xlsx)" sit at the head of the tracks section, above the first group
+[14s] PASS 1440: the six groups in order, each count = the database's - A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423
+[15s] PASS Brad's file is the file taken before the first edit: same name, same sheets, every cell equal - website-visitors-2026-12-17.xlsx · Website visitors: 285 rows · cells ce61fce51dd9 = before
+[15s] PASS 1440: axe 0 on the whole Web visitors panel
+[15s] PASS 1440: N2 0 px
+[25s] PASS 390: order = header line · Visiting companies by track · Email → site · Last 30 days - head · Visiting companies by track · Email to site funnel · Visitors, last 30 days
+[25s] PASS 390: the 7-day block is gone - no Hot list, no priority table, no filters, no Created chip, no "Unique visitors (Apollo)"
+[25s] PASS 390: "Upload Visited People CSV" and "Export for Brad (.xlsx)" sit at the head of the tracks section, above the first group
+[25s] PASS 390: the six groups in order, each count = the database's - A 4 · Review 8 · B 36 · C 178 · Partner 30 · NQ 423
+[25s] PASS 390: axe 0 on the whole Web visitors panel
+[25s] PASS 390: N2 0 px
+  390: page height 9373 px · 2204 words
+[31s] PASS the daily email from real rows (not sent): a tier C company reads "C · Watch", never "Tier C"; no other "watch" - Website visitors · Wed Dec 16 — 23 new, 3 worth a look · 10 on tier C yesterday · "C · Watch" printed 6x
+screen                  page height (px)   words          requests   heavy
+Pipeline › Web visitors 44802 → 4898       12246 → 1552   21 → 20    6 → 5
+  reads dropped: goals/visits/report · reads added: none
+[31s] PASS counts: fewer words and no more requests or heavy reads than before
+15 of 15 checks passed · 41 data requests (declared 40) · 33 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/qualification-score-v2/qualification-score-v2-stage3b-1440.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3b-390.png · .screenshots/qualification-score-v2/qualification-score-v2-stage3b-daily-email.png · report: audits/qualification-score-v2-stage3b-live.txt

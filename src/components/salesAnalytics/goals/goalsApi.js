@@ -218,7 +218,6 @@ export const goalsApi = {
   visitPull: (id, { force = false, trigger = 'manual', backfillDays = null } = {}) => call(id, '/visits/pull', { method: 'POST', body: { force, trigger, ...(backfillDays != null ? { backfill_days: backfillDays } : {}) } }),
   visitStatus: id => call(id, '/visits/status'),
   // signals-v1 Stage 5 - the Website visitors report, Brad's .xlsx (fetched as a blob) and the skip list.
-  visitReport: id => call(id, '/visits/report'),
   visitTracks: id => call(id, '/visits/tracks'),
   visitTrackPeople: (id, key) => call(id, `/visits/tracks/people?${q({ key })}`),
   visitorsTrend: (id, { days } = {}) => call(id, `/visitors/trend?${q({ days })}`),
