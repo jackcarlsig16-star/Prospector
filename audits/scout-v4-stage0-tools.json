@@ -366,6 +366,30 @@
   }
  },
  {
+  "name": "category_scorecard",
+  "description": "The scorecard by audience category (vertical): for each category the companies that first reached In sequence, Contacted, Replied, First meeting and Signed, and lives, against its target - this week, to date, or the last 12 months. Use for \"how is each category tracking\", \"which category is behind\", \"how are brokers doing\".",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "window": {
+     "type": "string",
+     "enum": [
+      "week",
+      "ytd",
+      "12m"
+     ],
+     "description": "week = this week to date (default), ytd = since the scorecard start date, 12m = the last 52 weeks."
+    },
+    "category": {
+     "type": "string",
+     "description": "One category by its name or short code, e.g. \"brokers\" or \"HLT\". Omit for every category."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "targets_suggest",
   "description": "What this week's targets should be to hit the year goal: for each measure the figure at the plan file's rates, the figure Prospector's own rates today imply beside it, and both arithmetics. Use for \"what should my targets be\", \"are my targets right\", \"how many emails / meetings do we need a week to hit the year\".",
   "input_schema": {

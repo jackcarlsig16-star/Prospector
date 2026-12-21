@@ -8,7 +8,8 @@ import { rateText } from './campaignMath.js';
 import { figuresLine, activeWeeksWord, ALWAYS_ON_TAG } from '../../src/utils/visitorMetrics.js';
 import { companyTouches, TOUCH_KIND_WORD } from './touches.js';
 import { searchRecords, readWithin } from '../scout/tools.js';
-import { gaugeLine, gaugeBase, gaugeFigure, gaugeNumber, colourWord, qualifiedLine } from '../../src/utils/weeklyTargets.js';
+import { gaugeLine, gaugeBase, gaugeFigure, gaugeNumber, colourWord, qualifiedLine, COLOUR_WORD } from '../../src/utils/weeklyTargets.js';
+import { WINDOW_WORD as CATEGORY_WINDOW_WORD } from '../../src/utils/categoryScorecard.js';
 
 
 
@@ -46,6 +47,7 @@ export const salesReads = {
   listContext: lazy('./companyContext.js', 'listContext'),
   loadGauges: lazy('./weeklyTargets.js', 'loadGauges'),
   suggestTargets: lazy('./targetsSuggest.js', 'suggest'),
+  loadCategoryScorecard: lazy('./categoryScorecard.js', 'loadCategoryScorecard'),
 };
 
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -150,6 +152,7 @@ export const WEEKLY_RULE = 'Weekly funnel: every number is this week to date aga
 export const MEMBER_EMAIL_RULE = "By member: a member's email numbers are the emails sent from the mailboxes mapped to that member, this week to date against the same point last week; goals are team numbers and are not shown per member.";
 
 export const SUGGEST_RULE = 'Suggested weekly targets are computed, never estimated: the year goal in the plan file less covered lives to date, over the target weeks left, then back up the funnel one rate a step, in two columns. "at the plan file’s rates" takes every step at the plan file’s own ratio: it is the target the owner can set. "at Prospector’s rates today" is what today’s rates imply: it is the gap, never a target to set, and the line "the gap" says it in one figure; when asked what the targets should be, give both columns and that line. Each line carries its own arithmetic: quote a figure exactly as its line gives it and never change, round again or re-derive one. "measured" is Prospector’s own rate over the closed weeks named; "model · from the plan file" is the plan file’s own ratio; "model · too few to measure (n of 5)" is that same ratio, used because the window held only n of the 5 events a measured rate needs. A line with no rate keeps the plan file’s figure. A target is only ever set by the workspace owner on Settings › Plan; do not offer to set one.';
+export const CATEGORY_RULE = 'Category scorecard: a company counts once per stage, in the week it first reached it. In sequence = first sequence email delivered (Apollo); Contacted = our first outreach; Replied = its first counted reply; First meeting = its first dated meeting; Signed = an employer signed or launched, a partner at Live. A company with no Prospector record is in no row. A partner category’s lives are a model (lives per channel), never a count. No target = said as no target, never a colour.';
 export const TARGETS_RULE = '2027 targets: six gauges, each this week to date against this week’s row of the weekly targets table. A gauge is green at or above the green share of its target, amber from the amber share and red under it; the shares are the workspace’s settings rows. Last week is the closed week as it was written. A gauge with no target row says so and has no colour.';
 
 const wkNum = (x, v) => (v == null ? '—' : x.unit === 'rate' ? `${(100 * v).toFixed(1)} %` : String(Math.round(v * 10) / 10));
@@ -411,7 +414,7 @@ const SOURCE = str('Lead source word, e.g. "upside", "website", "referral", or a
 const tool = (name, title, example, description, properties, required, run, rule = null) => ({ name, title, example, rule, description, input_schema: { type: 'object', properties, required, additionalProperties: false }, run });
 
 // FIX scout-bar-v1 B5: the asks the bar's empty state offers, by rank (the first four in scope show).
-const PILLS = { targets_suggest: { rank: 0, text: 'what should my targets be this week' }, visitors: { rank: 1, text: 'who visited this week' }, agenda: { rank: 2, text: 'what should I do today' }, pins_gone_quiet: { rank: 3, text: 'which pins went quiet' }, top_targets: { rank: 4, text: 'who are my top targets' } };
+const PILLS = { targets_suggest: { rank: 0, text: 'what should my targets be this week' }, visitors: { rank: 1, text: 'who visited this week' }, agenda: { rank: 2, text: 'what should I do today' }, pins_gone_quiet: { rank: 3, text: 'which pins went quiet' }, top_targets: { rank: 4, text: 'who are my top targets' }, category_scorecard: { rank: 5, text: 'how is each category tracking' } };
 export const salesTools = [
   tool('agenda', 'Agenda', "what's on the agenda for next week", 'The standing plan for a member or the team: open to-dos due in a window (overdue and undated ones listed, not just counted), this week\'s five, pinned and P1 companies with their next step, typed weekly goals, calls waiting for review, replies owed. Use for today / this week / next week / a weekday / "what should I do".', { owner: OWNER, from: str('First day, YYYY-MM-DD. Default today.'), to: str('Last day, YYYY-MM-DD. Default 6 days after from.') }, [],
     async (sb, ctx, a) => {
@@ -541,6 +544,18 @@ export const salesTools = [
       const also = { entity: 'targets', id: 'targets:also', title: 'Also this week', text: `also this week, no target of their own · ${b.measures.filter(m => ['replies', 'accounts_touched', 'linkedin_tasks', 'lives_signed'].includes(m.measure)).map(m => `${m.label} ${m.value == null ? m.text || 'no number' : gaugeNumber(m.value)}`).join(' · ')}` };
       return { read: `2027 targets · week of ${b.week_start} · ${shown.length} of ${b.gauges.length} gauges${red ? ' (red)' : ''}`, items: [head, ...items, ...(red ? [] : [also])] };
     }, TARGETS_RULE),
+  tool('category_scorecard', 'Category scorecard', 'how is each category tracking', 'The scorecard by audience category (vertical): for each category the companies that first reached In sequence, Contacted, Replied, First meeting and Signed, and lives, against its target - this week, to date, or the last 12 months. Use for "how is each category tracking", "which category is behind", "how are brokers doing".', { window: pick(['week', 'ytd', '12m'], 'week = this week to date (default), ytd = since the scorecard start date, 12m = the last 52 weeks.'), category: str('One category by its name or short code, e.g. "brokers" or "HLT". Omit for every category.') }, [],
+    async (sb, ctx, a) => {
+      const r = await salesReads.loadCategoryScorecard(sb, ctx.businessId, { window: a.window || 'week', now: ctx.now });
+      if (r.status !== 200) return { read: `category scorecard (${r.status})`, items: [] };
+      const b = r.body, want = String(a.category || '').trim().toLowerCase();
+      const rows = want ? b.rows.filter(x => [x.vertical_key, x.label, x.short_code].some(v => String(v || '').toLowerCase().includes(want))) : b.rows;
+      const figure = c => `${gaugeNumber(c.actual)}${c.target == null ? '' : ` / ${gaugeNumber(c.target)}`}`;
+      const cell = (m, c) => `${m.label} ${figure(c)}${b.window !== 'ytd' && c.to_date ? ` (to date ${figure(c.to_date)})` : ''}${c.text ? ` · ${c.text}` : ` · ${COLOUR_WORD[c.colour]}`}${c.modelled ? ' · modelled' : ''}`;
+      const head = { entity: 'targets', id: 'category:head', title: 'Category scorecard', text: [`category scorecard · ${CATEGORY_WINDOW_WORD[b.window].toLowerCase()} · week of ${b.week_start}`, b.start ? `counts to date from ${b.start}${b.started ? '' : ' (not started yet)'}` : 'no start date typed and no plan week on file, so nothing is counted to date', `${b.summary.green} of ${b.summary.with_target} categories with a target are green`, b.list_read ? b.list_read.line : 'Apollo lists not read yet', b.gaps.sequenced_not_in_prospector ? `${b.gaps.sequenced_not_in_prospector} companies sequenced in Apollo are not in Prospector and are in no row` : null].filter(Boolean).join(' · ') };
+      const items = rows.map(x => ({ entity: 'targets', id: `category:${x.vertical_key}`, title: x.label, text: [`${x.label}${x.no_list ? ' (no Apollo list mapped)' : ''}`, ...b.measures.map(m => cell(m, x.cells[m.key])), `${x.companies.length} ${x.companies.length === 1 ? 'company' : 'companies'}`].join(' · ') }));
+      return { read: `category scorecard · ${b.window} · ${rows.length} of ${b.rows.length} categories`, title: 'Category scorecard', items: [head, ...items] };
+    }, CATEGORY_RULE),
   tool('targets_suggest', 'Suggested targets', 'what should my targets be this week', 'What this week\'s targets should be to hit the year goal: for each measure the figure at the plan file\'s rates, the figure Prospector\'s own rates today imply beside it, and both arithmetics. Use for "what should my targets be", "are my targets right", "how many emails / meetings do we need a week to hit the year".', {}, [],
     async (sb, ctx) => {
       const r = await salesReads.suggestTargets(sb, ctx.businessId, { now: ctx.now });

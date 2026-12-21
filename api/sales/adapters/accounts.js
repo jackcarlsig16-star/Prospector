@@ -1,25 +1,39 @@
 import { apolloPaginate } from '../apolloClient.js';
 
 export const name = 'accounts';
+// category-scorecard-v1 Stage 0 ruling 4: the pull is paged to the end under a declared cap of 25 pages (2,500
+// accounts). The client's own default of 10 pages stopped it at 1,000 while Apollo held more.
+export const ACCOUNTS_MAX_PAGES = 25;
 
+// What is kept of an account (guardrail 10, L10): ids, name, domain, list memberships, stage id and the sequence
+// tallies. Never a phone number, an address or a contact.
+export const reduceAccount = r => ({
+  id: r.id,
+  name: r.name || null,
+  domain: r.domain || null,
+  organization_id: r.organization_id || null,
+  label_ids: r.label_ids || [],
+  account_stage_id: r.account_stage_id || null,
+  num_contacts: typeof r.num_contacts === 'number' ? r.num_contacts : null,
+  contact_emailer_campaign_ids: r.contact_emailer_campaign_ids || [],
+  contact_campaign_status_tally: r.contact_campaign_status_tally || {},
+});
+
+// ctx.accountsPull says how far the pull got: pages read, the pages Apollo has, and whether the cap cut it short.
 export async function fetchRecords(ctx) {
+  let pages = 0, last = null;
   const records = await apolloPaginate({
     method: 'POST',
     path: '/accounts/search',
     body: {},
     ctx,
-    extractRecords: json => json.accounts || [],
-    extractPagination: json => json.pagination,
+    maxPages: ACCOUNTS_MAX_PAGES,
+    extractRecords: json => { pages += 1; return json.accounts || []; },
+    extractPagination: json => { last = json.pagination || null; return json.pagination; },
   });
-
-  return records.map(r => ({
-    id: r.id,
-    name: r.name || null,
-    domain: r.domain || null,
-    num_contacts: typeof r.num_contacts === 'number' ? r.num_contacts : null,
-    contact_emailer_campaign_ids: r.contact_emailer_campaign_ids || [],
-    contact_campaign_status_tally: r.contact_campaign_status_tally || {},
-  }));
+  const totalPages = last?.total_pages ?? pages;
+  ctx.accountsPull = { pages, total_pages: totalPages, total_entries: last?.total_entries ?? records.length, truncated: totalPages > pages };
+  return records.map(reduceAccount);
 }
 
 // toMetrics(records, date, ctx) - ctx.sequenceCohortById (from the
@@ -41,6 +55,8 @@ export async function fetchRecords(ctx) {
 export function toMetrics(records, date, ctx) {
   const rows = [];
   const missing = [];
+  const pull = ctx && ctx.accountsPull;
+  if (pull && pull.truncated) missing.push(`accounts: read ${pull.pages} of ${pull.total_pages} pages (cap ${ACCOUNTS_MAX_PAGES}) - ${records.length} of ${pull.total_entries} accounts`);
 
   rows.push({ metric_key: 'accounts_total', dim_type: 'all', dim_value: 'all', value: records.length });
 

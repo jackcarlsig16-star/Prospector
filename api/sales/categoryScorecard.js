@@ -1,0 +1,373 @@
+import { selectAllPages } from '../lib/selectAllPages.js';
+import { hasRole } from '../lib/requireAuth.js';
+import { getSupabase, isMonday } from './goalsShared.js';
+import { weeklyReads, firstMeetings, PARTNER_SIGNED_STATUSES } from './weeklyTargets.js';
+import { isSigned } from './accountFunnel.js';
+import { companyJoin } from './funnelMath.js';
+import { companyFold } from './touches.js';
+import { classifyRecords } from './planMath.js';
+import { laDateString } from './laDate.js';
+import { replyAt } from './replyTime.js';
+import { AUTO_REPLY_CLASSES } from './weekStripRoutes.js';
+import { HEAT } from './heatScore.js';
+import { normName } from './normName.js';
+import { writeSettings, undoSettingsEvent } from './settingsEvents.js';
+import { loadVerticals, forgetVerticals } from './verticals.js';
+import { CODE_VERTICALS } from '../../src/constants/verticals.js';
+import { mondayOf, addDays, closedWeekStart, isClosedWeek } from '../../src/utils/weeklyTargets.js';
+import {
+  STAGE_MEASURES, CATEGORY_MEASURES, CATEGORY_MEASURE_WORD, CATEGORY_MEASURE_DEFINITION, UNCATEGORISED, UNCATEGORISED_WORD, WINDOWS,
+  weeksBetween, readCategoryTargetsCsv, diffCategoryTargets, importLine, cellColour, rowColour, exportCategoryCsv,
+} from '../../src/utils/categoryScorecard.js';
+
+// category-scorecard-v1 Stage 2 - the ONE module behind the scorecard by category (D2-D11 + the Stage 0 / Stage 1
+// rulings). A category is a sales_verticals row; the records no vertical is stored or derived for stand under the
+// reserved key 'uncategorised'. Every surface reads from here; nothing in a view counts.
+//   categoryFacts     per company, the day it FIRST reached each stage - a company counts once per stage, ever:
+//     started        first sequence email delivered (sales_sequenced_accounts.first_sequenced_at)
+//     contacted      the account funnel's first_touch
+//     replied        the first counted reply, Apollo or LinkedIn (weekMeasures' rule)
+//     first_meeting  firstMeetings' day
+//     signed         employer: client_status signed / launched, by signed_date · partner: the day it reached Live
+//     lives          employees of a signed employer · a signed partner's vertical's lives_via_channel (a model)
+//     A company with no Prospector record is in no measure (it is counted in `gaps`).
+//   sales_category_weekly_targets  by the targets file only ('imported'), or typed
+//   sales_category_weekly_actuals  the Monday writer's second pass ('read'), never over 'typed'
+//   sales_category_scorecard_events  one row per import, writer run, undo (and per Apollo list read: apolloLists.js)
+// 0 Apollo, 0 Claude.
+const CSV_MAX = 1e6, NAMES_KEPT = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
+const reply = (status, body) => ({ status, body });
+const la = iso => (iso ? laDateString(new Date(iso)) : null);
+const day = v => (v ? String(v).slice(0, 10) : null);
+const num = v => (v == null ? null : Number(v));
+const cellKey = (v, m, w) => `${v}|${m}|${w}`;
+export const CATEGORY_PENDING_ERROR = 'Run supabase/migrations/20261223_category_scorecard_v1_stage1.sql first (the category scorecard tables are not set up)';
+const pendingError = e => (/sales_category_|category_scorecard_start|apollo_label|lives_via_channel/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '') ? CATEGORY_PENDING_ERROR : e.message);
+
+// The week's read set (weeklyTargets') plus what the categories add, in one Promise.all. base = a read set already loaded.
+export async function loadCategoryInputs(supabase, businessId, base = null) {
+  const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
+  const [week, sequencedFirst, livePartners, liveMoves, settings, w1] = await Promise.all([
+    base || weeklyReads.inputs(supabase, businessId),
+    all('sales_sequenced_accounts', 'account_id, name, first_sequenced_at', q => q, 'account_id'),
+    all('sales_goals', 'id, name, pipeline_status', q => q.eq('goal_type', 'partnership').in('pipeline_status', PARTNER_SIGNED_STATUSES)),
+    all('sales_partner_events', 'id, goal_id, at, to_status', q => q.eq('event', 'status').in('to_status', PARTNER_SIGNED_STATUSES), 'at'),
+    supabase.from('sales_settings').select('category_scorecard_start').eq('business_id', businessId).maybeSingle().then(must),
+    supabase.from('sales_weekly_targets').select('week_start').eq('business_id', businessId).eq('label', 'W1').order('week_start').limit(1).then(must),
+  ]);
+  // Stage 0 ruling 9: the typed date, else the first plan week (the W1 row), else nothing.
+  const typed = day(settings?.category_scorecard_start), plan = day(w1[0]?.week_start);
+  return { ...week, sequencedFirst, livePartners, liveMoves, start: typed || plan || null, start_from: typed ? 'typed' : plan ? 'plan' : null };
+}
+export const categoryReads = { inputs: loadCategoryInputs };
+
+const memo = new WeakMap();
+// -> { list: [{ key, type, id, name, kind, vertical, last_touch, days: { stage: LA day }, lives, lives_modelled }], gaps, byCell }
+export function categoryFacts(inputs) {
+  if (memo.has(inputs)) return memo.get(inputs);
+  const { rows, companies = [], sequencedFirst = [], livePartners = [], liveMoves = [] } = inputs;
+  const V = rows.verticals || CODE_VERTICALS, { canon } = companyFold(rows);
+  const facts = new Map(), byAlias = new Map(), nameOf = new Map();
+  for (const c of companies) {
+    if (!c.id) continue;
+    const f = { key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical || null, last_touch: c.last_touch || null, days: { contacted: c.first_touch }, lives: null, lives_modelled: false };
+    facts.set(c.key, f);
+    for (const a of c.aliases || [c.key]) if (!a.startsWith('name:')) byAlias.set(a, f);
+  }
+  // A record the funnel does not hold (never approached) still signs or is sequenced: it stands on its own record's vertical.
+  const classed = classifyRecords({ opportunities: rows.opportunities, targets: rows.targets, partners: rows.partners, verticals: V });
+  const find = (key, name) => {
+    const hit = byAlias.get(canon(key)) || byAlias.get(key);
+    if (hit) return hit;
+    const k = canon(key), cl = classed.get(k);
+    if (!cl) return null;
+    const f = { key: k, type: k.slice(0, k.indexOf(':')), id: k.slice(k.indexOf(':') + 1), name: name || nameOf.get(k) || '', kind: cl.kind, vertical: cl.vertical || null, last_touch: null, days: {}, lives: null, lives_modelled: false };
+    facts.set(k, f); byAlias.set(k, f);
+    return f;
+  };
+  const earlier = (f, stage, d) => { if (f && d && (!f.days[stage] || d < f.days[stage])) f.days[stage] = d; };
+
+  const recs = [...(rows.opportunities || []).filter(o => !o.archived_at).map(o => [`employer:${o.id}`, o.organization, o.apollo_account_id]), ...(rows.targets || []).map(t => [`target:${t.id}`, t.name, t.apollo_account_id]), ...(rows.partners || []).map(p => [`partner:${p.id}`, p.name, null])];
+  for (const r of recs) nameOf.set(r[0], r[1] || '');
+  const byAccount = new Map(recs.filter(r => r[2]).map(r => [r[2], r])), byName = new Map(recs.filter(r => normName(r[1] || '')).map(r => [normName(r[1]), r]));
+  let sequencedOut = 0;
+  for (const s of sequencedFirst) {
+    const r = byAccount.get(s.account_id) || byName.get(normName(s.name || ''));
+    if (!r) { sequencedOut += 1; continue; }
+    earlier(find(r[0], r[1]), 'started', la(s.first_sequenced_at));
+  }
+
+  const { companyOf, keyOf } = companyJoin(rows);
+  const deliveredBy = new Map((rows.delivered || []).map(d => [d.apollo_message_id, d]));
+  for (const m of rows.messages || []) {
+    if (!m.replied || AUTO_REPLY_CLASSES.includes(m.reply_class) || HEAT.excludedReplyClasses.includes(m.reply_class)) continue;
+    const c = companyOf(deliveredBy.get(m.apollo_message_id) || { account_id: null, contact_id: m.contact_id });
+    if (c?.id) earlier(find(keyOf(c), c.name), 'replied', la(replyAt(m)));
+  }
+  for (const r of rows.linkedinReplies || []) if (r.class !== 'not_interested' && r.company_key) earlier(find(r.company_key, null), 'replied', la(r.replied_at));
+
+  for (const m of firstMeetings(inputs, null, () => true).firsts) earlier(facts.get(m.company.key), 'first_meeting', m.day);
+
+  for (const o of rows.opportunities || []) {
+    if (!isSigned(o.client_status) || !o.signed_date || o.archived_at) continue;
+    const f = find(`employer:${o.id}`, o.organization);
+    earlier(f, 'signed', day(o.signed_date));
+    if (f && f.lives == null) f.lives = Number(o.employees) > 0 ? Number(o.employees) : null;
+  }
+  const liveDay = new Map();
+  for (const e of liveMoves) if (!liveDay.has(e.goal_id)) liveDay.set(e.goal_id, la(e.at));
+  let liveNoDate = 0;
+  for (const p of livePartners) {
+    const f = find(`partner:${p.id}`, p.name), d = liveDay.get(p.id);
+    if (!d) { liveNoDate += 1; continue; }
+    earlier(f, 'signed', d);
+    if (f && f.lives == null) { f.lives = V.byKey?.get(f.vertical)?.lives_via_channel ?? null; f.lives_modelled = true; }
+  }
+
+  const list = [...facts.values()], byCell = new Map();
+  for (const f of list) for (const stage of STAGE_MEASURES) {
+    if (!f.days[stage]) continue;
+    const k = cellKey(f.vertical || UNCATEGORISED, stage, mondayOf(f.days[stage]));
+    if (!byCell.has(k)) byCell.set(k, []);
+    byCell.get(k).push(f);
+  }
+  const out = { list, byCell, gaps: { sequenced_not_in_prospector: sequencedOut, approached_with_no_record: companies.filter(c => !c.id).length, live_partner_with_no_date: liveNoDate } };
+  memo.set(inputs, out);
+  return out;
+}
+
+// One (vertical, measure, week) from the read set: { value, detail }.
+function liveCell(facts, vertical, measure, week) {
+  if (measure !== 'lives') {
+    const list = facts.byCell.get(cellKey(vertical, measure, week)) || [];
+    return { value: list.length, detail: { companies: list.map(f => f.name).sort().slice(0, NAMES_KEPT), keys: list.map(f => f.key).sort().slice(0, NAMES_KEPT) } };
+  }
+  const signed = facts.byCell.get(cellKey(vertical, 'signed', week)) || [];
+  return { value: signed.reduce((s, f) => s + (Number(f.lives) || 0), 0), detail: { signed: signed.length, modelled: signed.filter(f => f.lives_modelled).length, lives_unknown: signed.filter(f => f.lives == null).length } };
+}
+export const categoryKeys = inputs => [...(inputs.rows.verticals || CODE_VERTICALS).rows.filter(v => !v.archived).map(v => v.key), UNCATEGORISED];
+
+// loadCategoryWeek: one week by D3 -> { vertical_key: { measure: { value, detail } } } for every live vertical and the
+// uncategorised row. The facts are computed once per read set.
+export function loadCategoryWeek(inputs, weekStart) {
+  const facts = categoryFacts(inputs);
+  return Object.fromEntries(categoryKeys(inputs).map(v => [v, Object.fromEntries(CATEGORY_MEASURES.map(m => [m, liveCell(facts, v, m, weekStart)]))]));
+}
+
+const targetRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_category_weekly_targets').select('*').eq('business_id', businessId).order('week_start').order('vertical_key').order('measure'));
+const actualRows = (supabase, businessId) => selectAllPages(() => supabase.from('sales_category_weekly_actuals').select('*').eq('business_id', businessId).order('week_start').order('vertical_key').order('measure'));
+const storedKey = r => cellKey(r.vertical_key, r.measure, day(r.week_start));
+const logEvent = async (supabase, row) => must(await supabase.from('sales_category_scorecard_events').insert(row).select('*').single());
+const latestEvent = async (supabase, businessId, kind) => must(await supabase.from('sales_category_scorecard_events').select('*').eq('business_id', businessId).eq('kind', kind).order('at', { ascending: false }).limit(1))[0] || null;
+
+// The reader every surface shares: value(v, m, week) and target(v, m, week). A typed actual always stands; a 'read'
+// one stands once its week has closed; an open week reads live.
+function reader({ inputs, targets, actuals, today }) {
+  const facts = categoryFacts(inputs), T = new Map(targets.map(r => [storedKey(r), r])), A = new Map(actuals.map(r => [storedKey(r), r]));
+  const actual = (v, m, w) => { const r = A.get(cellKey(v, m, w)); return r && (r.source === 'typed' || isClosedWeek(w, today)) ? { value: num(r.value), from: r.source } : { value: liveCell(facts, v, m, w).value, from: 'live' }; };
+  const target = (v, m, w) => { const r = T.get(cellKey(v, m, w)); return r ? num(r.target) : null; };
+  const over = (v, m, weeks) => {
+    let a = 0, t = null;
+    for (const w of weeks) { a += actual(v, m, w).value || 0; const x = target(v, m, w); if (x != null) t = (t || 0) + x; }
+    return { actual: a, target: t };
+  };
+  return { facts, actual, target, over };
+}
+const STAGE_RANK = Object.fromEntries(STAGE_MEASURES.map((m, i) => [m, i]));
+const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE_RANK[b] - STAGE_RANK[a])[0] || null;
+
+// The body of GET goals/category-scorecard, pure. window: week (this week to date), ytd (since the start date) or 12m
+// (the last 52 weeks). Every cell also carries to_date, and its colour reads the to-date pair when there is one (D8).
+export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, lastRead = null, lastWrite = null }) {
+  const V = inputs.rows.verticals || CODE_VERTICALS, R = reader({ inputs, targets, actuals, today });
+  const week = mondayOf(today), start = inputs.start || null;
+  const toDateWeeks = start && start <= week ? weeksBetween(start, week) : null;
+  const windowWeeks = window === 'week' ? [week] : window === 'ytd' ? toDateWeeks || [] : weeksBetween(addDays(week, -51 * 7), week);
+  const withFact = new Set(R.facts.list.filter(f => STAGE_MEASURES.some(m => f.days[m])).map(f => f.vertical || UNCATEGORISED));
+  const withRow = new Set([...targets, ...actuals].map(r => r.vertical_key));
+  const row = (key, v) => {
+    const cells = Object.fromEntries(CATEGORY_MEASURES.map(m => {
+      const now = R.over(key, m, windowWeeks), toDate = toDateWeeks ? R.over(key, m, toDateWeeks) : null;
+      const basis = toDate && toDate.target != null ? toDate : now;
+      return [m, { actual: now.actual, target: now.target, to_date: toDate, ...cellColour(basis.actual, basis.target, inputs.settings), ...(m === 'lives' && v?.kind === 'partner' ? { modelled: true } : {}) }];
+    }));
+    const mine = R.facts.list.filter(f => (f.vertical || UNCATEGORISED) === key && furthest(f));
+    const drawer = mine.map(f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch }; })
+      .sort((a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || String(b.last_touch || '').localeCompare(String(a.last_touch || '')) || a.name.localeCompare(b.name));
+    return {
+      vertical_key: key, label: v ? V.VERTICAL_WORD[key] : UNCATEGORISED_WORD, kind: v?.kind || null, short_code: v?.short_code || null, archived: !!v?.archived,
+      lists: v?.apollo_label_names || [], no_list: !!v && !(v.apollo_label_ids || []).length, lives_via_channel: v?.lives_via_channel ?? null, lives_basis: v?.lives_basis ?? null,
+      cells, colour: v ? rowColour(cells) : 'grey', companies: drawer,
+      ...(v ? {} : { by_kind: Object.fromEntries(['employer', 'partner', 'other'].map(k => [k, mine.filter(f => f.kind === k).length])) }),
+    };
+  };
+  const rows = [...V.rows.filter(v => withFact.has(v.key) || withRow.has(v.key)).map(v => row(v.key, v)), ...(withFact.has(UNCATEGORISED) ? [row(UNCATEGORISED, null)] : [])];
+  const withTarget = rows.filter(r => r.colour !== 'grey');
+  const synced = [lastRead?.at, lastWrite?.at].filter(Boolean).sort().pop() || null;
+  return {
+    today, window, week_start: week, start, start_from: inputs.start_from || null, started: !!toDateWeeks,
+    last_synced: synced, list_read: lastRead ? { at: lastRead.at, line: lastRead.detail?.line || null } : null, last_write: lastWrite ? { at: lastWrite.at, week_start: day(lastWrite.week_start) } : null,
+    measures: CATEGORY_MEASURES.map(m => ({ key: m, label: CATEGORY_MEASURE_WORD[m], definition: CATEGORY_MEASURE_DEFINITION[m] })),
+    rows, summary: { green: withTarget.filter(r => r.colour === 'green').length, with_target: withTarget.length, categories: rows.length },
+    gaps: R.facts.gaps, settings: { green_pct: inputs.settings.green_pct, amber_pct: inputs.settings.amber_pct },
+  };
+}
+
+// GET goals/category-scorecard?window=week|ytd|12m (Viewer).
+export async function loadCategoryScorecard(supabase, businessId, { window = 'week', now = Date.now() } = {}) {
+  if (!WINDOWS.includes(window)) return reply(400, { error: `window must be one of ${WINDOWS.join(', ')}` });
+  const [inputs, targets, actuals, lastRead, lastWrite] = await Promise.all([
+    categoryReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId),
+    latestEvent(supabase, businessId, 'read_lists'), latestEvent(supabase, businessId, 'write_actuals'),
+  ]);
+  return reply(200, categoryBody({ inputs, targets, actuals, window, today: laDateString(new Date(now)), lastRead, lastWrite }));
+}
+
+// The Monday writer's second pass (D9) and "Write now": one 'read' row per (vertical, measure) of a CLOSED week -
+// every live vertical and the uncategorised row, zeros included - never over a 'typed' row. Idempotent; one event a
+// run. By hand, a week that already has rows asks first (409 code confirm). inputs = the read set the first pass loaded.
+export async function writeCategoryActuals(supabase, { businessId, weekStart = null, userId = null, origin = 'system', confirm = false, inputs = null, now = Date.now() }) {
+  const today = laDateString(new Date(now)), week = weekStart || closedWeekStart(today);
+  if (!isMonday(week)) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
+  if (!isClosedWeek(week, today)) return reply(400, { error: `The week of ${week} is still open; actuals are written once it has ended` });
+  const existing = must(await supabase.from('sales_category_weekly_actuals').select('*').eq('business_id', businessId).eq('week_start', week));
+  const typed = new Set(existing.filter(r => r.source === 'typed').map(r => cellKey(r.vertical_key, r.measure, week)));
+  if (origin === 'manual' && existing.length && !confirm) return reply(409, { code: 'confirm', error: `Replace the week of ${week}? Typed values are kept.`, week_start: week, rows: existing.length, typed: typed.size });
+  const read = await categoryReads.inputs(supabase, businessId, inputs);
+  const measures = loadCategoryWeek(read, week), at = new Date(now).toISOString();
+  const rows = Object.entries(measures).flatMap(([v, by]) => CATEGORY_MEASURES.filter(m => !typed.has(cellKey(v, m, week))).map(m => ({
+    business_id: businessId, vertical_key: v, week_start: week, measure: m, value: by[m].value, source: 'read', read_at: at, typed_by: null, typed_at: null, detail: by[m].detail, updated_at: at,
+  })));
+  const pick = r => ({ vertical_key: r.vertical_key, measure: r.measure, value: num(r.value), source: r.source });
+  if (rows.length) must(await supabase.from('sales_category_weekly_actuals').upsert(rows, { onConflict: 'business_id,vertical_key,week_start,measure' }).select('id'));
+  const event = await logEvent(supabase, {
+    business_id: businessId, kind: 'write_actuals', week_start: week, before: { rows: existing.map(pick) }, after: { rows: rows.filter(r => r.value).map(pick) },
+    detail: { verticals: Object.keys(measures).length, measures: CATEGORY_MEASURES.length, written: rows.length, kept_typed: typed.size }, by_user: userId, origin, at,
+  });
+  return reply(200, { week_start: week, written: rows.length, verticals: Object.keys(measures).length, kept_typed: typed.size, event: { id: event.id, at: event.at } });
+}
+
+// The targets file against what is stored (D5): nothing is written here.
+async function planOf(supabase, businessId, body) {
+  const { csv } = body;
+  if (typeof csv !== 'string' || !csv.trim()) return { refusal: reply(400, { error: 'Send the file as csv' }) };
+  if (csv.length > CSV_MAX) return { refusal: reply(400, { error: 'The file is over 1 MB' }) };
+  const table = await loadVerticals(supabase, businessId), read = readCategoryTargetsCsv(csv, table.rows);
+  if (read.error) return { refusal: reply(400, { error: read.error, column: read.column || null }) };
+  const stored = await targetRows(supabase, businessId), diff = diffCategoryTargets(read.rows, stored);
+  const lives = read.lives.map(l => ({ ...l, was: table.byKey.get(l.vertical_key)?.lives_via_channel ?? null })).filter(l => l.was !== l.lives_via_channel);
+  const counts = { file_rows: read.file_rows, rows: read.rows.length, new: diff.new.length, changed: diff.changed.length, unchanged: diff.unchanged.length, kept_typed: diff.kept_typed.length, unmapped: read.unmapped.length, lives: lives.length };
+  return { table, stored, diff, lives, counts, answer: { counts, line: importLine(counts), writes: counts.new + counts.changed, unmapped: read.unmapped, lives, from_month: read.rows.filter(r => r.detail?.split === 'month').length } };
+}
+
+// POST goals/category-scorecard/import/targets/plan { csv, filename } (Owner): the confirm card. Nothing written.
+export async function planTargetsImport(supabase, { businessId, body = {} }) {
+  const p = await planOf(supabase, businessId, body);
+  return p.refusal || reply(200, { ...p.answer, applied: false });
+}
+
+// POST goals/category-scorecard/import/targets/act { csv, filename, expect } (Owner): the new and changed rows as
+// 'imported', lives_via_channel on the verticals the file names it for, and ONE event. expect = the writes the confirm
+// card showed; a different count now refuses the whole write.
+export async function actTargetsImport(supabase, { businessId, userId, body = {}, now = Date.now() }) {
+  const p = await planOf(supabase, businessId, body);
+  if (p.refusal) return p.refusal;
+  if (body.expect != null && Number(body.expect) !== p.answer.writes) return reply(409, { error: 'The targets on file changed since you looked - read the file again', ...p.answer });
+  const write = [...p.diff.new, ...p.diff.changed];
+  if (!write.length && !p.lives.length) return reply(200, { ...p.answer, applied: false, nothing: 'The file matches what is stored; nothing was written' });
+  const at = new Date(now).toISOString(), changedKeys = new Set(p.diff.changed.map(r => cellKey(r.vertical_key, r.measure, r.week_start)));
+  const before = p.stored.filter(r => changedKeys.has(storedKey(r))).map(r => ({ vertical_key: r.vertical_key, week_start: day(r.week_start), measure: r.measure, target: num(r.target), source: r.source, detail: r.detail ?? null }));
+  const file = body.filename ? String(body.filename).slice(0, 200) : null;
+  if (write.length) must(await supabase.from('sales_category_weekly_targets').upsert(write.map(r => ({ business_id: businessId, ...r, source: 'imported', detail: { ...(r.detail || {}), file }, typed_by: null, typed_at: null, updated_by: userId, updated_at: at })), { onConflict: 'business_id,vertical_key,week_start,measure' }).select('id'));
+  for (const l of p.lives) must(await supabase.from('sales_verticals').update({ lives_via_channel: l.lives_via_channel, updated_at: at }).eq('business_id', businessId).eq('key', l.vertical_key).select('id'));
+  if (p.lives.length) forgetVerticals(supabase, businessId);
+  const keys = list => list.map(r => ({ vertical_key: r.vertical_key, week_start: r.week_start, measure: r.measure }));
+  const event = await logEvent(supabase, {
+    business_id: businessId, kind: 'import_targets', before: { targets: before, lives: p.lives.map(l => ({ vertical_key: l.vertical_key, lives_via_channel: l.was })) },
+    after: { new: keys(p.diff.new), changed: keys(p.diff.changed), lives: p.lives.map(l => ({ vertical_key: l.vertical_key, lives_via_channel: l.lives_via_channel })) },
+    detail: { file, ...p.counts, unmapped_names: p.answer.unmapped }, by_user: userId, origin: 'manual', at,
+  });
+  return reply(200, { ...p.answer, applied: true, written: write.length, event: { id: event.id, at: event.at } });
+}
+
+// POST goals/category-scorecard/events/:id/undo (Owner): the latest targets import only. Its new rows go, its changed
+// rows get their earlier values back, each vertical's lives figure returns - a row or a figure changed since is left alone.
+export async function undoTargetsImport(supabase, { businessId, userId, eventId, now = Date.now() }) {
+  if (!UUID.test(eventId || '')) return reply(400, { error: 'send the event id' });
+  const latest = await latestEvent(supabase, businessId, 'import_targets');
+  if (!latest || latest.id !== eventId) return reply(409, { error: 'Only the latest import can be undone' });
+  if (latest.undone_at) return reply(409, { error: 'That import is already undone' });
+  const at = new Date(now).toISOString(), after = latest.after || {}, before = latest.before || {};
+  let removed = 0, restored = 0, lives = 0;
+  for (const r of after.new || []) removed += must(await supabase.from('sales_category_weekly_targets').delete().eq('business_id', businessId).eq('vertical_key', r.vertical_key).eq('week_start', r.week_start).eq('measure', r.measure).eq('source', 'imported').select('id')).length;
+  for (const r of before.targets || []) restored += must(await supabase.from('sales_category_weekly_targets').update({ target: r.target, detail: r.detail, updated_by: userId, updated_at: at }).eq('business_id', businessId).eq('vertical_key', r.vertical_key).eq('week_start', r.week_start).eq('measure', r.measure).eq('source', 'imported').select('id')).length;
+  for (const l of before.lives || []) {
+    const wrote = (after.lives || []).find(x => x.vertical_key === l.vertical_key);
+    const q = supabase.from('sales_verticals').update({ lives_via_channel: l.lives_via_channel, updated_at: at }).eq('business_id', businessId).eq('key', l.vertical_key);
+    lives += must(await (wrote ? q.eq('lives_via_channel', wrote.lives_via_channel) : q).select('id')).length;
+  }
+  if (lives) forgetVerticals(supabase, businessId);
+  must(await supabase.from('sales_category_scorecard_events').update({ undone_at: at, undone_by: userId }).eq('business_id', businessId).eq('id', latest.id).select('id'));
+  const event = await logEvent(supabase, { business_id: businessId, kind: 'undo', undo_of: latest.id, detail: { rows_removed: removed, rows_restored: restored, lives_restored: lives, rows_left: (after.new || []).length - removed }, by_user: userId, origin: 'manual', at });
+  return reply(200, { undone: latest.id, removed, restored, event: { id: event.id, at: event.at } });
+}
+
+// GET goals/category-scorecard/export?window=ytd|12m (Viewer): one line per category x week x measure that carries a
+// target or an actual, in the verticals' own order, then week, then measure. ytd_* run from the start date. No event.
+export async function exportCategoryScorecard(supabase, businessId, { window = 'ytd', now = Date.now() } = {}) {
+  if (!['ytd', '12m'].includes(window)) return reply(400, { error: 'window must be ytd or 12m' });
+  const [inputs, targets, actuals] = await Promise.all([categoryReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId)]);
+  const today = laDateString(new Date(now)), week = mondayOf(today), start = inputs.start || null;
+  const V = inputs.rows.verticals || CODE_VERTICALS, R = reader({ inputs, targets, actuals, today });
+  const weeks = window === 'ytd' ? (start && start <= week ? weeksBetween(start, week) : []) : weeksBetween(addDays(week, -51 * 7), week);
+  const lines = [];
+  for (const key of [...V.rows.map(v => v.key), UNCATEGORISED]) {
+    const v = V.byKey.get(key) || null;
+    for (const m of CATEGORY_MEASURES) {
+      const run = { a: 0, t: null };
+      for (const w of weeks) {
+        const a = R.actual(key, m, w).value, t = R.target(key, m, w), counted = !!start && w >= start;
+        if (counted) { run.a += a || 0; if (t != null) run.t = (run.t || 0) + t; }
+        if (!a && t == null) continue;
+        lines.push({ order: [V.rows.findIndex(x => x.key === key), w, CATEGORY_MEASURES.indexOf(m)], category: v ? v.label : UNCATEGORISED_WORD, week_start: w, measure: m, target: t, actual: a, ytd_target: counted ? run.t : null, ytd_actual: counted ? run.a : null, lives_via_channel: v?.lives_via_channel ?? null, basis: v?.lives_basis ?? null });
+      }
+    }
+  }
+  const rank = l => (l.order[0] < 0 ? 1e6 : l.order[0]);
+  lines.sort((a, b) => rank(a) - rank(b) || a.order[1].localeCompare(b.order[1]) || a.order[2] - b.order[2]);
+  return reply(200, { csv: exportCategoryCsv(lines), lines: lines.length });
+}
+
+// PUT goals/category-scorecard/start { value: Monday | null } (Owner): the date the to-date columns count from.
+const START_KEYS = ['category_scorecard_start'];
+export async function saveStart(supabase, { businessId, userId, body = {} }) {
+  const value = body.value ?? null;
+  if (Object.keys(body).some(k => k !== 'value') || !(value === null || isMonday(value))) return reply(400, { error: 'Send value as a Monday (YYYY-MM-DD), or null for the first plan week' });
+  const { events } = await writeSettings(supabase, { businessId, userId, set: { category_scorecard_start: value } });
+  return reply(200, { saved: { category_scorecard_start: value }, event_id: events[0]?.id || null });
+}
+
+const send = (res, r) => res.status(r.status).json(r.body);
+const guard = fn => async (req, res) => { try { send(res, await fn(req)); } catch (e) { res.status(e.status || 500).json({ error: pendingError(e) }); } };
+const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
+const ownerOnly = (fn, refusal) => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: refusal }));
+const IMPORT_REFUSAL = 'The workspace owner imports the category targets';
+
+export const categoryScorecardRoute = guard(req => loadCategoryScorecard(getSupabase(), req.params.businessId, { window: req.query.window ? String(req.query.window) : 'week' }));
+export const categoryWriteNowRoute = guard(req => writeCategoryActuals(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, weekStart: req.body?.week || null, confirm: req.body?.confirm === true, origin: 'manual' }));
+export const planTargetsImportRoute = guard(ownerOnly(req => planTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
+export const actTargetsImportRoute = guard(ownerOnly(req => actTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
+export const undoCategoryEventRoute = guard(ownerOnly(req => undoTargetsImport(getSupabase(), { ...who(req), eventId: req.params.id }), IMPORT_REFUSAL));
+export const saveStartRoute = guard(ownerOnly(req => saveStart(getSupabase(), who(req)), 'The workspace owner sets the start date'));
+export const undoStartRoute = guard(ownerOnly(req => undoSettingsEvent(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, eventId: req.params.id, keys: START_KEYS }), 'The workspace owner sets the start date'));
+export async function exportCategoryRoute(req, res) {
+  try {
+    const r = await exportCategoryScorecard(getSupabase(), req.params.businessId, { window: req.query.window ? String(req.query.window) : 'ytd' });
+    if (r.status !== 200) return send(res, r);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="category_scorecard_${laDateString()}.csv"`);
+    res.send(r.body.csv);
+  } catch (e) { res.status(500).json({ error: pendingError(e) }); }
+}

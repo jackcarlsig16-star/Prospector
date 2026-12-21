@@ -1,0 +1,51 @@
+category-scorecard-v1-stage2 · declared: Apollo 20 expected / hard cap 28, 0 credits · HomeLover read-only · one temp workspace · cap 5 min
+Apollo (read 2026-12-21T19:52:05.133Z): ledger 20/28 calls ever · this read 20 = accounts 18 + labels 1 + account_stages 1 · 0 credits
+[2s] PASS accounts pull: paged to the end under the declared cap, label_ids + account_stage_id kept, nothing else added - 1735 accounts in 18 pages (cap 25) · with a list 967 · with a stage 1735 · with organization_id 1734
+    before (stored snapshot of 2026-12-21T14:00Z): accounts 1000 · companies in cadence 343 · cohort rows 4 (365 company-cohort counts)
+    after  (paged to the end):                          accounts 1735 · companies in cadence 401 · cohort rows 4 (423 company-cohort counts)
+      Other: 343 -> 401
+[2s] PASS the 1,000-account truncation, before / after (the same toMetrics, the same sequences) - accounts 1000 -> 1735 · in cadence 343 -> 401 · cohort rows 4 -> 4
+    AER-JC-MASTER | Aerospace & manufacturing ma -> manufacturing          accounts   39 · not in Prospector 2
+    EDU-JC-MASTER | Education master accounts    -> education              accounts   13 · not in Prospector 6
+    FIN-JC-MASTER | Financial services master ac -> financial_services     accounts   22 · not in Prospector 7
+    FIT-JC-MASTER | Fitness master accounts      -> fitness                accounts   14 · not in Prospector 10
+    GOV-JC-MASTER | Government master accounts   -> government             accounts    0 · not in Prospector 0
+    HLT-JC-MASTER | Healthcare master accounts   -> healthcare             accounts   30 · not in Prospector 14
+    HOS-JC-MASTER | Hospitality master accounts  -> hospitality            accounts    8 · not in Prospector 0
+    PTR-BRK | Brokers (benefits practice leaders -> brokers_consultants    accounts   26 · not in Prospector 23
+    RET-JC-MASTER | Retail master accounts       -> retail                 accounts  116 · not in Prospector 41
+    TEC-JC-MASTER | Tech master accounts         -> tech                   accounts   96 · not in Prospector 41
+    would write 129: target -> manufacturing (over campaign) 3 · employer -> hospitality 3 · target -> tech (over campaign) 24 · employer -> manufacturing (over naics) 1 · target -> manufacturing 3 · employer -> retail 3 · target -> financial_services (over naics) 1 · target -> financial_services 4 · employer -> tech (over naics) 1 · partner -> financial_services 2 · target -> tech 4 · partner -> tech 3 · target -> retail (over campaign) 40 · target -> education (over naics) 3 · employer -> fitness 1 · employer -> retail (over cohort) 1 · target -> hospitality (over industry) 1 · employer -> tech (over cohort) 2 · target -> fitness (over campaign) 2 · employer -> healthcare (over naics) 1 · target -> healthcare 2 · target -> retail 2 · target -> hospitality (over campaign) 1 · employer -> retail (over campaign) 1 · target -> financial_services (over campaign) 2 · employer -> education (over naics) 1 · target -> retail (over industry) 4 · partner -> brokers_consultants 3 · target -> manufacturing (over naics) 2 · target -> tech (over naics) 2 · target -> healthcare (over naics) 1 · target -> healthcare (over campaign) 5
+[2s] PASS list read (dry run, mapping by short code in memory, nothing written): the ledger - pages 18 · accounts 1735 · lists 10 · in a mapped list 316 · matched 125 (account id 98 · domain 24 · name 3) · would write 129 · kept typed 0 · two lists 47 · not in Prospector 144 · sequenced not in Prospector 170 · organization ids to store 15 · main counter 20
+    Apollo stages: Cold 1733 · Current Client 1 · Active Opportunity 1 · Dead Opportunity 0 · Do Not Prospect 0
+    Apollo Current Client: Momentum Innovative Disability Services -> Prospector Momentum Innovative Disability Services: client_status verbal_yes, stage verbal (DISAGREE: not signed in Prospector)
+[3s] PASS D12 / ruling 10: Apollo stage Current Client vs Prospector (a line, never a write) - Apollo Current Client 1 · Prospector employers with a client status 1 (signed or launched 0)
+    start 2027-01-04 (plan) · to date started: false · last synced not yet synced · gaps {"sequenced_not_in_prospector":170,"approached_with_no_record":99,"live_partner_with_no_date":0}
+    12 months, actuals:   In sequence · Contacted · Replied · First meeting · Signed · Lives · companies
+      Hospitality                        9    12     0     0     0     0    13  no list
+      Wealth · banks · credit unions     0     2     0     1     0     0     2  no list
+      Brokers · consultants              0    14     0     5     1     0    14  no list
+      PEO · platforms                    4    21     2     1     0     0    21  no list
+      Membership                         0     6     0     0     0     0     6  no list
+      Fitness                           11    12     2     0     0     0    12  no list
+      Retail                            54    55     0     0     0     0    55  no list
+      Healthcare                         8    11     0     0     0     0    11  no list
+      Financial services               178   181     0     0     0     0   181  no list
+      Tech                              35    40     0     0     0     0    41  no list
+      Manufacturing                      1    12     0     0     0     0    12  no list
+      General                           45    55     1     0     0     0    55  no list
+      Uncategorised                      3    27     0     1     1     0    27
+[6s] PASS GET goals/category-scorecard: week, ytd and 12m; one row per vertical with any fact - 13 rows (12 verticals + Uncategorised) · this week contacted 0 · every cell "no target" (none imported): true
+    Financial services: first ids target:005777ea-e · target:0442264e-c · target:076cff4f-4 …
+[8s] PASS one category hand-checked against the Explorer’s list (the account funnel’s vertical filter), same company ids - Financial services: funnel 181 companies with a record (+ 0 with none, in no row) · drawer 181 · same ids 181 · drawer only 0 (signed or sequenced, never approached)
+[9s] PASS export: D11 columns, byte-stable - 12m 134 lines · ytd 0 lines (the to-date window opens 2027-01-04)
+    category scorecard · 12 months · week of 2026-12-21 · counts to date from 2027-01-04 (not started yet) · 0 of 0 categories with a target are green · Apollo lists not read yet · 170 companies sequenced in Apollo are not in Prospector and are in no row
+    Hospitality (no Apollo list mapped) · In sequence 9 · no target · Contacted 12 · no target · Replied 0 · no target · First meeting 0 · no target · Signed 0 · no target · Lives 0 · no target · 13 companies
+[9s] PASS Scout tool category_scorecard: read-only, the pill - category scorecard · 12m · 13 of 13 categories
+[12s] PASS temp: targets import on a 3-row fixture - plan lists 3 and writes 0, act writes 3, Undo removes 3 - 3 rows · 3 new · 0 changed · 0 unchanged · 1 unmapped · act wrote 3 · undo removed 3 · the month row splits over 4 Mondays (6 rows · 3 new · 1 changed · 2 unchanged · 1 unmapped)
+[16s] PASS temp: Monday write-now - exactly verticals x measures rows for the closed week, idempotent - week 2026-12-14 · (16 verticals + Uncategorised) x 6 measures = 102 rows · second run 102 rows still · by hand it asks first (409)
+[18s] PASS temp: a list read that writes - apollo_list on the record, a typed vertical kept, ran-today guard, Undo restores - Read 2026-12-21 · 1 list · 2 matched · 1 written · "Vertical derived from the Apollo list “ZZ-TEMP-LIST”: Hospitality (was Government)" · Undo -> government / naics · the second read of the day is skipped by the guard (the sync asks listsRanToday first)
+temp workspace removed (01301c81)
+watched tables: unchanged
+net: 254 DB reads · 25 writes, every one inside the temp workspace · Apollo ledger 20/28: POST /api/v1/accounts/search x18 · GET /api/v1/labels x1 · GET /api/v1/account_stages x1
+11/11 PASS · restored: yes

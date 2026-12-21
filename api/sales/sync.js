@@ -15,6 +15,7 @@ import { syncPartnerContacts, ranToday, PARTNER_CONTACTS_MAX_CALLS } from './par
 import { writePersonActivity } from './personActivity.js';
 import { writeFunnelDays } from './funnelRoutes.js';
 import { runDailyApolloMoves, movesRanToday } from './partnerApolloTouches.js';
+import { runListRead, listsRanToday } from './apolloLists.js';
 
 // PROPOSED values (SPEC) - sized from real counts in the audit (21
 // sequences, 314 accounts, 9 active sequences, 2 mailboxes), confirmed at
@@ -319,6 +320,15 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
     adapterErrors.apollo_moves = err.message;
   }
 
+  // category-scorecard-v1 Stage 2 (L13) - the Apollo account lists, read off the accounts this run pulled, once per LA
+  // day. Its one call (GET /labels) counts on the main counter.
+  let apolloLists = null;
+  try {
+    if (accountRecords && !(await listsRanToday(supabase, businessId))) apolloLists = (await runListRead(supabase, { businessId, accounts: accountRecords, ctx, pull: ctx.accountsPull })).ledger;
+  } catch (err) {
+    adapterErrors.apollo_lists = err instanceof CallCapError ? 'call_cap' : err.message;
+  }
+
   const hasErrors = Object.keys(adapterErrors).length > 0;
   const status = finalStatus({ adapterErrors, stoppedForCap, adapterNames: ADAPTERS.map(a => a.name) });
 
@@ -339,6 +349,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
     person_activity: personActivity,
     funnel_days: funnelDays,
     apollo_moves: apolloMoves,
+    apollo_lists: apolloLists,
     missing: missingAll,
     adapter_errors: adapterErrors,
     timing_ms: { apollo: apolloMs, supabase: supabaseMs, activity: activityMs, email_counts: emailCountsMs, partner_contacts: partnerContactsMs },

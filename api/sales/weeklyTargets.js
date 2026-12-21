@@ -302,7 +302,8 @@ export async function undoImport(supabase, { businessId, userId, eventId, now = 
 // 'imported' row is replaced, a 'typed' row never; no linkedin_tasks row, and no fortune500_reached row while no list
 // is imported. By hand, a week that already has rows asks first (409 code confirm). Idempotent; one event per run.
 // only = the measures to write, the rest of the week left exactly as stored (a measure added after a week was written).
-export async function writeWeekActuals(supabase, { businessId, weekStart = null, userId = null, origin = 'system', confirm = false, only = null, now = Date.now() }) {
+// inputs = a read set already loaded (the Monday job loads one for this pass and the category pass).
+export async function writeWeekActuals(supabase, { businessId, weekStart = null, userId = null, origin = 'system', confirm = false, only = null, inputs = null, now = Date.now() }) {
   if (only != null && !(Array.isArray(only) && only.length && only.every(m => ALL_MEASURES.includes(m) && !WRITER_NEVER.includes(m)))) return reply(400, { error: `only must list measures the writer reads: ${ALL_MEASURES.filter(m => !WRITER_NEVER.includes(m)).join(', ')}` });
   const today = laDateString(new Date(now)), week = weekStart || closedWeekStart(today);
   if (mondayOf(week) !== week) return reply(400, { error: 'week must be a Monday as YYYY-MM-DD' });
@@ -310,7 +311,7 @@ export async function writeWeekActuals(supabase, { businessId, weekStart = null,
   const existing = await weekActuals(supabase, businessId, week);
   const typed = existing.filter(r => r.source === 'typed').map(r => r.measure);
   if (origin === 'manual' && existing.length && !confirm) return reply(409, { code: 'confirm', error: `Replace the week of ${week}? Typed values are kept.`, week_start: week, rows: existing.length, typed: typed.length });
-  const measures = weekMeasures(await weeklyReads.inputs(supabase, businessId), week, { now });
+  const measures = weekMeasures(inputs || await weeklyReads.inputs(supabase, businessId), week, { now });
   const at = new Date(now).toISOString();
   const write = (only || ALL_MEASURES).filter(m => measures[m] && !WRITER_NEVER.includes(m) && !typed.includes(m));
   const rows = write.map(m => ({ business_id: businessId, week_start: week, measure: m, value: measures[m].value, source: 'read', read_at: at, typed_by: null, typed_at: null, detail: measures[m].detail, updated_at: at }));

@@ -22,7 +22,7 @@ import { CODE_VERTICALS } from '../../src/constants/verticals.js';
 // planFills is pure; runFills loads, and writes only when apply is true (a dry run is the default).
 const CHUNK = 100;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
-const VIA_SAYS = { industry: (v, why) => `Apollo industry “${cleanText(why, 60)}”`, naics: (v, why) => `NAICS ${why}`, cohort: (v, why) => `cohort text “${cleanText(why, 60)}”`, campaign: (v, why) => `the campaign “${cleanText(why, 80)}”` };
+const VIA_SAYS = { industry: (v, why) => `Apollo industry “${cleanText(why, 60)}”`, naics: (v, why) => `NAICS ${why}`, cohort: (v, why) => `cohort text “${cleanText(why, 60)}”`, campaign: (v, why) => `the campaign “${cleanText(why, 80)}”`, apollo_list: (v, why) => `the Apollo list “${cleanText(why, 80)}”` };
 export const fillText = (f, { VERTICAL_WORD } = CODE_VERTICALS) => `Vertical derived from ${VIA_SAYS[f.via](f.vertical, f.why)}: ${VERTICAL_WORD[f.vertical]}`;
 const has = v => Array.isArray(v) && v.length > 0;
 const whole = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);

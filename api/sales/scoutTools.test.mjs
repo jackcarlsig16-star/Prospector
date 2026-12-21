@@ -98,9 +98,9 @@ const TOOLS = toolsInScope([{ b: { id: B, name: 'Alpha' }, m: { tools: salesTool
 const run = async (name, args = {}) => { const shared = {}; const r = await runTool(sb, TOOLS.get(name), args, { auth, today: TODAY, now: NOW, names, vocab: { sources: { brad: 'upside', upside: 'upside', website: 'website' }, members: [] }, sharedFor: () => shared }); return { ...r, lines: r.items.map(x => x.item.text), rows: r.items.map(x => x.item).filter(i => !i.quiet) }; };
 const lineOf = (r, name) => r.lines.find(l => l.startsWith(`${name} ·`) || l.includes(` · ${name} ·`)) || null;
 
-test('ruling 5: the tools are the 27 drafted in Stage 0 and targets_suggest (targets-suggest-v1 T3), word for word - name, description and schema are all the planner model sees', () => {
+test('ruling 5: the tools are the 27 drafted in Stage 0, targets_suggest (targets-suggest-v1 T3) and category_scorecard (category-scorecard-v1 Stage 2), word for word - name, description and schema are all the planner model sees', () => {
   const drafted = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'audits', 'scout-v4-stage0-tools.json'), 'utf8'));
-  assert.equal(salesTools.length, 28);
+  assert.equal(salesTools.length, 29);
   assert.deepEqual(salesTools.map(({ name, description, input_schema }) => ({ name, description, input_schema })), drafted);
   assert.ok(salesTools.every(t => typeof t.run === 'function' && t.title && t.example));
   // no tool is a write: nothing here names a writer, and no tool is a verb
@@ -153,7 +153,7 @@ test('guard: "touched" has one definition - the fold lives in touches.js alone, 
 test('every tool that can run on this fixture returns lines inside the trim: at most 40, each 700 chars at most, none holding an address or a phone shape, a read line of words', async () => {
   const CALLS = { agenda: { owner: 'me' }, top_targets: {}, find_company: { name: 'Harbor Hotels' }, company_brief: { name: 'Harbor Hotels' }, person: { name: 'Dana Mayer' }, people: {}, open_todos: {}, visitors: {}, scores: {}, email_pulse: {}, campaigns: {}, sources_funnel: {}, attention: {}, clients: {}, calls_log: {}, call_notes: {}, search_records: { q: 'harbor' }, visitors_not_emailed: {}, pins_gone_quiet: {}, partners_by_category_untouched: { category: 'benefits brokers' }, campaign_results: {} };
   // the seven tools whose lines are their route's own numbers are proven on those routes' fixtures
-  const ELSEWHERE = { weekly_funnel: 'weeklyMetrics.test.mjs', targets_gauges: 'weeklyTargetsStage2.test.mjs', targets_suggest: 'targetsSuggest.test.mjs', plan: 'plan.test.mjs', account_funnel: 'accountFunnel.test.mjs', email_to_site: 'scoutEntities.test.mjs', company_context: 'companyContext.test.mjs' };
+  const ELSEWHERE = { weekly_funnel: 'weeklyMetrics.test.mjs', targets_gauges: 'weeklyTargetsStage2.test.mjs', targets_suggest: 'targetsSuggest.test.mjs', category_scorecard: 'categoryScorecard.test.mjs', plan: 'plan.test.mjs', account_funnel: 'accountFunnel.test.mjs', email_to_site: 'scoutEntities.test.mjs', company_context: 'companyContext.test.mjs' };
   assert.deepEqual([...Object.keys(CALLS), ...Object.keys(ELSEWHERE)].sort(), salesTools.map(t => t.name).sort());
   for (const [name, file] of Object.entries(ELSEWHERE)) assert.ok(fs.readFileSync(path.join(HERE, file), 'utf8').includes(`'${name}'`), `${file} runs ${name}`);
   for (const [name, args] of Object.entries(CALLS)) {

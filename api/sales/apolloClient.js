@@ -34,6 +34,9 @@ const ALLOWED_CALLS = [
   // FIX headcount-auto-v1 REV2 H4 - Organization Enrichment: ONE domain in the query, never a name (domainOnly below).
   // Measured 0 credits on Oct 27 (the pricing page says 1): the fill stops on the first call whose delta is not 0.
   { method: 'GET', path: '/organizations/enrich' },
+  // category-scorecard-v1 (Stage 0 ruling 10) - the account stages' names, 0 credits, read-only. Only ever called by the
+  // Stage 2 verify script to name the Current Client account; no route and no job calls it.
+  { method: 'GET', path: '/account_stages' },
 ];
 
 // A mixed_companies call without the visitor filter would be a general
@@ -146,14 +149,15 @@ export async function apolloRequest({ method, path, query, body, ctx }) {
   throw lastErr;
 }
 
-// Bounded page loop - at most MAX_PAGES_PER_CALL pages, at the real
-// confirmed max per_page of 100 (Stage 0). Stops early once total_pages is
-// reached. A CallCapError from apolloRequest propagates straight out -
-// sync.js is what decides how to handle a cap hit mid-page.
-export async function apolloPaginate({ method, path, body, ctx, extractRecords, extractPagination }) {
+// Bounded page loop - at most maxPages pages (MAX_PAGES_PER_CALL unless the
+// caller declares its own cap), at the real confirmed max per_page of 100
+// (Stage 0). Stops early once total_pages is reached. A CallCapError from
+// apolloRequest propagates straight out - sync.js is what decides how to
+// handle a cap hit mid-page.
+export async function apolloPaginate({ method, path, body, ctx, extractRecords, extractPagination, maxPages = MAX_PAGES_PER_CALL }) {
   let page = 1;
   let all = [];
-  for (let i = 0; i < MAX_PAGES_PER_CALL; i++) {
+  for (let i = 0; i < maxPages; i++) {
     const json = await apolloRequest({
       method, path, ctx,
       body: { ...body, page, per_page: 100 },

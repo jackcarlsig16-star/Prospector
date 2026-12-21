@@ -15,7 +15,8 @@ const cache = supabase => { if (!memo.has(supabase)) memo.set(supabase, new Map(
 export const forgetVerticals = (supabase, businessId) => cache(supabase).delete(businessId);
 
 const rowOf = r => ({ id: r.id, key: r.key, label: r.label, short_code: r.short_code || null, code_source: r.code_source, kind: r.kind, play: r.play || null, promise: r.promise ?? null, fit: r.fit ?? null,
-  rules: r.rules_json || {}, sort: r.sort, archived: !!r.archived_at, archived_at: r.archived_at || null, updated_at: r.updated_at });
+  rules: r.rules_json || {}, sort: r.sort, archived: !!r.archived_at, archived_at: r.archived_at || null, updated_at: r.updated_at,
+  apollo_label_ids: r.apollo_label_ids || [], apollo_label_names: r.apollo_label_names || [], lives_via_channel: r.lives_via_channel == null ? null : Number(r.lives_via_channel), lives_basis: r.lives_basis || null });
 const read = (supabase, businessId) => selectAllPages(() => supabase.from('sales_verticals').select('*').eq('business_id', businessId).order('sort').order('key'));
 
 async function build(supabase, businessId, now) {

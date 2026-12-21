@@ -1141,6 +1141,17 @@ app.post('/api/sales/:businessId/goals/scorecard-settings/events/:id/undo', sale
 app.get('/api/sales/:businessId/goals/targets-suggest', salesModuleRoute('./api/sales/targetsSuggest.js', 'suggestRoute', 'goals/targets-suggest'));
 app.post('/api/sales/:businessId/goals/targets-suggest/plan', salesModuleRoute('./api/sales/targetsSuggest.js', 'planApplyRoute', 'goals/targets-suggest/plan POST'));
 app.post('/api/sales/:businessId/goals/targets-suggest/act', salesModuleRoute('./api/sales/targetsSuggest.js', 'actApplyRoute', 'goals/targets-suggest/act POST'));
+// category-scorecard-v1 Stage 2 - the scorecard by category (GET: Viewer; the rest Member by salesGate, the owner's ones checked in the module).
+app.get('/api/sales/:businessId/goals/category-scorecard', salesModuleRoute('./api/sales/categoryScorecard.js', 'categoryScorecardRoute', 'goals/category-scorecard'));
+app.get('/api/sales/:businessId/goals/category-scorecard/export', salesModuleRoute('./api/sales/categoryScorecard.js', 'exportCategoryRoute', 'goals/category-scorecard/export'));
+app.get('/api/sales/:businessId/goals/category-scorecard/lists', salesModuleRoute('./api/sales/apolloLists.js', 'listsStateRoute', 'goals/category-scorecard/lists'));
+app.post('/api/sales/:businessId/goals/category-scorecard/read-lists', salesModuleRoute('./api/sales/apolloLists.js', 'readListsRoute', 'goals/category-scorecard/read-lists POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/write-now', salesModuleRoute('./api/sales/categoryScorecard.js', 'categoryWriteNowRoute', 'goals/category-scorecard/write-now POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/import/targets/plan', salesModuleRoute('./api/sales/categoryScorecard.js', 'planTargetsImportRoute', 'goals/category-scorecard/import/targets/plan POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/import/targets/act', salesModuleRoute('./api/sales/categoryScorecard.js', 'actTargetsImportRoute', 'goals/category-scorecard/import/targets/act POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/events/:id/undo', salesModuleRoute('./api/sales/categoryScorecard.js', 'undoCategoryEventRoute', 'goals/category-scorecard/events/:id/undo POST'));
+app.put('/api/sales/:businessId/goals/category-scorecard/start', salesModuleRoute('./api/sales/categoryScorecard.js', 'saveStartRoute', 'goals/category-scorecard/start PUT'));
+app.post('/api/sales/:businessId/goals/category-scorecard/start/events/:id/undo', salesModuleRoute('./api/sales/categoryScorecard.js', 'undoStartRoute', 'goals/category-scorecard/start/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/weekly-targets/monday',salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));

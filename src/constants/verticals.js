@@ -44,9 +44,11 @@ export const DEFAULT_VERTICALS = [
 export const KINDS = ['employer', 'partner', 'other'];
 export const KIND_WORD = { employer: 'Employer', partner: 'Partner', other: 'Other' };
 export const UNCLASSIFIED_WORD = { employer: 'Employer · unclassified', partner: 'Partner · other', other: 'Other · no record' };
-export const VIA_WORD = { typed: 'typed', category: 'partner category', industry: 'Apollo industry', cohort: 'cohort text', naics: 'NAICS sector', sic: 'SIC code', campaign: 'campaign name' };
+export const VIA_WORD = { typed: 'typed', category: 'partner category', industry: 'Apollo industry', cohort: 'cohort text', naics: 'NAICS sector', sic: 'SIC code', campaign: 'campaign name', apollo_list: 'Apollo list' };
 // K7: the sources a FILL may write beside a record's vertical (vertical_via). A stored vertical with no via is typed.
 export const FILL_VIAS = ['industry', 'naics', 'sic', 'cohort', 'campaign'];
+// The via the daily Apollo list read writes (api/sales/apolloLists.js). Not a fill: no refill ever replaces it.
+export const LIST_VIA = 'apollo_list';
 // The headcount bands (the plan's own cut-offs). "Mid-market" is a band, never a vertical.
 export const HEADCOUNT_BANDS = [{ id: 'under_100', word: 'Under 100', min: 0 }, { id: '100_499', word: '100–499', min: 100 }, { id: '500_4999', word: '500–4,999', min: 500 }, { id: '5000_plus', word: '5,000+', min: 5000 }];
 export const headcountBand = employees => (Number(employees) > 0 ? [...HEADCOUNT_BANDS].reverse().find(b => Number(employees) >= b.min).id : null);
@@ -95,7 +97,7 @@ export const kindOf = ({ type, targetKind = null, category = null } = {}) => (ty
 
 // The tiers a vertical can come from, strongest first (rulings 1440 #1): a campaign's name is the weakest, and a record
 // filled from it is filed again the moment a stronger source says something.
-export const TIER_WORD = { typed: 'typed by a member', category: 'from the partner category', industry: 'from the Apollo industry', naics: 'from NAICS', sic: 'from SIC', cohort: 'from the cohort text', campaign: 'derived from the campaign name' };
+export const TIER_WORD = { typed: 'typed by a member', category: 'from the partner category', industry: 'from the Apollo industry', naics: 'from NAICS', sic: 'from SIC', cohort: 'from the cohort text', campaign: 'derived from the campaign name', apollo_list: 'from its Apollo list' };
 export const tierWords = (via, why = null) => (via ? `vertical · ${via === 'naics' && why ? `from NAICS ${String(why).slice(0, 2)}` : TIER_WORD[via] || via}` : null);
 
 // What a record's two stored columns say: a vertical with no via is the member's typed one; with one, a fill's.
@@ -128,6 +130,9 @@ export function verticalTable(list = []) {
   function verticalOf({ kind, override = null, category = null, industry = null, cohortText = null, filled = null } = {}) {
     const stored = filled && KEYS.includes(filled.vertical) && FILL_VIAS.includes(filled.via) ? { vertical: filled.vertical, via: filled.via } : { vertical: null, via: null };
     if (KEYS.includes(override)) return { vertical: override, via: 'typed' };
+    // category-scorecard-v1 (Stage 0 ruling 3): the Apollo list a company sits in is a deliberate category, so it is
+    // read ahead of every rule that infers one; only a typed value stands above it.
+    if (filled?.via === LIST_VIA && KEYS.includes(filled.vertical)) return { vertical: filled.vertical, via: LIST_VIA };
     if (kind === 'partner') {
       const hit = words(category) && !STATUS_CATEGORY.test(category) && CATEGORY_VERTICAL.find(([key, re]) => VERTICALS.includes(key) && re.test(words(category)));
       if (hit) return { vertical: hit[0], via: 'category' };
