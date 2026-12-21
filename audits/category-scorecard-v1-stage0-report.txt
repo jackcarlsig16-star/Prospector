@@ -1,0 +1,199 @@
+category-scorecard-v1 — Stage 0 report (read-only)
+Spec: inbox/2026-12-21-1405-category-scorecard-v1-REVISION-3.txt · HEAD e299935 · Dec 21 2026
+(run under the go for REVISION 2; REVISION 3 landed mid-run with identical Stage 0 steps — re-pinned by rulings 2026-12-21-1520)
+Scripts: scripts/verify/category-scorecard-v1-stage0.mjs (DB + Apollo) · scripts/verify/category-scorecard-v1-before.mjs (k)
+Raw output: .screenshots/category-scorecard-v1/stage0-run.txt (not committed) · audits/category-scorecard-v1-before.json
+
+SPENT
+  Apollo  2 calls of the 3 declared: GET /labels x1, POST /accounts/search x1 (per_page 5, list PTR-CAR, 1 account).
+          0 credits. Ledger: .screenshots/category-scorecard-v1/apollo-ledger.json (a re-run reads the cache: 0 calls).
+  DB      36 GETs + 2 for the snapshot count, 0 writes (every non-GET is refused at the fetch seam).
+  Browser 1 page load, 24 data requests, 0 writes refused.
+  Watched tables (9) unchanged before / after. restored: yes.
+
+FIVE FINDINGS THAT CHANGE THE SPEC (details in the lettered sections)
+  F1  The Vertical picklist cannot be read by name. typed_custom_fields is keyed by FIELD ID and a picklist value is
+      an OPTION ID (["6b0f3bb6…"]), not a word. The sample account carries 9 custom fields, 2 of them picklist-shaped;
+      which one is "Vertical" and what its options say needs GET /typed_custom_fields (not on apolloClient's allowlist,
+      not in this stage's declared calls). D6 step 4's 'apollo_field' source needs that one extra 0-credit call per run,
+      or is dropped.
+  F2  Nothing in Prospector carries an Apollo organization_id. sales_opportunities.apollo_org_id exists and is empty
+      (0 of 242); targets and partners have no such column. Partners (sales_goals) carry NO Apollo id at all, only
+      company_domain (21 of 79). The D6 join is in practice account_id → domain, and the PTR lists land on the record
+      kind with the weakest keys.
+  F3  A typed vertical is NOT marked by vertical_via. The CHECK on all three record tables admits only
+      industry / naics / sic / cohort / campaign (20261209_campaign_tracking_v1_stage2b.sql:57-59); a typed vertical is
+      vertical set with vertical_via NULL (src/constants/verticals.js:102). Today 0 records have a typed vertical;
+      631 have a filled one. L2 as written protects nothing yet — the open question is whether 'apollo_list' may
+      write over the 631 existing fills.
+  F4  The 06:00 sync already pulls Apollo's accounts every day (adapters/accounts.js, body {}, 10 calls) and throws
+      label_ids away — and it stops at 1,000 accounts (apolloClient.js MAX_PAGES_PER_CALL = 10), short of the
+      agent's 1,735. Every reader of that snapshot (companies in cadence, the cohort breakdown) is on a truncated set.
+  F5  The scheduler's "06:30 Monday" writer and a per-company "started" date both exist, but "started" as the spec
+      words it (first date in a live sequence) is not stored; what is stored is the first step-1 email DELIVERED.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+APOLLO — what the two calls returned
+  GET /labels: 111 lists in ONE call (no paging needed today): contacts 60 · accounts 49 · emailer_campaigns 2.
+  The spec lists about 21 account lists; Apollo has 49 (members summed 2,298 — an account sits in several).
+  The agent's counts all match today's cached_count:
+    PTR-PLT 15 · PTR-PEO 31 · PTR-BRK 26 · PTR-PE 28 · PTR-PEP 9 · PTR-CAR 1 · PTR-CON 1
+    HLT 30 · HOS 8 · EDU 13 · FIT 14 · RET 116 · GOV 0 · AER 39 · TEC 96 · FIN 22
+    ALL-JC-TIERA 152 · ALL-JC-HUB 36 · ALL-JC-EXCLUDE 149 · Partners – Credit Unions & Leagues 2
+  Real names are long: "PTR-BRK | Brokers (benefits practice leaders)", "HLT-JC-MASTER | Healthcare master accounts".
+  28 more account lists the spec does not name (older hand lists, score lists, visitor lists), e.g. Employers 70 ·
+  Web visitors 443 · ALL-JC-SCORE x4 (5 / 28 / 136 / 329) · Non-US HQ 108 · Visitors – Small under 100 169 ·
+  Partners – Brokers & Consultants 4 · Partners – Marketplaces 6 · Potential Partners 15 · Rental Rewards 16 ·
+  Tier 1 Partners 6 · Tier A – Q1 30. Full list with ids: the raw output.
+
+  POST /accounts/search {account_label_ids:[PTR-CAR], per_page:5}: 1 account, pagination {total_entries 1, total_pages 1}.
+  An account object has 68 fields, among them phone, primary_phone, sanitized_phone, raw_address (L10: never kept).
+  Reduced shape, as D6 would store it:
+    organization_id   present (24-hex)            account_id (id)  present
+    domain            present                     name             present
+    label_ids         present — 6 on this one account (Web visitors, Tier A – Q1, FIN master, ALL-JC-EXCLUDE,
+                      PTR-CAR, ALL-JC-SCORE B). One account in a FIN master list AND a PTR list: D6's "in two
+                      mapped lists = no write" will fire on real data.
+    account_stage_id  present (an id; names need GET /account_stages)
+    typed_custom_fields  present, 9 keys, all field ids → F1.
+  The same account is in today's stored snapshot, joins a Prospector record by domain and by name, not by account id.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+a. COVERAGE (live records; 1 archived employer left out)
+  kind      live   stored vertical   typed   none stored   readers' rule gives one
+  employer   242   139               0       103           215 (89%)
+  target     710   492               0       218           583 (82%)
+  partner     79     0               0        79            66 (84%)
+  vertical_via — employer: cohort 122 · naics 16 · campaign 1 · target: campaign 305 · naics 171 · industry 16 ·
+  partner: none (a partner's vertical comes from its category at read time, never stored).
+  "Readers' rule" = classifyRecords (planMath.js:231): stored value, else category / industry / cohort. 167 live
+  records have no vertical by any rule (employer 27 · target 127 · partner 13).
+  Biggest groups: targets financial_services 207 · general 111 · tech 87; employers hospitality 78 · general 33;
+  partners peo_platforms 37 · brokers_consultants 17.
+
+b. sales_verticals TODAY (16 rows, none archived) beside the lists — a recommendation only, nothing written
+  key                          code  kind      list whose name carries the code
+  hospitality                  HOS   employer  HOS-JC-MASTER (8)
+  healthcare                   HLT   employer  HLT-JC-MASTER (30)
+  education                    EDU   employer  EDU-JC-MASTER (13)
+  fitness                      FIT   employer  FIT-JC-MASTER (14)
+  retail                       RET   employer  RET-JC-MASTER (116)
+  government                   GOV   employer  GOV-JC-MASTER (0)
+  manufacturing                AER   employer  AER-JC-MASTER (39)
+  tech                         TEC   employer  TEC-JC-MASTER (96)
+  financial_services           FIN   employer  FIN-JC-MASTER (22)
+  brokers_consultants          BRK   partner   PTR-BRK (26)        [also PTR-CON (1)? owner's call]
+  peo_platforms                MKP   partner   no code match        [PTR-PEO (31) and PTR-PLT (15) both read like it]
+  wealth_banks_credit_unions   CU    partner   no code match        [Partners – Credit Unions & Leagues (2)]
+  real_estate REA · membership MEM · general GEN · rental_rewards RRW   no list
+  Lists with NO vertical row: PTR-PE (28) · PTR-PEP (9) · PTR-CAR (1) · PTR-CON (1). Seif's categories include
+  them, so the owner adds rows (Settings › Verticals already can) before those lists can be mapped.
+  Two shapes D1 does not cover: one vertical ← two lists (peo_platforms ← PEO + PLT, unless the row is split), and
+  the short_code recommender (Stage 3) only finds 10 of 16 rows; PEO / PLT / PE / PEP / CAR / CON are not codes today.
+
+c. IDS THE RECORDS CARRY (live rows)
+  table                 apollo_account_id   apollo_org_id   domain
+  sales_opportunities   14 of 242           0 of 242        156 (domain)
+  sales_targets         333 of 710          no column       533 (domain)
+  sales_goals (partner) no column           no column       21 of 79 (company_domain)
+  Against the stored snapshot of Apollo accounts (1,000 accounts, captured Dec 21 14:00 UTC, 983 with a domain):
+    employer  by account id 14 · else domain 25 · else name 8  · no Apollo account 195
+    target    by account id 227 · else domain 119 · else name 36 · no Apollo account 328
+    partner   by account id 0  · else domain 17 · else name 13 · no Apollo account 49
+  The other way: of the 1,000 accounts, 241 reach a record by account id, 150 more by domain, 49 more by normalised
+  name, 560 are in Apollo and not in Prospector (the snapshot is the truncated 1,000 — F4).
+  For D6 step 3: organization_id matches nothing today (F2). Order that works: account_id → domain → normalised name
+  (name is how verticalFill and the K3 join already fall back; the spec does not list it).
+
+d. PAGE COUNT
+  The 16 lists the spec names (9 masters + 7 PTR): 17 search calls (RET 116 = 2 pages, the rest 1) + 1 labels = 18.
+  Inside the cap of 25. Adding TIERA (2) and Credit Unions (1) = 21.
+  Every one of the 49 account lists: 62 search calls — over the cap; the read must stay "mapped lists only".
+  Sync budget, last 7 cron runs: 56–78 calls a run in total, across four counters. The main counter (the one
+  MAX_APOLLO_CALLS_PER_RUN = 50 caps, sync.js:22,162) carries about 16–19 of them (accounts 10, sequences 1,
+  mailboxes 1, prospects about 4, sender lookup 1–3); the rest are the activity, email-count and partner-people
+  counters (sync.js:250,272,295). 18–21 more on the main counter = about 40 of 50: it fits, with little room.
+  A separate counter with its own cap of 25, like partner people, is the pattern already there.
+  Alternative at 0 added lists calls: keep label_ids in the accounts adapter and page it to the end (about 18 calls
+  instead of today's 10 for 1,735 accounts). That also ends the truncation in F4. It breaks L9's wording (the search
+  is not by account_label_ids) — a ruling, not my call.
+
+e. "STARTED" (D3) — a date exists, but not the one the spec words
+  sales_sequenced_accounts.first_sequenced_at (20261006_sales_goals_v1_rev4_stage3.sql:155; written by
+  sequencedAccounts.js:11 firstTouches): the first step-1 email DELIVERED to the account, keyed by Apollo account_id.
+  518 rows, Aug 31 → Dec 14 2026, no NULL date. A record by account id 341 · by name 7 · NO record 170.
+  It is not "first date the company has a record in a live sequence": a company added to a sequence and not yet
+  sent to has no row, and for an Apollo-sequenced company started = contacted to the day.
+  The only stored trace of membership-before-send is the daily accounts snapshot (contact_emailer_campaign_ids, no
+  date; 101 snapshots since Sep 30; 698 of today's 1,000 accounts carry a sequence id, 317 of those have a sequenced
+  row). A first-seen date could be derived by walking the snapshots — heavy, and truncated per F4.
+  Not a STOP (a first-seen column exists); flagged for a ruling on which definition "started" takes.
+  The 170 sequenced accounts with no Prospector record have no vertical and fall in no category.
+
+f. firstMeetings' COMPANY ATTRIBUTION (weeklyTargets.js:101-116)
+  Input companies = accountFunnel(rows): one entry per company with key `<type>:<id>`, aliases (every record key of
+  the same company) and meeting_refs [{ kind: calendar | logged | stage, id, day }]. The first dated ref decides the
+  week; a 'stage' ref takes its day from the first stage_change to Meeting-or-later in the stage log; c.meeting ===
+  false (a member's "not a meeting" check) takes the company out. Each company already carries vertical + vertical_via
+  from the same verticalOf rule (accountFunnel.js:167-178), so grouping first meetings by vertical needs no new join.
+  A company with no record (a name-only key) has no vertical: it needs an "uncategorised" row or it is not counted.
+
+g. fortune500_reached — TODAY'S SOURCE
+  sales_opportunities.fortune_500 / sales_targets.fortune_500 (20261214_scorecard_2027_v1_stage1.sql:106-107), set only
+  by the Fortune 500 list import (a sales_weekly_events row, kind import_fortune500; weeklyTargets.js:63-69,77).
+  Live: 0 employers flagged, 0 targets flagged, no import event. The measure is absent from every read week and the
+  writer logs "no Fortune 500 list imported" (weeklyTargets.js:323). No list is loaded at all.
+
+h. MONDAY WRITER (teamEmails/jobs.js:242-246 → weeklyTargets.js:305 writeWeekActuals)
+  The job calls writeWeekActuals(supabase, { businessId, origin: 'system', now }): closed week only, loads
+  weeklyReads.inputs once (:313), upserts 'read' rows on (business_id, week_start, measure), never over 'typed',
+  logs one write_actuals event. The category pass slots in as a second call in the same job's run, after
+  writeWeekActuals returns 200, sharing the inputs it loaded (the load is the cost: rows, companies, stageLog).
+  The job's return line gains the category row count. "Write now" (the manual origin, confirm on replace) is the
+  same function. No new scheduler entry is needed (L13 holds for the Monday pass as well as the list read).
+  D7 default: the earliest week_start in sales_weekly_targets is 2026-10-19 (63 rows, to 2027-12-27), not Dec 14.
+  Actuals: 46 rows over 9 weeks, imported 25 · read 21.
+
+i. SIGNED: APOLLO "Current Client" vs PROSPECTOR (D12)
+  Prospector has no stage called Client. The pipeline ends target … verbal · contract · launched
+  (pipelineStages.js:7); the client state is sales_opportunities.client_status (verbal_yes | agreement_sent | signed
+  | launched) with signed_date, written by clients.js (mark_signed sets 'signed' + signed_date, :193-194).
+  Live: client_status signed 0 · launched 0 · verbal_yes 1 (Momentum Innovative Disability Services, stage verbal,
+  no Apollo id on the record). Employer stages: target 89 · contacted 75 · nurture 38 · on_hold 36 · responded 2 ·
+  proposal_pilot 1 · verbal 1. Partners: pipeline_status live 2 (the spec gives partners no signed rule).
+  Apollo side NOT READ: naming the Current Client account needs GET /account_stages + one filtered search — 2 calls
+  outside this stage's declared 3. By the agent's count (1 Current Client) against Prospector's 0 signed, there is
+  one disagreement; the company is unconfirmed (the verbal_yes employer is the likely one).
+
+j. inbox/category-targets-2027.csv — NOT PRESENT.
+
+k. HOME › OVERVIEW AT 1440 (build of e299935, signed in as Jack, read-only)
+  page height 3,156 px · 1,195 words · 24 data requests on load · 3 heavy reads (goals/land 196 KB, businesses/:id
+  142 KB, goals/today 144 KB). Sections, top to bottom: 2027 targets · 2027 to date · This week vs target · Meetings by
+  engine · The bottleneck · Visiting companies this week · Insights · Diagnostics (collapsed) · Explorer.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+RULINGS NEEDED (recommended option first)
+  1  The Vertical picklist (F1): (a) drop 'apollo_field' from v1 — lists only; (b) add GET /typed_custom_fields to the
+     allowlist, 1 more call a run, map option ids → short_code.
+  2  Join order (F2): (a) account_id → domain → normalised name, organization_id stored on a match for later;
+     (b) as written, accepting that most partners stay "in Apollo, not in Prospector".
+  3  What 'apollo_list' may write over (F3): (a) over a fill (industry / naics / cohort / campaign), never over a
+     typed value (vertical_via NULL), and verticalFill's refill never touches 'apollo_list' / 'apollo_field';
+     (b) only onto records with no stored vertical.
+  4  How the lists are read (F4, d): (a) per mapped list as specced, on its own counter capped at 25, and a separate
+     FIX for the 1,000-account truncation; (b) widen the existing daily accounts pull to keep label_ids and page to
+     the end — 0 list calls, fixes the truncation, rewrites L9.
+  5  "Started" (e): (a) first_sequenced_at as it is (first step-1 email delivered), said so in the ⓘ;
+     (b) first day the account shows a sequence id in the stored snapshots; (c) drop started, keep four measures.
+  6  One vertical, several lists (b): (a) apollo_label_ids as a list on the row; (b) one list per row, the owner
+     splits peo_platforms into PEO and Platforms rows.
+  7  Signed (i): (a) client_status signed or launched, in the week of signed_date; partners = pipeline_status live;
+     (b) employers only, partners print "no signed rule".
+  8  Records with no vertical (167 live + 170 sequenced accounts with no record): (a) one grey "Uncategorised" row so
+     the category rows sum to the scorecard's totals; (b) left out, with the count in the ⓘ.
+  9  D7's default year start reads Oct 19 2026, not Dec 14: (a) owner types it on first read; (b) keep the default.
+  10 D12's Apollo side: (a) 2 more read-only calls in Stage 2's verify to name the account; (b) leave it to Jack's eye.
+
+NOT DONE IN THIS STAGE
+  The Apollo side of (i); the Vertical field's name and options (F1). Both need calls outside the declared three.
