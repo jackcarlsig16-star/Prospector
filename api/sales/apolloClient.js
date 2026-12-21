@@ -37,6 +37,10 @@ const ALLOWED_CALLS = [
   // category-scorecard-v1 (Stage 0 ruling 10) - the account stages' names, 0 credits, read-only. Only ever called by the
   // Stage 2 verify script to name the Current Client account; no route and no job calls it.
   { method: 'GET', path: '/account_stages' },
+  // qualification-score-v2 (rulings 1830 #3) - "Get a List of All Custom Fields": GET, no parameters, 0 credits, read-only
+  // (docs.apollo.io/reference/get-a-list-of-all-custom-fields; needs a key scoped to api/v1/typed_custom_fields/index or
+  // a master key). Only ever used to resolve the compare's five field ids by name, once; the ids are kept in sales_settings.
+  { method: 'GET', path: '/typed_custom_fields' },
 ];
 
 // A mixed_companies call without the visitor filter would be a general

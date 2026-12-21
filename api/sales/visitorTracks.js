@@ -1,10 +1,11 @@
 import { selectAllPages } from '../lib/selectAllPages.js';
+import { hasRole } from '../lib/requireAuth.js';
 import { getSupabase } from './goalsShared.js';
 import { laDateString } from './laDate.js';
 import { loadVisitorMetrics } from './visitorMetrics.js';
 import { touchesFor, TOUCH_KIND_WORD } from './touches.js';
 import { loadMembers } from './teamEmails/send.js';
-import { compareState, compareSummary, apolloOf } from './apolloTierCompare.js';
+import { compareState, compareSummary, apolloOf, cleanNames, NAME_SLOTS } from './apolloTierCompare.js';
 import { csvCell } from './visitorsExport.js';
 import { hasPii } from './scrubText.js';
 import { ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
@@ -45,7 +46,7 @@ export function groupTracks(rows) {
   return TRACKS.map(t => ({ track: t, word: TRACK_WORD[t], rows: rows.filter(r => r.track === t).sort((a, b) => Number(a.cannot_place) - Number(b.cannot_place) || byScore(a, b)) }));
 }
 
-export async function visitorTracks(supabase, businessId) {
+export async function visitorTracks(supabase, businessId, { canSetNames = false } = {}) {
   const [metrics, members] = await Promise.all([loadVisitorMetrics(supabase, businessId), loadMembers(supabase, businessId)]);
   const items = [...metrics.qual.values()].filter(i => itemTrack(i));
   const touches = items.length ? await touchesFor(supabase, businessId, items.map(i => i.record || { name: i.name })) : [];
@@ -53,7 +54,7 @@ export async function visitorTracks(supabase, businessId) {
   const compare = compareState(metrics.filters);
   const rows = items.map((i, n) => ({ ...trackRow(i, { pulls: metrics.rowsOf(i.key), figures: metrics.figuresOf(i.key), touch: touches[n], nameOf }), apollo: apolloOf(compare, i) }));
   return {
-    apollo: { ...compareSummary(compare), matched: rows.filter(r => r.apollo).length, differ: rows.filter(r => r.apollo && !r.apollo.agrees).length },
+    apollo: { ...compareSummary(compare), names: cleanNames(compare.names), name_slots: NAME_SLOTS, can_set_names: canSetNames, matched: rows.filter(r => r.apollo).length, differ: rows.filter(r => r.apollo && !r.apollo.agrees).length },
     groups: groupTracks(rows), summary: trackSummary(items), page_views_since: metrics.start || null,
     tiers_as_of: items.map(i => i.computed_at).filter(Boolean).sort().pop() || null,
   };
@@ -125,7 +126,7 @@ export async function apolloCsvRoute(req, res) {
   } catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function visitorTracksRoute(req, res) {
-  try { res.status(200).json(await visitorTracks(getSupabase(), req.params.businessId)); } catch (e) { res.status(500).json({ error: e.message }); }
+  try { res.status(200).json(await visitorTracks(getSupabase(), req.params.businessId, { canSetNames: hasRole(req, req.params.businessId, 'owner') })); } catch (e) { res.status(500).json({ error: e.message }); }
 }
 export async function trackPeopleRoute(req, res) {
   const key = String(req.query.key || '');

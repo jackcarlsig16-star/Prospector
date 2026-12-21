@@ -232,6 +232,7 @@ export const goalsApi = {
   // signals-v1 Stage 5 - the Website visitors report, Brad's .xlsx (fetched as a blob) and the skip list.
   visitTracks: id => call(id, '/visits/tracks'),
   compareWithApollo: id => call(id, '/visits/tracks/apollo-compare', { method: 'POST' }),
+  saveApolloNames: (id, names) => call(id, '/visits/tracks/apollo-names', { method: 'POST', body: { names } }),
   tracksApolloCsvUrl: id => `/api/sales/${id}/goals/visits/tracks/apollo-csv`,
   visitTrackPeople: (id, key) => call(id, `/visits/tracks/people?${q({ key })}`),
   visitorsTrend: (id, { days } = {}) => call(id, `/visitors/trend?${q({ days })}`),

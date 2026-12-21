@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-li
 import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine, apolloNote, compareNotice } from './VisitorTracks';
 import { goalsApi } from './goalsApi';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { visitTracks: jest.fn(), compareWithApollo: jest.fn(), tracksApolloCsvUrl: id => `/api/sales/${id}/goals/visits/tracks/apollo-csv`, visitTrackPeople: jest.fn(), typeVisitorPerson: jest.fn(), undoFlow: jest.fn() } }));
+jest.mock('./goalsApi', () => ({ goalsApi: { visitTracks: jest.fn(), compareWithApollo: jest.fn(), saveApolloNames: jest.fn(), tracksApolloCsvUrl: id => `/api/sales/${id}/goals/visits/tracks/apollo-csv`, visitTrackPeople: jest.fn(), typeVisitorPerson: jest.fn(), undoFlow: jest.fn() } }));
 jest.mock('./CompanyModals', () => ({ SeenPersonModal: ({ row, onClose, onChanged, onToast }) => (
   <div role="dialog" aria-label={`Add a seen visitor · ${row.name}`} data-row={`${row.type}:${row.id}`}>
     <button type="button" onClick={() => { onClose(); onChanged(); onToast({ text: 'Dana R. recorded as seen.', undo: jest.fn() }); }}>Save visitor</button>
@@ -19,7 +19,10 @@ const row = (name, track, extra = {}) => ({
   touches: { count: 0, at: null, what: null, by: null }, apollo: null, ...extra,
 });
 const CLOUD = row('Cloud Co', 'A', { score: 7, employees: 6200, size_band: '5,000+', influencer_titles: ['Global Total Rewards Expert'], buyer_titles: ['Chief People Officer'], why: 'Sales-ready: buyer seen (Chief People Officer) · 5 active weeks · identified people: 2', intent_level: 'BUYER_SEEN', points: { fit: 3, weeks: 2, people: 1, role: 1 }, record: { type: 'employer', id: 'e1' }, touches: { count: 3, at: '2026-12-12T18:00:00Z', what: 'email', by: 'Casey' } });
-const UNREAD = { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0 };
+const SLOTS = [['lists', 'A', 'Tier A list'], ['lists', 'B', 'Tier B list'], ['lists', 'C', 'Tier C list'], ['lists', 'NQ', 'Not-qualified list'], ['fields', 'tier', 'Tier field'], ['fields', 'reason', 'Reason field'], ['fields', 'weeks', 'Active weeks field'], ['fields', 'identified', 'Identified people field'], ['fields', 'scored_on', 'Scored-on field']];
+const NO_NAMES = { lists: { A: '', B: '', C: '', NQ: '' }, fields: { tier: '', reason: '', weeks: '', identified: '', scored_on: '' } };
+const NAMES = { lists: { A: 'Alpha accounts', B: 'Beta accounts', C: 'Gamma accounts', NQ: 'Out accounts' }, fields: { tier: 'Grade', reason: 'Grade reason', weeks: 'Weeks active', identified: 'People seen', scored_on: 'Graded on' } };
+const UNREAD = { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0, names_set: true, names: NAMES, name_slots: SLOTS, can_set_names: false };
 const READ = { ...UNREAD, read_at: '2026-12-21T22:00:00Z', read_on: '2026-12-21', scored_on: '2026-12-18', matched: 2, differ: 1 };
 const DATA = {
   apollo: UNREAD,
@@ -179,4 +182,36 @@ test('Stage 4b: "Compare with Apollo" is a Member\'s button that declares its ca
   await waitFor(() => expect(goalsApi.visitTracks).toHaveBeenCalledTimes(2));
   expect(await screen.findByRole('link', { name: 'Tracks vs Apollo (.csv)' })).toBeInTheDocument();
   expect(compareNotice({ ran: false, reason: 'Apollo’s tiers were already read today' })).toBe('Apollo’s tiers were already read today.');
+});
+
+test('rulings 1830 #3: until the owner types the nine Apollo names the button is off and says "names not set"; only the owner gets "Apollo names", nothing is pre-filled, Save posts what was typed and re-reads', async () => {
+  const unset = { ...UNREAD, names_set: false, names: NO_NAMES, max_calls: 9, calls_left_today: 9 };
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: unset });
+  render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
+  await waitFor(() => expect(group('A')).not.toBeNull());
+  const off = screen.getByRole('button', { name: 'Compare with Apollo: names not set' });
+  expect(off).toBeDisabled();
+  expect(off).toHaveAttribute('title', 'The workspace owner types the names of Apollo’s four tier lists and five fields first. Nothing is spent until then.');
+  fireEvent.click(off);
+  expect(goalsApi.compareWithApollo).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Apollo names' })).toBeNull();
+  cleanup();
+
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...unset, can_set_names: true } });
+  render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
+  await waitFor(() => expect(group('A')).not.toBeNull());
+  expect(document.querySelector('[data-apollo-names]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Apollo names' }));
+  const boxes = screen.getAllByRole('textbox');
+  expect(SLOTS.map(([, , what]) => screen.getByLabelText(what))).toEqual(boxes);
+  expect(boxes.map(b => b.value)).toEqual(Array(9).fill(''));
+  SLOTS.forEach(([g, k, what]) => fireEvent.change(screen.getByLabelText(what), { target: { value: NAMES[g][k] } }));
+  goalsApi.saveApolloNames.mockResolvedValue({ names: NAMES, names_set: true, max_calls: 9 });
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...unset, names_set: true, names: NAMES, can_set_names: true } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save names' }));
+  expect(await screen.findByText('Apollo names saved. The next compare looks them up: at most 9 Apollo calls, 0 credits.')).toBeInTheDocument();
+  expect(goalsApi.saveApolloNames).toHaveBeenCalledWith('b1', NAMES);
+  const on = await screen.findByRole('button', { name: 'Compare with Apollo' });
+  expect(on).toBeEnabled();
+  expect(on).toHaveAttribute('title', 'Reads Apollo’s four tier lists: at most 9 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.');
 });

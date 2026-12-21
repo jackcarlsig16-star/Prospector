@@ -901,6 +901,7 @@ app.post('/api/sales/:businessId/goals/visits/people-history', salesModuleRoute(
 app.get('/api/sales/:businessId/goals/visits/tracks', salesModuleRoute('./api/sales/visitorTracks.js', 'visitorTracksRoute', 'goals/visits/tracks'));
 // qualification-score-v2 Stage 4b - the diff against Apollo's HL Tier: the read (Member, on the button only, at most 7 Apollo calls a day) and its CSV.
 app.post('/api/sales/:businessId/goals/visits/tracks/apollo-compare', salesModuleRoute('./api/sales/apolloTierCompare.js', 'runApolloCompareRoute', 'goals/visits/tracks/apollo-compare POST'));
+app.post('/api/sales/:businessId/goals/visits/tracks/apollo-names', salesModuleRoute('./api/sales/apolloTierCompare.js', 'saveCompareNamesRoute', 'goals/visits/tracks/apollo-names POST'));
 app.get('/api/sales/:businessId/goals/visits/tracks/apollo-csv', salesModuleRoute('./api/sales/visitorTracks.js', 'apolloCsvRoute', 'goals/visits/tracks/apollo-csv'));
 app.get('/api/sales/:businessId/goals/visits/tracks/people', salesModuleRoute('./api/sales/visitorTracks.js', 'trackPeopleRoute', 'goals/visits/tracks/people'));
 app.get('/api/sales/:businessId/goals/people', salesModuleRoute('./api/sales/visitorRoutes.js', 'peopleSearchRoute', 'goals/people'));
