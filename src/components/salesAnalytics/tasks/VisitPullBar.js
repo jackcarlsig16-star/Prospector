@@ -4,7 +4,7 @@ import { goalsApi } from '../goals/goalsApi';
 import { linkBtn } from './TaskRow';
 
 // signals-v1 Stage 4 - one line above the Signals list: when Prospector last
-// pulled website visitors, today's P1-P4 counts, and "Pull now" (Members).
+// pulled website visitors, how many companies it saw today, and "Pull now" (Members).
 // The pull itself runs on a Member's first load of the day; this only
 // reports it, or says the 500-credit monthly pause is on.
 const md = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -29,7 +29,7 @@ export default function VisitPullBar({ businessId, canEdit, onPulled }) {
   const line = status.paused || (!run ? 'Website visits: not pulled yet'
     : run.status === 'error' ? `Website visits: the ${md(run.la_date)} pull failed`
     : run.status === 'running' ? 'Website visits: pulling…'
-    : `Website visits pulled ${md(run.la_date)} · P1 ${t.P1} · P2 ${t.P2} · P3 ${t.P3} · P4 ${t.P4}`);
+    : `Pulled ${md(run.la_date)} · ${t.companies} compan${t.companies === 1 ? 'y' : 'ies'}`);
   return (
     <div role="status" aria-label="Website visitor pull" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: status.paused ? SA.warn : SA.muted }}>
       <span style={{ overflowWrap: 'anywhere' }}>{line}</span>

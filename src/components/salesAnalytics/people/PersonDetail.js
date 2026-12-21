@@ -12,6 +12,7 @@ import WriteEmail from '../goals/compose/WriteEmail';
 import { SCOUT_CAPTURE } from '../../scout/scoutActions';
 import { say } from '../../../ui/overlay/Toast';
 import { PaidDot } from '../../../ui/kit2';
+import LinkedinPaste, { LinkedinReplies } from './LinkedinPaste';
 
 // people-v2 Stage 2 (P4) - the pinned card under a selected row: the person's email timeline (sent / opened / clicked /
 // replied with dates, automated opens and clicks said so - the one bot / scanner rule), their company's page-view line, their notes,
@@ -33,6 +34,8 @@ export default function PersonDetail({ businessId, row, canEdit, members = [], o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [writing, setWriting] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  const [linkedinTick, setLinkedinTick] = useState(0);
   const onToast = say;
   // people-assign-design A4: Assign swaps the quick menu's buttons for the member list in place (a back row above it).
   const [assigning, setAssigning] = useState(false);
@@ -75,11 +78,13 @@ export default function PersonDetail({ businessId, row, canEdit, members = [], o
           <Button size="sm" disabled={!rec} disabledReason={noRecord} title="Opens Write email and drafts it: one Claude call. Prospector never sends." onClick={() => setWriting(true)} className="k2-ai" data-ai data-person-draft>Draft email<PaidDot /></Button>
           <Button size="sm" disabled={!rec || busy === 'call'} disabledReason={noRecord} title="A call touch on the company, with Undo" onClick={() => touch('call', 'call')}>Log call</Button>
           <Button size="sm" disabled={!rec} disabledReason={noRecord} onClick={addTodo} data-person-todo>+ To-do</Button>
+          <Button size="sm" title="LinkedIn messages and replies by hand, or one pasted thread; with Undo" onClick={() => setPasting(true)} data-person-linkedin>Log LinkedIn</Button>
           <Button size="sm" disabled={!rec || busy === 'contacted'} disabledReason={noRecord} title="An email touch on the company; a record behind Contacted moves there, with Undo" onClick={() => touch('email', 'contacted')}>Mark contacted</Button>
           <Button size="sm" variant="danger" disabled={!prospect || row.status === 'dead' || busy === 'dead'} disabledReason={prospect ? 'Already not a fit' : 'No archive for this source yet'} title="The prospect's status, with Undo" onClick={notAFit}>Not a fit</Button>
         </>}
       </div>}
       {writing && rec && <WriteEmail businessId={businessId} target={{ kind: 'compose', type: rec.type, id: rec.id, name: rec.name, person: { person_key: row.key, name: row.name, title: row.title || null }, to: row.name }} compact={phone} onClose={() => setWriting(false)} />}
+      {pasting && <LinkedinPaste businessId={businessId} person={{ key: row.key, name: row.name }} compact={phone} onClose={() => setPasting(false)} onChanged={() => { setLinkedinTick(n => n + 1); onChanged(); }} />}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 14 }}>
         <section aria-label="Email timeline" style={{ minWidth: 0 }}>
           <span className="ui-group-label">Email timeline</span>
@@ -113,6 +118,7 @@ export default function PersonDetail({ businessId, row, canEdit, members = [], o
             </div>
           </div>
           <div><span className="ui-group-label">Emails</span><div style={{ marginTop: 4 }}><b style={numStyle}>{row.emails.sent}</b> sent · <b style={numStyle}>{row.emails.opened}</b> human opens{row.emails.bot_opens ? <span style={{ color: SA.muted }}> ({row.emails.bot_opens} automated)</span> : null} · <b style={numStyle}>{row.emails.clicked}</b> clicked · <b style={numStyle}>{row.emails.replied}</b> replied</div></div>
+          <LinkedinReplies businessId={businessId} personKey={row.key} canEdit={canEdit} tick={linkedinTick} />
           <div><span className="ui-group-label">Notes</span><div style={{ marginTop: 4, color: detail?.notes ? SA.text : SA.muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detail ? detail.notes || 'None.' : '…'}</div></div>
         </section>
       </div>

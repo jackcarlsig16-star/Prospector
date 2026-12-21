@@ -1,0 +1,16 @@
+linkedin-log-v1 · declared: 2 page loads, about 90 data requests · cap 300 s · paid 0 · Apollo 0 · kept writes: sales_person_events, sales_linkedin_replies, sales_week_goals, sales_todo_events
+[10s] PASS the thread names one person in People (the Scout bar match route) - Carmen Kisner at Salem Media Group (prospect)
+[13s] PASS before: nothing of this thread is filed; the Replies figure is read from the DB - last week 0 (Apollo 0 + LinkedIn 0) · this week 0 (Apollo 0 + LinkedIn 0) · profile link on file: yes
+[14s] PASS the plan (nothing written): the confirm line, 4 turns dated from the thread, both replies positive, one to-do - "File 4 LinkedIn touches and 2 replies on Carmen Kisner at Salem Media Group? Undo for 15 s" · days 2026-12-15, 2026-12-17, 2026-12-17, 2026-12-21 · to-do due 2026-12-22
+[16s] PASS the card: Log LinkedIn opens the Modal (fields first, the paste box under them); the paste reviews to the one confirm card - File 4 LinkedIn touches and 2 replies on Carmen Kisner at Salem Media Group? Undo for 15 s
+[21s] PASS File on the card: 4 touches dated from the thread, 2 replies (positive, notes clean), 1 to-do for Jack; the Toast offers Undo - days 2026-12-15, 2026-12-17, 2026-12-17, 2026-12-21 · profile link written: no · Replies last week 1 (Apollo 0 + LinkedIn 1) · this week 1 (Apollo 0 + LinkedIn 1)
+[26s] PASS Undo in the Toast: the replies are gone, the touches are stamped undone, the to-do is dropped, the link is as before, Replies as before - last week 0 (Apollo 0 + LinkedIn 0) · this week 0 (Apollo 0 + LinkedIn 0)
+[31s] PASS the same paste again, KEPT (declared): filed once more; a third paste files nothing; Replies +1 in each of the two weeks - Filed 4 LinkedIn touches and 2 replies on Carmen Kisner · 1 to-do added · Replies before last week 0 (Apollo 0 + LinkedIn 0) · this week 0 (Apollo 0 + LinkedIn 0) → after last week 1 (Apollo 0 + LinkedIn 1) · this week 1 (Apollo 0 + LinkedIn 1)
+[36s] PASS the card after: the LinkedIn replies with their class pills
+[40s] PASS 390: People has no sideways scroll
+9 of 9 checks passed · 37 data requests (declared 90) · 41 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: sales_person_events 185 -> 197 (kept: the touches of the kept paste, and the undone touches + undo rows of the declared Undo) · sales_linkedin_replies 0 -> 2 (kept: the replies of the kept paste) · sales_week_goals 488 -> 490 (kept: the "Reply with dates" to-do of the kept paste, and the one the declared Undo dropped) · sales_todo_events 127 -> 130 (kept: the events of those two to-dos)
+restored: yes
+PNGs: .screenshots/linkedin-log-v1/linkedin-log-v1-modal-1440.png · .screenshots/linkedin-log-v1/linkedin-log-v1-card-1440.png · report: audits/linkedin-log-v1-live.txt

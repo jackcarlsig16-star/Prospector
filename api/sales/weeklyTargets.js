@@ -138,7 +138,10 @@ export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
 
   const replies = (rows.messages || []).filter(m => m.replied && here(la(replyAt(m))));
   const counted = replies.filter(m => !AUTO_REPLY_CLASSES.includes(m.reply_class) && !HEAT.excludedReplyClasses.includes(m.reply_class));
-  out.replies = { value: counted.length, detail: { any_class: replies.length } };
+  // FIX linkedin-log-v1 L3: Replies = Apollo + LinkedIn (a pasted reply, by the day it was sent; "not interested" left out as it is for Apollo).
+  const linkedin = (rows.linkedinReplies || []).filter(r => here(la(r.replied_at)));
+  const linkedinCounted = linkedin.filter(r => r.class !== 'not_interested');
+  out.replies = { value: counted.length + linkedinCounted.length, detail: { apollo: counted.length, linkedin: linkedinCounted.length, any_class: replies.length + linkedin.length } };
 
   const qual = new Map(qualItems.map(i => [i.key, i]));
   const byKey = new Map();

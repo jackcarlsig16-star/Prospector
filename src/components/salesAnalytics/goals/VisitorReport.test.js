@@ -16,7 +16,7 @@ const tracksHead = () => document.querySelector('[data-visitor-tracks] [data-tra
 const ready = () => waitFor(() => expect(document.querySelector('[data-track-group]')).not.toBeNull());
 beforeEach(() => {
   window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
-  goalsApi.visitStatus.mockResolvedValue({ last_run: { la_date: '2026-10-20', status: 'ok' }, paused: null, spent: 0, cap: 500, today: { P1: 1, P2: 0, P3: 1, P4: 1 } });
+  goalsApi.visitStatus.mockResolvedValue({ last_run: { la_date: '2026-10-20', status: 'ok' }, paused: null, spent: 0, cap: 500, today: { P1: 1, P2: 0, P3: 1, P4: 1, companies: 3 } });
   goalsApi.visitSkip.mockResolvedValue({ skip: [{ id: 's1', company_key: 'vendor', reason: 'Seed (D10)' }] });
   goalsApi.visitorsTrend.mockResolvedValue(TREND);
   goalsApi.funnel.mockResolvedValue(FUNNEL);

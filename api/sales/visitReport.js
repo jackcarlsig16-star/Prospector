@@ -177,12 +177,6 @@ export async function visitReport(supabase, businessId, now = Date.now()) {
   return buildReport({ visits, skipKeys: new Set(skip.map(s => s.company_key)), records, signals, sources, today, overrides, peopleByKey, createdKeys, personOnly });
 }
 
-// GET /goals/visits/report -> { today, since, counts, rows } (Viewer+)
-export async function visitReportRoute(req, res) {
-  try { res.json(await visitReport(getSupabase(), req.params.businessId)); }
-  catch (e) { res.status(500).json({ error: e.message }); }
-}
-
 // Brad's file. Default (until the rules with Brad exist): P1-P3, Upside-owned
 // and joint records first. ?all=true adds P4.
 export const EXPORT_COLUMNS = [

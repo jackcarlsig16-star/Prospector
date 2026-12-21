@@ -253,6 +253,12 @@ export const goalsApi = {
   // person-owner-v1 O2 - a person's owner (null = Unassigned); expect = the owner the screen showed (409 on a mismatch).
   assignPerson: (id, personKey, body) => call(id, `/people/${encodeURIComponent(personKey)}/assign`, { method: 'POST', body }),
   undoPersonEvent: (id, eventId) => call(id, `/people/events/${eventId}/undo`, { method: 'POST', body: {} }),
+  linkedinPlan: (id, personKey, body) => call(id, `/people/${encodeURIComponent(personKey)}/linkedin/plan`, { method: 'POST', body }),
+  linkedinFile: (id, personKey, body) => call(id, `/people/${encodeURIComponent(personKey)}/linkedin`, { method: 'POST', body }),
+  linkedinReplies: (id, personKey) => call(id, `/people/${encodeURIComponent(personKey)}/linkedin`),
+  linkedinUndo: (id, batchId) => call(id, `/linkedin/batches/${batchId}/undo`, { method: 'POST', body: {} }),
+  linkedinReplyClass: (id, replyId, cls) => call(id, `/linkedin/replies/${replyId}/class`, { method: 'POST', body: { class: cls } }),
+  linkedinMatch: (id, text) => call(id, '/linkedin/match', { method: 'POST', body: { text } }),
   addPersonRecord: (id, personId) => call(id, `/people/${personId}/add-record`, { method: 'POST', body: {} }),
   // FIX pipeline-quick-fixes-v1 A - "+ Add ▾": a person on a record (or parked under a new company name), a target by name.
   addPerson: (id, body) => call(id, '/people', { method: 'POST', body }),

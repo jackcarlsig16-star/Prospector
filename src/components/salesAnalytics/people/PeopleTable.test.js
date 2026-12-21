@@ -8,7 +8,7 @@ import { ToastHost } from '../../../ui/overlay/Toast';
 
 jest.mock('../goals/compose/WriteEmail', () => props => <div data-testid="write-email" data-target={JSON.stringify(props.target)} />);
 
-jest.mock('../goals/goalsApi', () => ({ goalsApi: { todoEvents: jest.fn(() => Promise.resolve([])), undoTodoEvent: jest.fn(() => Promise.resolve({})), peopleActivity: jest.fn(), peopleActivityDetail: jest.fn(), members: jest.fn(), peopleViews: jest.fn(), savePeopleView: jest.fn(), deletePeopleView: jest.fn(), copyBundle: jest.fn(), createWeekGoal: jest.fn(), deleteWeekGoal: jest.fn(), markContacted: jest.fn(), addPersonRecord: jest.fn(), assignPerson: jest.fn(), undoPersonEvent: jest.fn() }, OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record' }));
+jest.mock('../goals/goalsApi', () => ({ goalsApi: { todoEvents: jest.fn(() => Promise.resolve([])), undoTodoEvent: jest.fn(() => Promise.resolve({})), peopleActivity: jest.fn(), peopleActivityDetail: jest.fn(), members: jest.fn(), peopleViews: jest.fn(), savePeopleView: jest.fn(), deletePeopleView: jest.fn(), copyBundle: jest.fn(), createWeekGoal: jest.fn(), deleteWeekGoal: jest.fn(), markContacted: jest.fn(), addPersonRecord: jest.fn(), assignPerson: jest.fn(), undoPersonEvent: jest.fn(), linkedinReplies: jest.fn() }, OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record' }));
 jest.mock('../huddleApi', () => ({ updateProspect: jest.fn() }));
 jest.mock('../pipelineApi', () => ({ updateOpportunity: jest.fn() }));
 const mockPhone = { on: false };
@@ -40,6 +40,7 @@ beforeEach(() => {
   goalsApi.members.mockResolvedValue(MEMBERS);
   goalsApi.peopleViews.mockResolvedValue([]);
   goalsApi.peopleActivityDetail.mockResolvedValue(DETAIL);
+  goalsApi.linkedinReplies.mockResolvedValue({ replies: [] });
 });
 afterEach(() => jest.clearAllMocks());
 const table = async () => { render(<PeopleTable businessId="b1" canEdit me={ME} />); return screen.findByRole('table', { name: 'People' }); };
@@ -175,7 +176,7 @@ test('select vs open: a row click pins the detail (timeline + company visits + n
   expect(spark.dataset.heatSparkline).toBe('2');
   expect(spark).toHaveAttribute('aria-label', 'Heat over the last 30 days: Nov 5 90 hot, Nov 6 108 hot');
   expect(spark.querySelectorAll('circle')).toHaveLength(2);
-  expect(within(within(detail).getByRole('group', { name: 'Quick menu' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Mark contacted', 'Not a fit']);
+  expect(within(within(detail).getByRole('group', { name: 'Quick menu' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Log LinkedIn', 'Mark contacted', 'Not a fit']);
   fireEvent.keyDown(t, { key: 'Escape' });
   await waitFor(() => expect(t.querySelector('[data-person-detail]')).toBeNull());
 });
@@ -469,7 +470,7 @@ test('A4 the pinned card: Assign swaps the quick menu for the member list IN PLA
   const detail = await waitFor(() => { const el = t.querySelector('[data-person-detail]'); if (!el) throw new Error('no detail'); return el; });
   const quick = () => within(detail).getByRole('group', { name: 'Quick menu' });
   const labels = () => within(quick()).getAllByRole('button').map(b => b.textContent);
-  expect(labels()).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Mark contacted', 'Not a fit']);
+  expect(labels()).toEqual(['Open company', 'Assign ▸', 'Draft email(uses a Claude call)', 'Log call', '+ To-do', 'Log LinkedIn', 'Mark contacted', 'Not a fit']);
   fireEvent.click(within(quick()).getByRole('button', { name: 'Assign Crystal Pringle' }));
   expect(quick()).toHaveAttribute('data-assign-swap');
   expect(labels()).toEqual(['‹Assign']);
@@ -478,17 +479,17 @@ test('A4 the pinned card: Assign swaps the quick menu for the member list IN PLA
   expect(within(box).getAllByRole('option').map(o => o.textContent)).toEqual(['JackOwner', 'CyrusMember', 'Unassigned']);
   expect([document.activeElement, activeText(box)]).toEqual([box, 'JackOwner']);
   fireEvent.click(within(quick()).getByRole('button', { name: 'Back to the quick menu' }));
-  expect(labels()).toHaveLength(7);
+  expect(labels()).toHaveLength(8);
   expect(document.activeElement).toBe(within(quick()).getByRole('button', { name: 'Assign Crystal Pringle' }));
   fireEvent.click(within(quick()).getByRole('button', { name: 'Assign Crystal Pringle' }));
   fireEvent.keyDown(within(quick()).getByRole('listbox'), { key: 'Escape' });
-  expect(labels()).toHaveLength(7);
+  expect(labels()).toHaveLength(8);
   goalsApi.assignPerson.mockResolvedValue({ person: {}, event: { id: 'e3' } });
   fireEvent.click(within(quick()).getByRole('button', { name: 'Assign Crystal Pringle' }));
   fireEvent.keyDown(within(quick()).getByRole('listbox'), { key: 'ArrowDown' });
   fireEvent.keyDown(within(quick()).getByRole('listbox'), { key: 'Enter' });
   expect(goalsApi.assignPerson).toHaveBeenCalledWith('b1', 'prospect:CrystalPringle', { owner_user_id: 'u2', expect: { owner_user_id: 'u1' } });
-  expect(labels()).toHaveLength(7);
+  expect(labels()).toHaveLength(8);
   expect(await screen.findByText('Crystal Pringle assigned to Cyrus.')).toBeInTheDocument();
   unmount();
   render(<PeopleTable businessId="b1" canEdit={false} me={{ profile: { id: 'u9', display_name: 'View Er' } }} />);

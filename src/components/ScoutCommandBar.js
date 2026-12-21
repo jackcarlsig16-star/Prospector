@@ -8,6 +8,8 @@ import { ConfirmCard, ActWorking, DoneLine, CantDo, ActNote, DraftBlock } from '
 import { useScoutActions } from './scout/useScoutActions';
 import { looksLikeCommand, planRows, keyOf, focusLabel } from './scout/scoutActions';
 import WriteEmail from './salesAnalytics/goals/compose/WriteEmail';
+import LinkedinPaste from './salesAnalytics/people/LinkedinPaste';
+import { toast } from '../ui/overlay/Toast';
 import { StarGlyph, ScopePill, StaticScope } from './scout/ScoutParts';
 import { MIN_CHARS, DEBOUNCE_MS, THREAD_MAX, isQuestion, readThread, saveThread, threadMessages, canActIn } from './scout/scoutModel';
 
@@ -39,6 +41,7 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
   const [menu, setMenu] = useState(null);
   const [members, setMembers] = useState([]);
   const [compose, setCompose] = useState(null);
+  const [linkedin, setLinkedin] = useState(null);
   const [inlineKey, setInlineKey] = useState(null);
   const [retry, setRetry] = useState(0);
   // scout-v3.1 C8: the record(s) a follow-up narrowed the conversation to - what "her" / "it" mean until cleared
@@ -151,6 +154,18 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
     return setQ('');
   };
 
+  // FIX linkedin-log-v1 L1: a copied LinkedIn thread dropped in the bar is a paste to file, never a question (no ask is
+  // spent, nothing goes to a model). One person by that name opens their paste Modal; none or several says where to go.
+  const onPaste = e => {
+    const pasted = e.clipboardData?.getData('text') || '';
+    if (!canAct || !salesScope || !/ sent the following messages? at \d{1,2}:\d{2}/i.test(pasted)) return;
+    e.preventDefault();
+    goalsApi.linkedinMatch(scope, pasted).then(r => {
+      if (r.people.length === 1) { setOpen(false); setLinkedin({ person: r.people[0], text: pasted }); return; }
+      toast(!r.ok ? r.reason : !r.thread_name ? 'That thread has only your messages — open the person’s card and paste it there.' : r.people.length ? `${r.people.length} people are named ${r.thread_name} — open the right one’s card and paste it there.` : `Nobody named ${r.thread_name} is in People yet — add them, then paste the thread on their card.`);
+    }).catch(err => toast(err.message, { tone: 'bad' }));
+  };
+
   const clearThread = () => { setTurns([]); saveThread(meId, []); setCurrent(null); setFocus(null); actions.clear(); setView('search'); };
   const reopen = t => { setCurrent(t); setFocus(t.resolved ? { rows: t.resolved.rows, label: focusLabel(t.resolved.rows) } : null); setInlineKey(null); setMenu(null); actions.clear(); setView('answer'); };
   // "Which one?": a command runs again on the row picked; a question is asked again about that one row
@@ -228,8 +243,8 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
     <div className={`scout-bar ui-theme-dark${focusRing ? ' is-focus' : ''}`}>
       <span className="scout-glyph"><StarGlyph /></span>
       {thread
-        ? <input ref={inputRef} value={q} onChange={onChange} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} aria-label="Ask a follow-up or give a command" placeholder="Ask a follow-up, or give a command…" autoComplete="off" spellCheck={false} enterKeyHint="send" />
-        : <input ref={inputRef} value={q} onChange={onChange} onKeyDown={onKeyDown} onFocus={() => setOpen(true)}
+        ? <input ref={inputRef} value={q} onChange={onChange} onPaste={onPaste} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} aria-label="Ask a follow-up or give a command" placeholder="Ask a follow-up, or give a command…" autoComplete="off" spellCheck={false} enterKeyHint="send" />
+        : <input ref={inputRef} value={q} onChange={onChange} onPaste={onPaste} onKeyDown={onKeyDown} onFocus={() => setOpen(true)}
             role="combobox" aria-label="Search or ask Scout" aria-expanded={listShown} aria-controls={listShown ? listId : undefined}
             aria-activedescendant={listShown ? optionId(listId, active) : undefined} aria-autocomplete="list"
             placeholder={focusRing ? 'Search, or ask a question…' : 'Search or ask Scout'} autoComplete="off" spellCheck={false} />}
@@ -246,6 +261,7 @@ export default function ScoutCommandBar({ mode = 'plain', scope, scopeOptions, a
       {panel && <div className={`scout-pop ui-theme-dark${answerish ? ' scout-pop--answer' : ''}`} data-scout-pop>{panel}</div>}
       {mode === 'window' && bar}
       {/* the panel's colours are the sales page's variables: outside that page they come from the theme class */}
+      {linkedin && <LinkedinPaste businessId={scope} person={linkedin.person} initialText={linkedin.text} origin="scout" compact={sheet} onClose={() => setLinkedin(null)} />}
       {compose && <WriteEmail businessId={scope} target={{ kind: 'compose', ...compose }} compact={sheet} onClose={() => setCompose(null)} />}
     </div>
   );

@@ -30,7 +30,7 @@ function SkipList({ businessId, canEdit, onChanged }) {
   return (
     <section aria-label="Skip list" style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <h3 style={h3Style}>Skip list</h3>
-      <span style={{ ...subStyle, fontSize: 13 }}>Companies here count as noise (P4): HomeLover's own vendors and anything marked Not a fit. Shows in this report at once; the next pull scores them P4 too.</span>
+      <span style={{ ...subStyle, fontSize: 13 }}>Companies here count as noise: HomeLover's own vendors and anything marked Not a fit. Shows in this report at once; the next pull counts them as noise too.</span>
       {canEdit && (
         <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} onSubmit={e => { e.preventDefault(); if (name.trim()) act(async () => { await goalsApi.addVisitSkip(businessId, { name: name.trim(), reason: 'Added by hand' }); setName(''); }); }}>
           <input aria-label="Company to skip" placeholder="Company name" value={name} maxLength={160} onChange={e => setName(e.target.value)} style={{ ...inputStyle, flex: '1 1 200px', minWidth: 0 }} />

@@ -65,7 +65,7 @@ export const MEASURE_DEFINITION = {
   emails_delivered: 'Apollo emails delivered in the week, as Prospector stores them.',
   fortune500_reached: 'Fortune 500 companies on the imported list with a delivered email, a call or a meeting in the week.',
   high_intent_lives: 'Employees of the tier A and B companies whose page views went up on a pull in the week.',
-  replies: 'Apollo replies landing in the week that are not automatic, not interested or an unsubscribe.',
+  replies: 'Apollo replies landing in the week plus LinkedIn replies pasted in, leaving out automatic, not interested and unsubscribe. Outlook replies are not counted yet.',
   linkedin_tasks: 'Typed each week; Prospector has no count of its own.',
   accounts_touched: 'Apollo accounts with a delivered email in the week.',
   new_employers_reached: 'Companies first touched in the week, partners excluded.',

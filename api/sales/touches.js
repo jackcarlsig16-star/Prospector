@@ -10,6 +10,7 @@ import { compareStages } from './pipelineStages.js';
 //   { count, last: { at, kind, by, what } | null, kinds: { <kind>: n }, last_signal: { at, kind } | null }
 // (an array in -> an array out, same order). record = { type: partner | employer | target, id }, or { name } for a
 // company with no record (its Apollo emails only, by the join's name rule).
+// A LinkedIn message pasted in (linkedinLog.js) is ours when we sent it, a reply of theirs when they did.
 // OURS (count, last): every Apollo email (sales_email_delivered through funnelMath's K3 join, plus the engaged-only
 // sales_email_messages rows that predate that table), Outlook mail we sent to an employer's / target's domain (a
 // partner's Outlook mail already lands as its touch events), a partner's touch / note events,
@@ -28,7 +29,7 @@ export const RECORD_TYPES = ['partner', 'employer', 'target'];
 const REACHED = ['contacted', 'booked'];
 // The words every reader prints for a kind (the email, the window, the scores' channel, Scout).
 export const TOUCH_KIND_WORD = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'LinkedIn', note: 'note', todo: 'to-do', contacted: 'marked contacted' };
-export const TOUCHES_LEGEND = "Touches count our emails (Apollo), calls, notes and to-dos; a stage or status move is not a touch; opens and visits are theirs.";
+export const TOUCHES_LEGEND = "Touches count our emails (Apollo), LinkedIn messages pasted in, calls, notes and to-dos; a stage or status move is not a touch; opens and visits are theirs.";
 const PARTNER_KIND = { email: 'email', call: 'call', meeting: 'meeting', linkedin: 'linkedin', event: 'note', other: 'note' };
 // A person marked contacted in the same request as a to-do is that to-do, not a second touch.
 const SAME_ACT_MS = 10e3;
@@ -48,6 +49,12 @@ const ACTIVITY = 'id, apollo_message_id, contact_id, event, occurred_at, user_ag
 const TODOS = 'id, status, link_type, link_id, completed_at, owner_user_id, source_note_id';
 const OUTLOOK = 'graph_id, internet_message_id, user_id, occurred_at, external_domains';
 const VISITS = 'id, matched_type, matched_id, last_visit, pulled_on';
+// FIX linkedin-log-v1: a pasted LinkedIn message is a person event (kind 'touch', after.record = the company's key);
+// the workspace's rows are read whole in both shapes of the read - there are few, and the index keeps a record's own.
+const linkedinRows = (sb, b) => Promise.all([
+  all(sb, b, 'sales_person_events', 'id, person_key, at, after, actor_user_id, undone_at', q => q.eq('kind', 'touch')),
+  all(sb, b, 'sales_linkedin_replies', 'id, person_key, company_key, replied_at, class'),
+]).then(([personTouches, linkedinReplies]) => ({ personTouches, linkedinReplies }));
 
 // The read set. only = one record: the six small join tables whole (the K3 join needs every record to resolve a
 // message the same way the funnel does), the message-level tables narrowed to that record. No only = the workspace.
@@ -61,7 +68,7 @@ export async function loadTouchRows(sb, b, only = null) {
     all(sb, b, 'sales_sequenced_accounts', 'account_id, name, employees', q => q, 'account_id'),
     sb.from('sales_mailbox_owners').select('mailbox_email, user_id').eq('business_id', b).then(r => r.data || []),
   ]);
-  const join = { opportunities, targets, partners, prospects, partnerContacts, sequenced, mailboxes };
+  const join = { opportunities, targets, partners, prospects, partnerContacts, sequenced, mailboxes, ...await linkedinRows(sb, b) };
   const notesFor = async (todos, targetRows) => {
     const ids = [...todos.map(t => t.source_note_id), ...targetRows.map(t => t.source_note_id)];
     return byIn(sb, b, 'sales_call_notes', 'id, call_date, created_by', 'id', ids);
@@ -107,7 +114,7 @@ export async function loadTouchRows(sb, b, only = null) {
 
 // Pure: the read set -> key 'type:id' -> { ours: [{ at, kind, by, what }], theirs: [{ at, kind }] }.
 export function touchIndex(rows) {
-  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], events = [], prospects = [], todos = [], partnerEvents = [], outlook = [], visits = [], notes = [], mailboxes = [] } = rows;
+  const { opportunities = [], targets = [], partners = [], delivered = [], messages = [], events = [], prospects = [], todos = [], partnerEvents = [], outlook = [], visits = [], notes = [], mailboxes = [], personTouches = [] } = rows;
   const { companyOf, keyOf } = companyJoin(rows);
   const by = new Map();
   const slot = key => { if (!by.has(key)) by.set(key, { ours: [], theirs: [] }); return by.get(key); };
@@ -160,6 +167,11 @@ export function touchIndex(rows) {
     const key = `partner:${g.id}`, day = String(g.last_touch_at).slice(0, 10);
     const days = [...(by.get(key)?.ours || []).map(t => String(t.at).slice(0, 10)), ...(statusDays.get(key) || [])];
     if (!days.some(d => d >= day)) ours(key, g.last_touch_at, 'note', null, 'logged');
+  }
+  for (const e of personTouches) {
+    if (e.undone_at || e.after?.channel !== 'linkedin' || !e.after.record) continue;
+    if (e.after.direction === 'out') ours(e.after.record, e.at, 'linkedin', e.actor_user_id, 'LinkedIn message');
+    else theirs(e.after.record, e.at, 'reply');
   }
   const noteById = new Map(notes.map(n => [n.id, n]));
   const called = new Set();

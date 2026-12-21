@@ -12,6 +12,7 @@ import Drawer from '../../../ui/Drawer';
 import { Link } from '../../../ui/Button';
 import { SOURCE_LABEL } from '../../../constants/leadSources';
 import AssignButton, { OwnerMark } from '../people/AssignPerson';
+import LinkedinPaste from '../people/LinkedinPaste';
 import { useAssign, AssignDoneLine } from '../people/AssignDoneLine';
 import { SeenPersonModal } from './CompanyModals';
 
@@ -174,6 +175,7 @@ export function PeopleCard({ businessId, row, detail, canEdit, members = [], onC
   const assigner = useAssign({ businessId, members, onChanged, onLocal: (key, userId) => setOwners(o => { const n = { ...o }; if (userId === undefined) delete n[key]; else n[key] = userId; return n; }) });
   const assign = (p, to) => assigner.assign({ key: p.person_key, name: p.name, from: ownerNow(p) }, to);
   const [typing, setTyping] = useState(false);
+  const [pasting, setPasting] = useState(null);
   const people = filterPeople(detail.people, q);
   const search = detail.people.length > 5 ? <input type="search" aria-label="Filter people" placeholder="Filter" value={q} onChange={e => setQ(e.target.value)} className="ui-input" style={{ width: 120, minHeight: 26, height: 26, padding: '0 8px', fontSize: 12 }} /> : null;
   const canType = canEdit && ['partner', 'employer', 'target', 'visitor'].includes(row.type);
@@ -200,11 +202,13 @@ export function PeopleCard({ businessId, row, detail, canEdit, members = [], onC
             ? <AssignButton members={members} ownerUserId={ownerNow(p)} name={p.name} onPick={to => assign(p, to)} style={{ flex: 'none', marginLeft: 0 }} />
             : <span style={{ fontSize: 13, flex: 'none' }}><OwnerMark members={members} userId={ownerNow(p)} /></span>)}
           {p.linkedin_url ? <Link href={p.linkedin_url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>LinkedIn ↗</Link> : <Link href={linkedinSearchUrl(p.name, row.name)} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: SA.muted }}>Find on LinkedIn</Link>}
+          {canEdit && p.person_key && <Mini onClick={() => setPasting(p)} title="Log LinkedIn messages and replies with this person, by hand or from a pasted thread; with Undo" data-person-linkedin>+ LinkedIn</Mini>}
           {canUnlink && p.contact_id && <Mini onClick={() => unlink(p)} title="Clears the link; no sync sets it again">Not this company</Mini>}
         </div>
       ))}
       {detail.people.length > 0 && !people.length && <Empty>Nobody matches.</Empty>}
       <AssignDoneLine line={assigner.line} onClear={assigner.clear} />
+      {pasting && <LinkedinPaste businessId={businessId} person={{ key: pasting.person_key, name: pasting.name }} onClose={() => setPasting(null)} onChanged={onChanged} />}
       {typing && <SeenPersonModal businessId={businessId} row={row} onClose={() => setTyping(false)} onChanged={onChanged} onToast={onToast} />}
     </Card>
   );

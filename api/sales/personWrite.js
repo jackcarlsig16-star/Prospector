@@ -10,7 +10,8 @@ import { getSupabase } from './goalsShared.js';
 // person still holds the event's `after` (409 'drift'); restores `before`, stamps the event undone, adds an 'undo' row.
 // The prospect's text enum `owner` is never written here or anywhere else (K8).
 export const PERSON_ORIGINS = ['manual', 'scout', 'panel', 'system'];
-export const PERSON_EVENT_KINDS = ['assign', 'undo'];
+// 'touch' and 'reply_class' rows are linkedinLog.js's (FIX linkedin-log-v1); this file writes and undoes owner changes only.
+export const PERSON_EVENT_KINDS = ['assign', 'undo', 'touch', 'reply_class'];
 export const UNDO_WINDOW_MS = 2 * 60e3; // screens show 10 s; the slack covers slow networks
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY = /^(prospect|person|contact):(.+)$/;
@@ -91,6 +92,7 @@ export async function undoPersonEvent(supabase, { businessId, eventId, event = n
     if (!ev) throw new PersonError('event not found', 404);
   }
   if (ev.kind === 'undo') throw new PersonError('an undo cannot be undone', 409);
+  if (ev.kind !== 'assign') throw new PersonError('not an owner change', 409);
   if (ev.undone_at) throw new PersonError('already undone', 409);
   if (now - Date.parse(ev.at) > windowMs) throw new PersonError('too late to undo - assign again instead', 409, { code: 'expired' });
   const p = await loadPerson(supabase, businessId, ev.person_key);
@@ -108,7 +110,7 @@ export async function undoPersonEvent(supabase, { businessId, eventId, event = n
 export async function undoPersonBatch(supabase, { businessId, batchId, actor = null, now = new Date(), windowMs = UNDO_WINDOW_MS }) {
   if (!UUID.test(batchId || '')) throw new PersonError('batch not found', 404);
   const events = must(await supabase.from('sales_person_events').select(EVENT_COLS).eq('business_id', businessId).eq('batch_id', batchId).order('at', { ascending: false }))
-    .filter(e => e.kind !== 'undo' && !e.undone_at);
+    .filter(e => e.kind === 'assign' && !e.undone_at);
   if (!events.length) throw new PersonError('nothing to undo', 409);
   const undone = [], failed = [];
   for (const ev of events) {

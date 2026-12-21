@@ -233,7 +233,7 @@ export async function runVisitPullRoute(req, res) {
   send(res, await runVisitPull(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, trigger, force, backfillDays }));
 }
 
-// GET /goals/visits/status -> { last_run, paused (the message, or null), spent, cap, today: { P1..P4 } }
+// GET /goals/visits/status -> { last_run, paused (the message, or null), spent, cap, today: { P1..P4, companies } }
 // "today" = rows whose window ends today (seen_to), so a backfilled visit from last week is not counted as today's.
 export async function visitStatus(supabase, businessId, now = Date.now()) {
   const today = laDateString(new Date(now));
@@ -245,7 +245,7 @@ export async function visitStatus(supabase, businessId, now = Date.now()) {
   if (runs.error) throw err(500, runs.error.message);
   const counts = { P1: 0, P2: 0, P3: 0, P4: 0 };
   for (const v of visits) counts[v.priority]++;
-  return { last_run: runs.data?.[0] || null, paused: spent >= MONTHLY_CREDIT_CAP ? PAUSED : null, spent, cap: MONTHLY_CREDIT_CAP, today: counts };
+  return { last_run: runs.data?.[0] || null, paused: spent >= MONTHLY_CREDIT_CAP ? PAUSED : null, spent, cap: MONTHLY_CREDIT_CAP, today: { ...counts, companies: visits.length } };
 }
 export async function visitStatusRoute(req, res) {
   try { res.json(await visitStatus(getSupabase(), req.params.businessId)); }

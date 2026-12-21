@@ -855,7 +855,6 @@ app.post('/api/sales/:businessId/goals/signals/:id/undo', salesModuleRoute('./ap
 app.post('/api/sales/:businessId/goals/visits/pull', salesModuleRoute('./api/sales/visitPull.js', 'runVisitPullRoute', 'goals/visits/pull POST'));
 app.get('/api/sales/:businessId/goals/visits/status', salesModuleRoute('./api/sales/visitPull.js', 'visitStatusRoute', 'goals/visits/status'));
 // signals-v1 Stage 5 - the Website visitors report, Brad's .xlsx, and the skip list.
-app.get('/api/sales/:businessId/goals/visits/report', salesModuleRoute('./api/sales/visitReport.js', 'visitReportRoute', 'goals/visits/report'));
 app.get('/api/sales/:businessId/goals/visitors/trend', salesModuleRoute('./api/sales/visitTrend.js', 'visitorsTrendRoute', 'goals/visitors/trend'));
 app.get('/api/sales/:businessId/goals/visitor-metrics', salesModuleRoute('./api/sales/visitorMetrics.js', 'visitorMetricsRoute', 'goals/visitor-metrics'));
 app.get('/api/sales/:businessId/goals/funnel', salesModuleRoute('./api/sales/funnelRoutes.js', 'funnelRoute', 'goals/funnel'));
@@ -911,6 +910,12 @@ app.post('/api/sales/:businessId/goals/people/views', salesModuleRoute('./api/sa
 app.delete('/api/sales/:businessId/goals/people/views/:id', salesModuleRoute('./api/sales/peopleActivityRoutes.js', 'deletePeopleViewRoute', 'goals/people/views/:id DELETE'));
 // person-owner-v1 O2 - a person's owner: the one writer's two routes (assign with expect; Undo of one event).
 app.post('/api/sales/:businessId/goals/people/events/:id/undo', salesModuleRoute('./api/sales/personWrite.js', 'undoPersonEventRoute', 'goals/people/events/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/people/:key/linkedin/plan', salesModuleRoute('./api/sales/linkedinLog.js', 'planLinkedinRoute', 'goals/people/:key/linkedin/plan POST'));
+app.post('/api/sales/:businessId/goals/people/:key/linkedin', salesModuleRoute('./api/sales/linkedinLog.js', 'fileLinkedinRoute', 'goals/people/:key/linkedin POST'));
+app.get('/api/sales/:businessId/goals/people/:key/linkedin', salesModuleRoute('./api/sales/linkedinLog.js', 'listRepliesRoute', 'goals/people/:key/linkedin'));
+app.post('/api/sales/:businessId/goals/linkedin/batches/:id/undo', salesModuleRoute('./api/sales/linkedinLog.js', 'undoLinkedinRoute', 'goals/linkedin/batches/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/linkedin/replies/:id/class', salesModuleRoute('./api/sales/linkedinLog.js', 'replyClassRoute', 'goals/linkedin/replies/:id/class POST'));
+app.post('/api/sales/:businessId/goals/linkedin/match', salesModuleRoute('./api/sales/linkedinLog.js', 'matchThreadRoute', 'goals/linkedin/match POST'));
 app.post('/api/sales/:businessId/goals/people/:key/assign', salesModuleRoute('./api/sales/personWrite.js', 'assignPersonRoute', 'goals/people/:key/assign POST'));
 app.post('/api/sales/:businessId/goals/people/:id/add-record', salesModuleRoute('./api/sales/visitorRoutes.js', 'addRecordFromPersonRoute', 'goals/people/:id/add-record POST'));
 app.post('/api/sales/:businessId/goals/people', salesModuleRoute('./api/sales/visitorRoutes.js', 'addPersonRoute', 'goals/people POST'));
