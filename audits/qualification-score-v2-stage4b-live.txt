@@ -1,0 +1,23 @@
+qualification-score-v2-stage4b · declared: 2 page loads, about 60 data requests + about 12 DB reads · cap 300 s · Apollo 0 (the Dec 21 cached read; the button is not clicked) · Claude 0 · writes 0
+[3s] PASS the join on real rows: Apollo's tier-list accounts against today's stored tiers, both counts (before / after ruling 2) - Apollo accounts 495 (read 2026-12-21T21:31:28.253Z) · our companies 703 · matched 495 · differ by letter 65 · ruling 2 moves 5 · differ 60 · agree 435 · Apollo accounts no company reaches 0 · tiers as of 2026-12-21T15:00:06.164+00:00
+[17s] PASS the real routes with nothing read: tracks carries apollo = not read, every row apollo null; the CSV route answers 409 - 703 rows, apollo null on each · CSV 409
+[17s] PASS the CSV builder over the real rows + the cached read: names, tiers, weeks, people counts; no HL Reason column; no address or number - 703 rows · 12 columns: Company | Track | Tier | Score | Active weeks | Identified people | Apollo tier | Apollo review | Apollo active weeks | Apollo identified people | Agrees | Apollo read · "no" on 60
+[26s] PASS 1440: the ⓘ on the tracks head carries the ruling's words and the read date - Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read Dec 21.
+[26s] PASS 1440: "Compare with Apollo" declares its calls (not clicked) and the CSV link is on the head - Reads Apollo’s four tier lists: at most 7 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.
+[26s] PASS 1440: axe 0 on the whole Web visitors panel
+[26s] PASS 1440: N2 0 px
+[28s] PASS 1440: one "Apollo: <tier>" pill on every row that differs and on no other row, every group open - 60 pills on 703 rows · Apollo: B 8 · Apollo: C 13 · Apollo: NQ 35 · Apollo: A 4
+[29s] PASS 1440: axe 0 with every group open
+[38s] PASS 390: the ⓘ on the tracks head carries the ruling's words and the read date - Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read Dec 21.
+[38s] PASS 390: "Compare with Apollo" declares its calls (not clicked) and the CSV link is on the head - Reads Apollo’s four tier lists: at most 7 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.
+[38s] PASS 390: axe 0 on the whole Web visitors panel
+[38s] PASS 390: N2 0 px
+[40s] PASS 390: one "Apollo: <tier>" pill on every row that differs and on no other row, every group open - 60 pills on 703 rows · Apollo: B 8 · Apollo: C 13 · Apollo: NQ 35 · Apollo: A 4
+[41s] PASS 390: axe 0 with every group open
+[41s] PASS the store is as it was: no apollo_tier_compare state was written
+16 of 16 checks passed · 57 data requests (declared 60) · 42 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo calls 0 (the button was not clicked)
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/qualification-score-v2/qualification-score-v2-stage4b-1440.png · .screenshots/qualification-score-v2/sidebyside-stage4b-1440.png · .screenshots/qualification-score-v2/qualification-score-v2-stage4b-390.png · .screenshots/qualification-score-v2/sidebyside-stage4b-390.png · report: audits/qualification-score-v2-stage4b-live.txt

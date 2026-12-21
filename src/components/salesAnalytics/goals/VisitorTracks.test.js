@@ -1,8 +1,8 @@
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
-import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine } from './VisitorTracks';
+import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine, apolloNote, compareNotice } from './VisitorTracks';
 import { goalsApi } from './goalsApi';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { visitTracks: jest.fn(), visitTrackPeople: jest.fn(), typeVisitorPerson: jest.fn(), undoFlow: jest.fn() } }));
+jest.mock('./goalsApi', () => ({ goalsApi: { visitTracks: jest.fn(), compareWithApollo: jest.fn(), tracksApolloCsvUrl: id => `/api/sales/${id}/goals/visits/tracks/apollo-csv`, visitTrackPeople: jest.fn(), typeVisitorPerson: jest.fn(), undoFlow: jest.fn() } }));
 jest.mock('./CompanyModals', () => ({ SeenPersonModal: ({ row, onClose, onChanged, onToast }) => (
   <div role="dialog" aria-label={`Add a seen visitor · ${row.name}`} data-row={`${row.type}:${row.id}`}>
     <button type="button" onClick={() => { onClose(); onChanged(); onToast({ text: 'Dana R. recorded as seen.', undo: jest.fn() }); }}>Save visitor</button>
@@ -16,10 +16,13 @@ jest.mock('./CompanyModals', () => ({ SeenPersonModal: ({ row, onClose, onChange
 const row = (name, track, extra = {}) => ({
   company_key: name.toLowerCase().replace(/\W/g, ''), name, track, cannot_place: false, tier: track === 'review' ? 'C' : track === 'partner' ? 'NQ' : track, score: 4, employees: 1200, size_band: '1,000–4,999', active_weeks: 3,
   last_seen: '2026-12-16', page_views: 41, identified: 2, buyer_titles: [], influencer_titles: [], why: null, intent_level: 'REPEAT', override_note: null, points: { fit: 2, weeks: 2, people: 0, role: 0 }, record: null,
-  touches: { count: 0, at: null, what: null, by: null }, ...extra,
+  touches: { count: 0, at: null, what: null, by: null }, apollo: null, ...extra,
 });
 const CLOUD = row('Cloud Co', 'A', { score: 7, employees: 6200, size_band: '5,000+', influencer_titles: ['Global Total Rewards Expert'], buyer_titles: ['Chief People Officer'], why: 'Sales-ready: buyer seen (Chief People Officer) · 5 active weeks · identified people: 2', intent_level: 'BUYER_SEEN', points: { fit: 3, weeks: 2, people: 1, role: 1 }, record: { type: 'employer', id: 'e1' }, touches: { count: 3, at: '2026-12-12T18:00:00Z', what: 'email', by: 'Casey' } });
+const UNREAD = { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0 };
+const READ = { ...UNREAD, read_at: '2026-12-21T22:00:00Z', read_on: '2026-12-21', scored_on: '2026-12-18', matched: 2, differ: 1 };
 const DATA = {
+  apollo: UNREAD,
   groups: [
     { track: 'A', word: 'A · Sales-ready', rows: [CLOUD] },
     { track: 'review', word: 'Review · always-on', rows: [row('Hotel Group', 'review')] },
@@ -147,4 +150,33 @@ test('Stage 3b: the page\'s actions sit at the head of the section, above the fi
   expect(screen.getByText('Loading tracks…')).toBeInTheDocument();
   expect(await screen.findByText('Could not read the tracks')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Export for Brad (.xlsx)' })).toBeInTheDocument();
+});
+
+test('Stage 4b: "Apollo: <tier>" only on a row whose Apollo tier differs; the ⓘ carries the read date; the CSV link appears once a read is on file', async () => {
+  const data = { ...DATA, apollo: READ, groups: DATA.groups.map(g => (g.track === 'B' ? { ...g, rows: [row('Fruit Co', 'B', { apollo: { tier: 'C', review: false, weeks: 3, identified: 2, agrees: false } })] } : g.track === 'review' ? { ...g, rows: [row('Hotel Group', 'review', { apollo: { tier: 'B', review: true, weeks: 9, identified: 0, agrees: true } })] } : g)) };
+  goalsApi.visitTracks.mockResolvedValue(data);
+  render(<VisitorTracks businessId="b1" canEdit={false} narrow={false} />);
+  await waitFor(() => expect(group('A')).not.toBeNull());
+  expect([...document.querySelectorAll('[data-apollo-tier]')].map(p => [p.closest('tr').textContent.includes('Fruit Co'), p.textContent, p.dataset.k2Shape])).toEqual([[true, 'Apollo: C', 'round']]);
+  fireEvent.click(screen.getByRole('button', { name: 'About Apollo’s tier' }));
+  expect(await screen.findByText('Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read Dec 21.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Tracks vs Apollo (.csv)' })).toHaveAttribute('href', '/api/sales/b1/goals/visits/tracks/apollo-csv');
+  expect(screen.queryByRole('button', { name: 'Compare with Apollo' })).toBeNull();
+  expect(apolloNote(UNREAD)).toBe('Apollo’s tier is the other job’s grade of the same company; shown where it differs. Not read yet.');
+});
+
+test('Stage 4b: "Compare with Apollo" is a Member\'s button that declares its calls; one click = one read, the counts as a status line, then the tracks re-read; no read yet = no CSV link', async () => {
+  await mount();
+  expect(screen.queryByRole('link', { name: 'Tracks vs Apollo (.csv)' })).toBeNull();
+  expect(document.querySelector('[data-apollo-tier]')).toBeNull();
+  const btn = screen.getByRole('button', { name: 'Compare with Apollo' });
+  expect(btn).toHaveAttribute('title', 'Reads Apollo’s four tier lists: at most 7 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.');
+  goalsApi.compareWithApollo.mockResolvedValue({ ran: true, calls: 7, credits: 0, ...READ, counts: { matched: 495, agree: 435, differ: 60 } });
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: READ });
+  fireEvent.click(btn);
+  expect(await screen.findByText('Apollo read Dec 21: 495 of our companies are in its tier lists · 435 agree · 60 differ · 7 Apollo calls, 0 credits')).toBeInTheDocument();
+  expect(goalsApi.compareWithApollo).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(goalsApi.visitTracks).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('link', { name: 'Tracks vs Apollo (.csv)' })).toBeInTheDocument();
+  expect(compareNotice({ ran: false, reason: 'Apollo’s tiers were already read today' })).toBe('Apollo’s tiers were already read today.');
 });

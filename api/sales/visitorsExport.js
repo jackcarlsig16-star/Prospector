@@ -58,7 +58,7 @@ export function buildVisitorsExport({ visits, records, bands, peopleByVisit, win
 }
 
 export const rowCells = r => [r.company, r.industry, r.headcount, r.first_seen || '', r.last_seen || '', r.days_visited, r.visits_7d, r.pages.join(', '), r.people, r.band, r.in_prospector];
-const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export const toCsv = report => [COLUMNS, ...report.rows.map(rowCells)].map(r => r.map(csvCell).join(',')).concat(['', csvCell(`${report.title} · ${report.summary}`)]).join('\n');
 
 export async function visitorsExport(supabase, businessId, { window: id = '30', now = Date.now() } = {}) {

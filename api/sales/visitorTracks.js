@@ -4,13 +4,21 @@ import { laDateString } from './laDate.js';
 import { loadVisitorMetrics } from './visitorMetrics.js';
 import { touchesFor, TOUCH_KIND_WORD } from './touches.js';
 import { loadMembers } from './teamEmails/send.js';
-import { TRACKS, TRACK_WORD, trackOf, ofRun, itemTrack, cannotPlace, byScore, sizeBandWord, trackSummary } from '../../src/utils/visitorTracks.js';
+import { compareState, compareSummary, apolloOf } from './apolloTierCompare.js';
+import { csvCell } from './visitorsExport.js';
+import { hasPii } from './scrubText.js';
+import { ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD } from '../../src/utils/visitorMetrics.js';
+import { TRACKS, TRACK_WORD, TRACK_SHORT, trackOf, ofRun, itemTrack, cannotPlace, byScore, sizeBandWord, trackSummary } from '../../src/utils/visitorTracks.js';
 
 // qualification-score-v2 Stage 3 - Pipeline › Web visitors by track, and the tier history's moves.
 //   GET goals/visits/tracks              (Viewer) every visiting company with a stored tier, grouped A · review · B · C ·
 //                                        partner · NQ, each group by score then employees; the row carries its score parts.
 //   GET goals/visits/tracks/people?key=  (Viewer) one company's people history: first name, last initial, title, role
 //                                        class, first / last seen. The table holds no email and no phone.
+//   GET goals/visits/tracks/apollo-csv   (Viewer) Stage 4b: every company beside Apollo's tier from the stored read -
+//                                        names, tiers, weeks, people counts. No HL Reason (rulings 1745, 5).
+// A row's apollo = the other job's tier from the last "Compare with Apollo" read (apolloTierCompare.js), null when the
+// company is in none of Apollo's tier lists or nothing was read yet.
 // Everything is read from what the recompute stored (loadQualItems through loadVisitorMetrics) - nothing is graded
 // here. Outreach is touches.js's count of OUR touches. 0 Apollo, 0 Claude, no write.
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
@@ -42,8 +50,10 @@ export async function visitorTracks(supabase, businessId) {
   const items = [...metrics.qual.values()].filter(i => itemTrack(i));
   const touches = items.length ? await touchesFor(supabase, businessId, items.map(i => i.record || { name: i.name })) : [];
   const nameOf = new Map(members.map(m => [m.userId, m.firstName]));
-  const rows = items.map((i, n) => trackRow(i, { pulls: metrics.rowsOf(i.key), figures: metrics.figuresOf(i.key), touch: touches[n], nameOf }));
+  const compare = compareState(metrics.filters);
+  const rows = items.map((i, n) => ({ ...trackRow(i, { pulls: metrics.rowsOf(i.key), figures: metrics.figuresOf(i.key), touch: touches[n], nameOf }), apollo: apolloOf(compare, i) }));
   return {
+    apollo: { ...compareSummary(compare), matched: rows.filter(r => r.apollo).length, differ: rows.filter(r => r.apollo && !r.apollo.agrees).length },
     groups: groupTracks(rows), summary: trackSummary(items), page_views_since: metrics.start || null,
     tiers_as_of: items.map(i => i.computed_at).filter(Boolean).sort().pop() || null,
   };
@@ -96,6 +106,24 @@ export async function loadRuns(supabase, businessId, { fromDay, lookback = RUN_L
   return selectAllPages(() => supabase.from('sales_qualification_runs').select('company_key, run_at, tier, flags').eq('business_id', businessId).gte('run_at', `${addDays(fromDay, -lookback)}T00:00:00Z`).order('run_at').order('company_key'));
 }
 
+export const APOLLO_CSV_COLUMNS = ['Company', 'Track', 'Tier', 'Score', ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD, 'Apollo tier', 'Apollo review', `Apollo ${ACTIVE_WEEKS_HEAD.toLowerCase()}`, `Apollo ${IDENTIFIED_HEAD.toLowerCase()}`, 'Agrees', 'Apollo read'];
+export function apolloCsv(body) {
+  const read = body.apollo.read_on || '';
+  const rows = body.groups.flatMap(g => g.rows).map(r => [r.name, TRACK_SHORT[r.track], r.tier, r.score ?? '', r.active_weeks, r.identified, r.apollo?.tier ?? '', r.apollo ? (r.apollo.review ? 'yes' : 'no') : '', r.apollo?.weeks ?? '', r.apollo?.identified ?? '', r.apollo ? (r.apollo.agrees ? 'yes' : 'no') : 'not in Apollo’s tier lists', r.apollo ? read : '']);
+  return [APOLLO_CSV_COLUMNS, ...rows].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+}
+
+export async function apolloCsvRoute(req, res) {
+  try {
+    const body = await visitorTracks(getSupabase(), req.params.businessId);
+    if (!body.apollo.read_at) { res.status(409).json({ error: 'Apollo’s tiers have not been read yet' }); return; }
+    const csv = apolloCsv(body);
+    if (hasPii(csv)) { res.status(422).json({ error: 'Export refused: a cell looks like an email address or phone number' }); return; }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tracks-vs-apollo-${body.apollo.read_on}.csv"`);
+    res.send(csv);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+}
 export async function visitorTracksRoute(req, res) {
   try { res.status(200).json(await visitorTracks(getSupabase(), req.params.businessId)); } catch (e) { res.status(500).json({ error: e.message }); }
 }

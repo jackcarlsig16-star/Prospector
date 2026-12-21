@@ -11,7 +11,7 @@ jest.mock('./goalsApi', () => ({ goalsApi: {
 // visitor-trend-v1 T2 / T6: the 30-day trend the chart draws and the PDF's summary line reads.
 const TREND = { days: 30, today: '2026-11-06', since: '2026-10-21', windows: [{ start: '2026-11-05', end: '2026-11-06', days: ['2026-11-05'], label: 'Thu Nov 5', merged: 1, companies: 25, new: 9, returning: 16, visits_7d: 68, company_keys: [], new_keys: [], record_keys: [] }], summary: { windows: 1, companies: 25, company_windows: 25, new: 9, returning: 16, visits_7d: 68, busiest: { label: 'Thu Nov 5', start: '2026-11-05', companies: 25 } } };
 
-const TRACKS = { groups: [{ track: 'A', word: 'A · Sales-ready', rows: [] }], summary: { rows: [], cannot_place: 0, companies: 0 }, page_views_since: null, tiers_as_of: null };
+const TRACKS = { apollo: { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0 }, groups: [{ track: 'A', word: 'A · Sales-ready', rows: [] }], summary: { rows: [], cannot_place: 0, companies: 0 }, page_views_since: null, tiers_as_of: null };
 const tracksHead = () => document.querySelector('[data-visitor-tracks] [data-track-actions]');
 const ready = () => waitFor(() => expect(document.querySelector('[data-track-group]')).not.toBeNull());
 beforeEach(() => {

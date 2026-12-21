@@ -4,6 +4,9 @@ import { goalsApi } from './goalsApi';
 import { linkBtn } from '../tasks/TaskRow';
 import { cardStyle, labelStyle, h3Style, subStyle, numStyle, Chip, Btn, ErrorNote } from './goalsUi';
 import { SeenPersonModal } from './CompanyModals';
+import { InfoNote, INFO_CSS } from './attention/attentionUi';
+import { K2Pill } from '../../../ui/kit2';
+import { KIT2 } from '../../../ui/tokens';
 import { PAGE_VIEWS_HEAD, ACTIVE_WEEKS_HEAD, IDENTIFIED_HEAD, mdWord } from '../../../utils/visitorMetrics';
 import { TRACK_SHORT, CANNOT_PLACE_WORD, LIVES_UNKNOWN, ROLE_CLASS_WORD, INTENT_LEVEL_WORD, PERSON_SOURCE_WORD, livesWord } from '../../../utils/visitorTracks';
 
@@ -11,6 +14,8 @@ import { TRACK_SHORT, CANNOT_PLACE_WORD, LIVES_UNKNOWN, ROLE_CLASS_WORD, INTENT_
 // then employees, with "cannot place" as its own line inside NQ (lives unknown). A row opens its score parts and the
 // people history (names and titles only - the table holds no email and no phone); Members reach "+ Seen visitor" there.
 // One read for the page (goals/visits/tracks); a company's people are read when its row is opened.
+// Stage 4b: a row whose tier in Apollo differs from ours carries "Apollo: <tier>" (agreeing rows carry nothing). The
+// tiers come from the last "Compare with Apollo" read - a Member's button, at most 7 Apollo calls, never scheduled.
 export const COLUMNS = ['Track', 'Company', 'Size band', 'Employees', ACTIVE_WEEKS_HEAD, 'Last seen', PAGE_VIEWS_HEAD, IDENTIFIED_HEAD, 'Buyer / influencer titles', 'Score', 'Outreach'];
 export const OPEN_AT_START = ['A', 'review', 'B'];
 const TONE = { A: SA.accent, review: SA.warn, B: SA.text, C: SA.soft, partner: SA.soft, NQ: SA.muted };
@@ -22,6 +27,16 @@ const cell = { padding: '8px 8px', borderTop: `1px solid ${SA.track}`, verticalA
 export const outreachWord = t => (t?.count ? `${t.count} · last ${[md(t.at), t.what].filter(Boolean).join(' ')}${t.by ? ` · ${t.by}` : ''}` : 'None yet');
 export const titlesOf = r => [...r.buyer_titles.map(t => `Buyer: ${t}`), ...r.influencer_titles.map(t => `Influencer: ${t}`)];
 export const groupLine = (g, summary) => { const s = summary.rows.find(x => x.track === g.track); return `${cos(g.rows.length)} · ${s?.known ? `${livesWord(s.lives)} lives` : g.rows.length ? LIVES_UNKNOWN : '0 lives'}`; };
+// In the head, not the section: the page's text holds no stylesheet.
+if (typeof document !== 'undefined' && !document.getElementById('na-info-css')) {
+  const el = document.createElement('style');
+  el.id = 'na-info-css';
+  el.textContent = INFO_CSS;
+  document.head.appendChild(el);
+}
+export const apolloNote = a => `Apollo’s tier is the other job’s grade of the same company; shown where it differs. ${a?.read_on ? `Read ${md(a.read_on)}.` : 'Not read yet.'}`;
+export const compareNotice = r => (r.ran ? `Apollo read ${md(r.read_on)}: ${num(r.counts.matched)} of our companies are in its tier lists · ${num(r.counts.agree)} agree · ${num(r.counts.differ)} differ · ${r.calls} Apollo calls, ${r.credits == null ? 'credits not re-read' : `${r.credits} credits`}` : `${r.reason}.`);
+const ApolloPill = ({ r }) => (r.apollo && !r.apollo.agrees ? <K2Pill color={KIT2.muted} title="The other job’s tier for this company in Apollo" data-apollo-tier={r.apollo.tier}>Apollo: {r.apollo.tier}</K2Pill> : null);
 const cardRow = r => (r.record ? { type: r.record.type, id: r.record.id, name: r.name } : { type: 'visitor', id: r.company_key, name: r.name });
 
 function Detail({ businessId, r, canEdit, narrow, onNotice }) {
@@ -73,7 +88,7 @@ function Rows({ rows, narrow, open, onToggle, detailProps }) {
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {rows.map(r => (
         <li key={r.company_key} data-track-row={r.track} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 0', borderTop: `1px solid ${SA.track}`, fontSize: 13, minWidth: 0 }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{track(r)}{nameBtn(r)}<span style={{ color: SA.soft, ...numStyle }}>score {num(r.score)}</span></div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{track(r)}{nameBtn(r)}<ApolloPill r={r} /><span style={{ color: SA.soft, ...numStyle }}>score {num(r.score)}</span></div>
           <span style={{ color: SA.muted, ...numStyle }}>{r.size_band === 'unknown' ? 'size unknown' : `${r.size_band} staff`}{r.employees != null ? ` · ${num(r.employees)} employees` : ''} · {num(r.active_weeks)} active {r.active_weeks === 1 ? 'week' : 'weeks'} · last seen {md(r.last_seen)}</span>
           <span style={{ color: SA.muted, ...numStyle }}>{num(r.page_views)} page {r.page_views === 1 ? 'view' : 'views'} · identified people: {num(r.identified)}</span>
           {titlesOf(r).length > 0 && <span style={{ color: SA.soft, overflowWrap: 'anywhere' }}>{titlesOf(r).join(' · ')}</span>}
@@ -92,7 +107,7 @@ function Rows({ rows, narrow, open, onToggle, detailProps }) {
             <Fragment key={r.company_key}>
               <tr data-track-row={r.track}>
                 <td style={cell}>{track(r)}</td>
-                <td style={{ ...cell, maxWidth: 190 }}>{nameBtn(r)}</td>
+                <td style={{ ...cell, maxWidth: 190 }}><span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{nameBtn(r)}<ApolloPill r={r} /></span></td>
                 <td style={{ ...cell, whiteSpace: 'nowrap', color: r.size_band === 'unknown' ? SA.muted : SA.text }}>{r.size_band}</td>
                 <td style={{ ...cell, ...numStyle, color: r.employees == null ? SA.muted : SA.text }}>{r.employees == null ? 'unknown' : num(r.employees)}</td>
                 <td style={{ ...cell, ...numStyle }}>{num(r.active_weeks)}</td>
@@ -119,17 +134,30 @@ export default function VisitorTracks({ businessId, canEdit, narrow, actions = n
   const [cannotOpen, setCannotOpen] = useState(false);
   const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState(null);
-  useEffect(() => { goalsApi.visitTracks(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)); }, [businessId]);
+  const [comparing, setComparing] = useState(false);
+  const load = useCallback(() => goalsApi.visitTracks(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
+  useEffect(() => { load(); }, [load]);
+  const compare = async () => {
+    setComparing(true); setNotice(null);
+    try { const r = await goalsApi.compareWithApollo(businessId); setNotice({ text: compareNotice(r) }); if (r.ran) await load(); } catch (e) { setNotice({ text: e.message }); } finally { setComparing(false); }
+  };
   const toggle = t => setShown(s => (s.includes(t) ? s.filter(x => x !== t) : [...s, t]));
   const rowsProps = { narrow, open, onToggle: k => setOpen(o => (o === k ? null : k)), detailProps: { businessId, canEdit, onNotice: setNotice } };
   return (
     <section aria-label="Visiting companies by track" data-visitor-tracks style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 14, padding: narrow ? 16 : 24, minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 320px', minWidth: 0 }}>
-          <h3 style={h3Style}>Visiting companies by track</h3>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <h3 style={h3Style}>Visiting companies by track</h3>
+            {data && <InfoNote text={apolloNote(data.apollo)} label="About Apollo’s tier" compact={narrow} />}
+          </div>
           {data && <span style={{ ...subStyle, fontSize: 13 }}>{cos(data.summary.companies)} with a stored tier{data.tiers_as_of ? `, as of ${md(data.tiers_as_of)}` : ''}. The title decides the track; inside a track the order is score, then employees. Page views count since {md(data.page_views_since)}.</span>}
         </div>
-        {actions && <div data-track-actions className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>}
+        <div data-track-actions className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {canEdit && data && <Btn disabled={comparing} onClick={compare} title={`Reads Apollo’s four tier lists: at most ${data.apollo.max_calls} Apollo calls, 0 credits, once a day. Nothing is written to Apollo.`}>{comparing ? 'Reading Apollo…' : 'Compare with Apollo'}</Btn>}
+          {data?.apollo.read_on && <a className="ui-btn ui-btn--secondary" href={goalsApi.tracksApolloCsvUrl(businessId)} download title="Every company beside Apollo’s tier: names, tiers, weeks, people counts">Tracks vs Apollo (.csv)</a>}
+          {actions}
+        </div>
       </div>
       {error && <ErrorNote message={error} />}
       {!data && !error && <span style={subStyle}>Loading tracks…</span>}

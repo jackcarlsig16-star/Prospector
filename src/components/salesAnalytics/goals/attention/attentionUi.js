@@ -26,7 +26,13 @@ export function InfoNote({ text, label = 'About this', compact = false }) {
 }
 
 const MONO = "'Geist Mono', ui-monospace, monospace";
-export const NA_CSS = `
+// The ⓘ's own rules, for a page that uses InfoNote without the hairline rows.
+export const INFO_CSS = `
+.na-info{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid ${KIT2.line};color:${KIT2.muted};font:600 10.5px 'Geist',sans-serif;flex:none}
+.na-info:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:2px}
+@media (max-width:899px){.na-info{width:28px;height:28px}}
+`;
+export const NA_CSS = `${INFO_CSS}
 .na{display:flex;flex-direction:column;gap:22px;color:${KIT2.text};font-family:'Geist',ui-sans-serif,system-ui,sans-serif}
 .na-mono{font:400 12px ${MONO};color:${KIT2.muted};font-variant-numeric:tabular-nums}
 .na-sec h3{margin:0;font:600 15px 'Geist',ui-sans-serif,system-ui,sans-serif;color:${KIT2.text}}
@@ -38,10 +44,9 @@ export const NA_CSS = `
 .na-box .na-row{padding:8px 12px}
 .na-box .na-foot{border-top:1px solid ${KIT2.hairline};padding:12px;display:flex;flex-direction:column;gap:8px}
 .na-link{all:unset;cursor:pointer;color:${KIT2.link};font-weight:500;font-size:13px;white-space:nowrap}
-.na-link:focus-visible,.na-info:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:2px}
-.na-info{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid ${KIT2.line};color:${KIT2.muted};font:600 10.5px 'Geist',sans-serif;flex:none}
+.na-link:focus-visible{outline:2px solid ${KIT2.accent};outline-offset:2px}
 .na .k2-btn{height:30px;padding:0 12px;font-size:13px}
 .na-done{color:${KIT2.good};font-size:13px}
 .na-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:${KIT2.body}}
-@media (max-width:899px){.na-row{min-height:44px}.na .k2-btn{min-height:44px}.na-info{width:28px;height:28px}}
+@media (max-width:899px){.na-row{min-height:44px}.na .k2-btn{min-height:44px}}
 `;
