@@ -138,3 +138,25 @@ test('undo: an edit, an archive, a move and a create are each put back (a create
   assert.ok(row && row.archived_at, 'the created vertical is archived, the row is still there');
   assert.equal((await undoVerticalEvent(sb, { businessId: B, userId: JACK, eventId: randomUUID(), now: NOW })).status, 404);
 });
+
+test('category-scorecard-v1: an edit maps the Apollo lists last read (names kept beside the ids) and types the lives figure with its basis; a list never read is refused; Undo puts all of it back', async () => {
+  const sb = db();
+  await loadVerticals(sb, B);
+  await sb.from('sales_category_scorecard_events').insert({ id: randomUUID(), business_id: B, kind: 'read_lists', at: '2026-12-11T14:00:00Z', after: { labels: [{ id: 'L1', name: 'PTR-PEO', count: 31 }, { id: 'L2', name: 'PTR-PLT', count: 15 }] }, detail: {} });
+  const plan = await planVertical(sb, { businessId: B, body: { op: 'edit', key: 'peo_platforms', apollo_label_ids: ['L1', 'L2', 'L1'], lives_via_channel: 1200, lives_basis: '  Seif’s   funnel model, Dec 2026 ' } });
+  assert.deepEqual([plan.status, plan.body.lines], [200, ['Apollo lists: none → PTR-PEO, PTR-PLT', 'lives via channel: not set → 1,200', 'lives basis: not set → Seif’s funnel model, Dec 2026']]);
+  assert.deepEqual((await rowsOf(sb)).find(r => r.key === 'peo_platforms').apollo_label_ids ?? [], [], 'a plan writes nothing');
+  const done = await actVertical(sb, { businessId: B, userId: JACK, body: plan.body.confirm, now: NOW });
+  const row = async () => (({ apollo_label_ids, apollo_label_names, lives_via_channel, lives_basis }) => [apollo_label_ids, apollo_label_names, lives_via_channel, lives_basis])((await rowsOf(sb)).find(r => r.key === 'peo_platforms'));
+  assert.deepEqual([done.status, done.body.event.kind, await row()], [200, 'edit', [['L1', 'L2'], ['PTR-PEO', 'PTR-PLT'], 1200, 'Seif’s funnel model, Dec 2026']]);
+  const listed = (await listVerticals(sb, B, { canEdit: true })).body.verticals.find(v => v.key === 'peo_platforms');
+  assert.deepEqual([listed.apollo_label_names, listed.lives_via_channel], [['PTR-PEO', 'PTR-PLT'], 1200]);
+  assert.equal((await planVertical(sb, { businessId: B, body: { op: 'edit', key: 'retail', apollo_label_ids: ['L9'] } })).status, 400, 'a list outside the last read');
+  for (const bad of [{ lives_via_channel: -1 }, { lives_via_channel: '12' }, { lives_basis: 'x'.repeat(141) }, { apollo_label_ids: 'L1' }, { apollo_label_ids: Array.from({ length: 21 }, (_, i) => `L${i}`) }]) assert.ok(readVertical(bad, { partial: true }).error, JSON.stringify(bad).slice(0, 40));
+  const drop = await run(sb, { op: 'edit', key: 'peo_platforms', apollo_label_ids: ['L2'] }, NOW + 1000);
+  assert.deepEqual((await row()).slice(0, 2), [['L2'], ['PTR-PLT']]);
+  assert.equal((await undoVerticalEvent(sb, { businessId: B, userId: JACK, eventId: done.body.event.id, now: NOW + 2000 })).body.error, 'This changed again since - nothing was undone');
+  await undoVerticalEvent(sb, { businessId: B, userId: JACK, eventId: drop.body.event.id, now: NOW + 3000 });
+  assert.equal((await undoVerticalEvent(sb, { businessId: B, userId: JACK, eventId: done.body.event.id, now: NOW + 4000 })).status, 200);
+  assert.deepEqual(await row(), [[], [], null, null]);
+});

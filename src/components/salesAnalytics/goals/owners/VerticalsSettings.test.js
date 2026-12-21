@@ -3,15 +3,16 @@ import VerticalsSettings from './VerticalsSettings';
 import { goalsApi } from '../goalsApi';
 import { ToastHost } from '../../../../ui/overlay/Toast';
 
-jest.mock('../goalsApi', () => ({ goalsApi: { verticals: jest.fn(), planVertical: jest.fn(), actVertical: jest.fn(), undoVertical: jest.fn() } }));
+jest.mock('../goalsApi', () => ({ goalsApi: { verticals: jest.fn(), planVertical: jest.fn(), actVertical: jest.fn(), undoVertical: jest.fn(), categoryLists: jest.fn(), readCategoryLists: jest.fn() } }));
 
 // owners-and-verticals-v1 Stage 2 - Settings › Verticals over an invented GET goals/verticals: the hairline table, the
 // dashed Prospector codes, "— Set ▸" for what is not typed, "No lead ▸" going to Owners, the one modal, the confirm card
 // inside it, the done line with Undo, archive (never delete) and bring back. Invented rows, 0 network.
-const v = (key, label, short_code, kind, extra = {}) => ({ id: `id-${key}`, key, label, short_code, code_source: 'standard', kind, play: null, promise: null, fit: null, rules: { industries: { any: ['Hospitality', 'Hotels'] }, naics: { any: ['72'] }, name: { any: ['hotel'] } }, rules_count: { industries: 2, naics: 1, words: 1 }, lead: null, stamp: 's1', ...extra });
+const v = (key, label, short_code, kind, extra = {}) => ({ id: `id-${key}`, key, label, short_code, code_source: 'standard', kind, play: null, promise: null, fit: null, rules: { industries: { any: ['Hospitality', 'Hotels'] }, naics: { any: ['72'] }, name: { any: ['hotel'] } }, rules_count: { industries: 2, naics: 1, words: 1 }, lead: null, stamp: 's1', archived: false, apollo_label_ids: [], apollo_label_names: [], lives_via_channel: null, lives_basis: null, ...extra });
 const ROWS = [v('hospitality', 'Hospitality', 'HOS', 'employer', { lead: { id: 'u2', name: 'Cyrus' } }), v('membership', 'Membership', 'MEM', 'partner', { code_source: 'prospector' }), v('retail', 'Retail', 'RET', 'employer', { play: 'lead_now', promise: 4, fit: 2 })];
 const board = (over = {}) => ({ can_edit: true, migration_pending: false, verticals: ROWS, archived: [], plays: [['lead_now', 'Lead now'], ['fix_and_push', 'Fix and push'], ['harvest_inbound', 'Harvest inbound'], ['later', 'Later'], ['partner', 'Partner']].map(([id, word]) => ({ id, word })),
   kinds: [{ id: 'employer', word: 'Employer' }, { id: 'partner', word: 'Partner' }], counts: { live: 3, codes: 3, no_lead: 2, not_standard: 1 }, ...over });
+const LISTS = (over = {}) => ({ last_read: { at: '2026-12-21T14:00:00Z', line: 'Read Dec 21, 2026 · 1 list · 30 matched · 0 written' }, labels: [{ id: 'L1', name: 'PTR-MEM', count: 31, mapped: false }, { id: 'L2', name: 'ALL-HUB', count: 36, mapped: false }, { id: 'L3', name: 'EMP-RET', count: 116, mapped: true }], verticals: ROWS.map(r => (r.key === 'retail' ? { ...r, apollo_label_ids: ['L3'], apollo_label_names: ['EMP-RET'], lives_via_channel: 250, lives_basis: 'typed' } : r)), ...over });
 const lookup = id => ({ color: id === 'u2' ? '#C97626' : '#6F8CF0' });
 const rowOf = key => document.querySelector(`[data-vertical="${key}"]`);
 const mount = (props = {}) => { const onNav = jest.fn(); render(<><VerticalsSettings businessId="b1" lookup={lookup} onNav={onNav} {...props} /><ToastHost /></>); return { onNav }; };
@@ -20,6 +21,8 @@ beforeEach(() => {
   goalsApi.planVertical.mockImplementation(async (_b, body) => ({ op: body.op, text: body.op === 'archive' ? 'Archive Hospitality?' : body.op === 'reorder' ? 'Move Retail to place 1 of 3?' : body.op === 'create' ? `Add the vertical ${body.label}?` : 'Save Hospitality?', lines: ['play: not set → Fix and push'], unchanged: false, confirm: { ...body, expect: 's1' } }));
   goalsApi.actVertical.mockResolvedValue({ done: 'Hospitality saved.', key: 'hospitality', event: { id: 'e1' } });
   goalsApi.undoVertical.mockResolvedValue({ undone: 'e1' });
+  goalsApi.categoryLists.mockResolvedValue(LISTS());
+  goalsApi.readCategoryLists.mockResolvedValue({ line: 'Read Dec 21, 2026 · 2 lists · 40 matched · 12 written' });
 });
 afterEach(() => jest.clearAllMocks());
 const found = sel => waitFor(() => { const el = document.querySelector(sel); expect(el).toBeTruthy(); return el; });
@@ -132,4 +135,41 @@ test('a member: the same rows, no ＋ Vertical, no Set, no Edit, no handle - and
   expect(screen.queryAllByRole('button')).toHaveLength(0);
   expect(screen.getByText('Only the workspace owner changes this list.')).toBeTruthy();
   expect(rowOf('retail')).toHaveTextContent('No lead');
+});
+
+test('category-scorecard-v1: Apollo lists and lives - the ledger line, the list a row reads, a list whose name carries the code is offered and still has to be picked; Save goes plan -> confirm -> act with Undo; Read now says its line', async () => {
+  mount();
+  const box = await found('[data-vertical-lists]');
+  expect(box.querySelector('[data-lists-ledger]')).toHaveTextContent('Read Dec 21, 2026 · 1 list · 30 matched · 0 written');
+  const row = key => box.querySelector(`[data-list-row="${key}"]`);
+  expect(row('retail').querySelector('[data-list="L3"]')).toHaveTextContent('EMP-RET');
+  expect(within(row('retail')).getByLabelText('Lives via channel, Retail (a model)')).toHaveValue(250);
+  expect(row('retail').querySelector('[data-save-lists]')).toBeNull();
+  expect(row('hospitality').querySelector('[data-suggested]')).toBeNull();
+  expect(row('membership').querySelector('[data-list]')).toBeNull();
+  expect(goalsApi.planVertical).not.toHaveBeenCalled();
+  fireEvent.click(within(row('membership')).getByRole('button', { name: 'Add PTR-MEM to Membership: its name carries the code MEM' }));
+  fireEvent.change(within(row('membership')).getByLabelText('Lives via channel, Membership (a model)'), { target: { value: '1200' } });
+  fireEvent.change(within(row('membership')).getByLabelText('Basis of the lives figure, Membership'), { target: { value: 'the funnel model' } });
+  fireEvent.click(row('membership').querySelector('[data-save-lists]'));
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenCalledWith('b1', { op: 'edit', key: 'membership', apollo_label_ids: ['L1'], lives_via_channel: 1200, lives_basis: 'the funnel model' }));
+  expect(goalsApi.actVertical).not.toHaveBeenCalled();
+  fireEvent.click(within(await found('[data-vertical-confirm="lists"]')).getByRole('button', { name: /Save/ }));
+  await waitFor(() => expect(goalsApi.actVertical).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText('Hospitality saved.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Undo/ })).toBeInTheDocument();
+  fireEvent.click(box.querySelector('[data-read-lists]'));
+  await waitFor(() => expect(goalsApi.readCategoryLists).toHaveBeenCalledWith('b1'));
+  expect(await screen.findByText('Read Dec 21, 2026 · 2 lists · 40 matched · 12 written.')).toBeInTheDocument();
+  expect(box.querySelector('[data-lists-foot]')).toHaveTextContent('1 of 3 Apollo lists are read by a vertical');
+});
+
+test('category-scorecard-v1: a reader sees the lists and the lives figure, and no control', async () => {
+  goalsApi.verticals.mockResolvedValue(board({ can_edit: false }));
+  mount();
+  const box = await found('[data-vertical-lists]');
+  expect(box.querySelector('[data-read-lists]')).toBeNull();
+  expect(within(box).queryAllByRole('textbox')).toHaveLength(0);
+  expect(box.querySelector('[data-list-row="retail"]')).toHaveTextContent('EMP-RET');
+  expect(box.querySelector('[data-list-row="retail"]')).toHaveTextContent('250');
 });

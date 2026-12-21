@@ -28,6 +28,8 @@ export const PERIODS = [['this_week', 'This week'], ['last_week', 'Last week'], 
 export const DEFAULT_PERIOD = 'this_week';
 export { HOME_TILES as TILES };
 const SEVERITY = { bad: { color: SA.bad, word: 'Problem' }, warn: { color: SA.warn, word: 'Watch' }, info: { color: SA.good, word: 'Good news' } };
+// category-scorecard-v1 D13: the one line under the dials. A category's colour is the worst of its cells with a target.
+export const goalsLine = s => (s.with_target ? `Goals: ${s.green} of ${s.with_target} categories green` : 'Goals: no category has a target yet');
 export const topInsights = (insights, n = 3) => (insights || []).slice(0, n);
 
 function Insights({ data, error, syncedAgo, onOpenEmail }) {
@@ -91,7 +93,7 @@ function Diagnostics({ meId, count, children }) {
   );
 }
 
-export default function HomeView({ businessId, period, owner, canEdit, lookup, members, meId, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan, onOpenTargets }) {
+export default function HomeView({ businessId, period, owner, canEdit, lookup, members, meId, onOpenEmail, onOpenMap, onOpenActions, onOpenPlan, onOpenGoals, onOpenTargets }) {
   const [pulse, setPulse] = useState(null);
   const [error, setError] = useState('');
   const [emailSite, setEmailSite] = useState(null);
@@ -121,6 +123,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, m
     return () => { live = false; };
   }, [businessId]);
 
+  const goalsNow = monday?.categories && !monday.categories.error ? monday.categories.now : null;
   const label = pulse?.label || PERIODS.find(([id]) => id === period)?.[1] || 'This week';
   const synced = agoOf(pulse?.synced_at);
   const meta = pulse ? [`${md(pulse.from)} – ${md(pulse.to)}`, synced ? `synced ${synced}` : 'not synced yet', pulse.apollo_calls != null ? `${fmt(pulse.apollo_calls)} Apollo calls` : null, `${fmt(pulse.credits.used)} of ${fmt(pulse.credits.cap)} credits`].filter(Boolean).join(' · ') : '';
@@ -132,6 +135,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, m
       </div>
       {error && <ErrorNote message={error} />}
       <TargetsStrip monday={monday} error={mondayError} onType={onOpenTargets} />
+      {goalsNow && <button type="button" className="ui-link" data-home-goals={`${goalsNow.green}/${goalsNow.with_target}`} onClick={onOpenGoals} style={{ alignSelf: 'flex-start' }}>{goalsLine(goalsNow)} ▸</button>}
       <MondayPanel businessId={businessId} monday={monday} error={mondayError} reload={loadMonday} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
       <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} members={members} meId={meId} onOpenMap={onOpenMap} />

@@ -13,6 +13,7 @@ import { HEAT } from './heatScore.js';
 import { normName } from './normName.js';
 import { writeSettings, undoSettingsEvent } from './settingsEvents.js';
 import { loadVerticals, forgetVerticals } from './verticals.js';
+import { loadMembers } from './teamEmails/send.js';
 import { CODE_VERTICALS } from '../../src/constants/verticals.js';
 import { mondayOf, addDays, closedWeekStart, isClosedWeek } from '../../src/utils/weeklyTargets.js';
 import {
@@ -61,7 +62,13 @@ export async function loadCategoryInputs(supabase, businessId, base = null) {
   const typed = day(settings?.category_scorecard_start), plan = day(w1[0]?.week_start);
   return { ...week, sequencedFirst, livePartners, liveMoves, start: typed || plan || null, start_from: typed ? 'typed' : plan ? 'plan' : null };
 }
-export const categoryReads = { inputs: loadCategoryInputs };
+const OWNER_TABLE = { employer: 'sales_opportunities', target: 'sales_targets', partner: 'sales_goals' };
+// 'type:id' -> owner_user_id, for the drawer's owner dot.
+async function loadRecordOwners(supabase, businessId) {
+  const lists = await Promise.all(Object.entries(OWNER_TABLE).map(([type, table]) => selectAllPages(() => supabase.from(table).select('id, owner_user_id').eq('business_id', businessId).not('owner_user_id', 'is', null).order('id')).then(list => list.map(r => [`${type}:${r.id}`, r.owner_user_id]))));
+  return new Map(lists.flat());
+}
+export const categoryReads = { inputs: loadCategoryInputs, owners: loadRecordOwners };
 
 const memo = new WeakMap();
 // -> { list: [{ key, type, id, name, kind, vertical, last_touch, days: { stage: LA day }, lives, lives_modelled }], gaps, byCell }
@@ -180,9 +187,13 @@ const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE
 
 // The body of GET goals/category-scorecard, pure. window: week (this week to date), ytd (since the start date) or 12m
 // (the last 52 weeks). Every cell also carries to_date, and its colour reads the to-date pair when there is one (D8).
-export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, lastRead = null, lastWrite = null }) {
+// week: the Monday the page stands on (the Monday report reads the closed week). owners: 'type:id' -> the record's
+// owner; a drawer line also carries the company's stored qualification tier (qualItems).
+export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, week = mondayOf(today), owners = new Map(), lastRead = null, lastWrite = null }) {
   const V = inputs.rows.verticals || CODE_VERTICALS, R = reader({ inputs, targets, actuals, today });
-  const week = mondayOf(today), start = inputs.start || null;
+  const start = inputs.start || null, tiers = new Map((inputs.qualItems || []).map(i => [i.key, i.tier]));
+  // A stored tier is keyed by the record ('type:id') or, for a visiting company, by its normalised name.
+  const tierOf = f => tiers.get(f.key) || tiers.get(normName(f.name || '')) || null;
   const toDateWeeks = start && start <= week ? weeksBetween(start, week) : null;
   const windowWeeks = window === 'week' ? [week] : window === 'ytd' ? toDateWeeks || [] : weeksBetween(addDays(week, -51 * 7), week);
   const withFact = new Set(R.facts.list.filter(f => STAGE_MEASURES.some(m => f.days[m])).map(f => f.vertical || UNCATEGORISED));
@@ -194,7 +205,7 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
       return [m, { actual: now.actual, target: now.target, to_date: toDate, ...cellColour(basis.actual, basis.target, inputs.settings), ...(m === 'lives' && v?.kind === 'partner' ? { modelled: true } : {}) }];
     }));
     const mine = R.facts.list.filter(f => (f.vertical || UNCATEGORISED) === key && furthest(f));
-    const drawer = mine.map(f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch }; })
+    const drawer = mine.map(f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch, owner_user_id: owners.get(f.key) || null, tier: tierOf(f) }; })
       .sort((a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || String(b.last_touch || '').localeCompare(String(a.last_touch || '')) || a.name.localeCompare(b.name));
     return {
       vertical_key: key, label: v ? V.VERTICAL_WORD[key] : UNCATEGORISED_WORD, kind: v?.kind || null, short_code: v?.short_code || null, archived: !!v?.archived,
@@ -218,11 +229,25 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
 // GET goals/category-scorecard?window=week|ytd|12m (Viewer).
 export async function loadCategoryScorecard(supabase, businessId, { window = 'week', now = Date.now() } = {}) {
   if (!WINDOWS.includes(window)) return reply(400, { error: `window must be one of ${WINDOWS.join(', ')}` });
-  const [inputs, targets, actuals, lastRead, lastWrite] = await Promise.all([
+  const [inputs, targets, actuals, lastRead, lastWrite, owners] = await Promise.all([
     categoryReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId),
-    latestEvent(supabase, businessId, 'read_lists'), latestEvent(supabase, businessId, 'write_actuals'),
+    latestEvent(supabase, businessId, 'read_lists'), latestEvent(supabase, businessId, 'write_actuals'), categoryReads.owners(supabase, businessId),
   ]);
-  return reply(200, categoryBody({ inputs, targets, actuals, window, today: laDateString(new Date(now)), lastRead, lastWrite }));
+  return reply(200, categoryBody({ inputs, targets, actuals, window, today: laDateString(new Date(now)), owners, lastRead, lastWrite }));
+}
+
+// The Monday report's "By category" block (D10) and Home › Overview's one line, off the read set the report already
+// holds: the rows that carry a target or an actual in `week` or to date, without their drawers; `now` = the open
+// week's count of green categories.
+export async function mondayCategories(supabase, businessId, { inputs: base, week, today }) {
+  const [inputs, targets, actuals] = await Promise.all([categoryReads.inputs(supabase, businessId, base), targetRows(supabase, businessId), actualRows(supabase, businessId)]);
+  const of = w => categoryBody({ inputs, targets, actuals, today, week: w });
+  const b = of(week), any = c => c.actual || c.target != null || c.to_date?.actual || c.to_date?.target != null;
+  return {
+    week_start: week, start: b.start, measures: b.measures.map(m => ({ key: m.key, label: m.label })),
+    rows: b.rows.filter(r => Object.values(r.cells).some(any)).map(r => ({ vertical_key: r.vertical_key, label: r.label, colour: r.colour, cells: r.cells })),
+    summary: b.summary, now: week === mondayOf(today) ? b.summary : of(mondayOf(today)).summary,
+  };
 }
 
 // The Monday writer's second pass (D9) and "Write now": one 'read' row per (vertical, measure) of a CLOSED week -
@@ -349,6 +374,18 @@ export async function saveStart(supabase, { businessId, userId, body = {} }) {
   return reply(200, { saved: { category_scorecard_start: value }, event_id: events[0]?.id || null });
 }
 
+// GET goals/category-scorecard/start (Viewer): the typed date, the first plan week it falls back to, its last change.
+export async function loadStart(supabase, businessId) {
+  const [settings, w1, events, members] = await Promise.all([
+    supabase.from('sales_settings').select('category_scorecard_start').eq('business_id', businessId).maybeSingle().then(must),
+    supabase.from('sales_weekly_targets').select('week_start').eq('business_id', businessId).eq('label', 'W1').order('week_start').limit(1).then(must),
+    supabase.from('sales_settings_events').select('id, kind, actor_user_id, at').eq('business_id', businessId).eq('key', 'category_scorecard_start').order('at', { ascending: false }).limit(1).then(must),
+    loadMembers(supabase, businessId),
+  ]);
+  const last = events[0] || null;
+  return reply(200, { value: day(settings?.category_scorecard_start), plan_week: day(w1[0]?.week_start), last: last ? { at: last.at, by: members.find(m => m.userId === last.actor_user_id)?.firstName || 'a member', undo: last.kind === 'undo' } : null });
+}
+
 const send = (res, r) => res.status(r.status).json(r.body);
 const guard = fn => async (req, res) => { try { send(res, await fn(req)); } catch (e) { res.status(e.status || 500).json({ error: pendingError(e) }); } };
 const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
@@ -360,6 +397,7 @@ export const categoryWriteNowRoute = guard(req => writeCategoryActuals(getSupaba
 export const planTargetsImportRoute = guard(ownerOnly(req => planTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
 export const actTargetsImportRoute = guard(ownerOnly(req => actTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
 export const undoCategoryEventRoute = guard(ownerOnly(req => undoTargetsImport(getSupabase(), { ...who(req), eventId: req.params.id }), IMPORT_REFUSAL));
+export const startRoute = guard(req => loadStart(getSupabase(), req.params.businessId));
 export const saveStartRoute = guard(ownerOnly(req => saveStart(getSupabase(), who(req)), 'The workspace owner sets the start date'));
 export const undoStartRoute = guard(ownerOnly(req => undoSettingsEvent(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, eventId: req.params.id, keys: START_KEYS }), 'The workspace owner sets the start date'));
 export async function exportCategoryRoute(req, res) {

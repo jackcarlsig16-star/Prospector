@@ -1,0 +1,40 @@
+category-scorecard-v1-stage3 · declared: a temp workspace for about 12 writes · 8 page loads, about 300 data requests · cap 420 s · paid 0 · Apollo 0
+[4s] PASS temp: a vertical takes its Apollo lists, lives figure and basis through plan -> act; the plan writes nothing; Undo puts it back - Apollo lists: none → ZZ-PEO, ZZ-PLT | lives via channel: not set → 1,200.5 | lives basis: not set → temp check
+[5s] PASS temp: a list outside the last read, a negative lives figure and a 141-character basis are refused before any write
+[7s] PASS temp: the start date saves a Monday only, with one settings event; Undo empties it again - last change read back: undone
+[8s] PASS temp: the reader and the Monday block answer for a workspace with nothing in it
+temp workspace removed (d5159569)
+part A: 15 writes, every one inside the temp workspace · rows left behind: 0
+[28s] PASS 1440: Goals - one row per category the API returns, in its order, each cell the API's own figures - 13 rows · 78 cells · summary 0 of 0 green
+[28s] PASS 1440: Goals - header (since, last synced or "not yet synced"), six heads with an info mark each, the footer - since Jan 4 · not yet synced
+[28s] PASS 1440: Goals is at most 400 words with every drawer closed - 220 words
+[28s] PASS 1440: Goals closed - axe 0, N2 0 px
+[29s] PASS 1440: Goals - a row opens in place to its companies (the API's order, 25 then Show all), each line with stage, owner, last touch - Hospitality: 13 of 13 lines · 4 with an owner dot · 5 with a tier pill · every drawer: 60 of 450 companies carry a tier
+[29s] PASS 1440: Goals one drawer open - axe 0, N2 0 px
+[31s] PASS 1440: a drawer line opens the quick company window with "Open full ▸"
+[54s] PASS 1440: Overview - ONE line under the dials, the Monday read's own count, opening Goals - Goals: no category has a target yet ▸
+[54s] PASS 1440: Overview - the line: axe 0; the page: N2 0 px
+[57s] PASS 1440: the Overview line opens Home › Goals
+[66s] PASS 1440: Settings › Verticals - a row per live vertical with its stored lists and lives, the ledger line, Read Apollo lists now - 16 rows · 0 lists on file · 0 suggested by code · ledger: The Apollo lists have not been read yet.
+[66s] PASS 1440: Settings › Verticals - axe 0, N2 0 px
+[85s] PASS 1440: Settings › Plan - the Start row reads the route's date, Import category targets is there; axe 0, N2 0 px - first plan week Jan 4, 2027 · never changed
+[86s] PASS 1440: the Monday report - "By category" between the gauges and the decision, a row per category that carries a figure - week of 2026-12-14 · 2 categories · 0 of 0 green
+[98s] PASS 390: Goals - one row per category the API returns, in its order, each cell the API's own figures - 13 rows · 78 cells · summary 0 of 0 green
+[98s] PASS 390: Goals - header (since, last synced or "not yet synced"), six heads with an info mark each, the footer - since Jan 4 · not yet synced
+[99s] PASS 390: Goals closed - axe 0, N2 0 px
+[99s] PASS 390: Goals - a row opens in place to its companies (the API's order, 25 then Show all), each line with stage, owner, last touch - Hospitality: 13 of 13 lines · 4 with an owner dot · 5 with a tier pill · every drawer: 60 of 450 companies carry a tier
+[99s] PASS 390: Goals one drawer open - axe 0, N2 0 px
+[126s] PASS 390: Overview - ONE line under the dials, the Monday read's own count, opening Goals - Goals: no category has a target yet ▸
+[127s] PASS 390: Overview - the line: axe 0; the page: N2 0 px
+[132s] PASS 390: the Overview line opens Home › Goals
+[158s] PASS 390: Settings › Verticals - a row per live vertical with its stored lists and lives, the ledger line, Read Apollo lists now - 16 rows · 0 lists on file · 0 suggested by code · ledger: The Apollo lists have not been read yet.
+[158s] PASS 390: Settings › Verticals - axe 0, N2 0 px
+[181s] PASS 390: Settings › Plan - the Start row reads the route's date, Import category targets is there; axe 0, N2 0 px - first plan week Jan 4, 2027 · never changed
+[183s] PASS 390: the Monday report - "By category" between the gauges and the decision, a row per category that carries a figure - week of 2026-12-14 · 2 categories · 0 of 0 green
+30 of 30 checks passed · 164 data requests (declared 300) · 184 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+words at 1440: Goals 220 (budget 400, drawers closed) · Overview 1203 vs 1195 at Stage 0 (the new line is 8 words; the 2027 targets strip 128)
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/category-scorecard-v1/ stage3-goals-closed-1440.png · stage3-goals-open-1440.png · stage3-overview-1440.png · stage3-verticals-1440.png · stage3-plan-1440.png · stage3-monday-1440.png · stage3-goals-closed-390.png · stage3-goals-open-390.png · stage3-overview-390.png · stage3-verticals-390.png · stage3-plan-390.png · stage3-monday-390.png · stage3-sidebyside-goals-closed.png · stage3-sidebyside-goals-open.png · stage3-sidebyside-overview.png · stage3-sidebyside-verticals.png · stage3-sidebyside-monday.png · report: audits/category-scorecard-v1-stage3-live.txt

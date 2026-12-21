@@ -33,6 +33,14 @@ export function buildMondayEmail(r) {
   const movesShown = t && t.has_history ? t.moves.slice(0, MOVES_SHOWN) : [];
   const movesMore = t && t.has_history && t.moves.length > MOVES_SHOWN ? `and ${t.moves.length - MOVES_SHOWN} more` : null;
 
+  // category-scorecard-v1 D10: "By category" - the week's actual / target and the to-date pair, per category.
+  const cats = r.categories && !r.categories.error && r.categories.rows.length ? r.categories : null;
+  const pair = c => `${gaugeNumber(c.actual)}${c.target != null ? ` / ${gaugeNumber(c.target)}` : ''}`;
+  const toDate = c => (c.to_date && (c.to_date.actual || c.to_date.target != null) ? `to date ${pair(c.to_date)}` : null);
+  const catShown = c => c.actual || c.target != null || toDate(c);
+  const catLine = row => `${row.label}: ${cats.measures.filter(m => catShown(row.cells[m.key])).map(m => `${m.label} ${pair(row.cells[m.key])}${toDate(row.cells[m.key]) ? ` · ${toDate(row.cells[m.key])}` : ''}`).join('; ')}`;
+  const catNote = cats ? `Actual / target for the week${cats.start ? `, and to date since ${md(cats.start)}` : ''}. A company counts once per stage, in the week it first reached it.` : null;
+
   const h = t => `<div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${DARK.muted};margin-top:26px">${esc(t)}</div>`;
   const tinted = x => `${esc(gaugeFigure(x))}${colourWord(x) ? ` <span style="color:${HUE[x.colour]}">(${esc(colourWord(x))})</span>` : ''}`;
   const strong = t => `<span style="font:600 13px ${SANS};color:${DARK.text}">${esc(t)}</span>`;
@@ -46,6 +54,9 @@ export function buildMondayEmail(r) {
 ${dataTable(['Gauge', 'Actual / target'], [56, 44], r.gauges.map(x => [`${strong(x.label)}${gaugeBase(x) ? small(gaugeBase(x)) : ''}`, tinted(x)]))}` : box(esc('No target is set for this week: the gauges are not printed. The actuals are below.'))}
 ${h('Actuals')}
 <div style="font:12.5px ${SANS};color:${DARK.soft};line-height:1.7;margin-top:10px">${actuals.map(esc).join(' &nbsp;·&nbsp; ')}</div>
+${cats ? `${h('By category')}
+${dataTable(['Category', 'Actual / target'], [30, 70], cats.rows.map(row => [strong(row.label), cats.measures.filter(m => catShown(row.cells[m.key])).map(m => { const c = row.cells[m.key]; return `<span style="white-space:nowrap">${esc(m.label)} <span style="color:${c.target == null ? DARK.text : HUE[c.colour]}">${esc(pair(c))}</span></span>${toDate(c) ? ` <span style="color:${DARK.muted}">(${esc(toDate(c))})</span>` : ''}`; }).join(' &nbsp;·&nbsp; ')]))}
+<div style="font:12px ${SANS};color:${DARK.muted};line-height:1.5;margin-top:8px">${esc(catNote)}</div>` : ''}
 ${h('Meetings by engine')}
 ${dataTable(['Engine', 'Meetings / target', 'Sent', 'Replied'], [34, 34, 16, 16], r.engines.map(e => [strong(e.word), engineCell(e), esc(gaugeNumber(e.sent)), esc(gaugeNumber(e.replied))]))}
 <div style="font:12px ${SANS};color:${DARK.muted};line-height:1.5;margin-top:8px">${esc(`${engineTotal}. A company counts once, at its first dated meeting, under that meeting's typed source or else its engine. Sent and replied are that engine's companies.`)}</div>
@@ -67,6 +78,7 @@ ${box(r.red.map(x => `<div style="color:${DARK.bad};font-weight:600">${esc(x.lin
     title, sub, '',
     ...(r.has_target ? ['THE SIX GAUGES', ...r.gauges.map(x => `${x.label}: ${gaugeFigure(x)}${word(x)}${gaugeBase(x) ? ` · ${gaugeBase(x)}` : ''}`), ''] : ['No target is set for this week: the gauges are not printed.', '']),
     'ACTUALS', actuals.join(' · '), '',
+    ...(cats ? ['BY CATEGORY', ...cats.rows.map(catLine), catNote, ''] : []),
     'MEETINGS BY ENGINE', ...r.engines.map(e => `${engineLine(e)}${e.companies.length ? ` · ${e.companies.join(', ')}` : ''}`), engineTotal, '',
     ...(t ? ['WEB VISITORS BY TRACK', ...t.rows.map(trackLine), cannotLine, '', movesHead.toUpperCase(), ...(movesShown.length ? movesShown.map(moveWord) : [movesNone]), ...(movesMore ? [movesMore] : []), ''] : []),
     'THE BOTTLENECK', bottleneck, '',
@@ -74,5 +86,5 @@ ${box(r.red.map(x => `<div style="color:${DARK.bad};font-weight:600">${esc(x.lin
     ...(r.red.length ? [`RED ${r.red[0].weeks} WEEKS RUNNING`, ...r.red.map(x => x.line), ''] : []),
     `Open Home › Overview: ${MONDAY_URL}`, MONDAY_FOOT,
   ].join('\n');
-  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length, tracks: t ? t.rows.length : 0, moves: t?.has_history ? t.moves.length : 0 };
+  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length, tracks: t ? t.rows.length : 0, categories: cats ? cats.rows.length : 0, moves: t?.has_history ? t.moves.length : 0 };
 }

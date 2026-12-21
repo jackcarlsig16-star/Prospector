@@ -12,8 +12,9 @@ import { planFills } from './verticalFill.js';
 import { forgetVerticals } from './verticals.js';
 import {
   categoryFacts, loadCategoryWeek, categoryBody, categoryReads, writeCategoryActuals, planTargetsImport, actTargetsImport, undoTargetsImport,
-  exportCategoryScorecard, loadCategoryScorecard, saveStart,
+  exportCategoryScorecard, loadCategoryScorecard, saveStart, mondayCategories, loadStart,
 } from './categoryScorecard.js';
+import { buildMondayEmail } from './teamEmails/mondayEmail.js';
 import { verticalTable, DEFAULT_VERTICALS } from '../../src/constants/verticals.js';
 import { SCORECARD_DEFAULTS } from '../../src/utils/weeklyTargets.js';
 import { mondaysOfMonth, readCategoryTargetsCsv, CATEGORY_MEASURES, EXPORT_HEADER, UNCATEGORISED } from '../../src/utils/categoryScorecard.js';
@@ -231,6 +232,15 @@ test('the body: week / to date / 12 months off one reader; the to-date boundary 
   assert.deepEqual([notYet.started, notYet.rows[0].cells.replied.to_date, notYet.rows[0].cells.replied.actual], [false, null, 0]);
 });
 
+test('Stage 3: a drawer line carries its record owner and stored tier; the body can stand on a closed week', () => {
+  const inputs = inputsOf({ qualItems: [{ key: `employer:${id(1)}`, tier: 'A' }, { key: 'beta shops', tier: 'C' }] });
+  const body = categoryBody({ inputs, today: '2027-02-10', owners: new Map([[`employer:${id(1)}`, U]]) });
+  assert.deepEqual(body.rows[0].companies.map(c => [c.name, c.owner_user_id, c.tier]), [['Alpha Health', U, 'A']]);
+  assert.deepEqual(body.rows[1].companies.map(c => [c.name, c.owner_user_id, c.tier]).sort(), [['Beta Shops', null, 'C'], ['Quiet Signed Co', null, null]], 'a visiting company’s tier is stored under its normalised name');
+  const closed = categoryBody({ inputs, today: '2027-02-10', week: '2027-02-01' });
+  assert.deepEqual([closed.week_start, closed.rows[0].cells.signed.actual, body.rows[0].cells.signed.actual, closed.rows[0].cells.signed.to_date.actual], ['2027-02-01', 1, 0, 1]);
+});
+
 // ── the Monday second pass, the import, the export ─────────────────────────────────────────────────────────────────
 const scoreDb = (extra = {}) => fakeSupabase({
   sales_verticals: VROWS.map((v, i) => ({ id: id(900 + i), business_id: B, rules_json: {}, sort: i, archived_at: null, code_source: 'standard', apollo_label_names: [], lives_via_channel: null, lives_basis: null, ...v })),
@@ -323,4 +333,18 @@ test('Scout category_scorecard: read-only, one line per category with its cells,
     assert.deepEqual([one.items.length, one.items[1].title, /Lives 0 \(to date 400\) · no target · modelled/.test(one.items[1].text)], [2, 'Brokers & consultants', true]);
     assert.deepEqual((await sb.from('sales_category_scorecard_events').select('id')).data.length, 0);
   });
+});
+
+test('Stage 3: the Monday report by category - the closed week, the rows that carry a figure, the open week’s green count; the email prints the block', async () => {
+  const sb = scoreDb({ sales_category_weekly_targets: [{ business_id: B, vertical_key: 'healthcare', week_start: '2027-02-01', measure: 'signed', target: 1, source: 'imported' }] });
+  const c = await withInputs(() => mondayCategories(sb, B, { inputs: null, week: '2027-02-01', today: '2027-02-10' }));
+  assert.deepEqual([c.week_start, c.rows.map(r => r.vertical_key), c.rows[0].cells.signed.actual, c.rows[0].cells.signed.target, c.rows[0].colour, c.summary, c.now], ['2027-02-01', ['healthcare', 'retail', 'brokers_consultants', UNCATEGORISED], 1, 1, 'green', { green: 1, with_target: 1, categories: 4 }, { green: 1, with_target: 1, categories: 4 }]);
+  assert.ok(!('companies' in c.rows[0]), 'no drawer rides the report');
+  const base = { week_start: '2027-02-01', closed: true, target: null, has_target: false, gauges: [], measures: [], engines: [], meetings: 0, bottleneck: null, decision: null, red: [], tracks: null };
+  const mail = buildMondayEmail({ ...base, categories: c }), none = buildMondayEmail({ ...base, categories: { error: 'x' } });
+  assert.ok(mail.text.includes('BY CATEGORY\nHealthcare: In sequence 0 · to date 1; Contacted 0 · to date 1; Replied 0 · to date 1; First meeting 0 · to date 1; Signed 1 / 1 · to date 1 / 1; Lives 1,200 · to date 1,200'), mail.text);
+  assert.ok(mail.text.indexOf('BY CATEGORY') < mail.text.indexOf('ONE DECISION') && mail.html.includes('By category'));
+  assert.deepEqual([mail.categories, none.categories, none.text.includes('BY CATEGORY')], [4, 0, false]);
+  const start = await loadStart(sb, B);
+  assert.deepEqual([start.status, Object.keys(start.body)], [200, ['value', 'plan_week', 'last']]);
 });

@@ -8,6 +8,7 @@
 // Calls (fathom-notes-v1 REV 2 F11) = the log of every call note, from Fathom or pasted.
 // Funnel (audience-funnel-v1 T4) = the account funnel: every approached company, its audience, what came back.
 // Plan (company-plan-v1 P1) = the year's goals down to this week, each read from the Funnel or the Scorecard.
+// Goals (category-scorecard-v1 D13) = the scorecard by category: one row per vertical, its companies in a drawer.
 // Company context (company-context-v1 X2) = what the workspace knows about itself, read by every draft.
 // homelover-team-emails-v1: Settings = workspace settings (owner edits, everyone else reads); Team emails first.
 // owners-and-verticals-v1 V3: Mine = the member's hub (?tab=mine; the nav shows it under the member's first name);
@@ -15,7 +16,7 @@
 export const TABS = [['dashboard', 'Home'], ['mine', 'Mine'], ['pipeline', 'Pipeline'], ['actions', 'Actions'], ['settings', 'Settings']];
 export const SUB_VIEWS = {
   pipeline: [['top-targets', 'Top targets'], ['companies', 'Companies'], ['clients', 'Clients'], ['priorities', 'Map'], ['people', 'People'], ['partners', 'Partner workflow'], ['campaigns', 'Campaigns']],
-  dashboard: [['overview', 'Overview'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']],
+  dashboard: [['overview', 'Overview'], ['goals', 'Goals'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']],
   settings: [['team-emails', 'Team emails'], ['funnel-model', 'Funnel model'], ['company-context', 'Company context'], ['plan', 'Plan'], ['verticals', 'Verticals'], ['owners', 'Owners']],
 };
 export const DEFAULT_TAB = 'actions';

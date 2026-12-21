@@ -172,7 +172,7 @@ export async function runListRead(supabase, { businessId, accounts, ctx, pull = 
   return { applied: true, ledger: detail, line, labels, event };
 }
 
-const latestRead = async (supabase, businessId) => must(await supabase.from('sales_category_scorecard_events').select('id, at, after, detail, origin').eq('business_id', businessId).eq('kind', 'read_lists').order('at', { ascending: false }).limit(1))[0] || null;
+export const latestRead = async (supabase, businessId) => must(await supabase.from('sales_category_scorecard_events').select('id, at, after, detail, origin').eq('business_id', businessId).eq('kind', 'read_lists').order('at', { ascending: false }).limit(1))[0] || null;
 
 // GET goals/category-scorecard/lists (Viewer): the account lists as last read (for the mapping select), each vertical
 // row's mapping and the latest ledger.

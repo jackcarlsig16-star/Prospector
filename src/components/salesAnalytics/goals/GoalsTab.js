@@ -28,6 +28,8 @@ import ScorecardSettingsRows from './plan/ScorecardSettingsRows';
 import FunnelModelSettings from './FunnelModelSettings';
 import CompanyContextSettings from './CompanyContextSettings';
 import VerticalsSettings from './owners/VerticalsSettings';
+import CategoryGoalsView from './category/CategoryGoalsView';
+import CategoryPlanRows from './plan/CategoryPlanRows';
 import OwnersSettings from './owners/OwnersSettings';
 import MineView from './owners/MineView';
 import ClientsView from './ClientsView';
@@ -251,7 +253,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         </>}
 
         {overview && <HomeView businessId={businessId} period={period} owner={owner === 'team' ? null : owner} canEdit={canEdit} lookup={lookup} members={members} meId={meId}
-          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} onOpenPlan={() => onNav('dashboard', 'plan')} onOpenTargets={() => onNav('settings', 'plan')} />}
+          onOpenEmail={() => onNav('dashboard', 'analytics')} onOpenMap={() => onNav('pipeline', 'priorities')} onOpenActions={() => onNav('actions', null)} onOpenPlan={() => onNav('dashboard', 'plan')} onOpenGoals={() => onNav('dashboard', 'goals')} onOpenTargets={() => onNav('settings', 'plan')} />}
 
         {section === 'dashboard' && view === 'sources' && <SourcesView businessId={businessId} partners={partners} isAdmin={isAdmin} canEdit={canEdit} members={members} meId={meId} onToast={setToast} />}
         {section === 'dashboard' && view === 'calls' && me && <CallsView businessId={businessId} canEdit={canEdit} />}
@@ -261,6 +263,8 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'settings' && view === 'plan' && me && <WeeklyTargetsRows businessId={businessId} isOwner={isOwner} canWrite={canEdit} />}
         {section === 'settings' && view === 'plan' && me && <SuggestedTargets businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'plan' && me && <ScorecardSettingsRows businessId={businessId} isOwner={isOwner} />}
+        {section === 'settings' && view === 'plan' && me && <CategoryPlanRows businessId={businessId} isOwner={isOwner} />}
+        {section === 'dashboard' && view === 'goals' && me && <CategoryGoalsView businessId={businessId} canEdit={canEdit} isOwner={isOwner} lookup={lookup} members={members} meId={meId} compact={phone} onNav={onNav} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'company-context' && me && <CompanyContextSettings businessId={businessId} canPropose={canEdit} />}
         {section === 'settings' && view === 'verticals' && me && <VerticalsSettings businessId={businessId} lookup={lookup} compact={phone} onNav={onNav} />}

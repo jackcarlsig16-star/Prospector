@@ -8,6 +8,7 @@ import { loadMembers } from './teamEmails/send.js';
 import { laClock } from './teamEmails/scheduler.js';
 import { weeklyReads, weekBody, firstMeetings, buildGauges, toDateReads, pendingError, targetRows, actualRows } from './weeklyTargets.js';
 import { loadTopVisiting } from './topVisiting.js';
+import { mondayCategories } from './categoryScorecard.js';
 import { SCORECARD_SETTING_KEYS, scorecardSettings, mondayOf, closedWeekStart, addDays, inWeek } from '../../src/utils/weeklyTargets.js';
 import { hasTargetSet, bottleneckOf, redRuns, engineRows, engineKeyOf, writerGapLine } from '../../src/utils/mondayReport.js';
 import { yearToDate } from '../../src/utils/yearToDate.js';
@@ -81,6 +82,8 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
   const set = hasTargetSet(report.gauges), last = events[0] || null;
   // Home's list rides this read (the email does not ask for it); its own failure never takes the report down.
   const tracks = await loadTracks(supabase, businessId, { qualItems: inputs.qualItems, weekStart, today }).catch(e => ({ error: e.message }));
+  // category-scorecard-v1 D10: the same week by category, off the same read set; its own failure is said in its place.
+  const categories = await mondayCategories(supabase, businessId, { inputs, week: weekStart, today }).catch(e => ({ error: e.message }));
   const top = home ? await loadTopVisiting(supabase, businessId, { inputs, weekStart: current }).catch(e => ({ error: e.message })) : null;
   return reply(200, {
     ...report, today, has_target: set, settings: inputs.settings, this_week: thisWeek,
@@ -90,7 +93,7 @@ export async function loadMondayReport(supabase, businessId, { week = null, now 
       text: row?.decision_text || null, by: row?.decision_by ? members.find(m => m.userId === row.decision_by)?.firstName || 'a former member' : null, at: row?.decision_at || null, has_row: !!row,
       undo_event: last && !last.undone_at && day(last.week_start) === weekStart ? last.id : null,
     },
-    red: redRuns(redWeeks.map(body), n), red_weeks: n, red_through: newest, tracks,
+    red: redRuns(redWeeks.map(body), n), red_weeks: n, red_through: newest, tracks, categories,
     ...(home ? { top_visiting: top, to_date: yearToDate({ targets, actuals, thisWeek, current, settings: inputs.settings }) } : {}),
   });
 }

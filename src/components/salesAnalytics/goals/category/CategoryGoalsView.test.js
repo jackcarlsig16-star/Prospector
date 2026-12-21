@@ -1,0 +1,102 @@
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import CategoryGoalsView, { cellWord } from './CategoryGoalsView';
+import { goalsApi } from '../goalsApi';
+import { ToastHost } from '../../../../ui/overlay/Toast';
+
+jest.mock('../goalsApi', () => ({ OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record', goalsApi: { categoryScorecard: jest.fn(), writeCategoryActuals: jest.fn(), categoryExportUrl: (id, w) => `/api/sales/${id}/goals/category-scorecard/export?window=${w}` } }));
+jest.mock('../../PeopleCompanyPanel', () => ({ __esModule: true, default: ({ person, onOpenFull }) => <div role="dialog" aria-label={person.company} data-window={`${person.link.type}-${person.link.id}`}><button type="button" onClick={onOpenFull}>Open full ▸</button></div> }));
+
+// category-scorecard-v1 Stage 3 - Home › Goals over an invented GET goals/category-scorecard. 0 network.
+const MEASURES = [['started', 'In sequence'], ['contacted', 'Contacted'], ['replied', 'Replied'], ['first_meeting', 'First meeting'], ['signed', 'Signed'], ['lives', 'Lives']].map(([key, label]) => ({ key, label, definition: `${label} defined.` }));
+const cell = (actual, target, colour, extra = {}) => ({ actual, target, to_date: { actual: actual * 3, target: target == null ? null : target * 3 }, colour, pct: null, text: colour === 'grey' ? 'no target' : null, ...extra });
+const cells = over => ({ ...Object.fromEntries(MEASURES.map(m => [m.key, cell(0, null, 'grey')])), ...over });
+const co = (n, name, stage_word, extra = {}) => ({ key: `employer:${n}`, type: 'employer', id: String(n), name, stage: 'replied', stage_word, stage_day: '2027-02-03', last_touch: '2027-02-05', owner_user_id: null, tier: null, ...extra });
+const body = (over = {}) => ({
+  today: '2027-02-10', window: 'week', week_start: '2027-02-08', start: '2027-01-04', start_from: 'plan', started: true,
+  last_synced: '2027-02-08T14:30:00Z', list_read: { at: '2027-02-08T14:00:00Z', line: 'Read Feb 8, 2027 · 3 lists · 40 matched · 2 written' }, last_write: { at: '2027-02-08T14:30:00Z', week_start: '2027-02-01' },
+  measures: MEASURES, gaps: { sequenced_not_in_prospector: 170, approached_with_no_record: 99, live_partner_with_no_date: 0 }, settings: { green_pct: 90, amber_pct: 60 },
+  summary: { green: 0, with_target: 1, categories: 3 },
+  rows: [
+    { vertical_key: 'healthcare', label: 'Healthcare', kind: 'employer', short_code: 'HLT', no_list: false, lives_basis: null, colour: 'amber', cells: cells({ replied: cell(2, 4, 'amber'), signed: cell(1, 1, 'green') }), companies: [co(1, 'Alpha Health', 'Signed', { owner_user_id: 'u1', tier: 'A' }), ...Array.from({ length: 27 }, (_, i) => co(i + 2, `Co ${i + 2}`, 'Replied'))] },
+    { vertical_key: 'brokers', label: 'Brokers', kind: 'partner', short_code: 'BRK', no_list: true, lives_basis: 'the funnel model', colour: 'grey', cells: cells({ lives: cell(400, null, 'grey', { modelled: true }) }), companies: [] },
+    { vertical_key: 'uncategorised', label: 'Uncategorised', kind: null, short_code: null, no_list: false, lives_basis: null, colour: 'grey', cells: cells({ contacted: cell(5, null, 'grey') }), companies: [], by_kind: { employer: 4, partner: 1, other: 0 } },
+  ],
+  ...over,
+});
+const lookup = id => ({ color: '#6F8CF0', first: id === 'u1' ? 'Jack' : 'Unassigned' });
+const mount = (props = {}) => { const onNav = jest.fn(); render(<><CategoryGoalsView businessId="b1" canEdit isOwner lookup={lookup} members={[]} meId="u1" onNav={onNav} {...props} /><ToastHost /></>); return { onNav }; };
+beforeEach(() => { goalsApi.categoryScorecard.mockImplementation(async (_b, window) => body({ window })); });
+afterEach(() => jest.clearAllMocks());
+const row = key => document.querySelector(`[data-category="${key}"]`);
+
+test('the page: header with since and last synced, six heads each with its definition behind the info mark, a row per category with one colour word per targeted cell', async () => {
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  expect(document.querySelector('[data-goals-since]')).toHaveTextContent('since Jan 4');
+  expect(document.querySelector('[data-goals-synced="yes"]')).toHaveTextContent(/^Last synced /);
+  expect([...document.querySelectorAll('[data-head]')].map(h => h.textContent.replace(/i$/, ''))).toEqual(['In sequence', 'Contacted', 'Replied', 'First meeting', 'Signed', 'Lives']);
+  expect(screen.queryByText('Replied defined.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'About Replied' }));
+  expect(await screen.findByText('Replied defined.')).toBeInTheDocument();
+  expect([...document.querySelectorAll('[data-category]')].map(r => r.dataset.category)).toEqual(['healthcare', 'brokers', 'uncategorised']);
+  const replied = row('healthcare').querySelector('[data-cell="replied"]');
+  expect(replied).toHaveAttribute('aria-label', 'Replied: 2 of 4, to date 6 of 12, gap');
+  expect(replied.textContent).toBe('2/46/12gap');
+  expect(row('healthcare').querySelector('[data-cell="started"]').textContent).toBe('00no target');
+  expect(row('brokers').querySelector('[data-no-target]')).toHaveTextContent('no target');
+  expect(row('brokers').querySelector('[data-no-list]')).toHaveTextContent('no list');
+  expect(row('brokers').querySelector('[data-cell="started"]').textContent).toBe('00');
+  expect(row('brokers').querySelector('[data-modelled]')).toHaveAttribute('title', expect.stringContaining('the funnel model'));
+  expect(row('uncategorised').querySelector('[data-no-target]')).toBeNull();
+  expect([cellWord({ colour: 'green' }, true), cellWord({ colour: 'red' }, true), cellWord({ colour: 'grey' }, true), cellWord({ colour: 'grey' }, false)]).toEqual(['on target', 'miss', 'no target', null]);
+});
+
+test('a row opens in place to its companies: stage and date, owner dot, tier pill, last touch; 25 lines then Show all; a line opens the quick window', async () => {
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  expect(document.querySelector('[data-drawer]')).toBeNull();
+  fireEvent.click(within(row('healthcare')).getByRole('button', { name: 'Healthcare', expanded: false }));
+  const drawer = document.querySelector('[data-drawer="healthcare"]');
+  expect(drawer.querySelectorAll('[data-line]')).toHaveLength(25);
+  const first = drawer.querySelector('[data-line="employer:1"]');
+  expect(first).toHaveTextContent('Alpha Health');
+  expect(first).toHaveTextContent('Signed · Feb 3');
+  expect(first.querySelector('[data-member-dot]').dataset.k2Shape).toBe('round');
+  expect(first.querySelector('[data-tier="A"]')).toBeTruthy();
+  expect(drawer.querySelector('[data-line="employer:2"] [data-line-owner="none"]')).toHaveTextContent('no owner');
+  fireEvent.click(drawer.querySelector('[data-show-all]'));
+  expect(drawer.querySelectorAll('[data-line]')).toHaveLength(28);
+  fireEvent.click(first);
+  expect(screen.getByRole('dialog', { name: 'Alpha Health' })).toHaveAttribute('data-window', 'employer-1');
+  fireEvent.click(within(row('healthcare')).getByRole('button', { name: 'Healthcare', expanded: true }));
+  expect(document.querySelector('[data-drawer]')).toBeNull();
+});
+
+test('the window switch is one reader; the footer: Write now asks before replacing, Import goes to Settings › Plan, Export follows the window; never synced reads grey', async () => {
+  goalsApi.writeCategoryActuals.mockRejectedValueOnce(Object.assign(new Error('Replace the week of 2027-02-01? Typed values are kept.'), { status: 409 })).mockResolvedValue({ week_start: '2027-02-01', written: 102, kept_typed: 0 });
+  const { onNav } = mount();
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  expect(document.querySelector('[data-export]')).toHaveAttribute('href', '/api/sales/b1/goals/category-scorecard/export?window=ytd');
+  fireEvent.click(screen.getByRole('button', { name: '12 months' }));
+  await waitFor(() => expect(goalsApi.categoryScorecard).toHaveBeenLastCalledWith('b1', '12m'));
+  await waitFor(() => expect(document.querySelector('[data-export]')).toHaveAttribute('href', '/api/sales/b1/goals/category-scorecard/export?window=12m'));
+  expect(document.querySelector('[data-to-date]')).toBeNull();
+  fireEvent.click(document.querySelector('[data-write-now]'));
+  fireEvent.click(within(await waitFor(() => { const el = document.querySelector('[data-write-confirm]'); expect(el).toBeTruthy(); return el; })).getByRole('button', { name: /Replace/ }));
+  await waitFor(() => expect(goalsApi.writeCategoryActuals).toHaveBeenLastCalledWith('b1', { confirm: true }));
+  expect(await screen.findByText('Actuals written for the week of Feb 1: 102 rows.')).toBeInTheDocument();
+  fireEvent.click(document.querySelector('[data-import-targets]'));
+  expect(onNav).toHaveBeenCalledWith('settings', 'plan');
+});
+
+test('a viewer has no Write now and no Import; a workspace never synced says so, and one with no start date too', async () => {
+  goalsApi.categoryScorecard.mockResolvedValue(body({ list_read: null, last_synced: '2027-02-08T14:30:00Z', start: null, start_from: null, rows: [] }));
+  mount({ canEdit: false, isOwner: false });
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  expect(document.querySelector('[data-goals-synced="no"]')).toHaveTextContent('not yet synced');
+  expect(document.querySelector('[data-goals-since="none"]')).toHaveTextContent('no start date');
+  expect(document.querySelector('[data-write-now]')).toBeNull();
+  expect(document.querySelector('[data-import-targets]')).toBeNull();
+  expect(document.querySelector('[data-export]')).toBeTruthy();
+  expect(document.querySelector('[data-goals-empty]')).toBeTruthy();
+});

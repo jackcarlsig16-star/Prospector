@@ -4,6 +4,7 @@ import { loadMembers } from './teamEmails/send.js';
 import { forgetCampaigns } from './campaignRoutes.js';
 import { loadVerticals, forgetVerticals, VERTICALS_PENDING_ERROR, verticalsMissing } from './verticals.js';
 import { loadOwners } from './owners.js';
+import { latestRead } from './apolloLists.js';
 import { PLAYS, PLAY_WORD, VERTICAL_KINDS } from '../../src/constants/verticals.js';
 import { ALL_VERTICALS } from '../../src/constants/buckets.js';
 
@@ -15,6 +16,8 @@ import { ALL_VERTICALS } from '../../src/constants/buckets.js';
 //   POST  verticals/events/:id/undo  puts back what that change replaced (refused when it changed again since)
 // op: create { label, short_code?, kind, play?, promise?, fit?, rules? } · edit { key, any of those } · archive { key } ·
 //     restore { key } · reorder { key, to } (to = its new place among the live rows, from 0).
+// category-scorecard-v1 Stage 3: an edit also carries apollo_label_ids (the Apollo account lists the row reads, each one
+// of the last lists read; their names are kept beside them), lives_via_channel and lives_basis - same plan, act, undo.
 // A KEY is made from the label once and never changes. A vertical is archived, never deleted: its records, campaigns
 // and plan lines keep the key and read "archived: <label>". A code that is typed here is Prospector's own
 // (code_source 'prospector') until the Apollo standard lists it. Every write drops the loader's table and the
@@ -26,16 +29,17 @@ export const VERTICAL_OPS = ['create', 'edit', 'archive', 'restore', 'reorder'];
 export const LABEL_MAX = 60, RULE_MAX = 60, RULE_TEXT_MAX = 80;
 const KEY = /^[a-z][a-z0-9_]{1,39}$/, RESERVED = ['all', 'employer', 'partner', 'other'], CODE = /^[A-Z]{2,4}$/;
 const SIDES = ['any', 'employer', 'partner'], RULE_KEYS = ['industries', 'naics', 'name'];
-const FIELDS = ['label', 'short_code', 'code_source', 'kind', 'play', 'promise', 'fit', 'rules'];
+const FIELDS = ['label', 'short_code', 'code_source', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'apollo_label_names', 'lives_via_channel', 'lives_basis'];
+export const LISTS_MAX = 20, BASIS_MAX = 140;
 const KIND_WORD = { employer: 'Employer', partner: 'Partner' };
-const FIELD_WORD = { label: 'label', short_code: 'code', kind: 'kind', play: 'play', promise: 'promise', fit: 'fit', rules: 'rules' };
+const FIELD_WORD = { label: 'label', short_code: 'code', kind: 'kind', play: 'play', promise: 'promise', fit: 'fit', rules: 'rules', apollo_label_names: 'Apollo lists', lives_via_channel: 'lives via channel', lives_basis: 'lives basis' };
 
 export const keyOf = label => String(label || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'v_$1').slice(0, 40).replace(/_+$/, '');
 const usable = f => { try { return !!new RegExp(f); } catch { return false; } };
 // jsonb hands an object's keys back in its own order: two rule sets are the same when their sorted forms are.
 const stable = v => (Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}` : JSON.stringify(v ?? null));
 const same = (a, b) => stable(a) === stable(b);
-const pick = r => Object.fromEntries(FIELDS.map(f => [f, f === 'rules' ? cleanRules(r.rules).rules : r[f] ?? null]));
+const pick = r => Object.fromEntries(FIELDS.map(f => [f, f === 'rules' ? cleanRules(r.rules).rules : f.startsWith('apollo_label') ? r[f] || [] : r[f] ?? null]));
 export const rulesCount = rules => { const n = k => SIDES.reduce((s, side) => s + (rules?.[k]?.[side]?.length || 0), 0); return { industries: n('industries'), naics: n('naics'), words: n('name') }; };
 
 // { industries, naics, name } each { any?, employer?, partner? } of strings -> the same with empty sides dropped.
@@ -77,6 +81,22 @@ export function readVertical(body, { partial = false } = {}) {
   if ('play' in body) { if (body.play != null && !PLAYS.includes(body.play)) return { error: `play must be one of ${PLAYS.join(', ')}, or empty` }; out.play = body.play ?? null; }
   for (const k of ['promise', 'fit']) if (k in body) { if (body[k] != null && !(Number.isInteger(body[k]) && body[k] >= 1 && body[k] <= 5)) return { error: `${k} is a whole number from 1 to 5, or empty` }; out[k] = body[k] ?? null; }
   if ('rules' in body) { const r = cleanRules(body.rules); if (r.error) return { error: r.error }; out.rules = r.rules; }
+  if ('apollo_label_ids' in body) {
+    const ids = body.apollo_label_ids;
+    if (!Array.isArray(ids) || ids.some(x => typeof x !== 'string' || !x.trim() || x.length > 80)) return { error: 'apollo_label_ids is a list of Apollo list ids' };
+    out.apollo_label_ids = [...new Set(ids.map(x => x.trim()))];
+    if (out.apollo_label_ids.length > LISTS_MAX) return { error: `A vertical reads at most ${LISTS_MAX} Apollo lists` };
+  }
+  if ('lives_via_channel' in body) {
+    const v = body.lives_via_channel;
+    if (v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) return { error: 'Lives via channel is a number of 0 or more, or empty' };
+    out.lives_via_channel = v ?? null;
+  }
+  if ('lives_basis' in body) {
+    const t = body.lives_basis == null ? '' : typeof body.lives_basis === 'string' ? body.lives_basis.replace(/\s+/g, ' ').trim() : null;
+    if (t == null || t.length > BASIS_MAX) return { error: `The lives basis is at most ${BASIS_MAX} characters` };
+    out.lives_basis = t || null;
+  }
   return { fields: out };
 }
 
@@ -86,7 +106,7 @@ async function board(supabase, businessId) {
   return { table, rows: table.rows, live: table.live };
 }
 const said = v => (v == null || v === '' ? 'not set' : v);
-const fieldWords = (f, v) => (f === 'kind' ? KIND_WORD[v] : f === 'play' ? (v ? PLAY_WORD[v] : 'not set') : f === 'rules' ? (() => { const c = rulesCount(v); return `${c.industries} industries · ${c.naics} NAICS · ${c.words} words`; })() : said(v));
+const fieldWords = (f, v) => (f === 'apollo_label_names' ? (v?.length ? v.join(', ') : 'none') : f === 'lives_via_channel' ? (v == null ? 'not set' : Number(v).toLocaleString('en-US')) : f === 'kind' ? KIND_WORD[v] : f === 'play' ? (v ? PLAY_WORD[v] : 'not set') : f === 'rules' ? (() => { const c = rulesCount(v); return `${c.industries} industries · ${c.naics} NAICS · ${c.words} words`; })() : said(v));
 
 // -> { error } | { op, row, before, after, unchanged, text, lines, expect }
 async function resolve(supabase, businessId, body) {
@@ -120,10 +140,18 @@ async function resolve(supabase, businessId, body) {
     if (f.error) return { error: reply(400, { error: f.error }) };
     const taken = clash(f.fields, row.key);
     if (taken) return { error: reply(409, { error: taken }) };
+    if ('apollo_label_ids' in f.fields) {
+      // A list is picked from the last lists read; one the row already reads keeps the name it was stored with.
+      const read = new Map(((await latestRead(supabase, businessId))?.after?.labels || []).map(l => [l.id, l.name]));
+      const held = new Map(before.apollo_label_ids.map((id, i) => [id, before.apollo_label_names[i] || '']));
+      const unknown = f.fields.apollo_label_ids.find(id => !read.has(id) && !held.has(id));
+      if (unknown) return { error: reply(400, { error: 'That list is not among the Apollo lists last read - read the Apollo lists again' }) };
+      f.fields.apollo_label_names = f.fields.apollo_label_ids.map(id => read.get(id) ?? held.get(id));
+    }
     const after = { ...before, ...f.fields };
     if ('short_code' in f.fields && f.fields.short_code !== before.short_code) after.code_source = 'prospector';
     const moved = FIELDS.filter(k => k !== 'code_source' && !same(before[k], after[k]));
-    return { op, b, row, before, after, unchanged: !moved.length, expect: row.updated_at, text: `Save ${row.label}?`, lines: moved.map(k => `${FIELD_WORD[k]}: ${fieldWords(k, before[k])} → ${fieldWords(k, after[k])}`) };
+    return { op, b, row, before, after, unchanged: !moved.length, expect: row.updated_at, text: `Save ${row.label}?`, lines: moved.filter(k => FIELD_WORD[k]).map(k => `${FIELD_WORD[k]}: ${fieldWords(k, before[k])} → ${fieldWords(k, after[k])}`) };
   }
   if (op === 'archive' || op === 'restore') {
     if ((op === 'archive') === row.archived) return { error: reply(409, { error: `${row.label} is ${row.archived ? 'already archived' : 'not archived'}` }) };
@@ -143,7 +171,7 @@ async function resolve(supabase, businessId, body) {
 export async function planVertical(supabase, { businessId, body = {} }) {
   const p = await resolve(supabase, businessId, body);
   if (p.error) return p.error;
-  const sent = Object.fromEntries(Object.entries(body).filter(([k]) => ['op', 'key', 'to', 'label', 'short_code', 'kind', 'play', 'promise', 'fit', 'rules'].includes(k)));
+  const sent = Object.fromEntries(Object.entries(body).filter(([k]) => ['op', 'key', 'to', 'label', 'short_code', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'lives_via_channel', 'lives_basis'].includes(k)));
   return reply(200, { op: p.op, text: p.text, lines: p.lines, key: p.row?.key || p.key, unchanged: p.unchanged, confirm: { ...sent, expect: p.expect } });
 }
 
@@ -215,7 +243,7 @@ export async function undoVerticalEvent(supabase, { businessId, userId, eventId,
 export async function listVerticals(supabase, businessId, { canEdit = false } = {}) {
   const [o, members] = await Promise.all([loadOwners(supabase, businessId), loadMembers(supabase, businessId)]);
   const names = new Map(members.map(m => [m.userId, m.firstName || 'A member']));
-  const out = r => { const lead = r.id ? o.byVertical.get(r.id)?.lead || null : null; return { id: r.id || null, key: r.key, label: r.label, short_code: r.short_code || null, code_source: r.code_source, kind: r.kind, play: r.play, promise: r.promise, fit: r.fit, rules: r.rules, rules_count: rulesCount(r.rules), lead: lead ? { id: lead, name: names.get(lead) || 'A former member' } : null, stamp: r.updated_at || null }; };
+  const out = r => { const lead = r.id ? o.byVertical.get(r.id)?.lead || null : null; return { id: r.id || null, key: r.key, label: r.label, short_code: r.short_code || null, code_source: r.code_source, kind: r.kind, play: r.play, promise: r.promise, fit: r.fit, rules: r.rules, rules_count: rulesCount(r.rules), apollo_label_ids: r.apollo_label_ids || [], apollo_label_names: r.apollo_label_names || [], lives_via_channel: r.lives_via_channel ?? null, lives_basis: r.lives_basis ?? null, lead: lead ? { id: lead, name: names.get(lead) || 'A former member' } : null, stamp: r.updated_at || null }; };
   const live = o.verticals.live.map(out);
   return reply(200, { can_edit: canEdit && live.every(r => r.id), migration_pending: live.some(r => !r.id), verticals: live, archived: o.verticals.rows.filter(r => r.archived).map(out),
     plays: PLAYS.map(id => ({ id, word: PLAY_WORD[id] })), kinds: VERTICAL_KINDS.map(id => ({ id, word: KIND_WORD[id] })),

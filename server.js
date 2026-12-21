@@ -1150,6 +1150,7 @@ app.post('/api/sales/:businessId/goals/category-scorecard/write-now', salesModul
 app.post('/api/sales/:businessId/goals/category-scorecard/import/targets/plan', salesModuleRoute('./api/sales/categoryScorecard.js', 'planTargetsImportRoute', 'goals/category-scorecard/import/targets/plan POST'));
 app.post('/api/sales/:businessId/goals/category-scorecard/import/targets/act', salesModuleRoute('./api/sales/categoryScorecard.js', 'actTargetsImportRoute', 'goals/category-scorecard/import/targets/act POST'));
 app.post('/api/sales/:businessId/goals/category-scorecard/events/:id/undo', salesModuleRoute('./api/sales/categoryScorecard.js', 'undoCategoryEventRoute', 'goals/category-scorecard/events/:id/undo POST'));
+app.get('/api/sales/:businessId/goals/category-scorecard/start', salesModuleRoute('./api/sales/categoryScorecard.js', 'startRoute', 'goals/category-scorecard/start'));
 app.put('/api/sales/:businessId/goals/category-scorecard/start', salesModuleRoute('./api/sales/categoryScorecard.js', 'saveStartRoute', 'goals/category-scorecard/start PUT'));
 app.post('/api/sales/:businessId/goals/category-scorecard/start/events/:id/undo', salesModuleRoute('./api/sales/categoryScorecard.js', 'undoStartRoute', 'goals/category-scorecard/start/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/weekly-targets/monday',salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));

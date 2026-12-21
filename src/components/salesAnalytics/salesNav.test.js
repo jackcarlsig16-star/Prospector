@@ -72,7 +72,7 @@ test('facade-v1 P1: Home = Overview · Email · Scorecard · Sources · Calls ·
   expect(subViewsFor('actions')).toBeNull();
   expect(subViewsFor('pipeline').map(([id]) => id)).toContain('companies');
   expect(TABS[0]).toEqual(['dashboard', 'Home']);
-  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Overview'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']]);
+  expect(SUB_VIEWS.dashboard).toEqual([['overview', 'Overview'], ['goals', 'Goals'], ['analytics', 'Email'], ['scorecard', 'Scorecard'], ['sources', 'Sources'], ['calls', 'Calls'], ['funnel', 'Funnel'], ['plan', 'Plan']]);
 });
 
 test('company-panel-v3 Copy link: Pipeline > Companies with ?open=<type>-<id>; only a real record key opens', () => {
