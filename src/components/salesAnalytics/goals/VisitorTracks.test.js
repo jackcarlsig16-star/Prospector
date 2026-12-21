@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
-import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine, apolloNote, compareNotice } from './VisitorTracks';
+import VisitorTracks, { COLUMNS, OPEN_AT_START, outreachWord, titlesOf, groupLine, apolloNote, compareNotice, namesNotice } from './VisitorTracks';
 import { goalsApi } from './goalsApi';
 
 jest.mock('./goalsApi', () => ({ goalsApi: { visitTracks: jest.fn(), compareWithApollo: jest.fn(), saveApolloNames: jest.fn(), tracksApolloCsvUrl: id => `/api/sales/${id}/goals/visits/tracks/apollo-csv`, visitTrackPeople: jest.fn(), typeVisitorPerson: jest.fn(), undoFlow: jest.fn() } }));
@@ -22,7 +22,7 @@ const CLOUD = row('Cloud Co', 'A', { score: 7, employees: 6200, size_band: '5,00
 const SLOTS = [['lists', 'A', 'Tier A list'], ['lists', 'B', 'Tier B list'], ['lists', 'C', 'Tier C list'], ['lists', 'NQ', 'Not-qualified list'], ['fields', 'tier', 'Tier field'], ['fields', 'reason', 'Reason field'], ['fields', 'weeks', 'Active weeks field'], ['fields', 'identified', 'Identified people field'], ['fields', 'scored_on', 'Scored-on field']];
 const NO_NAMES = { lists: { A: '', B: '', C: '', NQ: '' }, fields: { tier: '', reason: '', weeks: '', identified: '', scored_on: '' } };
 const NAMES = { lists: { A: 'Alpha accounts', B: 'Beta accounts', C: 'Gamma accounts', NQ: 'Out accounts' }, fields: { tier: 'Grade', reason: 'Grade reason', weeks: 'Weeks active', identified: 'People seen', scored_on: 'Graded on' } };
-const UNREAD = { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0, names_set: true, names: NAMES, name_slots: SLOTS, can_set_names: false };
+const UNREAD = { read_at: null, read_on: null, scored_on: null, counts: null, calls_left_today: 7, max_calls: 7, matched: 0, differ: 0, names_set: true, found: { n: 9, of: 9, missing: [], fields_readable: true }, ready: true, lookup_calls: 2, lookups_left_today: 3, names: NAMES, name_slots: SLOTS, can_set_names: false };
 const READ = { ...UNREAD, read_at: '2026-12-21T22:00:00Z', read_on: '2026-12-21', scored_on: '2026-12-18', matched: 2, differ: 1 };
 const DATA = {
   apollo: UNREAD,
@@ -184,8 +184,8 @@ test('Stage 4b: "Compare with Apollo" is a Member\'s button that declares its ca
   expect(compareNotice({ ran: false, reason: 'Apollo’s tiers were already read today' })).toBe('Apollo’s tiers were already read today.');
 });
 
-test('rulings 1830 #3: until the owner types the nine Apollo names the button is off and says "names not set"; only the owner gets "Apollo names", nothing is pre-filled, Save posts what was typed and re-reads', async () => {
-  const unset = { ...UNREAD, names_set: false, names: NO_NAMES, max_calls: 9, calls_left_today: 9 };
+test('rulings 1930 #2: no names = the button is off and says "names not set"; only the owner gets "Apollo names", nothing is pre-filled; Save posts what was typed, says "found n of 9" with each name not found, and the button stays off until 9 of 9', async () => {
+  const unset = { ...UNREAD, names_set: false, found: null, ready: false, names: NO_NAMES };
   goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: unset });
   render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
   await waitFor(() => expect(group('A')).not.toBeNull());
@@ -205,13 +205,46 @@ test('rulings 1830 #3: until the owner types the nine Apollo names the button is
   const boxes = screen.getAllByRole('textbox');
   expect(SLOTS.map(([, , what]) => screen.getByLabelText(what))).toEqual(boxes);
   expect(boxes.map(b => b.value)).toEqual(Array(9).fill(''));
+  expect(document.querySelector('[data-apollo-names]').textContent).toContain('2 Apollo calls a save, 0 credits, 3 of today’s saves left.');
   SLOTS.forEach(([g, k, what]) => fireEvent.change(screen.getByLabelText(what), { target: { value: NAMES[g][k] } }));
-  goalsApi.saveApolloNames.mockResolvedValue({ names: NAMES, names_set: true, max_calls: 9 });
-  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...unset, names_set: true, names: NAMES, can_set_names: true } });
+  const typo = { n: 8, of: 9, missing: ['Tier C list: Apollo has no account list named “Gama accounts”'], fields_readable: true };
+  goalsApi.saveApolloNames.mockResolvedValue({ names: NAMES, names_set: true, found: typo, ready: false, calls: 2 });
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...unset, names_set: true, found: typo, names: NAMES, can_set_names: true, lookups_left_today: 2 } });
   fireEvent.click(screen.getByRole('button', { name: 'Save names' }));
-  expect(await screen.findByText('Apollo names saved. The next compare looks them up: at most 9 Apollo calls, 0 credits.')).toBeInTheDocument();
+  expect(await screen.findByText('Apollo names saved: found 8 of 9 · 2 Apollo calls, 0 credits. Not found: Tier C list: Apollo has no account list named “Gama accounts”. Compare with Apollo stays off.')).toBeInTheDocument();
   expect(goalsApi.saveApolloNames).toHaveBeenCalledWith('b1', NAMES);
+  const still = await screen.findByRole('button', { name: 'Compare with Apollo: found 8 of 9' });
+  expect(still).toBeDisabled();
+  expect(still).toHaveAttribute('title', 'Apollo’s names are not all found: the workspace owner saves them again under “Apollo names”. Nothing is spent until then.');
+
+  const all = { n: 9, of: 9, missing: [], fields_readable: true };
+  goalsApi.saveApolloNames.mockResolvedValue({ names: NAMES, names_set: true, found: all, ready: true, calls: 2 });
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...UNREAD, can_set_names: true, lookups_left_today: 1 } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save names' }));
+  expect(await screen.findByText('Apollo names saved: found 9 of 9 · 2 Apollo calls, 0 credits.')).toBeInTheDocument();
   const on = await screen.findByRole('button', { name: 'Compare with Apollo' });
   expect(on).toBeEnabled();
-  expect(on).toHaveAttribute('title', 'Reads Apollo’s four tier lists: at most 9 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.');
+  expect(on).toHaveAttribute('title', 'Reads Apollo’s four tier lists: at most 7 Apollo calls, 0 credits, once a day. Nothing is written to Apollo.');
+});
+
+test('rulings 1930: fields not readable = the compare is on with the four lists alone and the ⓘ says so; names typed before the lookup existed read "names not looked up"; a failed save still re-reads', async () => {
+  const lists = { n: 4, of: 9, missing: [], fields_readable: false };
+  expect(namesNotice({ names_set: true, found: lists, ready: true, calls: 2 })).toBe('Apollo names saved: found 4 of 9 · 2 Apollo calls, 0 credits. Fields not readable — review agreement off: the compare reads the four lists alone.');
+  expect(namesNotice({ names_set: false })).toBe('Apollo names saved. Compare with Apollo stays off until all nine are typed.');
+  expect(apolloNote({ ...READ, found: lists })).toBe('Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read Dec 21. Fields not readable — review agreement off.');
+  expect(apolloNote({ ...READ, found: lists, ready: false })).toBe('Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read Dec 21.');
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...UNREAD, found: lists } });
+  render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
+  expect(await screen.findByRole('button', { name: 'Compare with Apollo' })).toBeEnabled();
+  cleanup();
+
+  goalsApi.visitTracks.mockClear();
+  goalsApi.visitTracks.mockResolvedValue({ ...DATA, apollo: { ...UNREAD, found: null, ready: false, can_set_names: true } });
+  render(<VisitorTracks businessId="b1" canEdit narrow={false} />);
+  expect(await screen.findByRole('button', { name: 'Compare with Apollo: names not looked up' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Apollo names' }));
+  goalsApi.saveApolloNames.mockRejectedValue(new Error('The names were saved, but Apollo’s lists could not be read: apollo GET /labels -> 403'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save names' }));
+  expect(await screen.findByText('The names were saved, but Apollo’s lists could not be read: apollo GET /labels -> 403')).toBeInTheDocument();
+  await waitFor(() => expect(goalsApi.visitTracks).toHaveBeenCalledTimes(2));
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { STATE_KEY, MAX_CALLS, LOOKUP_CALLS, NAME_SLOTS, reduceAccount, tiersAgree, joinTiers, apolloOf, compareCounts, compareState, compareSummary, compareReads, runApolloCompare, saveCompareNames, cleanNames, namesSet, accountFields, resolveIds } from './apolloTierCompare.js';
+import { STATE_KEY, MAX_CALLS, LOOKUP_CALLS, LOOKUPS_A_DAY, NAME_SLOTS, reduceAccount, tiersAgree, joinTiers, apolloOf, compareCounts, compareState, compareSummary, compareReads, runApolloCompare, saveCompareNames, cleanNames, namesSet, accountFields, resolveIds } from './apolloTierCompare.js';
 import { visitorTracks, apolloCsv, APOLLO_CSV_COLUMNS } from './visitorTracks.js';
 
 // qualification-score-v2 Stage 4b - the diff against Apollo's HL Tier over invented accounts: no Apollo call is made
@@ -61,12 +61,12 @@ const seed = (filters = { visitor_people_history: { day: '2026-12-21', calls: 2 
 });
 const ACCOUNTS = [acct('a1', 'Same Co', 'B', { tier: 'B – Qualified' }), acct('a2', 'Differs Co', 'A', { tier: 'A – Hot', reason: 'Emailed (Jor) 555-010-9999', weeks: 5, identified: 3 }), acct('a3', 'Review Co', 'B', { tier: 'B – Qualified', reason: 'REVIEW: 7 weeks, no buyer' }), acct('a9', 'Elsewhere Co', 'NQ', { tier: 'NQ' })];
 const NOW = Date.parse('2026-12-21T22:00:00Z');
-function swap(pages, balances = [9925, 9925]) {
+function swap(pages, balances = [9925, 9925], fieldsError = null) {
   const real = { ...compareReads }, calls = [], asked = [];
   const spend = (ctx, what) => { if (ctx.callCounter.count >= ctx.callCounter.max) throw new Error(`cap reached before ${what}`); ctx.callCounter.count += 1; calls.push(what); };
   compareReads.balance = async ctx => { spend(ctx, 'balance'); return balances.shift(); };
   compareReads.lists = async ctx => { spend(ctx, 'lists'); return APOLLO_LISTS; };
-  compareReads.fields = async ctx => { spend(ctx, 'fields'); return APOLLO_FIELDS; };
+  compareReads.fields = async ctx => { spend(ctx, 'fields'); if (fieldsError) throw new Error(fieldsError); return APOLLO_FIELDS; };
   compareReads.page = async (page, listIds, ctx) => { spend(ctx, `page ${page}`); asked.push(listIds); return { accounts: pages[page - 1] || [], pagination: { total_pages: pages.length } }; };
   return { calls, asked, restore: () => Object.assign(compareReads, real) };
 }
@@ -134,62 +134,105 @@ test('a company\'s Apollo side is read against the tier Prospector holds now; no
   assert.equal(apolloOf({}, item('k', 'A')), null);
 });
 
-test('rulings 1830 #3: no name typed = "names not set", nothing spent; the first read looks the nine names up (9 calls at most that day), keeps the ids, and the next day is back to 7', async () => {
-  const bare = fakeSupabase(seed({}));
-  let io = swap([ACCOUNTS]);
+const FOUND = { n: 9, of: 9, missing: [], fields_readable: true };
+const typed = names => fakeSupabase(seed({ visitor_people_history: { day: '2026-12-21', calls: 2 }, [STATE_KEY]: { names } }));
+
+test('no name typed, or names never looked up = the read refuses and spends nothing; nothing is seeded', async () => {
+  const io = swap([ACCOUNTS]);
   try {
+    const bare = fakeSupabase(seed({}));
     const r = await runApolloCompare(bare, { businessId: B, now: NOW });
-    assert.deepEqual([r.status, r.body.ran, /names not set/.test(r.body.reason), r.body.names_set, io.calls.length], [200, false, true, false, 0]);
+    assert.deepEqual([r.status, r.body.ran, /names not set/.test(r.body.reason), r.body.names_set, r.body.ready], [200, false, true, false, false]);
     assert.equal(bare.db.sales_settings[0].visitor_filters[STATE_KEY], undefined, 'nothing is seeded');
-    const part = await runApolloCompare(fakeSupabase(seed({ [STATE_KEY]: { names: { ...NAMES, fields: { ...NAMES.fields, reason: '' } } } })), { businessId: B, now: NOW });
-    assert.deepEqual([part.body.ran, io.calls.length], [false, 0], 'eight of nine is not set');
-  } finally { io.restore(); }
-
-  const s = fakeSupabase(seed({ [STATE_KEY]: { names: NAMES } }));
-  assert.deepEqual([compareSummary({ names: NAMES }, NOW).max_calls, LOOKUP_CALLS], [9, 9]);
-  io = swap([ACCOUNTS.slice(0, 2), ACCOUNTS.slice(2)]);
-  try {
-    const r = await runApolloCompare(s, { businessId: B, now: NOW });
-    assert.deepEqual(io.calls, ['balance', 'lists', 'fields', 'page 1', 'page 2', 'balance']);
-    assert.deepEqual([r.body.ran, r.body.calls, r.body.max_calls, r.body.calls_left_today, r.body.counts.matched], [true, 6, 9, 3, 3]);
-    const st = compareState(s.db.sales_settings[0].visitor_filters);
-    assert.deepEqual([st.ids, st.names, st.cap, io.asked[0]], [IDS, NAMES, 9, Object.values(IDS.lists)]);
-    const next = NOW + 24 * 3600e3;
-    assert.deepEqual([compareSummary(st, next).max_calls, compareSummary(st, next).calls_left_today], [MAX_CALLS, MAX_CALLS]);
-    const again = await runApolloCompare(s, { businessId: B, now: next });
-    assert.deepEqual(io.calls.slice(6), ['balance', 'page 1', 'page 2', 'balance'], 'the stored ids: no second lookup');
-    assert.equal(again.body.max_calls, 7);
-  } finally { io.restore(); }
-
-  const typo = fakeSupabase(seed({ [STATE_KEY]: { names: { ...NAMES, lists: { ...NAMES.lists, C: 'Gama accounts' } } } }));
-  io = swap([ACCOUNTS]);
-  try {
-    const r = await runApolloCompare(typo, { businessId: B, now: NOW });
-    assert.deepEqual([r.status, io.calls, /no account list named “Gama accounts” \(Tier C list\)/.test(r.body.error)], [502, ['balance', 'lists', 'fields'], true]);
-    const st = compareState(typo.db.sales_settings[0].visitor_filters);
-    assert.deepEqual([st.ids, st.calls, st.tiers], [undefined, 3, undefined]);
+    const part = await runApolloCompare(typed({ ...NAMES, fields: { ...NAMES.fields, reason: '' } }), { businessId: B, now: NOW });
+    assert.equal(part.body.ran, false, 'eight of nine is not set');
+    const old = await runApolloCompare(typed(NAMES), { businessId: B, now: NOW });
+    assert.deepEqual([old.body.ran, /names not all found/.test(old.body.reason), old.body.names_set, old.body.ready, old.body.found, old.body.max_calls], [false, true, true, false, null, MAX_CALLS], 'the read never looks names up');
+    assert.equal(io.calls.length, 0);
   } finally { io.restore(); }
 });
 
-test('the lookup: exact name with case ignored, account fields only, one hit each; two of a name or one name typed twice stops', () => {
+test('rulings 1930 #2: saving the nine names looks them up at once (2 calls), says found 9 of 9 and keeps the ids; the read then spends its own 7 and no lookup', async () => {
+  const s = typed({ ...NAMES, lists: { ...NAMES.lists, A: 'old' } });
+  s.db.sales_settings[0].visitor_filters[STATE_KEY] = { ...SET, day: '2026-12-21', calls: 4, tiers: { same: 'B|0|2|1' } };
+  const io = swap([ACCOUNTS.slice(0, 2), ACCOUNTS.slice(2)]);
+  try {
+    const body = { lists: { ...NAMES.lists, A: '  alpha ACCOUNTS  ' }, fields: NAMES.fields, stray: 'dropped' };
+    const r = await saveCompareNames(s, { businessId: B, body, now: NOW });
+    assert.deepEqual(io.calls, ['lists', 'fields']);
+    assert.deepEqual([r.status, r.body.calls, r.body.found, r.body.ready, r.body.names.lists.A, Object.keys(r.body.names), r.body.lookup_calls, r.body.lookups_left_today], [200, LOOKUP_CALLS, FOUND, true, 'alpha ACCOUNTS', ['lists', 'fields'], 2, LOOKUPS_A_DAY - 1]);
+    const kept = s.db.sales_settings[0].visitor_filters;
+    assert.deepEqual([kept[STATE_KEY].ids, kept[STATE_KEY].lookup, kept[STATE_KEY].tiers, kept[STATE_KEY].calls, kept.visitor_people_history], [IDS, { day: '2026-12-21', saves: 1, calls: 2 }, { same: 'B|0|2|1' }, 4, { day: '2026-12-21', calls: 2 }], 'the stored read, its ledger and the people pull\'s key stay');
+    assert.equal(r.body.calls_left_today, MAX_CALLS - 4, 'a lookup spends none of the read\'s calls');
+
+    const next = NOW + 24 * 3600e3;
+    const read = await runApolloCompare(s, { businessId: B, now: next });
+    assert.deepEqual(io.calls.slice(2), ['balance', 'page 1', 'page 2', 'balance']);
+    assert.deepEqual([read.body.ran, read.body.max_calls, read.body.calls_left_today, read.body.lookups_left_today, io.asked[0]], [true, MAX_CALLS, 3, LOOKUPS_A_DAY, Object.values(IDS.lists)]);
+    const st = compareState(s.db.sales_settings[0].visitor_filters);
+    assert.deepEqual([st.ids, st.found, st.names.lists.A], [IDS, FOUND, 'alpha ACCOUNTS'], 'a read keeps the names, the ids and the count');
+  } finally { io.restore(); }
+});
+
+test('rulings 1930 #2: a typo costs 2 calls and names the one not found; the ids are dropped and the read stays off; the 4th save of a day is refused before any call', async () => {
+  const s = fakeSupabase(seed());
+  const io = swap([ACCOUNTS]);
+  try {
+    const wrong = { lists: { ...NAMES.lists, C: 'Gama accounts' }, fields: { ...NAMES.fields, weeks: 'Weaks active' } };
+    const r = await saveCompareNames(s, { businessId: B, body: wrong, now: NOW });
+    assert.deepEqual([r.status, io.calls, r.body.ready, r.body.found], [200, ['lists', 'fields'], false, { n: 7, of: 9, missing: ['Tier C list: Apollo has no account list named “Gama accounts”', 'Active weeks field: Apollo has no account field named “Weaks active”'], fields_readable: true }]);
+    assert.equal(compareState(s.db.sales_settings[0].visitor_filters).ids, undefined);
+    const read = await runApolloCompare(s, { businessId: B, now: NOW });
+    assert.deepEqual([read.body.ran, /names not all found/.test(read.body.reason), io.calls.length], [false, true, 2]);
+
+    assert.equal((await saveCompareNames(s, { businessId: B, body: wrong, now: NOW + 60e3 })).body.lookups_left_today, 1);
+    const third = await saveCompareNames(s, { businessId: B, body: NAMES, now: NOW + 120e3 });
+    assert.deepEqual([third.body.ready, third.body.found.n, third.body.lookups_left_today, io.calls.length], [true, 9, 0, 6]);
+    const fourth = await saveCompareNames(s, { businessId: B, body: wrong, now: NOW + 180e3 });
+    const st = compareState(s.db.sales_settings[0].visitor_filters);
+    assert.deepEqual([fourth.status, /3 lookups .* are spent; the names were not saved/.test(fourth.body.error), io.calls.length, st.ids, st.names, st.lookup], [429, true, 6, IDS, NAMES, { day: '2026-12-21', saves: 3, calls: 6 }]);
+    assert.equal((await saveCompareNames(s, { businessId: B, body: NAMES, now: NOW + 24 * 3600e3 })).body.lookups_left_today, LOOKUPS_A_DAY - 1, 'a new LA day starts a new lookup ledger');
+
+    const blank = await saveCompareNames(s, { businessId: B, body: undefined, now: NOW });
+    const after = compareState(s.db.sales_settings[0].visitor_filters);
+    assert.deepEqual([blank.status, blank.body.names_set, blank.body.ready, blank.body.found, after.ids, io.calls.length, namesSet(cleanNames({})), namesSet(NAMES)], [200, false, false, null, undefined, 8, false, true], 'under nine names: saved, no call');
+  } finally { io.restore(); }
+});
+
+test('rulings 1930: the fields cannot be read = the four lists alone; the read runs on list membership with no REVIEW bit, and the lists failing saves the names with no ids', async () => {
+  const s = typed(NAMES);
+  let io = swap([ACCOUNTS.slice(0, 3)], [9925, 9925], 'apollo GET /typed_custom_fields -> 403: forbidden');
+  try {
+    const r = await saveCompareNames(s, { businessId: B, body: NAMES, now: NOW });
+    assert.deepEqual([r.status, io.calls, r.body.ready, r.body.found], [200, ['lists', 'fields'], true, { n: 4, of: 9, missing: [], fields_readable: false }]);
+    assert.deepEqual(compareState(s.db.sales_settings[0].visitor_filters).ids, { lists: IDS.lists, fields: {} });
+    const read = await runApolloCompare(s, { businessId: B, now: NOW });
+    assert.deepEqual([read.status, read.body.ran, read.body.found.fields_readable, read.body.counts.matched, read.body.counts.agree], [200, true, false, 3, 1]);
+    assert.deepEqual(compareState(s.db.sales_settings[0].visitor_filters).tiers, { same: 'B|0||', differs: 'A|0||', rev: 'B|0||' }, 'the tier is the list; review agreement is off');
+    const off = await saveCompareNames(typed(NAMES), { businessId: B, body: { ...NAMES, lists: { ...NAMES.lists, NQ: 'Nope' } }, now: NOW });
+    assert.deepEqual([off.body.ready, off.body.found.n, off.body.found.missing.length, off.body.found.fields_readable], [false, 3, 1, false], 'a list not found keeps the read off, fields or no fields');
+  } finally { io.restore(); }
+
+  const down = fakeSupabase(seed());
+  io = swap([ACCOUNTS]);
+  compareReads.lists = async ctx => { ctx.callCounter.count += 1; throw new Error('apollo GET /labels -> 403: forbidden'); };
+  try {
+    const r = await saveCompareNames(down, { businessId: B, body: NAMES, now: NOW });
+    const st = compareState(down.db.sales_settings[0].visitor_filters);
+    assert.deepEqual([r.status, /names were saved, but Apollo’s lists could not be read: apollo GET \/labels -> 403/.test(r.body.error), r.body.calls, io.calls.length, st.names, st.ids, st.found, st.lookup], [502, true, 1, 0, NAMES, undefined, undefined, { day: '2026-12-21', saves: 1, calls: 1 }]);
+  } finally { io.restore(); }
+});
+
+test('the lookup: exact name with case ignored, account fields only, one hit each; two of a name or one name typed twice is not found', () => {
   const fields = accountFields({ typed_custom_fields: [...APOLLO_FIELDS.map(f => ({ ...f, modality: 'account' })), { id: 'c-tier', name: 'Grade', modality: 'contact' }, { name: 'no id' }] });
   assert.deepEqual(fields, APOLLO_FIELDS);
   assert.deepEqual(accountFields(APOLLO_FIELDS), APOLLO_FIELDS);
   assert.deepEqual(accountFields(null), []);
   const upper = { lists: Object.fromEntries(Object.entries(NAMES.lists).map(([k, v]) => [k, ` ${v.toUpperCase()} `])), fields: NAMES.fields };
-  assert.deepEqual(resolveIds(upper, { lists: APOLLO_LISTS, fields }), { ids: IDS });
-  assert.match(resolveIds(NAMES, { lists: [...APOLLO_LISTS, { id: 'dup', name: 'Beta accounts' }], fields }).stop, /2 account lists named “Beta accounts”/);
-  assert.match(resolveIds(NAMES, { lists: APOLLO_LISTS, fields: fields.slice(1) }).stop, /no account field named “Grade” \(Tier field\)/);
-  assert.match(resolveIds({ ...NAMES, lists: { ...NAMES.lists, B: NAMES.lists.A } }, { lists: APOLLO_LISTS, fields }).stop, /typed for both Tier A list and Tier B list/);
-});
-
-test('the owner\'s names: cleaned, saved beside the stored read, the ids dropped so the next read looks them up; the people pull\'s key stays', async () => {
-  const s = fakeSupabase(seed({ visitor_people_history: { day: '2026-12-21', calls: 2 }, [STATE_KEY]: { ...SET, day: '2026-12-21', calls: 4, read_at: '2026-12-21T22:00:00Z', tiers: { same: 'B|0|2|1' } } }));
-  const typed = { lists: { ...NAMES.lists, A: '  Alpha two  ' }, fields: { ...NAMES.fields, reason: 'x'.repeat(300) }, stray: 'dropped' };
-  const r = await saveCompareNames(s, { businessId: B, body: typed });
-  const kept = s.db.sales_settings[0].visitor_filters;
-  assert.deepEqual([r.status, r.body.names_set, r.body.max_calls, r.body.names.lists.A, r.body.names.fields.reason.length, Object.keys(r.body.names)], [200, true, LOOKUP_CALLS, 'Alpha two', 120, ['lists', 'fields']]);
-  assert.deepEqual([kept[STATE_KEY].ids, kept[STATE_KEY].tiers, kept[STATE_KEY].calls, kept.visitor_people_history], [undefined, { same: 'B|0|2|1' }, 4, { day: '2026-12-21', calls: 2 }]);
-  const blank = await saveCompareNames(s, { businessId: B, body: undefined });
-  assert.deepEqual([blank.body.names_set, namesSet(cleanNames({})), namesSet(NAMES)], [false, false, true]);
+  assert.deepEqual(resolveIds(upper, { lists: APOLLO_LISTS, fields }), { ids: IDS, found: FOUND });
+  const miss = (names, src) => { const r = resolveIds(names, src); return [r.ids, r.found.n, r.found.missing]; };
+  assert.deepEqual(miss(NAMES, { lists: [...APOLLO_LISTS, { id: 'dup', name: 'Beta accounts' }], fields }), [null, 8, ['Tier B list: Apollo has 2 account lists named “Beta accounts”']]);
+  assert.deepEqual(miss(NAMES, { lists: APOLLO_LISTS, fields: fields.slice(1) }), [null, 8, ['Tier field: Apollo has no account field named “Grade”']]);
+  assert.deepEqual(miss({ ...NAMES, lists: { ...NAMES.lists, B: NAMES.lists.A } }, { lists: APOLLO_LISTS, fields }), [null, 8, ['Tier B list: “Alpha accounts” is also typed for Tier A list']]);
+  assert.deepEqual(resolveIds(NAMES, { lists: APOLLO_LISTS, fields: null }), { ids: { lists: IDS.lists, fields: {} }, found: { n: 4, of: 9, missing: [], fields_readable: false } });
 });

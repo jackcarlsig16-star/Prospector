@@ -15,9 +15,9 @@ import { TRACK_SHORT, CANNOT_PLACE_WORD, LIVES_UNKNOWN, ROLE_CLASS_WORD, INTENT_
 // people history (names and titles only - the table holds no email and no phone); Members reach "+ Seen visitor" there.
 // One read for the page (goals/visits/tracks); a company's people are read when its row is opened.
 // Stage 4b: a row whose tier in Apollo differs from ours carries "Apollo: <tier>" (agreeing rows carry nothing). The
-// tiers come from the last "Compare with Apollo" read - a Member's button, at most 7 Apollo calls (9 on the day it
-// looks the names up), never scheduled. Which Apollo lists and fields it reads is typed by the workspace owner under
-// "Apollo names"; until all nine are typed the button is off and says so.
+// tiers come from the last "Compare with Apollo" read - a Member's button, at most 7 Apollo calls, never scheduled.
+// Which Apollo lists and fields it reads is typed by the workspace owner under "Apollo names"; saving looks the nine
+// names up at once (2 Apollo calls) and says how many were found. Until all are found the button is off and says so.
 export const COLUMNS = ['Track', 'Company', 'Size band', 'Employees', ACTIVE_WEEKS_HEAD, 'Last seen', PAGE_VIEWS_HEAD, IDENTIFIED_HEAD, 'Buyer / influencer titles', 'Score', 'Outreach'];
 export const OPEN_AT_START = ['A', 'review', 'B'];
 const TONE = { A: SA.accent, review: SA.warn, B: SA.text, C: SA.soft, partner: SA.soft, NQ: SA.muted };
@@ -36,22 +36,31 @@ if (typeof document !== 'undefined' && !document.getElementById('na-info-css')) 
   el.textContent = INFO_CSS;
   document.head.appendChild(el);
 }
-export const apolloNote = a => `Apollo’s tier is the other job’s grade of the same company; shown where it differs. ${a?.read_on ? `Read ${md(a.read_on)}.` : 'Not read yet.'}`;
+const FIELDS_OFF = 'Fields not readable — review agreement off';
+export const apolloNote = a => `Apollo’s tier is the other job’s grade of the same company; shown where it differs. ${a?.read_on ? `Read ${md(a.read_on)}.` : 'Not read yet.'}${a?.ready && a.found?.fields_readable === false ? ` ${FIELDS_OFF}.` : ''}`;
+export const namesNotice = r => {
+  if (!r.names_set) return 'Apollo names saved. Compare with Apollo stays off until all nine are typed.';
+  const head = `Apollo names saved: found ${r.found.n} of ${r.found.of} · ${r.calls} Apollo calls, 0 credits.`;
+  const fields = r.found.fields_readable ? '' : ` ${FIELDS_OFF}: the compare reads the four lists alone.`;
+  return r.ready ? `${head}${fields}` : `${head} Not found: ${r.found.missing.join(' · ')}. Compare with Apollo stays off.${fields}`;
+};
+const offWord = a => (!a.names_set ? 'names not set' : a.found ? `found ${a.found.n} of ${a.found.of}` : 'names not looked up');
 export const compareNotice = r => (r.ran ? `Apollo read ${md(r.read_on)}: ${num(r.counts.matched)} of our companies are in its tier lists · ${num(r.counts.agree)} agree · ${num(r.counts.differ)} differ · ${r.calls} Apollo calls, ${r.credits == null ? 'credits not re-read' : `${r.credits} credits`}` : `${r.reason}.`);
-export const COMPARE_TITLE = a => (a.names_set ? `Reads Apollo’s four tier lists: at most ${a.max_calls} Apollo calls, 0 credits, once a day. Nothing is written to Apollo.` : 'The workspace owner types the names of Apollo’s four tier lists and five fields first. Nothing is spent until then.');
+export const COMPARE_TITLE = a => (a.ready ? `Reads Apollo’s four tier lists: at most ${a.max_calls} Apollo calls, 0 credits, once a day. Nothing is written to Apollo.` : a.names_set ? 'Apollo’s names are not all found: the workspace owner saves them again under “Apollo names”. Nothing is spent until then.' : 'The workspace owner types the names of Apollo’s four tier lists and five fields first. Nothing is spent until then.');
 const ApolloPill = ({ r }) => (r.apollo && !r.apollo.agrees ? <K2Pill color={KIT2.muted} title="The other job’s tier for this company in Apollo" data-apollo-tier={r.apollo.tier}>Apollo: {r.apollo.tier}</K2Pill> : null);
 const cardRow = r => (r.record ? { type: r.record.type, id: r.record.id, name: r.name } : { type: 'visitor', id: r.company_key, name: r.name });
 
+const namesFull = names => Object.values(names).every(g => Object.values(g).every(v => String(v).trim()));
 function NamesForm({ businessId, apollo, onSaved, onNotice }) {
   const [names, setNames] = useState(apollo.names);
   const [saving, setSaving] = useState(false);
   const save = async e => {
     e.preventDefault(); setSaving(true);
-    try { const r = await goalsApi.saveApolloNames(businessId, names); onNotice({ text: r.names_set ? `Apollo names saved. The next compare looks them up: at most ${r.max_calls} Apollo calls, 0 credits.` : 'Apollo names saved. Compare with Apollo stays off until all nine are typed.' }); await onSaved(); } catch (err) { onNotice({ text: err.message }); } finally { setSaving(false); }
+    try { const r = await goalsApi.saveApolloNames(businessId, names); onNotice({ text: namesNotice(r) }); } catch (err) { onNotice({ text: err.message }); } finally { await onSaved(); setSaving(false); }
   };
   return (
     <form data-apollo-names onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `1px solid ${SA.border}`, paddingTop: 12 }}>
-      <span style={{ ...subStyle, fontSize: 13 }}>The names of the four account lists and five account fields in Apollo, exactly as Apollo shows them. Saving makes the next compare look them up again.</span>
+      <span style={{ ...subStyle, fontSize: 13 }}>The names of the four account lists and five account fields in Apollo, exactly as Apollo shows them. Saving all nine looks them up in Apollo at once: {apollo.lookup_calls} Apollo calls a save, 0 credits, {apollo.lookups_left_today} of today’s saves left.</span>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
         {apollo.name_slots.map(([group, key, what]) => (
           <label key={`${group}.${key}`} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
@@ -60,7 +69,7 @@ function NamesForm({ businessId, apollo, onSaved, onNotice }) {
           </label>
         ))}
       </div>
-      <div><Btn primary type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save names'}</Btn></div>
+      <div><Btn primary type="submit" disabled={saving || (apollo.lookups_left_today <= 0 && namesFull(names))}>{saving ? 'Saving…' : 'Save names'}</Btn></div>
     </form>
   );
 }
@@ -181,7 +190,7 @@ export default function VisitorTracks({ businessId, canEdit, narrow, actions = n
           {data && <span style={{ ...subStyle, fontSize: 13 }}>{cos(data.summary.companies)} with a stored tier{data.tiers_as_of ? `, as of ${md(data.tiers_as_of)}` : ''}. The title decides the track; inside a track the order is score, then employees. Page views count since {md(data.page_views_since)}.</span>}
         </div>
         <div data-track-actions className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {canEdit && data && <Btn disabled={comparing || !data.apollo.names_set} onClick={compare} title={COMPARE_TITLE(data.apollo)}>{comparing ? 'Reading Apollo…' : data.apollo.names_set ? 'Compare with Apollo' : 'Compare with Apollo: names not set'}</Btn>}
+          {canEdit && data && <Btn disabled={comparing || !data.apollo.ready} onClick={compare} title={COMPARE_TITLE(data.apollo)}>{comparing ? 'Reading Apollo…' : data.apollo.ready ? 'Compare with Apollo' : `Compare with Apollo: ${offWord(data.apollo)}`}</Btn>}
           {data?.apollo.can_set_names && <Btn aria-expanded={naming} onClick={() => setNaming(v => !v)}>Apollo names</Btn>}
           {data?.apollo.read_on && <a className="ui-btn ui-btn--secondary" href={goalsApi.tracksApolloCsvUrl(businessId)} download title="Every company beside Apollo’s tier: names, tiers, weeks, people counts">Tracks vs Apollo (.csv)</a>}
           {actions}

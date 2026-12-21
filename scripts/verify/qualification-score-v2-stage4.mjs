@@ -68,9 +68,10 @@ const dom = d => String(d || '').toLowerCase().replace(/^https?:\/\//, '').repla
 const safe = v => { const s = v == null ? '' : String(v); return /@|\d{7,}|\d{3}[-. )]\d{3}/.test(s) ? '[withheld]' : s.slice(0, 60); };
 const pct = (n, d) => (d ? `${Math.round(1000 * n / d) / 10}%` : 'n/a');
 
-const LISTS = { A: '6b106ddbb94c900010fca0ee', B: '6b106ddbec2ef00014858099', C: '6b106ddc21d8810018fd8288', NQ: '6b106ddc152216002092dafd' };
-const LIST_TIER = Object.fromEntries(Object.entries(LISTS).map(([t, id]) => [id, t]));
-const FIELD = { score: '6b106dccb4beef0020b06d08', tier: '6b106ddab94c900010fca0e6', reason: '6b106dda3679f0001c7a3170', weeks: '6b106ddaf76583001c3e9898', identified: '6b106ddb3679f0001c7a3172', scored_on: '6b106ddbf76583001c3e989a' };
+// The ids of the Dec 21 one-off read, kept as its record. A later run reads the ids the names lookup left on the
+// settings row (rulings 1930 #3a); HL Score is not one of the nine names, so its id stays this one.
+const DEC21_LISTS = { A: '6b106ddbb94c900010fca0ee', B: '6b106ddbec2ef00014858099', C: '6b106ddc21d8810018fd8288', NQ: '6b106ddc152216002092dafd' };
+const DEC21_FIELD = { score: '6b106dccb4beef0020b06d08', tier: '6b106ddab94c900010fca0e6', reason: '6b106dda3679f0001c7a3170', weeks: '6b106ddaf76583001c3e9898', identified: '6b106ddb3679f0001c7a3172', scored_on: '6b106ddbf76583001c3e989a' };
 const REFERENCE = { A: 5, B: 28, C: 136, NQ: 329 };
 const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 // "A – Hot" · "B – Qualified" · "C – Watch" · "NQ" -> A | B | C | NQ.
@@ -85,9 +86,14 @@ const reduce = a => {
 };
 
 const HL = must(await svc.from('businesses').select('id').ilike('name', 'homelover'))[0].id;
+const storedIds = must(await svc.from('sales_settings').select('visitor_filters').eq('business_id', HL).maybeSingle())?.visitor_filters?.apollo_tier_compare?.ids;
+const LISTS = storedIds?.lists || DEC21_LISTS;
+const FIELD = storedIds ? { score: DEC21_FIELD.score, ...storedIds.fields } : DEC21_FIELD;
+const LIST_TIER = Object.fromEntries(Object.entries(LISTS).map(([t, id]) => [id, t]));
 const WATCHED = ['web_visits', 'sales_company_scores', 'sales_visit_qualifications', 'sales_qualification_runs', 'sales_visitor_people_history'];
 const tables = await watch(svc, WATCHED);
 say(`qualification-score-v2 Stage 4 - Prospector v2 tracks vs Apollo's HL Tier / HL Score and the four tier lists · run ${new Date().toISOString()}`);
+say(`Apollo ids: ${storedIds ? `the settings row (apollo_tier_compare.ids${Object.keys(storedIds.fields || {}).length ? '' : '; lists only, the fields were not readable'})` : 'the Dec 21 one-off constants (no ids on the settings row)'}`);
 say(`watched before: ${Object.entries(tables.before).map(([t, n]) => `${t} ${n}`).join(' · ')}`);
 
 // ── Apollo ──────────────────────────────────────────────────────────────────────────────────────────────────────────

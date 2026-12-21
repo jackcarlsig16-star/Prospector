@@ -4,8 +4,9 @@
 // DECLARED before it runs:
 //   scope: 2 page loads (1440, 390), about 60 data requests + about 12 DB reads for the join (under 12,000 rows) ·
 //          est. 90 s · cap 300 s (--cap)
-//   Apollo 0 - the button is NEVER clicked here (the local server has no Apollo key, and the Stage 4 ledger is spent
-//          7/7). Apollo's side is the Dec 21 read Stage 4 cached (.screenshots/qualification-score-v2/
+//   Apollo 0 - the caps asserted are the product's: 7 calls a compare, 2 a names lookup, 3 lookups a day (rulings
+//          1930 #3b); neither is spent here. The button is NEVER clicked (the local server has no Apollo key, and
+//          the Stage 4 ledger is spent 7/7). Apollo's side is the Dec 21 read Stage 4 cached (.screenshots/qualification-score-v2/
 //          stage4-apollo-reduced.json), joined to today's stored tiers by the product's own joinTiers / tiersAgree,
 //          and laid over the REAL goals/visits/tracks reply in the browser. So this proves the join, the agreement
 //          rule, the page and the CSV builder on real rows; it does NOT prove the button's Apollo fetch or its save
@@ -48,7 +49,7 @@ async function wholePage(page, file) {
   pngs.push(path.join('.screenshots', SPEC, file));
 }
 
-const { STATE_KEY, MAX_CALLS, joinTiers, tiersAgree, sameTier, compareCounts, compareReads } = await import('../../api/sales/apolloTierCompare.js');
+const { STATE_KEY, MAX_CALLS, LOOKUP_CALLS, LOOKUPS_A_DAY, joinTiers, tiersAgree, sameTier, compareCounts, compareReads } = await import('../../api/sales/apolloTierCompare.js');
 const { apolloCsv, APOLLO_CSV_COLUMNS } = await import('../../api/sales/visitorTracks.js');
 const { loadVisitorMetrics } = await import('../../api/sales/visitorMetrics.js');
 const { hasPii } = await import('../../api/sales/scrubText.js');
@@ -98,12 +99,15 @@ try {
 
     if (width === 1440) {
       await page.goto(`${h.BASE}/?business=${B}`);
-      await check('the real routes with nothing read: tracks carries apollo = not read, every row apollo null; the CSV route answers 409', async () => {
+      await check('the real routes with nothing read: tracks carries apollo = not read, the caps (7 a compare, 2 a names lookup, 3 lookups a day), every row apollo null; the CSV route answers 409', async () => {
         const r = await page.evaluate(async p => { const a = await fetch(p); const c = await fetch(`${p}/apollo-csv`); return { status: a.status, body: await a.json(), csv: c.status, csvBody: await c.json() }; }, TRACKS_PATH);
         real = r.body;
         assert.equal(r.status, 200);
+        assert.deepEqual([MAX_CALLS, LOOKUP_CALLS, LOOKUPS_A_DAY, real.apollo.max_calls, real.apollo.lookup_calls], [7, 2, 3, 7, 2]);
+        assert.ok(real.apollo.calls_left_today <= MAX_CALLS && real.apollo.lookups_left_today <= LOOKUPS_A_DAY);
+        assert.equal(real.apollo.ready, !!JSON.parse(stateBefore)?.ids, 'the compare is on only with the ids on the settings row');
         if (stateBefore === 'null') {
-          assert.deepEqual([real.apollo.read_on, real.apollo.max_calls, real.apollo.calls_left_today, real.apollo.matched], [null, MAX_CALLS, MAX_CALLS, 0]);
+          assert.deepEqual([real.apollo.read_on, real.apollo.calls_left_today, real.apollo.lookups_left_today, real.apollo.found, real.apollo.matched], [null, MAX_CALLS, LOOKUPS_A_DAY, null, 0]);
           assert.ok(real.groups.flatMap(g => g.rows).every(x => x.apollo === null));
           assert.deepEqual([r.csv, r.csvBody.error], [409, 'Apollo’s tiers have not been read yet']);
           return `${real.groups.flatMap(g => g.rows).length} rows, apollo null on each · CSV 409`;
@@ -130,14 +134,15 @@ try {
     await check(`${width}: the ⓘ on the tracks head carries the ruling's words and the read date`, async () => {
       await page.click('[data-visitor-tracks] button[aria-label="About Apollo’s tier"]');
       const text = await page.$eval('[data-info-note]', e => e.innerText.trim());
-      assert.equal(text, `Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read ${mdWord(readOn)}.`);
+      assert.equal(text, `Apollo’s tier is the other job’s grade of the same company; shown where it differs. Read ${mdWord(readOn)}.${real.apollo.ready && real.apollo.found?.fields_readable === false ? ' Fields not readable — review agreement off.' : ''}`);
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-info-note]', { state: 'detached', timeout: 5000 });
       return text;
     });
-    await check(`${width}: "Compare with Apollo" declares its calls (not clicked) and the CSV link is on the head`, async () => {
-      const title = await page.$eval('[data-track-actions] button:has-text("Compare with Apollo")', b => b.title);
-      assert.equal(title, `Reads Apollo’s four tier lists: at most ${MAX_CALLS} Apollo calls, 0 credits, once a day. Nothing is written to Apollo.`);
+    await check(`${width}: "Compare with Apollo" declares its calls, or is off until the nine names are found (not clicked), and the CSV link is on the head`, async () => {
+      const [title, disabled] = await page.$eval('[data-track-actions] button:has-text("Compare with Apollo")', b => [b.title, b.disabled]);
+      assert.equal(disabled, !real.apollo.ready);
+      assert.equal(title, real.apollo.ready ? `Reads Apollo’s four tier lists: at most ${MAX_CALLS} Apollo calls, 0 credits, once a day. Nothing is written to Apollo.` : real.apollo.names_set ? 'Apollo’s names are not all found: the workspace owner saves them again under “Apollo names”. Nothing is spent until then.' : 'The workspace owner types the names of Apollo’s four tier lists and five fields first. Nothing is spent until then.');
       assert.equal(await page.$eval('[data-track-actions] a:has-text("Tracks vs Apollo (.csv)")', a => a.getAttribute('href')), `${TRACKS_PATH}/apollo-csv`);
       return title;
     });
