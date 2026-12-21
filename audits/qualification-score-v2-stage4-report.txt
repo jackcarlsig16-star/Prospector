@@ -1,0 +1,126 @@
+qualification-score-v2 Stage 4 - Prospector v2 tracks vs Apollo's HL Tier / HL Score and the four tier lists · run 2026-12-21T21:31:27.139Z
+watched before: web_visits 2326 · sales_company_scores 1006 · sales_visit_qualifications 406 · sales_qualification_runs 3475 · sales_visitor_people_history 357
+
+== APOLLO (read 2026-12-21T21:31:28.253Z) ==
+calls ever 7/7: POST /api/v1/accounts/search 5 · GET /api/v1/users/api_profile 2
+credit balance before 9925 · after 9925 · delta 0
+accounts in the four tier lists: 495 read of 495 (5 of 5 pages) · distinct ids 495
+by list: A 5 (reference this morning 5) · B 28 (reference this morning 28) · C 136 (reference this morning 136) · NQ 326 (reference this morning 329)
+in more than one tier list: 0
+HL Tier field: NQ 326 · C – Watch 136 · B – Qualified 28 · A – Hot 5
+HL Score (0-7): 6 5 · 5 8 · 4 20 · 3 63 · 2 73 · 0 326
+HL Scored on: 2026-12-18 495
+HL Tier field disagrees with the list the account sits in: 0
+HL Score outside its tier's range (A 6-7 · B 4-5 · C 2-3): 0
+HL Reason opens with: NQ 323 · Hold 73 · Needs buyer contacts 49 · In a sequence 14 · REVIEW 10 · Needs buyer contacts (last e 7 · Ready 6 · In a sequence (last emailed  4 · Emailed 2026-12-17 (Jac) 4 · In Holiday Radar (JC) since  2 · Warm 2 · Emailed 2026-12-16 (Jac) 1
+ids: organization_id on 495 · domain on 471 of 495
+
+== PROSPECTOR (stored v2 tiers, the Web visitors page's own reader) ==
+tiers as of 2026-12-21T15:00:06.164+00:00 · version v2 703
+visiting companies with a tier: 703 · by track: A 4 · Review 8 · B 37 · C 182 · Partner 32 · NQ 440 · cannot place (inside NQ) 299
+by tier: A 4 · B 37 · C 190 · NQ 472
+with a record: 329 (target 297 · employer 22 · partner 10) · record not found 0
+
+== THE JOIN ==
+Prospector companies 703: in Apollo's tier lists 495 (by domain 460 · name 26 · account id 9) · not in any tier list 208
+Apollo tier-list accounts 495: a Prospector visiting company 495 · none 0 · one account claimed by two Prospector companies 0
+not in Apollo's lists, by track: A 0 · Review 0 · B 2 · C 31 · Partner 10 · NQ 165 · of them cannot place 161 · with no domain on file 10
+in Apollo's lists, not a Prospector visiting company, by HL tier: A 0 · B 0 · C 0 · NQ 0
+
+== TRACK (Prospector, rows) x HL TIER (Apollo, columns) ==
+track          A     B     C    NQ  not in lists  total
+A              0     1     3     0             0      4
+Review         1     4     0     3             0      8
+B              4    16     5    10             2     37
+C              0     6   123    22            31    182
+Partner        0     1     1    20            10     32
+NQ             0     0     4   271           165    440
+no company     0     0     0     0                    0
+total          5    28   136   326           208
+
+matched pairs 495: same tier 430 (86.9%) · different 65 (13.1%)
+"high intent" (A + B): Prospector 41 · Apollo 33 · both 21 · Prospector only 20 · Apollo only 12
+
+== EVERY COMPANY THAT DIFFERS WHERE EITHER SIDE SAYS A OR B ==
+
+-- Prospector A, Apollo not A: 4 --
+  Cloudflare                         here A       score  6 · Apollo B  score  5 (REVIEW) · influencer title here (Global Total Rewards Expert) · weeks 5 here / 6 Apollo · people 1 here / 2 Apollo · REVIEW in Apollo only
+  Sixth Street                       here A       score  6 · Apollo C  score  3 (Hold) · buyer title here (Co-Chief Operating Officer & Head of Human Capital Management; Vice President, Human Capital Management) · people 4 here / 1 Apollo
+  Ilitch Sports + Entertainment      here A       score  4 · Apollo C  score  3 (Warm) · buyer title here (Human Resources Director)
+  New Horizons                       here A       score  4 · Apollo C  score  3 (Needs buyer contacts) · buyer title here (Sr. Director of Human Resources)
+
+-- Apollo A, Prospector not A: 5 --
+  Flowserve Corporation              here Review  score  6 · Apollo A  score  6 (REVIEW) · review flag here · weeks 9 here / 10 Apollo · people 3 here / 4 Apollo
+  Apple                              here B       score  6 · Apollo A  score  6 (In a sequence (last emailed ) · same weeks and people on both sides
+  Dallas Independent School District here B       score  6 · Apollo A  score  6 (Hold) · same weeks and people on both sides
+  Goldman Sachs                      here B       score  6 · Apollo A  score  6 (Hold) · same weeks and people on both sides
+  Northrop Grumman                   here B       score  6 · Apollo A  score  6 (In a sequence (last emailed ) · same weeks and people on both sides
+
+-- Prospector B, Apollo not B (and not A): 17 --
+  ATI                                here B       score  4 · Apollo C  score  3 (In Holiday Radar (JC) since ) · influencer title here (Vice President, Corporate Financial Planning & Analysis)
+  Chick-fil-A Corporate Support Cent here B       score  4 · Apollo C  score  3 (Hold) · influencer title here (Vice President, Treasury and Risk)
+  Prudential Financial               here B       score  4 · Apollo not in a tier list · influencer title here (Chief Financial Officer)
+  The Associated Press               here B       score  4 · Apollo C  score  3 (Hold) · weeks 3 here / 2 Apollo
+  Azurity Pharmaceuticals            here B       score  2 · Apollo C  score  3 (Hold) · influencer title here (Global Vice President, Cx Strategy, AI & Digital Transformation)
+  Great American Insurance Group     here B       score  2 · Apollo not in a tier list · influencer title here (Program/Portfolio Manager - Enterprise Data Technology Strategy)
+  InShapeMD® Corporate               here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  LCPtracker, Inc.                   here B       score  2 · Apollo NQ score  0 (NQ) · weeks 3 here / 4 Apollo
+  Lerner Solutions                   here B       score  2 · Apollo NQ score  0 (NQ) · weeks 3 here / 2 Apollo
+  Luana Savings Bank                 here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Marcus & Associates - Life Science here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Merida Biosciences                 here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  NetSPI                             here B       score  2 · Apollo C  score  3 (Hold) · influencer title here (Chief Financial Officer)
+  Pi Core Team                       here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Secureframe                        here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Smartling                          here B       score  2 · Apollo NQ score  0 (NQ) · weeks 4 here / 3 Apollo
+  Voler Systems - An Innovobot Compa here B       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+
+-- Apollo B, Prospector not B (and not A): 11 --
+  Hilton                             here Review  score  5 · Apollo B  score  5 (REVIEW) · review flag here · weeks 10 here / 8 Apollo · people 0 here / 1 Apollo
+  IXL Learning                       here Review  score  5 · Apollo B  score  4 (REVIEW) · review flag here
+  Berklee College of Music           here Review  score  4 · Apollo B  score  4 (REVIEW) · review flag here
+  Qubika                             here Review  score  3 · Apollo B  score  4 (REVIEW) · review flag here
+  Amazon                             here C       score  4 · Apollo B  score  4 (Hold) · people 0 here / 1 Apollo
+  Arizona State University           here C       score  4 · Apollo B  score  4 (Hold) · same weeks and people on both sides
+  Autodesk                           here C       score  4 · Apollo B  score  4 (In a sequence (last emailed ) · same weeks and people on both sides
+  URS Corporation, An AECOM Company  here C       score  4 · Apollo B  score  4 (Hold) · same weeks and people on both sides
+  Gartner                            here C       score  3 · Apollo B  score  4 (Hold) · weeks 1 here / 2 Apollo
+  Palo Alto Networks                 here C       score  3 · Apollo B  score  4 (Hold) · weeks 1 here / 2 Apollo
+  MetLife                            here Partner score  5 · Apollo B  score  5 (REVIEW) · partner track here · gate here: partner_kind · REVIEW in Apollo only
+
+== THE REST (C <-> NQ), counted; first 15 each; all in the CSV ==
+
+-- Prospector C (incl. review), Apollo NQ: 25 --
+  Parkway Baptist Church             here Review  score  2 · Apollo NQ score  0 (NQ) · review flag here
+  Pekin Insurance                    here Review  score  2 · Apollo NQ score  0 (NQ) · review flag here · weeks 7 here / 8 Apollo
+  The Astro Society                  here Review  score  2 · Apollo NQ score  0 (NQ) · review flag here · weeks 10 here / 9 Apollo
+  Herman Ostrow School of Dentistry  here C       score  3 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Appcast, Inc                       here C       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  K. Hovnanian® Homes                here C       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  RxBenefits, Inc.                   here C       score  2 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  DealSumm (MounTavor, Inc)          here C       score  1 · Apollo NQ score  0 (NQ) · weeks 2 here / 4 Apollo
+  QA Wolf                            here C       score  1 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Tucker Carlson Network             here C       score  1 · Apollo NQ score  0 (NQ) · weeks 2 here / 1 Apollo
+  Acoem USA                          here C       score  0 · Apollo NQ score  0 (NQ) · people 1 here / 0 Apollo
+  Aprimo                             here C       score  0 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Borough Of Kutztown                here C       score  0 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Digital Force Technologies         here C       score  0 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  Hallstar                           here C       score  0 · Apollo NQ score  0 (NQ) · same weeks and people on both sides
+  ... 10 more in the CSV
+
+-- Prospector NQ (incl. partner), Apollo C: 5 --
+  American Family Insurance          here Partner score  3 · Apollo C  score  3 (Hold) · partner track here · gate here: partner_kind · people 0 here / 1 Apollo
+  Macy's                             here NQ      score  3 · Apollo C  score  3 (Hold) · gate here: upside · people 1 here / 0 Apollo
+  Driscolls                          here NQ      score  1 · Apollo C  score  2 (In a sequence) · gate here: upside
+  Cloudinary                         here NQ      score  0 · Apollo C  score  2 (Needs buyer contacts) · cannot place here (no headcount / country)
+  Morris Communications              here NQ      score  0 · Apollo C  score  2 (Needs buyer contacts) · gate here: under_20
+
+causes read off the 65 differing pairs (a pair can carry several): same weeks and people on both sides 32 · weeks 14 · review flag here 8 · people 8 · influencer title here 5 · gate here 5 · buyer title here 3 · REVIEW in Apollo only 2 · partner track here 2 · cannot place here 1
+review: flagged here 8 · "REVIEW" opens HL Reason on 10 · both 5
+active weeks, matched pairs with both figures: same 442 · different 53
+identified people, matched pairs with both figures: same 468 · different 27
+
+CSV: .screenshots/qualification-score-v2/stage4-diff.csv · 703 rows (not committed: .screenshots/ is ignored)
+watched tables: unchanged
+restored: yes
+Supabase GETs 24 · Apollo calls ever 7/7 · credits 0 · Claude 0 · writes 0 (guarded)
