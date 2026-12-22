@@ -14,6 +14,7 @@ import { cardStyle, labelStyle, numStyle, ErrorNote, Chip, fmt } from './goalsUi
 import ExplorerView from './ExplorerView';
 import HomeCards from './HomeCards';
 import TopVisiting from './TopVisiting';
+import MemoryLine from './MemoryLine';
 
 // dashboard-v3 Stage 2 - Dashboard › Home (specs/design/dashboard-v3/Dash.dc.html; the app's sidebar leaves the tiles
 // ~150 px, so the sparkline gets its own line under the delta instead of sitting beside it): the title line, PULSE (seven tiles
@@ -142,6 +143,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, m
       <Insights data={insights} error={insightsError} syncedAgo={synced} onOpenEmail={onOpenEmail} />
       <Diagnostics key={meId} meId={meId} count={HOME_TILES.length + (emailSite === false ? 0 : 1)}>
         {pulse && <PulseGrid tiles={emailSite ? [...HOME_TILES, EMAIL_SITE_TILE] : HOME_TILES} metrics={emailSite ? { ...pulse.metrics, email_site: emailSite } : pulse.metrics} period={period} />}
+        <MemoryLine businessId={businessId} />
       </Diagnostics>
       <ExplorerView businessId={businessId} canEdit={canEdit} context="home" />
       <HomeCards businessId={businessId} owner={owner} lookup={lookup} onOpenMap={onOpenMap} onOpenActions={onOpenActions} />

@@ -5,7 +5,7 @@ import { goalsApi } from './goalsApi';
 import { fetchInsights } from '../salesApi';
 import { FUNNEL } from './funnelFixture';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn(), planPulse: jest.fn(() => Promise.resolve(null)), mondayReport: jest.fn() } }));
+jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn(), planPulse: jest.fn(() => Promise.resolve(null)), mondayReport: jest.fn(), memory: jest.fn() } }));
 jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./TargetsStrip', () => ({ __esModule: true, default: ({ monday, error }) => <section aria-label="2027 targets" data-targets-strip={monday ? monday.this_week.week_start : error || 'loading'} /> }));
@@ -46,6 +46,7 @@ const openDiagnostics = async () => fireEvent.click(await screen.findByRole('but
 beforeEach(() => {
   localStorage.clear();
   goalsApi.planPulse.mockResolvedValue(null);
+  goalsApi.memory.mockResolvedValue({ can_edit: false, run: null, render_memory_mb: null, heap_limit: null, heap_limit_asked: null });
   goalsApi.mondayReport.mockReset().mockResolvedValue({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' }, top_visiting: { week_start: '2026-12-07', n: 0, rows: [], last_pull: null } });
   goalsApi.pulse.mockResolvedValue(PULSE);
   goalsApi.funnel.mockResolvedValue({ ready: false });

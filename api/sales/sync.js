@@ -16,6 +16,7 @@ import { writePersonActivity } from './personActivity.js';
 import { writeFunnelDays } from './funnelRoutes.js';
 import { runDailyApolloMoves, movesRanToday } from './partnerApolloTouches.js';
 import { runListRead, listsRanToday } from './apolloLists.js';
+import { memoryLog } from '../lib/memory.js';
 
 // PROPOSED values (SPEC) - sized from real counts in the audit (21
 // sequences, 314 accounts, 9 active sequences, 2 mailboxes), confirmed at
@@ -160,6 +161,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
     .single();
   if (insertErr) return { refused: false, error: insertErr.message };
 
+  const memory = memoryLog();
   const ctx = { callCounter: { count: 0, max: maxCalls || MAX_APOLLO_CALLS_PER_RUN }, endpointCounts: {} };
   const metricDate = laDateString();
   const missingAll = [];
@@ -244,6 +246,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
       }
       adapterErrors[adapter.name] = err.message;
     }
+    memory.mark(adapter.name);
   }
 
   // sales-hot-prospects-v1 - its own call counter, so the per-message
@@ -267,6 +270,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   } catch (err) {
     adapterErrors.activity = err instanceof CallCapError ? 'call_cap' : err.message;
   }
+  memory.mark('activity');
 
   // sales-email-trend-v1 REV2 - per-day email counts for the current and
   // previous week, on their own call counter like the activity step.
@@ -283,13 +287,16 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   } catch (err) {
     adapterErrors.email_counts = err instanceof CallCapError ? 'call_cap' : err.message;
   }
+  memory.mark('email_counts');
   // email-funnel-v1 F3: the funnel's day rows, rewritten from what this run stored (delivered, opens, clicks, replies).
   let funnelDays = null;
   try { funnelDays = await writeFunnelDays(supabase, businessId); } catch (err) { adapterErrors.funnel_days = String(err.message || err).slice(0, 300); }
+  memory.mark('funnel_days');
   // campaign-tracking-v1 K1: every sequence this run (or an earlier one) stored a send for is filed as a campaign - from
   // the stored rows and the sequences snapshot written above, 0 Apollo calls.
   let campaigns = null;
   try { const c = await syncCampaigns(supabase, { businessId }); campaigns = { created: c.created.length, updated: c.updated.length, unchanged: c.unchanged, not_ours: c.not_ours }; } catch (err) { adapterErrors.campaigns = String(err.message || err).slice(0, 300); }
+  memory.mark('campaigns');
 
   // partner-360-v1 Stage 3 - the people Apollo knows at confirmed-domain
   // partners, on its own counter, once per LA day unless forced.
@@ -309,6 +316,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   } catch (err) {
     adapterErrors.partner_contacts = err instanceof CallCapError ? 'call_cap' : err.message;
   }
+  memory.mark('partner_contacts');
 
   // partner-360-v1 Stage 4 - stage moves from stored Apollo data, once per
   // LA day, right after partner people so the sequence columns are fresh.
@@ -319,6 +327,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   } catch (err) {
     adapterErrors.apollo_moves = err.message;
   }
+  memory.mark('moves');
 
   // category-scorecard-v1 Stage 2 (L13) - the Apollo account lists, read off the accounts this run pulled, once per LA
   // day. Its one call (GET /labels) counts on the main counter.
@@ -328,6 +337,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   } catch (err) {
     adapterErrors.apollo_lists = err instanceof CallCapError ? 'call_cap' : err.message;
   }
+  memory.mark('lists');
 
   const hasErrors = Object.keys(adapterErrors).length > 0;
   const status = finalStatus({ adapterErrors, stoppedForCap, adapterNames: ADAPTERS.map(a => a.name) });
@@ -353,6 +363,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
     missing: missingAll,
     adapter_errors: adapterErrors,
     timing_ms: { apollo: apolloMs, supabase: supabaseMs, activity: activityMs, email_counts: emailCountsMs, partner_contacts: partnerContactsMs },
+    memory: memory.done(),
   };
   if (stoppedForCap) counts.stopped_reason = 'call_cap';
 

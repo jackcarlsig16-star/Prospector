@@ -1098,6 +1098,9 @@ app.post('/api/sales/:businessId/goals/campaigns/:id/restore', salesModuleRoute(
 app.get('/api/sales/:businessId/goals/dashboard', salesModuleRoute('./api/sales/dashboardRoutes.js', 'dashboardRoute', 'goals/dashboard'));
 // dashboard-v3 Stage 2 - Home's Pulse (stored rows only); Stage 3 - the Explorer's one read (5-min cache) + its saved views.
 app.get('/api/sales/:businessId/goals/pulse', salesModuleRoute('./api/sales/pulseRoutes.js', 'pulseRoute', 'goals/pulse'));
+// sync-memory-v1 D1 - Home › Diagnostics' memory line (GET: Viewer; PUT: the workspace owner, checked in the module).
+app.get('/api/sales/:businessId/goals/memory', salesModuleRoute('./api/sales/memoryRoutes.js', 'memoryRoute', 'goals/memory'));
+app.put('/api/sales/:businessId/goals/memory', salesModuleRoute('./api/sales/memoryRoutes.js', 'saveMemoryRoute', 'goals/memory PUT'));
 app.get('/api/sales/:businessId/goals/explorer', salesModuleRoute('./api/sales/explorerRoutes.js', 'explorerRoute', 'goals/explorer'));
 app.get('/api/sales/:businessId/goals/explorer/views', salesModuleRoute('./api/sales/explorerRoutes.js', 'listExplorerViewsRoute', 'goals/explorer/views'));
 // dashboard-v3 Stage 4 - the Sequences table's per-step lifetime rows (stored daily counts, A6).

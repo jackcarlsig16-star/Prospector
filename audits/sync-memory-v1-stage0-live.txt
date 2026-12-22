@@ -1,0 +1,26 @@
+sync-memory-v1-stage0 · declared: 1 temp workspace, 1 runSync, 2 local starts · cap 240 s · Apollo 0 real calls · Claude 0 · sends 0
+temp workspace 29970dfa "ZZ SM0 mxz8txf3"
+    start             rss  125  heapUsed   27  heapTotal   60
+    sequences         rss   98  heapUsed   27  heapTotal   60  (-27)
+    accounts          rss   98  heapUsed   28  heapTotal   60  (+0)
+    prospects         rss   97  heapUsed   28  heapTotal   60  (-1)
+    mailboxes         rss   98  heapUsed   28  heapTotal   60  (+1)
+    activity          rss  105  heapUsed   34  heapTotal   61  (+7)
+    email_counts      rss   99  heapUsed   36  heapTotal   61  (-6)
+    funnel_days       rss  110  heapUsed   28  heapTotal   61  (+11)
+    campaigns         rss  111  heapUsed   32  heapTotal   61  (+1)
+    partner_contacts  rss   79  heapUsed   26  heapTotal   29  (-32)
+    moves             rss   63  heapUsed   26  heapTotal   32  (-16)
+    lists             rss   65  heapUsed   27  heapTotal   32  (+2)
+    end               rss   65  heapUsed   27  heapTotal   32  (+0)
+[11s] PASS A1 one real runSync (trigger test) closes its run row with counts.memory: every named step in order, whole MB - status success · peak rss 125 MB, peak heapUsed 37 MB (the process stood at 150 MB before) · an EMPTY workspace: these are not HomeLover's figures
+[11s] PASS A2 Apollo: every request answered in this process - 19 answered here (the run row counts 19) · 0 real calls
+[13s] PASS A3 the Monday writer's detail carries memory at inputs, actuals, category, regenerate (temp workspace, real tables) - week 2026-12-14 · peak rss 85 MB
+[13s] PASS A4 the Monday email job's detail carries memory (no settings row here: skipped, nothing sent) - status skipped · peak rss 85 MB
+[14s] PASS B1 GET goals/memory reads that run: peak, largest step, nothing typed, no flag on this process - largest step funnel_days +11 MB
+[15s] PASS C1 the owner's PUT: 512 saved with one settings event and asks for 307; 5, 12.5, "512" and a stray key refused; null clears
+[16s] PASS D1 typed: the start command passes --max-old-space-size=307 and the app opens its port - node --dns-result-order=ipv4first --max-old-space-size=307 server.js · process.execArgv reads 307, V8 heap_size_limit 499 MB
+[17s] PASS D2 cleared: no typed limit, the flag is not passed and the app opens its port - node --dns-result-order=ipv4first server.js
+temp workspace removed (29970dfa)
+restored: yes (the temp workspace and every row under it; no real row was written)
+8/8 PASS · Apollo real calls 0 (19 answered in-process) · 17 s

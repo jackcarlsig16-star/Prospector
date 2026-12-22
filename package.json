@@ -27,7 +27,7 @@
     "web-vitals": "^2.1.4"
   },
   "scripts": {
-    "start": "node --dns-result-order=ipv4first server.js",
+    "start": "sh scripts/start.sh",
     "build": "DISABLE_ESLINT_PLUGIN=true react-scripts build",
     "dev": "react-scripts start",
     "test": "react-scripts test",

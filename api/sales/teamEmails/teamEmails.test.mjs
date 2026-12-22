@@ -520,6 +520,9 @@ test('a stuck or failed pull never blocks the email: it sends with the stored da
   assert.equal(seen.trigger, 'cron');
   assert.equal(seen.userId, U.owner);
   assert.equal(seen.deadline, NOW + 5 * 60e3);
+  // sync-memory-v1 D1: the pull's slot detail keeps the process memory after the pull and after the people history step.
+  const both = await cronPull(s, B, { pull: async () => ({ status: 200, body: { ran: true } }), people: async () => ({ status: 200, body: { ran: true } }), now: NOW });
+  assert.deepEqual(both.memory.steps.map(m => m.step), ['start', 'pull', 'people_history', 'end']);
 });
 
 const OPP = '00000000-0000-4000-8000-00000000e001';

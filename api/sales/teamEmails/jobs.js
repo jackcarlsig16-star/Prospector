@@ -21,6 +21,7 @@ import { regenerateIfDue } from '../goalsEngine.js';
 import { loadMondayReport } from '../mondayReport.js';
 import { loadMondayCard } from '../mondayCard.js';
 import { buildMondayEmail } from './mondayEmail.js';
+import { memoryLog } from '../../lib/memory.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
 // sync moved off node-cron (its next-run drifted by an hour when the process stayed up across a DST change).
@@ -52,14 +53,18 @@ export async function cronPull(supabase, businessId, { pull, people = null, now 
   const members = await loadMembers(supabase, businessId);
   const owner = senderOf(await loadSettings(supabase, businessId), members);
   if (!owner) return { ok: false, error: 'no owner' };
+  const memory = memoryLog();
   const r = await raced(pull(supabase, { businessId, userId: owner.userId, trigger: 'cron', now, deadline: now + timeoutMs }), timeoutMs, 'Visitor pull timed out after 5 min');
+  memory.mark('pull');
   const b = r.body || {};
   const out = { ok: r.status === 200 && !b.paused, ran: !!b.ran, calls: b.run?.calls ?? b.calls ?? 0, credits: b.credits ?? 0, ...(r.status !== 200 || b.paused ? { error: b.error || b.reason || 'paused' } : {}) };
   if (people) {
     const p = await raced(people(supabase, { businessId, userId: owner.userId, now }), timeoutMs, 'Visitor people pull timed out after 5 min');
+    memory.mark('people_history');
     const pb = p.body || {};
     out.people = { ran: !!pb.ran, calls: pb.calls ?? 0, credits: pb.credits ?? 0, added: pb.counts?.added ?? 0, ...(p.status !== 200 ? { error: pb.error || `HTTP ${p.status}` } : {}) };
   }
+  out.memory = memory.done();
   return out;
 }
 
@@ -245,21 +250,27 @@ export function hlJobs(d) {
     // scorecard-2027-v1 S4 (rulings Dec 10, 8): Monday 06:30, after the 06:00 sync and before the 07:00 email - the week
     // that closed the day before. A missed run is the "Write now" button; nothing else depends on this slot.
     { name: WEEKLY_ACTUALS_JOB, at: '06:30', days: MONDAY, days_label: 'Mon', scope: 'team', run: async ({ supabase, scope, now }) => {
+      const memory = memoryLog();
       const inputs = await (d.weekInputs || weeklyReads.inputs)(supabase, scope);
+      memory.mark('inputs');
       const r = await (d.writeActuals || writeWeekActuals)(supabase, { businessId: scope, origin: 'system', inputs, now });
       if (r.status !== 200) throw new Error(r.body.error);
+      memory.mark('actuals');
       // category-scorecard-v1 D9: the second pass, the same closed week by category, off the same read set. A failure
       // here is said on the run's line and never undoes the first pass.
       const c = await (d.writeCategoryActuals || writeCategoryActuals)(supabase, { businessId: scope, origin: 'system', inputs, now }).then(x => (x.status === 200 ? { category_rows: x.body.written } : { category_error: x.body.error }), e => ({ category_error: String(e.message || e).slice(0, 200) }));
+      memory.mark('category');
       // goals-loop-v1 D8: then the targets, regenerated when a setting changed since the last run. Its failure is said
       // on the run's line too; "Regenerate targets" on Settings › Plan is the same act by hand.
       const g = await (d.regenerate || regenerateIfDue)(supabase, { businessId: scope, now }).catch(e => ({ regenerate_error: String(e.message || e).slice(0, 200) }));
-      return { week_start: r.body.week_start, written: r.body.written.length, kept_typed: r.body.kept_typed.length, ...c, ...g };
+      memory.mark('regenerate');
+      return { week_start: r.body.week_start, written: r.body.written.length, kept_typed: r.body.kept_typed.length, ...c, ...g, memory: memory.done() };
     } },
     // scorecard-2027-v1 S5: Monday 07:10, after the 06:30 writer and the 07:00 visitor email.
     { name: MONDAY_EMAIL_JOB, at: '07:10', days: MONDAY, days_for: mondayEmailDaysFor, days_label: 'Mon (by its switch)', scope: 'team', catchup_min: EMAIL_CATCHUP_MIN, run: async ({ supabase, scope, now }) => {
+      const memory = memoryLog();
       const r = await mondayEmailJob(supabase, scope, { now, deps: d.deps });
-      return { status: r.status, recipients: r.recipients ?? 0, week_start: r.week_start ?? null, red: r.red ?? 0 };
+      return { status: r.status, recipients: r.recipients ?? 0, week_start: r.week_start ?? null, red: r.red ?? 0, memory: memory.done() };
     } },
     { name: 'client-alerts', scope: 'team', run: ({ supabase, scope, now }) => clientAlertsJob(supabase, scope, { now, deps: d.deps }) },
   ];
