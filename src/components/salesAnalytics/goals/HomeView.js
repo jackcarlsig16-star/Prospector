@@ -136,7 +136,7 @@ export default function HomeView({ businessId, period, owner, canEdit, lookup, m
       {error && <ErrorNote message={error} />}
       <TargetsStrip monday={monday} error={mondayError} onType={onOpenTargets} />
       {goalsNow && <button type="button" className="ui-link" data-home-goals={`${goalsNow.green}/${goalsNow.with_target}`} onClick={onOpenGoals} style={{ alignSelf: 'flex-start' }}>{goalsLine(goalsNow)} ▸</button>}
-      <MondayPanel businessId={businessId} monday={monday} error={mondayError} reload={loadMonday} />
+      <MondayPanel monday={monday} error={mondayError} onOpenGoals={onOpenGoals} />
       <PlanPulse businessId={businessId} onOpenPlan={onOpenPlan} />
       <TopVisiting businessId={businessId} data={monday?.top_visiting} error={mondayError} lookup={lookup} canEdit={canEdit} members={members} meId={meId} onOpenMap={onOpenMap} />
       <Insights data={insights} error={insightsError} syncedAgo={synced} onOpenEmail={onOpenEmail} />

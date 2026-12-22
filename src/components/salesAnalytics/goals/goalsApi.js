@@ -136,9 +136,21 @@ export const goalsApi = {
   scorecardSettings: id => call(id, '/scorecard-settings').then(sure('rows')).then(d => d.rows),
   saveScorecardSetting: (id, body) => call(id, '/scorecard-settings', { method: 'PUT', body }).then(sure('saved')),
   undoScorecardSetting: (id, eventId) => call(id, `/scorecard-settings/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
-  targetsSuggest: id => call(id, '/targets-suggest').then(sure('measures')),
-  planTargetsSuggest: (id, body) => call(id, '/targets-suggest/plan', { method: 'POST', body }).then(sure('title')),
-  actTargetsSuggest: (id, body) => call(id, '/targets-suggest/act', { method: 'POST', body }).then(sure('event')),
+  // goals-loop-v1 D4: the Monday card on Home › Goals. plan writes nothing; act = the typed cells + the lever + one event.
+  mondayCard: id => call(id, '/monday-card').then(sure('levers')),
+  planSetWeek: (id, body) => call(id, '/monday-card/plan', { method: 'POST', body }).then(sure('title')),
+  actSetWeek: (id, confirm) => call(id, '/monday-card/act', { method: 'POST', body: confirm }).then(sure('week_start')),
+  // R2: a channel's target cell typed in place.
+  planChannelTarget: (id, body) => call(id, '/category-scorecard/target/plan', { method: 'POST', body }).then(sure('confirm')),
+  actChannelTarget: (id, confirm) => call(id, '/category-scorecard/target/act', { method: 'POST', body: confirm }),
+  undoChannelTarget: (id, eventId) => call(id, `/category-scorecard/target/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
+  // M4: "Channels for <company>".
+  companyChannels: (id, type, recordId) => call(id, `/company-channels/${type}/${recordId}`).then(sure('channels')),
+  planCompanyChannels: (id, type, recordId, body) => call(id, `/company-channels/${type}/${recordId}/plan`, { method: 'POST', body }).then(sure('confirm')),
+  actCompanyChannels: (id, type, recordId, confirm) => call(id, `/company-channels/${type}/${recordId}/act`, { method: 'POST', body: confirm }),
+  undoCompanyChannels: (id, eventId) => call(id, `/company-channels/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
+  // D5: Done on a lever's virtual row - the to-do is made already done; Undo = undoTodoEvent.
+  leverDone: (id, key) => call(id, '/today/lever-done', { method: 'POST', body: { key } }).then(sure('event_id')),
   mondayReport: id => call(id, '/weekly-targets/monday').then(sure('engines')),
   saveDecision: (id, body) => call(id, '/weekly-targets/decision', { method: 'POST', body }).then(sure('decision')),
   saveFunnelTier: (id, body) => call(id, '/account-funnel/tiers', { method: 'POST', body }).then(d => d.tier),

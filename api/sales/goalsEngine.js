@@ -201,6 +201,12 @@ async function readAll(supabase, businessId) {
   return { goal: goal.values, scorecard: { people_sending: num(typed('people_sending')), email_cap: num(typed('email_cap')), email_cap_after: num(typed('email_cap_after')), email_cap_after_date: typed('email_cap_after_date') ? day(typed('email_cap_after_date')) : null }, weeks, channels: channels.live, channelStored };
 }
 
+// The plan as the settings compute it now, by week: what a typed cell's formula would be. -> Map week -> { column: { value, basis } }
+export async function formulaCells(supabase, businessId) {
+  const read = await readAll(supabase, businessId), plan = computePlan(read);
+  return { weeks: new Map(plan.grid.map(g => [g.week_start, g.cells])), channel: new Map(plan.channel.map(r => [cellKey(r), r.target])) };
+}
+
 const print = d => createHash('sha1').update(JSON.stringify([d.weeks.map(w => [w.week_start, w.set]), d.channel.write.map(r => [cellKey(r), r.target]), d.channel.remove.map(cellKey)])).digest('hex').slice(0, 16);
 function report(plan, diff, from) {
   const columns = FORMULA_COLUMNS.filter(c => diff.weeks.some(w => c in w.set)), cells = total(diff.weeks.map(w => Object.keys(w.set).length));

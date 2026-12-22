@@ -14,6 +14,7 @@ import { SOURCE, SOURCE_IDS, scoutRow, todayQuery, bulkDates, dayWords, companyR
 import { Five, CompanyCell, PersonCell, OwnerCell, DueCell, FromCell, Verb, Check, MoreButton, RowMenu, Toast, Icon, CHECK } from './TodayParts';
 import { KitPage, K2Seg, K2Tag, Eyebrow, DotGrid, OutlinedBox } from '../../../../ui/kit2';
 import Popover from '../../../../ui/overlay/Popover';
+import { say } from '../../../../ui/overlay/Toast';
 import { readOpenKey, onScoutOpen, openKeyOf, clearUrlParam } from '../../../scout/scoutOpen';
 
 // actions-v2 Stage 2 - Actions is "Today": ONE ranked list (GET goals/today - the server groups and ranks; this
@@ -81,7 +82,15 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
     wseq.current++;
     setWork(w => { if (w) setTimeout(() => document.querySelector(`[data-today-row="${w.key}"] [data-today-verb]`)?.focus(), 0); return null; });
   }, []);
-  const done = useCallback(row => { setMenu(null); setCopied(null); actions.run({ verb: 'task_done', rows: [scoutRow(row)], args: {}, instant: true, say: {} }); }, [actions]);
+  // Done on a lever's virtual row makes the to-do already done (one act, its own route); every other Done is Scout's verb.
+  const leverDone = useCallback(async row => {
+    try {
+      const r = await goalsApi.leverDone(businessId, row.key);
+      say({ text: r.done, undo: async () => { await goalsApi.undoTodoEvent(businessId, r.event_id); window.dispatchEvent(new Event(TODOS_CHANGED)); } });
+      window.dispatchEvent(new Event(TODOS_CHANGED));
+    } catch (e) { setCopied({ text: e.message }); load(); }
+  }, [businessId, load]);
+  const done = useCallback(row => { setMenu(null); setCopied(null); if (row.kind === 'lever') { leverDone(row); return; } actions.run({ verb: 'task_done', rows: [scoutRow(row)], args: {}, instant: true, say: {} }); }, [actions, leverDone]);
   // The verb on a row: a draft opens the Write email modal, a call note the Review modal, the rest the work panel.
   const openVerb = useCallback((row, verb = row.verb) => {
     if (row.kind === 'review') { setReview({ noteId: row.note_id, extractNow: row.verb === 'extract' }); return; }
@@ -133,7 +142,7 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
   const clear = () => { setChip(null); setSource(''); setSearch(''); };
   const undated = rows.filter(r => r.kind === 'todo' && !r.due);
   const dateAll = date => run({ verb: 'task_due', rows: undated.slice(0, 25).map(scoutRow), args: { date }, say: { date } });
-  const ranked = groups.slice(0, 4).reduce((n, g) => n + g.n, 0);
+  const ranked = groups.filter(g => g.id !== 'rest').reduce((n, g) => n + g.n, 0);
   const openMenu = (row, e) => { const anchor = e.currentTarget; setMenu(m => (m?.key === row.key ? null : { key: row.key, anchor })); };
   const setDate = (row, e) => setMenu({ key: row.key, anchor: e.currentTarget, sub: 'due' });
   const menuRow = menu ? rows.find(r => r.key === menu.key) : null;
@@ -242,15 +251,15 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
             {groupOpen(g) && visible(g).map(row => (<Fragment key={row.key}>
               <tr data-today-row={row.key} data-kind={row.kind} className={work?.key === row.key ? 'td-on' : undefined}>
                 <td className="td-rk td-num">{num(row)}</td>
-                {canEdit && <td style={{ padding: '0 4px' }}>{row.kind === 'todo' && <Check row={row} onDone={() => done(row)} />}</td>}
+                {canEdit && <td style={{ padding: '0 4px' }}>{(row.kind === 'todo' || row.kind === 'lever') && <Check row={row} onDone={() => done(row)} />}</td>}
                 {/* a call to review has no company or person of its own: its line takes their room */}
-                <td title={row.text} colSpan={row.kind === 'review' ? 3 : 1}><span className="td-task">{row.text}</span></td>
+                <td title={row.text} colSpan={row.kind === 'review' ? 3 : 1}><span className="td-task">{row.text}</span>{row.why && <span className="td-note" style={{ display: 'block' }} data-today-why>{row.why}</span>}</td>
                 {row.kind !== 'review' && <td><CompanyCell company={row.company} /></td>}
                 {row.kind !== 'review' && <td><PersonCell person={row.person} /></td>}
                 <td><OwnerCell row={row} lookup={lookup} /></td>
-                <td><DueCell row={row} today={today} canEdit={canEdit} onSetDate={e => setDate(row, e)} /></td>
+                <td><DueCell row={row} today={today} canEdit={canEdit && row.kind !== 'lever'} onSetDate={e => setDate(row, e)} /></td>
                 <td><FromCell source={row.source} /></td>
-                {canEdit && <td style={{ padding: '0 4px 0 0' }}><Verb row={row} open={work?.key === row.key} onClick={() => openVerb(row)} /></td>}
+                {canEdit && <td style={{ padding: '0 4px 0 0' }}>{row.kind !== 'lever' && <Verb row={row} open={work?.key === row.key} onClick={() => openVerb(row)} />}</td>}
                 {canEdit && <td style={{ padding: '0 8px' }}>{editable(row) && <MoreButton row={row} open={menu?.key === row.key} onClick={e => openMenu(row, e)} />}</td>}
               </tr>
               {work?.key === row.key && <tr data-today-work={row.key}><td colSpan={10} className="td-wk">{panel}</td></tr>}
@@ -268,12 +277,12 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
       <hr className="k2-fade" aria-hidden="true" />
       {groupOpen(g) && visible(g).map(row => (
         <article key={row.key} className="td-pcard" data-today-row={row.key} data-kind={row.kind}>
-          <div style={{ display: 'flex', gap: 10 }}><span className="k2-mono td-num" style={{ marginTop: 2 }}>{num(row)}</span><div className="td-task">{row.text}</div></div>
-          <div className="td-pline"><span className="co">{row.company ? <CompanyCell company={row.company} /> : <span className="td-dash">—</span>}</span>{row.person && <span><PersonCell person={row.person} /></span>}<OwnerCell row={row} lookup={lookup} /><DueCell row={row} today={today} canEdit={canEdit} onSetDate={e => setDate(row, e)} /></div>
+          <div style={{ display: 'flex', gap: 10 }}><span className="k2-mono td-num" style={{ marginTop: 2 }}>{num(row)}</span><div className="td-task">{row.text}{row.why && <span className="td-note" style={{ display: 'block' }} data-today-why>{row.why}</span>}</div></div>
+          <div className="td-pline"><span className="co">{row.company ? <CompanyCell company={row.company} /> : <span className="td-dash">—</span>}</span>{row.person && <span><PersonCell person={row.person} /></span>}<OwnerCell row={row} lookup={lookup} /><DueCell row={row} today={today} canEdit={canEdit && row.kind !== 'lever'} onSetDate={e => setDate(row, e)} /></div>
           {canEdit && (
             <div className="td-pact">
-              <Verb row={row} open={work?.key === row.key} onClick={() => openVerb(row)} />
-              {row.kind === 'todo' && <button type="button" className="k2-btn td-dn" onClick={() => done(row)} aria-label={`Done: ${row.text}`} data-today-done><Icon d={CHECK} />Done</button>}
+              {row.kind !== 'lever' && <Verb row={row} open={work?.key === row.key} onClick={() => openVerb(row)} />}
+              {(row.kind === 'todo' || row.kind === 'lever') && <button type="button" className="k2-btn td-dn" onClick={() => done(row)} aria-label={`Done: ${row.text}`} data-today-done><Icon d={CHECK} />Done</button>}
               {editable(row) && <MoreButton row={row} open={menu?.key === row.key} onClick={e => openMenu(row, e)} />}
             </div>
           )}

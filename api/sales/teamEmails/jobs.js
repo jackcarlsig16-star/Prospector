@@ -19,6 +19,7 @@ import { writeWeekActuals, weeklyReads, gaugesForEmail, WEEKLY_ACTUALS_JOB } fro
 import { writeCategoryActuals } from '../categoryScorecard.js';
 import { regenerateIfDue } from '../goalsEngine.js';
 import { loadMondayReport } from '../mondayReport.js';
+import { loadMondayCard } from '../mondayCard.js';
 import { buildMondayEmail } from './mondayEmail.js';
 
 // homelover-team-emails-v1 T3 - HomeLover's jobs. Times are LA wall clock (REVISABLE). apollo-sync is the 06:00 Apollo
@@ -184,7 +185,9 @@ export async function mondayEmailJob(supabase, businessId, { now = Date.now(), d
   if (!settings.monday_on && !test) return { status: 'skipped', reason: 'Monday report is off' };
   const r = await loadMondayReport(supabase, businessId, { week, now });
   if (r.status !== 200) return { status: 'skipped', reason: r.body.error };
-  const mail = buildMondayEmail(r.body);
+  // The card is this week's: a report asked for another week goes out without it. Its failure never stops the report.
+  const card = week ? null : await (deps?.mondayCard || loadMondayCard)(supabase, businessId, { now }).then(c => (c.status === 200 ? c.body : null), () => null);
+  const mail = buildMondayEmail(r.body, card);
   if (/@/.test(mail.text) || /@/.test(mail.subject)) return { status: 'skipped', reason: 'refused: the email holds an address' };
   const sent = await sendTeamEmail(supabase, businessId, { kind: 'monday', subject: mail.subject, html: mail.html, text: mail.text, slot: laClock(now).date, test }, deps);
   return { ...sent, week_start: r.body.week_start, gauges: mail.gauges, engines: mail.engines, red: mail.red, subject: mail.subject };

@@ -184,7 +184,7 @@ test('the report: a company once at its first dated meeting, the typed source ov
   assert.equal(b.measures.length, 9);
   const gauges = (await withInputs(() => loadGauges(sb, B, { now: NOW }))).body;
   assert.deepEqual([b.this_week.week_start, b.this_week.closed], [THIS, false], '3b: the running week rides in the same body');
-  assert.deepEqual(b.this_week, { week_start: gauges.week_start, closed: gauges.closed, target: gauges.target, gauges: gauges.gauges, measures: gauges.measures }, '3b: this_week is the gauges route\'s week, digit for digit');
+  assert.deepEqual(b.this_week, { week_start: gauges.week_start, closed: gauges.closed, target: gauges.target, gauges: gauges.gauges, measures: gauges.measures, plan_measures: gauges.plan_measures }, '3b: this_week is the gauges route\'s week, digit for digit');
   assert.deepEqual([gauges.last.gauges, gauges.settings], [b.gauges, b.settings], '3b: and the report is its last week');
 
   const open = (await withInputs(() => loadMondayReport(sb, B, { week: THIS, now: NOW }))).body;

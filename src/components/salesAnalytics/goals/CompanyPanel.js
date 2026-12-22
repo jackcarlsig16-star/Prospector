@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { ChannelPills } from './category/CompanyChannelsModal';
 import { goalsApi } from './goalsApi';
 import useMediaQuery from '../../../utils/useMediaQuery';
 import CenterWindow from '../CenterWindow';
@@ -153,6 +154,7 @@ export default function CompanyPanel({ businessId, row, canEdit, members, meId, 
       {phone && closeBtn}
       {phone && <span aria-hidden="true" style={{ flexBasis: '100%', height: 0 }} />}
       <K2Tag data-type-tag>{TYPE_WORD[row.type] || row.type}</K2Tag>
+      {!needsRecord(row.type) && row.id && <ChannelPills businessId={businessId} target={{ type: row.type, id: row.id, name: row.name }} canEdit={canEdit} compact={phone} onSaved={changed} />}
       {record?.promoted_to && <button type="button" className="cw-lnk" data-promoted-to onClick={() => onConvert?.(record.promoted_to, true)}>promoted → {record.promoted_to.name}</button>}
       {qual && <span data-window-tier style={{ display: 'inline-flex' }}><TierChip qual={qual} /></span>}
       {!needsRecord(row.type) && score !== undefined && <K2Tag data-intent-tag title="Intent score. Recompute is in More.">Intent {score?.row ? score.row.score : '—'}</K2Tag>}

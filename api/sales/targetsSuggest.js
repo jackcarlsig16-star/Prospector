@@ -1,14 +1,14 @@
-import { hasRole } from '../lib/requireAuth.js';
-import { getSupabase } from './goalsShared.js';
 import { laDateString } from './laDate.js';
-import { weeklyReads, weekBody, firstMeetings, toDateReads, targetRows, actualRows, setWeekTargets, pendingError } from './weeklyTargets.js';
+import { weeklyReads, weekBody, firstMeetings, toDateReads, targetRows, actualRows } from './weeklyTargets.js';
 import { fileRatio, visitors, MEASURED, MODEL, NO_FILE_FIGURE } from './funnelInOut.js';
 import { isSigned } from './accountFunnel.js';
 import { mondayOf, addDays, emailCapacity } from '../../src/utils/weeklyTargets.js';
 
 // targets-suggest-v1 - this week's targets as the year goal would set them, in TWO columns. Computed, never modelled:
-// no Claude call decides a number, and no rate is a constant here.
-//   at the plan file's rates        every step the plan file's own column ratio. The ONLY column "Use this" writes.
+// no Claude call decides a number, and no rate is a constant here. goals-loop-v1 D4 folded its Settings card into the
+// Monday card: "What today's rates imply" is a read-only column there (mondayCard.js) and Scout's targets_suggest tool
+// reads the same body; nothing here writes.
+//   at the plan file's rates        every step the plan file's own column ratio.
 //   at Prospector's rates today     a measured rate (the trailing scorecard_rate_weeks closed weeks) where it has a
 //                                   base, else the file's ratio, tagged. Read-only: it is the gap, not a target.
 //   remaining = the year goal (the last "Covered lives to date" in the plan file) - covered lives to date (G6's read)
@@ -17,10 +17,6 @@ import { mondayOf, addDays, emailCapacity } from '../../src/utils/weeklyTargets.
 //   first meetings × emails per meeting -> emails delivered · emails × reply rate -> replies
 // In the second column a step whose measured rate rests on fewer than RATE_MIN_EVENTS events (or is 0 where the step
 // divides by it) takes the plan file's ratio and says so. New employers, Fortune 500, strategic partners and LinkedIn have no rate: the plan file's figure stands.
-//   GET  goals/targets-suggest        (Viewer) the week's lines, each with its arithmetic
-//   POST goals/targets-suggest/plan   (Owner)  { measures } -> what WOULD change, as the confirm card says it. No write.
-//   POST goals/targets-suggest/act    (Owner)  the plan's `confirm` -> ONE row update + ONE 'suggest_apply' event
-//   Undo = POST goals/weekly-targets/events/:id/undo.
 export const SUGGEST_ROWS = [
   ['lives_signed_total', 'Covered lives signed'], ['lives_in_first_meetings', 'Lives in first meetings'], ['first_meetings', 'First meetings (companies)'],
   ['high_intent_lives', 'High-intent lives'], ['emails_delivered', 'Emails delivered'], ['replies', 'Replies'], ['new_employers_reached', 'New employers reached'],
@@ -29,7 +25,6 @@ export const SUGGEST_ROWS = [
 export const APPLY_KEYS = ['lives_signed_total', 'lives_in_first_meetings', 'first_meetings', 'high_intent_lives', 'emails_delivered'];
 const NO_RATE_KEYS = ['new_employers_reached', 'fortune500_reached', 'strategic_partners_to_date', 'linkedin_tasks'];
 export const AT_PLAN_RATES = 'at the plan file’s rates', AT_TODAY_RATES = 'at Prospector’s rates today', FROM_FILE = 'the plan file';
-export const UNDO_SECONDS = 8;
 // A measured rate needs a base: this many of its events in the window (signed clients, first meetings, replies), else
 // the step takes the plan file's ratio. The settings row scorecard_rate_min_events replaces this default with the next
 // sales_settings migration (rulings Dec 14 6:15 PM).
@@ -135,46 +130,3 @@ export async function suggest(supabase, businessId, { weekStart = null, now = Da
   const [inputs, targets, actuals] = await Promise.all([weeklyReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId)]);
   return reply(200, buildSuggestion({ inputs, targets, actuals, weekStart: week, today, now }));
 }
-
-const said = v => (v == null ? 'not set' : fmt(v));
-const asked = body => {
-  const list = body?.measures;
-  return Array.isArray(list) && list.length && list.every(k => APPLY_KEYS.includes(k)) && new Set(list).size === list.length ? list : null;
-};
-
-export async function planApply(supabase, { businessId, body = {}, now = Date.now() }) {
-  const measures = asked(body);
-  if (!measures) return reply(400, { error: `measures must list some of: ${APPLY_KEYS.join(', ')}` });
-  const s = (await suggest(supabase, businessId, { now })).body;
-  if (!s.target_row) return reply(409, { error: `The week of ${s.week_start} has no target row; import the weekly targets first` });
-  const rows = measures.map(k => s.measures[k]).filter(m => m.suggested != null && m.suggested !== m.file);
-  const skipped = measures.filter(k => !rows.some(m => m.key === k));
-  if (!rows.length) return reply(200, { week_start: s.week_start, unchanged: true, rows: [], skipped, title: 'Nothing to change: this week’s targets already match the suggestion, or there is none.' });
-  const one = rows.length === 1 ? rows[0] : null;
-  return reply(200, {
-    week_start: s.week_start, unchanged: false, skipped,
-    title: one ? `Set this week’s ${one.label.toLowerCase()} target to ${fmt(one.suggested)} (was ${said(one.file)}). Undo for ${UNDO_SECONDS} s.` : `Set ${rows.length} of this week’s targets ${AT_PLAN_RATES}. Undo for ${UNDO_SECONDS} s.`,
-    rows: rows.map(m => ({ key: m.key, title: m.label, kind: m.tag, from: said(m.file), to: fmt(m.suggested) })),
-    confirm: { measures: rows.map(m => m.key), values: Object.fromEntries(rows.map(m => [m.key, m.suggested])), expect: Object.fromEntries(rows.map(m => [m.key, m.file])) },
-  });
-}
-
-export async function actApply(supabase, { businessId, userId, body = {}, now = Date.now() }) {
-  const measures = asked(body), { values, expect } = body;
-  if (!measures) return reply(400, { error: `measures must list some of: ${APPLY_KEYS.join(', ')}` });
-  if (!values || typeof values !== 'object' || !expect || typeof expect !== 'object') return reply(400, { error: 'send values and expect: what targets-suggest/plan returned' });
-  const s = (await suggest(supabase, businessId, { now })).body;
-  const moved = measures.find(k => s.measures[k].suggested == null || s.measures[k].suggested !== values[k]);
-  if (moved) return reply(409, { error: 'The suggestion moved since you looked - reload', measure: moved });
-  return setWeekTargets(supabase, {
-    businessId, userId, week: s.week_start, set: Object.fromEntries(measures.map(k => [k, values[k]])), expect, kind: 'suggest_apply', now,
-    detail: { rate_weeks: s.rate_weeks, lines: Object.fromEntries(measures.map(k => [k, { tag: s.measures[k].tag, arithmetic: s.measures[k].arithmetic }])) },
-  });
-}
-
-const guard = fn => async (req, res) => { try { const r = await fn(req); res.status(r.status).json(r.body); } catch (e) { res.status(e.status || 500).json({ error: pendingError(e) }); } };
-const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} });
-const ownerOnly = fn => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: 'The workspace owner sets the weekly targets' }));
-export const suggestRoute = guard(req => suggest(getSupabase(), req.params.businessId));
-export const planApplyRoute = guard(ownerOnly(req => planApply(getSupabase(), who(req))));
-export const actApplyRoute = guard(ownerOnly(req => actApply(getSupabase(), who(req))));

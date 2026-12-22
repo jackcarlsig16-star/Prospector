@@ -965,6 +965,7 @@ app.get('/api/sales/:businessId/goals/top-targets', salesModuleRoute('./api/sale
 // actions-v2 - Actions › Today: the ranked list, the Needs attention fixes and the work panel (one Write-email call per verb click).
 app.get('/api/sales/:businessId/goals/today/fixes', salesModuleRoute('./api/sales/todayRoutes.js', 'todayFixesRoute', 'goals/today/fixes'));
 app.get('/api/sales/:businessId/goals/today', salesModuleRoute('./api/sales/todayRoutes.js', 'todayRoute', 'goals/today'));
+app.post('/api/sales/:businessId/goals/today/lever-done', salesModuleRoute('./api/sales/todayRoutes.js', 'leverDoneRoute', 'goals/today/lever-done POST'));
 app.post('/api/sales/:businessId/goals/today/:key/work', aiLimit, salesModuleRoute('./api/sales/todayRoutes.js', 'todayWorkRoute', 'goals/today/:key/work POST'));
 app.post('/api/sales/:businessId/goals/company/employer/:id/they-replied', salesModuleRoute('./api/sales/replyRules.js', 'theyRepliedRoute', 'goals/company/employer/:id/they-replied POST'));
 app.get('/api/sales/:businessId/goals/company/employer/:id/reply-suggestion', salesModuleRoute('./api/sales/replyRules.js', 'replySuggestionRoute', 'goals/company/employer/:id/reply-suggestion'));
@@ -1147,9 +1148,16 @@ app.post('/api/sales/:businessId/goals/weekly-targets/decision', salesModuleRout
 app.get('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'scorecardSettingsRoute', 'goals/scorecard-settings'));
 app.put('/api/sales/:businessId/goals/scorecard-settings', salesModuleRoute('./api/sales/scorecardSettings.js', 'saveScorecardSettingRoute', 'goals/scorecard-settings PUT'));
 app.post('/api/sales/:businessId/goals/scorecard-settings/events/:id/undo', salesModuleRoute('./api/sales/scorecardSettings.js', 'undoScorecardSettingRoute', 'goals/scorecard-settings/events/:id/undo POST'));
-app.get('/api/sales/:businessId/goals/targets-suggest', salesModuleRoute('./api/sales/targetsSuggest.js', 'suggestRoute', 'goals/targets-suggest'));
-app.post('/api/sales/:businessId/goals/targets-suggest/plan', salesModuleRoute('./api/sales/targetsSuggest.js', 'planApplyRoute', 'goals/targets-suggest/plan POST'));
-app.post('/api/sales/:businessId/goals/targets-suggest/act', salesModuleRoute('./api/sales/targetsSuggest.js', 'actApplyRoute', 'goals/targets-suggest/act POST'));
+app.get('/api/sales/:businessId/goals/monday-card', salesModuleRoute('./api/sales/mondayCard.js', 'mondayCardRoute', 'goals/monday-card'));
+app.post('/api/sales/:businessId/goals/monday-card/plan', salesModuleRoute('./api/sales/mondayCard.js', 'planSetWeekRoute', 'goals/monday-card/plan POST'));
+app.post('/api/sales/:businessId/goals/monday-card/act', salesModuleRoute('./api/sales/mondayCard.js', 'actSetWeekRoute', 'goals/monday-card/act POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/target/plan', salesModuleRoute('./api/sales/categoryTargets.js', 'planTargetRoute', 'goals/category-scorecard/target/plan POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/target/act', salesModuleRoute('./api/sales/categoryTargets.js', 'actTargetRoute', 'goals/category-scorecard/target/act POST'));
+app.post('/api/sales/:businessId/goals/category-scorecard/target/events/:id/undo', salesModuleRoute('./api/sales/categoryTargets.js', 'undoTargetRoute', 'goals/category-scorecard/target/events/:id/undo POST'));
+app.get('/api/sales/:businessId/goals/company-channels/:type/:id', salesModuleRoute('./api/sales/companyChannels.js', 'companyChannelsRoute', 'goals/company-channels/:type/:id'));
+app.post('/api/sales/:businessId/goals/company-channels/:type/:id/plan', salesModuleRoute('./api/sales/companyChannels.js', 'planCompanyChannelsRoute', 'goals/company-channels/:type/:id/plan POST'));
+app.post('/api/sales/:businessId/goals/company-channels/:type/:id/act', salesModuleRoute('./api/sales/companyChannels.js', 'actCompanyChannelsRoute', 'goals/company-channels/:type/:id/act POST'));
+app.post('/api/sales/:businessId/goals/company-channels/events/:id/undo', salesModuleRoute('./api/sales/companyChannels.js', 'undoCompanyChannelsRoute', 'goals/company-channels/events/:id/undo POST'));
 // category-scorecard-v1 Stage 2 - the scorecard by category (GET: Viewer; the rest Member by salesGate, the owner's ones checked in the module).
 app.get('/api/sales/:businessId/goals/category-scorecard', salesModuleRoute('./api/sales/categoryScorecard.js', 'categoryScorecardRoute', 'goals/category-scorecard'));
 app.get('/api/sales/:businessId/goals/category-scorecard/export', salesModuleRoute('./api/sales/categoryScorecard.js', 'exportCategoryRoute', 'goals/category-scorecard/export'));

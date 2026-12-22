@@ -156,7 +156,12 @@ export async function runListRead(supabase, { businessId, accounts, ctx, pull = 
       wrote.names += must(await supabase.from('sales_verticals').update({ apollo_label_names: names }).eq('business_id', businessId).eq('key', v.key).select('id')).length;
     }
     if (wrote.names) forgetVerticals(supabase, businessId);
-    if (wrote.vertical) forgetFunnel(businessId);
+    if (wrote.vertical) {
+      forgetFunnel(businessId);
+      // A vertical moved, so a company's derived channel may have: the stored derived memberships follow (never over a
+      // typed row). Its failure is said in the ledger and never fails the read.
+      wrote.memberships = await import('./categoryScorecard.js').then(async m => m.syncDerivedChannels(supabase, { businessId, inputs: await m.categoryReads.inputs(supabase, businessId), now })).catch(e => ({ error: String(e.message || e).slice(0, 200) }));
+    }
   }
 
   const matched = c.matched_by.account_id + c.matched_by.domain + c.matched_by.name;
@@ -164,7 +169,7 @@ export async function runListRead(supabase, { businessId, accounts, ctx, pull = 
     source, pages: pull?.pages ?? null, pages_in_apollo: pull?.total_pages ?? null, truncated: !!pull?.truncated, accounts: accounts.length,
     lists: c.lists, in_lists: c.in_lists, matched, matched_by: c.matched_by, written: apply ? wrote.vertical : plan.writes.length, two_lists: c.two_lists,
     not_in_prospector: c.not_in_prospector, sequenced_not_in_prospector: c.sequenced_not_in_prospector, kept_typed: c.kept_typed, unchanged: c.unchanged,
-    org_ids_stored: apply ? wrote.org_ids : plan.org_ids.length, labels_calls: ctx.callCounter.count - before, main_counter: ctx.callCounter.count, by_list: plan.lists,
+    org_ids_stored: apply ? wrote.org_ids : plan.org_ids.length, ...(wrote.memberships ? { memberships: wrote.memberships } : {}), labels_calls: ctx.callCounter.count - before, main_counter: ctx.callCounter.count, by_list: plan.lists,
   };
   const line = ledgerLine(detail, at);
   if (!apply) return { applied: false, ledger: detail, line, labels, plan };

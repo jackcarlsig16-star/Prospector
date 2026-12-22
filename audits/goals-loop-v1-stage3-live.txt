@@ -1,0 +1,39 @@
+goals-loop-v1-stage3 · declared: a temp workspace for about 700 requests · 6 page loads + the email from a file, about 330 data requests · cap 480 s · paid 0 · Apollo 0 · sends 0
+[7s] PASS temp: two invented channels and a sub-channel (parent_key through the channel writer), a vertical pointed at one, ONE invented company with a verbal yes; the sub-channel prints under its parent
+[9s] PASS M5 temp: tagged to a second channel through "Channels for <company>" (plan -> act, one event): the window reads both, a member-level add is allowed and a primary move is the owner’s - real unique index and CHECKs accepted the rows
+[13s] PASS M5 temp: marked signed through markClient - signed_channel_key is set from the primary; it is in BOTH drawers, the total counts it once and says so; lives are in the signing’s channel only - signed 1 · lives 640 under ZZ Direct only · total once
+[17s] PASS M5 temp: the owner moves the signing to the second channel in the same window - lives move with it, still once; a member may not
+[20s] PASS M5 temp: Undo of the tag removes the typed row and the drawer line; the total says nothing
+[24s] PASS temp: Set this week - the plan writes nothing; the act types two cells, stores the lever and leaves ONE week_set event (the real lever and kind CHECKs accept them); Undo puts the row back - typed 2 cells + lever · 1 event · undone
+[28s] PASS temp: a channel’s target typed in place (source typed, one type_target event) and undone - the real source CHECK accepts it
+[33s] PASS temp: Today - a stored lever with a company on it puts a virtual row in the top group named after the lever; a Member’s Done creates the to-do already done (the real origin CHECK accepts "plan"); Undo drops it
+[35s] PASS temp: with no lever stored Today computes it from last week’s bottleneck (first meetings 0 of 5 = G1 -> Replied, no meeting) and says "computed"; its days setting is not typed, so the group says so and lists nothing
+temp workspace removed (15c42bb4)
+part A: 47 writes of 590 database requests (declared about 700), every write inside the temp workspace · rows left behind: 0
+  last week 2026-12-14: Emails delivered 229 / 300 · Replies 0 · First meetings 0 / 2 · High-intent lives 213976 / 0 · Signed employers 0 · Covered lives signed 0 / 0 · New employers reached 11 / 100 · Fortune 500 reached — / 25 · LinkedIn tasks — / 150
+  this week 2026-12-21: Emails delivered 300 (imported) · First meetings 2 (imported) · High-intent lives 0 (imported) · Covered lives signed 0 (imported) · New employers reached 100 (imported) · Fortune 500 reached 25 (imported) · LinkedIn tasks 150 (imported) · lever Replied, no meeting (computed) · bottleneck G1
+  levers: New A and B this week 1 · Qualified, not emailed not set · Replied, no meeting not set · Met, no proposal not set
+[44s] PASS real workspace: the card’s body - last week’s rows are the stored actuals of the closed week, digit for digit; this week’s targets are the week row’s; nothing is typed by this run - 6 stored actuals matched
+[62s] PASS 1440: Home › Goals with the card closed - one line; the page is at most 400 words - 81 words · "week of Dec 21 · 7 targets · lever: Replied, no meeting (computed) · not set yet"
+[76s] PASS 1440: the card open (the email’s link) - last week’s rows, this week’s cells as fields for the owner, the levers, Set this week; every figure is the body’s - 9 rows last week · 10 fields · 4 levers
+[76s] PASS 1440: Goals (card open) axe 0
+[76s] PASS 1440: Goals (card open) N2 0 px
+[94s] PASS 1440: Today - the lever group is the first group when the week has a lever (the real week: Replied, no meeting), named after it; every row there says why - group shown · 0 virtual rows · 0 whys
+[95s] PASS 1440: Today axe 0
+[95s] PASS 1440: Today N2 0 px
+[110s] PASS 390: Home › Goals with the card closed - one line; the page is at most 400 words - 81 words · "week of Dec 21 · 7 targets · lever: Replied, no meeting (computed) · not set yet"
+[129s] PASS 390: the card open (the email’s link) - last week’s rows, this week’s cells as fields for the owner, the levers, Set this week; every figure is the body’s - 9 rows last week · 10 fields · 4 levers
+[129s] PASS 390: Goals (card open) axe 0
+[129s] PASS 390: Goals (card open) N2 0 px
+[141s] PASS 390: Today - the lever group is the first group when the week has a lever (the real week: Replied, no meeting), named after it; every row there says why - the lever lists no company, so the phone list hides the empty group
+[141s] PASS 390: Today axe 0
+[141s] PASS 390: Today N2 0 px
+[147s] PASS the Monday email carries the card read-only: one link to the card, no form or button, no address; the plain text says the same - card block: 7 rows last week · 7 this week · 4 levers · subject "This week vs target · week of Dec 14 — bottleneck G1"
+[147s] PASS 1440: the email renders with no sideways scroll
+[147s] PASS 390: the email renders with no sideways scroll
+27 of 27 checks passed · 90 data requests (declared 330) · 149 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/goals-loop-v1/ stage3-goals-card-1440.png · stage3-today-1440.png · stage3-goals-card-390.png · stage3-today-390.png · stage3-monday-email-1440.png · stage3-monday-email-390.png · stage3-sidebyside-goals.png · stage3-sidebyside-today.png · stage3-sidebyside-email.png · report: audits/goals-loop-v1-stage3-live.txt

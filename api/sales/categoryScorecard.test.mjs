@@ -99,8 +99,11 @@ const listDb = (extra = {}) => fakeSupabase({
 const ACCOUNTS = [acct('acc-1', 'Alpha', null, ['L-HLT'], 'org-1'), acct('acc-2', 'Typed Co', null, ['L-HLT']), acct('acc-b', 'Broker 1', 'brokerone.test', ['L-BRK'])];
 
 test('list read run: written records carry apollo_list with one flow event each, the ledger row holds the counts, Undo restores the prior vertical; a second run the same day is skipped', async () => {
-  const sb = listDb(), swap = listReads.labels;
+  const sb = listDb(), swap = listReads.labels, readSet = categoryReads.inputs;
   listReads.labels = async ctx => { ctx.callCounter.count += 1; return LABELS; };
+  // goals-loop-v1 closeout choice 3: a list read that writes a vertical refreshes the derived memberships off a fresh read set.
+  let refreshed = 0;
+  categoryReads.inputs = async () => { refreshed += 1; return inputsOf(); };
   try {
     const ctx = { callCounter: { count: 18, max: 50 }, endpointCounts: {} };
     assert.equal(await listsRanToday(sb, B, NOW), false);
@@ -110,6 +113,7 @@ test('list read run: written records carry apollo_list with one flow event each,
     const d = r.ledger;
     assert.deepEqual([d.pages, d.accounts, d.matched, d.matched_by, d.written, d.kept_typed, d.two_lists, d.not_in_prospector, d.org_ids_stored, d.labels_calls, d.main_counter], [18, 3, 3, { account_id: 2, domain: 1, name: 0 }, 2, 1, 0, 0, 1, 1, 19]);
     assert.match(r.line, /^Read 2027-02-10 · 5 lists · 3 matched · 2 written$/);
+    assert.deepEqual([refreshed, d.memberships, (await sb.from('sales_company_channels').select('*')).data.every(m => m.source === 'derived')], [1, { written: 4, removed: 0, kept_typed: 0 }, true], 'the dry run refreshed nothing; the run stored one derived row a record with a channel (the company with no vertical has none)');
     const opps = (await sb.from('sales_opportunities').select('*').order('id')).data, partner = (await sb.from('sales_goals').select('*')).data[0];
     assert.deepEqual([[opps[0].vertical, opps[0].vertical_via, opps[0].apollo_org_id], [opps[1].vertical, opps[1].vertical_via], [partner.vertical, partner.vertical_via]], [['healthcare', 'apollo_list', 'org-1'], ['retail', null], ['brokers_consultants', 'apollo_list']]);
     const events = (await sb.from('sales_flow_events').select('*')).data, mine = events.find(e => e.record_id === id(1));
@@ -127,7 +131,7 @@ test('list read run: written records carry apollo_list with one flow event each,
     const back = (await sb.from('sales_opportunities').select('*').eq('id', id(1))).data[0];
     assert.deepEqual([back.vertical, back.vertical_via], ['tech', 'naics']);
     await assert.rejects(runListRead(sb, { businessId: B, accounts: ACCOUNTS, ctx, verticals: VROWS, now: NOW }), /read dry/);
-  } finally { listReads.labels = swap; forgetVerticals(sb, B); }
+  } finally { listReads.labels = swap; categoryReads.inputs = readSet; forgetVerticals(sb, B); }
 });
 
 test('Read Apollo lists now: today’s stored snapshot is read at 0 account calls; with none, the accounts are pulled on the button’s own counter', async () => {
@@ -439,4 +443,19 @@ test('M1 the derived memberships are stored: one row a record under its channel,
     ['opportunity', id(1), BIG, 'typed', true], ['opportunity', id(2), SMALL, 'derived', true], ['opportunity', id(4), SMALL, 'derived', true], ['partner', id(5), BRK, 'derived', true],
   ].sort());
   assert.deepEqual(await syncDerivedChannels(sb, { businessId: B, inputs: inputsOf({ memberships: await stored() }), now: NOW }), { written: 0, removed: 0, kept_typed: 1 });
+});
+
+test('goals-loop Stage 3: a sub-channel prints under its parent, a row carries its head fields, a typed week target says what the formula would be, the total says a closed week is the Monday write', () => {
+  const SUB = 'ch_brokers_regional';
+  const C = channelTable([{ key: SUB, name: 'Regional brokers', kind: 'partner', parent_key: BRK, sort: 0, status: 'proposed', lives_target: 900, share: 0.1, updated_at: 's1' }, ...CH.map((c, i) => ({ ...c, sort: i + 1 }))]);
+  const targets = [{ vertical_key: SMALL, week_start: '2027-02-08', measure: 'contacted', target: 4, source: 'typed' }, { vertical_key: BIG, week_start: '2027-02-08', measure: 'contacted', target: 2, source: 'formula' }];
+  const body = categoryBody({ inputs: inputsOf({ channels: C }), targets, today: '2027-02-10', formulaOf: (v, m, w) => (v === SMALL && m === 'contacted' && w === '2027-02-08' ? 6 : null) });
+  assert.deepEqual(body.channels.map(r => [r.channel_key, r.parent_key]), [[BIG, null], [SMALL, null], [BRK, null], [SUB, BRK], [UNCATEGORISED, null]], 'the sub-channel sorts first by the owner’s order and still prints under its parent');
+  const of = k => body.channels.find(r => r.channel_key === k);
+  assert.deepEqual(of(SUB).head, { lives_target: 900, share: 0.1, owner_user_id: undefined, eoy_goal_count: undefined, eoy_goal_label: undefined, status: 'proposed', stamp: 's1' });
+  assert.equal(of(UNCATEGORISED).head, undefined);
+  assert.deepEqual([of(SMALL).cells.contacted.source, of(SMALL).cells.contacted.formula, of(BIG).cells.contacted.source, 'formula' in of(BIG).cells.contacted, of(BRK).cells.contacted.source], ['typed', 6, 'formula', false, undefined]);
+  assert.equal(body.total.closed_note, 'closed week: rows are the Monday write', 'the Week window prints the to-date pair, which holds closed weeks');
+  assert.equal(categoryBody({ inputs: inputsOf({ channels: C, start: null }), targets, today: '2027-02-10' }).total.closed_note, null, 'the open week alone is read live');
+  assert.equal(categoryBody({ inputs: inputsOf({ channels: C }), targets, window: 'ytd', today: '2027-02-10' }).channels[1].cells.contacted.source, undefined, 'a summed window has no one cell to type');
 });

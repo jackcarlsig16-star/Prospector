@@ -13,6 +13,11 @@ export const OVERDUE_FOLD = 3; // REVISABLE (Q1): the overdue rows shown before 
 export const VISIT_DAYS = 7;
 export const FIVE = 5;
 export const STALE_DAYS = 30; // REVISABLE (Q5): an Everything-else row untouched this long can be dropped in bulk
+// goals-loop-v1 D5 (Stage 0 ruling 9): the week's lever is ONE group above the five. A to-do at a lever company moves
+// into it with the lever's reason as its why; a lever company with no open to-do is a VIRTUAL row there (nothing is
+// stored until a Member's Done, which creates the to-do already done). No other rule of the ranking changes.
+export const LEVER_SHOWN = 25;
+export const leverText = (word, name) => `${word}: ${name}`.slice(0, 200);
 export const GROUPS = [
   ['due', 'Due and overdue', 'due today or earlier, earliest first'],
   ['top', 'Pinned or P1 company', 'the company is pinned or in the top band'],
@@ -68,7 +73,9 @@ const order = (a, b) => ((a.due == null) - (b.due == null)) || (a.due && b.due ?
 // todos: open to-dos (openTodosFor) · waiting: open kind 'waiting' rows · five: this week's commitment rows ·
 // scores: listScores rows · people: peopleActivity rows · visits: web_visits rows · members: [{ id, name }].
 // filter: { owner: <user id> | 'unassigned' | null (team), chip: 'overdue' | 'undated' | null, source, q }.
-export function buildToday({ todos = [], waiting = [], five = [], scores = [], people = [], visits = [], members = [], reviews = [], today, filter = {}, snoozed = 0, flags = {} }) {
+// lever: { key, word, source: 'stored' | 'computed', says, count, rows: [{ key, type, id, name, reason }], done: Set of
+// the lever to-do texts done this week } | null.
+export function buildToday({ todos = [], waiting = [], five = [], scores = [], people = [], visits = [], members = [], reviews = [], lever = null, today, filter = {}, snoozed = 0, flags = {} }) {
   const scoreOf = new Map(scores.map(s => [`${s.type}:${s.id}`, s]));
   const personOf = new Map(people.map(p => [p.key, p]));
   const peopleAt = new Map();
@@ -88,10 +95,12 @@ export function buildToday({ todos = [], waiting = [], five = [], scores = [], p
     return { type: ref.type, id: ref.id, key: `${ref.type}-${ref.id}`, name: name ? cleanText(name, 160) : null, score: s?.score ?? null, band: s?.band ?? null, pinned: !!s?.pinned, owner_user_id: s?.owner_user_id || null, visits_7d: visited ? Number(v.visits_7d) : 0 };
   };
   const personRow = p => (p ? { key: p.key, name: p.name, title: p.title || null, heat: p.heat ?? null, heat_band: p.heat_band ?? null } : null);
+  const leverWhy = new Map((lever?.rows || []).filter(r => r.id).map(r => [`${r.type}:${r.id}`, r.reason]));
   const finish = (row, { replyOwed = false, waitingOn = false } = {}) => {
     const c = row.company, overdue = !!row.due && row.due < today;
-    const group = row.due && row.due <= today ? 'due' : c?.id && (c.pinned || c.band === 'P1') ? 'top' : c?.visits_7d > 0 ? 'visited' : replyOwed || waitingOn ? 'reply' : 'rest';
-    return { ...row, overdue, late_days: overdue ? lateDays(row.due, today) : 0, group, owner: first(row.owner_user_id),
+    const why = row.kind === 'lever' ? row.why : row.kind === 'todo' && c?.id ? leverWhy.get(`${c.type}:${c.id}`) || null : null;
+    const group = why ? 'lever' : row.due && row.due <= today ? 'due' : c?.id && (c.pinned || c.band === 'P1') ? 'top' : c?.visits_7d > 0 ? 'visited' : replyOwed || waitingOn ? 'reply' : 'rest';
+    return { ...row, overdue, late_days: overdue ? lateDays(row.due, today) : 0, group, ...(why ? { why, lever: lever.key } : {}), owner: first(row.owner_user_id),
       verb: pickVerb({ replyOwed, text: row.text, person: row.person, company: c, companyPeople: c?.id ? peopleAt.get(`${c.type}:${c.id}`) || 0 : 0 }) };
   };
 
@@ -115,6 +124,15 @@ export function buildToday({ todos = [], waiting = [], five = [], scores = [], p
     rows.push(finish({ key: `waiting:${w.id}`, kind: 'waiting', id: w.id, text: cleanText(`Waiting on ${w.waiting_on || 'them'}: ${w.text}`, 200), company: companyOf(w.link_type, w.link_id, null), person: null, owner_user_id: w.owner_user_id || null,
       due: w.due_date || null, source: 'waiting', created_at: w.created_at || null, updated_at: w.updated_at || null, snooze_until: null, virtual: false }, { waitingOn: true }));
   }
+  if (lever) {
+    const held = new Set(rows.filter(r => r.group === 'lever').map(r => `${r.company.type}:${r.company.id}`));
+    const open = lever.rows.filter(r => !(r.id && held.has(`${r.type}:${r.id}`)) && !lever.done?.has(leverText(lever.word, r.name)));
+    for (const r of open.slice(0, LEVER_SHOWN)) {
+      const c = r.id ? companyOf(r.type, r.id, null) : { type: null, id: null, key: null, name: cleanText(r.name, 160), score: null, band: null, pinned: false, visits_7d: 0 };
+      rows.push(finish({ key: `lever:${lever.key}:${r.key}`, kind: 'lever', id: null, text: leverText(lever.word, r.name), company: c?.name ? c : { ...c, name: cleanText(r.name, 160) }, person: null, owner_user_id: c?.owner_user_id || null,
+        due: null, source: 'plan', created_at: null, updated_at: null, snooze_until: null, virtual: true, why: r.reason, lever_company: { type: r.type, id: r.id, key: r.key, name: r.name } }));
+    }
+  }
   for (const n of reviews) {
     rows.push({ key: `review:${n.id}`, kind: 'review', id: n.id, text: reviewText(n), company: null, person: null, owner_user_id: n.created_by || null, owner: first(n.created_by),
       due: null, source: 'call_notes', created_at: n.created_at || null, updated_at: null, snooze_until: null, virtual: true, overdue: false, late_days: 0, group: 'due',
@@ -130,7 +148,8 @@ export function buildToday({ todos = [], waiting = [], five = [], scores = [], p
   const strip = slots.map((c, i) => { const r = todoOf(c) ? byId.get(todoOf(c)) || null : null; return { slot: i + 1, id: c.id, todo_id: todoOf(c), text: cleanText(r?.text || c.text, 200), company: r?.company?.name || null, due: r?.due || null, late_days: r?.late_days || 0, status: c.status, owner_user_id: c.owner_user_id || null, updated_at: c.updated_at || null }; });
 
   const ranked = rows.filter(r => !(r.kind === 'todo' && inFive.has(r.id)));
-  const mine = r => (filter.owner === 'unassigned' ? !r.owner_user_id : filter.owner ? r.owner_user_id === filter.owner : true);
+  // a lever company nobody owns is the week's work for whoever opens Today: it shows under every owner filter
+  const mine = r => (r.kind === 'lever' && !r.owner_user_id) || (filter.owner === 'unassigned' ? !r.owner_user_id : filter.owner ? r.owner_user_id === filter.owner : true);
   const q = String(filter.q || '').trim().toLowerCase();
   const scoped = ranked.filter(mine);
   const shown = scoped.filter(r => (filter.chip === 'overdue' ? r.overdue : filter.chip === 'undated' ? !r.due && r.kind === 'todo' : true)
@@ -140,7 +159,8 @@ export function buildToday({ todos = [], waiting = [], five = [], scores = [], p
   // has none); `rank_open` counts them with the fold open, where the folded rows follow the shown rows of group 1.
   const staleBefore = addDays(today, -STALE_DAYS);
   let rank = 0, rankOpen = 0;
-  const groups = GROUPS.map(([id, label, note]) => {
+  const leverGroup = lever ? [['lever', lever.word, `${lever.unset ? `${lever.setting} is not set on Settings › Plan` : lever.says} · ${lever.source === 'stored' ? 'the lever set for the week' : 'computed from last week’s bottleneck'}${lever.count > LEVER_SHOWN ? ` · the first ${LEVER_SHOWN} of ${lever.count}` : ''}`]] : [];
+  const groups = [...leverGroup, ...GROUPS].map(([id, label, note]) => {
     let list = shown.filter(r => r.group === id).sort(id === 'rest' ? (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) : order);
     // a call to review leads group 1, newest call first: it has no due date of its own
     if (id === 'due') list = [...list.filter(r => r.kind === 'review').sort((a, b) => String(b.call_date).localeCompare(String(a.call_date))), ...list.filter(r => r.kind !== 'review')];
@@ -158,7 +178,8 @@ export function buildToday({ todos = [], waiting = [], five = [], scores = [], p
   });
   const todoRows = ranked.filter(r => r.kind === 'todo');
   return {
-    groups, strip, five: { used: strip.length, max: FIVE, can_add: !!flags.data_keys }, rule: RULE_TEXT, today,
+    groups, strip, five: { used: strip.length, max: FIVE, can_add: !!flags.data_keys }, rule: lever ? `0 this week’s lever (${lever.word}) · ${RULE_TEXT}` : RULE_TEXT, today,
+    lever: lever ? { key: lever.key, word: lever.word, source: lever.source, count: lever.count, unset: !!lever.unset } : null,
     counts: { shown: shown.length, mine: scoped.length, team: ranked.length, overdue: scoped.filter(r => r.overdue).length, undated: scoped.filter(r => !r.due && r.kind === 'todo').length, snoozed,
       open_todos: todoRows.length, sources: Object.fromEntries(SOURCES.map(s => [s, scoped.filter(r => r.source === s).length])) },
     verbs: Object.fromEntries(VERB_IDS.map(v => [v, shown.filter(r => r.verb === v).length])),

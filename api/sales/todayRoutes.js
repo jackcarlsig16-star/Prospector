@@ -8,7 +8,9 @@ import { listScores } from './scoresRoutes.js';
 import { peopleActivity } from './peopleActivityRoutes.js';
 import { visitIndex } from './visitJoin.js';
 import { linkFor, linkRecords } from './todoLink.js';
-import { buildToday, badgeCount, SOURCES } from './todayRank.js';
+import { buildToday, badgeCount, SOURCES, leverText } from './todayRank.js';
+import { leverToday } from './mondayCard.js';
+import { todoOn } from './companyPanel.js';
 import { work } from './todayWork.js';
 import { dataKeysRan } from './dataKeysFlag.js';
 
@@ -16,14 +18,17 @@ import { dataKeysRan } from './dataKeysFlag.js';
 //   GET  goals/today?owner=me|<user id>|unassigned&chips=overdue|undated|snoozed&source=&q=   the five groups (Viewer+)
 //   GET  goals/today/fixes                                   Fix the list: at most five fixes (the drawer reads them via goals/attention?fixes=1)
 //   POST goals/today/:key/work { verb?, tone?, person? }     the work panel (Member; todayWork.js)
+//   POST goals/today/lever-done { key }                      Done on a lever's virtual row (Member): the to-do is made
+//                                                            already done, in one act; Undo = goals/week/events/:id/undo
 // ONE read set feeds the list: the open to-dos, the stored scores, the People rows (their stored email summary and
 // heat) and the latest visit row per company - no score, heat or visit count is computed here. No model call.
-// Nothing in this file writes: every button a fix shows is one of Scout's verbs (plan -> card -> act -> undo).
+// The list's own write is lever-done (through todoOn, the to-do writer); every button a fix shows is one of Scout's
+// verbs (plan -> card -> act -> undo).
 export const FIXES_MAX = 5;
 export const BATCH = 25; // Scout's card holds 25 rows; a fix says so when it has more
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const must = r => { if (r.error) throw new Error(r.error.message); return r.data; };
-export const todayReads = { openTodosFor, listScores, peopleActivity, dataKeysRan, visitors: (...a) => import('./visitorAttention.js').then(m => m.loadVisitorAttention(...a)) };
+export const todayReads = { openTodosFor, listScores, peopleActivity, dataKeysRan, lever: leverToday, visitors: (...a) => import('./visitorAttention.js').then(m => m.loadVisitorAttention(...a)) };
 
 export function parseTodayQuery(q = {}, meId = null) {
   const chips = String(q.chips || '').split(',').map(s => s.trim());
@@ -41,10 +46,12 @@ export const waitingNotes = (supabase, businessId) => supabase.from('sales_call_
 
 // -> { view (buildToday), todos (the raw open rows), people, scores, visitOf, members }
 // reviews: true adds the "Review call notes" rows (the Today screen and its fixes; Scout's reads leave them out).
-export async function loadToday(supabase, businessId, { now = Date.now(), filter = {}, reviews = false } = {}) {
+// levers: true adds the week's lever group (the Today screen only); its own failure leaves the list as it was.
+const leverDone = (supabase, businessId, week, word) => supabase.from('sales_week_goals').select('text').eq('business_id', businessId).eq('kind', 'todo').eq('origin', 'plan').eq('status', 'done').eq('week_start', week).ilike('text', `${word}: %`).then(must);
+export async function loadToday(supabase, businessId, { now = Date.now(), filter = {}, reviews = false, levers = false } = {}) {
   const today = laDateString(new Date(now)), week = laMonday(today);
   const goals = build => selectAllPages(() => build(supabase.from('sales_week_goals').select('*').eq('business_id', businessId)).order('id'));
-  const [open, scored, peopled, visits, waiting, five, memberRows, dataKeys, toReview] = await Promise.all([
+  const [open, scored, peopled, visits, waiting, five, memberRows, dataKeys, toReview, picked] = await Promise.all([
     todayReads.openTodosFor(supabase, businessId, null, { today, snoozed: filter.snoozed ? 'only' : 'hide' }),
     todayReads.listScores(supabase, businessId, {}, { now }),
     todayReads.peopleActivity(supabase, businessId, { window: 'all', now, snoozed: 'all' }),
@@ -54,12 +61,14 @@ export async function loadToday(supabase, businessId, { now = Date.now(), filter
     supabase.from('business_members').select('user_id, name, profile:profiles!business_members_user_id_fkey(display_name)').eq('business_id', businessId).not('user_id', 'is', null).then(must),
     todayReads.dataKeysRan(supabase, now),
     reviews && !filter.snoozed ? waitingNotes(supabase, businessId) : [],
+    levers && !filter.snoozed ? todayReads.lever(supabase, businessId, { now }).catch(e => { console.error('[goals/today] lever:', e.message); return null; }) : null,
   ]);
+  const lever = picked ? { ...picked, done: new Set((await leverDone(supabase, businessId, week, picked.word)).map(r => r.text)) } : null;
   const scores = scored.status === 200 ? [...scored.body.rows, ...(scored.body.live || [])] : [];
   const people = peopled.status === 200 ? peopled.body.rows : [];
   const members = memberRows.map(m => ({ id: m.user_id, name: cleanText((m.profile?.display_name || m.name || 'Member').trim(), 80) }));
   // the reply-owed rows of the Snoozed view would be every reply again: that view is the hidden to-dos only
-  const view = buildToday({ todos: open.rows, waiting, five, scores, people: filter.snoozed ? people.map(p => ({ ...p, emails: { ...p.emails, replied: 0 } })) : people, visits, members, reviews: toReview, today, filter, snoozed: open.snoozed, flags: { data_keys: dataKeys } });
+  const view = buildToday({ todos: open.rows, waiting, five, scores, people: filter.snoozed ? people.map(p => ({ ...p, emails: { ...p.emails, replied: 0 } })) : people, visits, members, reviews: toReview, lever, today, filter, snoozed: open.snoozed, flags: { data_keys: dataKeys } });
   return { view, todos: open.rows, people, scores, visitOf: visitIndex(visits), members };
 }
 
@@ -116,16 +125,33 @@ function buildFiltered(t, filter) {
   return { groups: [{ rows }] };
 }
 
+// Done on a lever's virtual row: the company must be on the week's lever now (the list is re-read, never trusted from
+// the screen); the to-do is created done, linked to the company's record when it has one.
+export async function leverDoneAct(supabase, { businessId, userId, body = {}, now = Date.now() }) {
+  const key = typeof body.key === 'string' ? body.key : '';
+  const lever = await todayReads.lever(supabase, businessId, { now });
+  const row = lever && key.startsWith(`lever:${lever.key}:`) ? lever.rows.find(r => `lever:${lever.key}:${r.key}` === key) : null;
+  if (!row) return { status: 409, body: { error: 'That company is not on this week’s lever any more - reload' } };
+  const today = laDateString(new Date(now));
+  const todo = await todoOn(supabase, { businessId, userId, type: row.id ? row.type : null, id: row.id, text: leverText(lever.word, row.name), today, done: true, now: new Date(now), origin: 'plan', dueDate: null });
+  return { status: 201, body: { done: `Done: ${todo.text}.`, todo_id: todo.id, event_id: todo.event_id } };
+}
+
 const fail = (res, label, e) => { console.error(`[${label}]`, e.message); res.status(e.status || 500).json({ error: e.message }); };
 export async function todayRoute(req, res) {
   try {
-    const { view, members } = await loadToday(getSupabase(), req.params.businessId, { filter: parseTodayQuery(req.query, req.auth?.user?.id || null), reviews: hasRole(req, req.params.businessId, 'member') });
+    const { view, members } = await loadToday(getSupabase(), req.params.businessId, { filter: parseTodayQuery(req.query, req.auth?.user?.id || null), reviews: hasRole(req, req.params.businessId, 'member'), levers: true });
     res.json({ ...view, badge: badgeCount(view), members });
   } catch (e) { fail(res, 'goals/today', e); }
 }
 export async function todayFixesRoute(req, res) {
   try { res.json(await fixes(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, reviews: hasRole(req, req.params.businessId, 'member') })); }
   catch (e) { fail(res, 'goals/today/fixes', e); }
+}
+export async function leverDoneRoute(req, res) {
+  if (!hasRole(req, req.params.businessId, 'member')) { res.status(403).json({ error: 'Members mark a lever row done' }); return; }
+  try { const r = await leverDoneAct(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} }); res.status(r.status).json(r.body); }
+  catch (e) { fail(res, 'goals/today/lever-done', e); }
 }
 export async function todayWorkRoute(req, res) {
   try { const r = await work(getSupabase(), { businessId: req.params.businessId, auth: req.auth, key: String(req.params.key || ''), body: req.body || {} }); res.status(r.status).json(r.body); }

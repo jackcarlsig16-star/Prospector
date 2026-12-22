@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { ChannelPills } from './category/CompanyChannelsModal';
 import { SA, SA_TYPE } from '../theme';
 import { goalsApi } from './goalsApi';
 import { inputStyle, ErrorNote, fmt } from './goalsUi';
@@ -145,6 +146,7 @@ export function ClientCard({ businessId, row, detail, canEdit, onMake, onChanged
         {[c.client_since && `Client since ${mdy(c.client_since)}`, c.expected_signing_date && !c.signed_date && `Signing ${mdy(c.expected_signing_date)}`, c.signed_date && `Signed ${mdy(c.signed_date)}`, c.launch_date && `Launch ${mdy(c.launch_date)}`].filter(Boolean).join(' · ')}
       </div>
       <span style={{ fontSize: 12, color: SA.muted }}>Apollo stage to match by hand: {APOLLO_STAGE_HINT[c.client_status]}</span>
+      <ChannelPills businessId={businessId} target={{ type: 'employer', id: row.id, name: row.name }} canEdit={canEdit} signing onSaved={onChanged} />
     </Card>
   );
 }

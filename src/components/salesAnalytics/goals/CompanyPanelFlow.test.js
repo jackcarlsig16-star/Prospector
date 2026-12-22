@@ -5,7 +5,7 @@ import { fetchOpportunities, updateOpportunity } from '../pipelineApi';
 import { say } from '../../../ui/overlay/Toast';
 import { ALWAYS_ON_TAG } from '../../../utils/visitorMetrics';
 
-jest.mock('./goalsApi', () => ({ goalsApi: { partnerDomains: jest.fn(), partnerSignal: jest.fn(), visitorMetrics: jest.fn(), meetingSources: jest.fn(), companyCampaigns: jest.fn(), todoEvents: jest.fn(), companyDetail: jest.fn(), source: jest.fn(), channelLinks: jest.fn(), fitOf: jest.fn(), flowEvents: jest.fn(), referredBy: jest.fn(), scoreOf: jest.fn(), sourcesNetwork: jest.fn(), clientFiles: jest.fn(), partners: jest.fn(), addCompanyNote: jest.fn(), addCompanyContact: jest.fn(), unappendCompanyLine: jest.fn(), editCompanyFields: jest.fn(), advanceStage: jest.fn(), promoteTarget: jest.fn() }, OPEN_PIPELINE_RECORD: 'x', NeedsMigrationError: class extends Error {} }));
+jest.mock('./goalsApi', () => ({ goalsApi: { companyChannels: jest.fn(), partnerDomains: jest.fn(), partnerSignal: jest.fn(), visitorMetrics: jest.fn(), meetingSources: jest.fn(), companyCampaigns: jest.fn(), todoEvents: jest.fn(), companyDetail: jest.fn(), source: jest.fn(), channelLinks: jest.fn(), fitOf: jest.fn(), flowEvents: jest.fn(), referredBy: jest.fn(), scoreOf: jest.fn(), sourcesNetwork: jest.fn(), clientFiles: jest.fn(), partners: jest.fn(), addCompanyNote: jest.fn(), addCompanyContact: jest.fn(), unappendCompanyLine: jest.fn(), editCompanyFields: jest.fn(), advanceStage: jest.fn(), promoteTarget: jest.fn() }, OPEN_PIPELINE_RECORD: 'x', NeedsMigrationError: class extends Error {} }));
 jest.mock('../pipelineApi', () => ({ updateOpportunity: jest.fn(), fetchOpportunities: jest.fn(), archiveOpportunity: jest.fn() }));
 jest.mock('../huddleApi', () => ({ updateProspect: jest.fn(), unlinkProspect: jest.fn() }));
 jest.mock('../../../utils/useMediaQuery', () => () => false);
@@ -27,6 +27,7 @@ const detail = (over = {}) => ({ record: { stage: 'contacted', org_type: 'employ
   stage_history: [{ stage: 'target', at: '2026-10-21T19:00:00Z' }, { stage: 'contacted', at: '2026-10-24T19:00:00Z' }], steps: null, interest: { show: false }, timeline: [{ id: 'v1', kind: 'visited', at: '2026-11-03', text: 'Visited · 2 page views · /employers' }], decision_makers: [], ...over, ...(over.record ? { record: { stage: 'contacted', org_type: 'employer', next_step: 'Follow up with the 2 buyers', site: { domain: 'acmehealth.example', confirmed: false }, employees: 1250, employees_source: 'apollo', client: {}, ...over.record } } : {}) });
 const OPP = { id: 'o1', organization: 'Zz Acme Health', stage: 'contacted', org_type: 'employer', channel: 'manual', champion: null, next_action: 'Follow up with the 2 buyers', owner: 'Cyrus Test' };
 beforeEach(() => {
+  goalsApi.companyChannels.mockResolvedValue({ channels: [], pills: [] });
   goalsApi.visitorMetrics.mockResolvedValue({ start: '2026-10-16', footnote: 'Page views are page loads, not people.' });
   goalsApi.partnerDomains.mockResolvedValue({ domains: [], suggestions: [], apollo_account: null });
   goalsApi.meetingSources.mockResolvedValue({ meetings: [], sources: [], source_words: {} });

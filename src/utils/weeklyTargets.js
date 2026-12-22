@@ -36,6 +36,9 @@ export const MEASURES = ACTUAL_COLUMNS.map(c => c[0]);
 // is stored and shown but never imported or exported.
 export const READ_ONLY_MEASURES = ['new_employers_reached'];
 export const ALL_MEASURES = [...MEASURES, ...READ_ONLY_MEASURES];
+// goals-loop-v1: two measures the plan reads and the Monday writer stores. They print on the Monday card only (a gauge
+// appears when a target exists), so the surfaces that list ALL_MEASURES read as they did.
+export const PLAN_MEASURES = ['signed_employers', 'qualified_employers'];
 // The to-date targets: a total of the year is the last week's figure, not a sum.
 export const TO_DATE_KEYS = ['fortune500_to_date', 'lives_to_date', 'strategic_partners_to_date'];
 export const CSV_HEADER = ['Week', 'Week starting', 'Quarter', ...TARGET_COLUMNS.map(c => c[1]), ...ACTUAL_COLUMNS.map(c => c[1])];
@@ -58,6 +61,7 @@ export const inWeek = (day, weekStart) => !!day && day >= weekStart && day <= we
 export const MEASURE_WORD = {
   first_meetings: 'First meetings', lives_signed: 'Covered lives signed', emails_delivered: 'Emails delivered', fortune500_reached: 'Fortune 500 reached',
   high_intent_lives: 'High-intent lives', replies: 'Replies', linkedin_tasks: 'LinkedIn tasks', accounts_touched: 'Accounts emailed', new_employers_reached: 'New employers reached',
+  signed_employers: 'Signed employers', qualified_employers: 'Qualified employers',
 };
 export const MEASURE_DEFINITION = {
   first_meetings: 'Companies whose first dated meeting (calendar, logged or stage) falls in the week.',
@@ -69,6 +73,8 @@ export const MEASURE_DEFINITION = {
   linkedin_tasks: 'Typed each week; Prospector has no count of its own.',
   accounts_touched: 'Apollo accounts with a delivered email in the week.',
   new_employers_reached: 'Companies first touched in the week, partners excluded.',
+  signed_employers: 'Clients signed or launched, by signed date in the week.',
+  qualified_employers: 'Companies that became tier A or B in the week, from the tier history.',
 };
 export const NOT_TYPED = 'Not typed';
 export const NO_LIST = 'No list yet';

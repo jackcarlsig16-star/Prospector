@@ -9,7 +9,7 @@ jest.mock('./goalsApi', () => ({ goalsApi: { pulse: jest.fn(), funnel: jest.fn()
 jest.mock('../salesApi', () => ({ fetchInsights: jest.fn() }));
 // The Explorer has its own suite (ExplorerView.test.js); here it is a stand-in that reports what Home hands it.
 jest.mock('./TargetsStrip', () => ({ __esModule: true, default: ({ monday, error }) => <section aria-label="2027 targets" data-targets-strip={monday ? monday.this_week.week_start : error || 'loading'} /> }));
-jest.mock('./MondayPanel', () => ({ __esModule: true, default: ({ businessId, monday, error, reload }) => <section aria-label="This week vs target" data-monday-panel={monday ? monday.week_start : error || 'loading'} data-business={businessId} onClick={reload} /> }));
+jest.mock('./MondayPanel', () => ({ __esModule: true, default: ({ monday, error, onOpenGoals }) => <section aria-label="This week vs target" data-monday-panel={monday ? monday.week_start : error || 'loading'} onClick={onOpenGoals} /> }));
 jest.mock('./TopVisiting', () => ({ __esModule: true, default: ({ data, canEdit }) => <section aria-label="Visiting companies this week" data-top-visiting={data ? data.week_start : 'loading'} data-can-edit={String(!!canEdit)} /> }));
 jest.mock('./ExplorerView', () => ({ __esModule: true, default: ({ canEdit, context }) => <section aria-label="Explorer" data-explorer={context} data-can-edit={String(!!canEdit)} /> }));
 // The small cards have their own suite (HomeCards.test.js); here a stand-in reports what Home hands them.
@@ -173,22 +173,24 @@ test('F6 tile = route: "Email → site (30 d)" shows the 30-day company rate and
   expect(document.querySelector('[data-pulse-tile="email_site"]')).toBeNull();
 });
 
-test('3b one heavy read: the strip and the panel share GET goals/weekly-targets/monday; the panel\'s reload re-reads it for both; a failure reaches both', async () => {
+test('3b one heavy read: the strip and the panel share GET goals/weekly-targets/monday; the panel opens Goals; a failure reaches both', async () => {
   goalsApi.mondayReport.mockResolvedValueOnce({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' } }).mockResolvedValueOnce({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' }, decision: { text: 'x' } }).mockRejectedValue(new Error('boom'));
-  const { rerender } = render(<HomeView businessId="b1" period="this_week" owner={null} />);
+  const openGoals = jest.fn();
+  const { rerender } = render(<HomeView businessId="b1" period="this_week" owner={null} onOpenGoals={openGoals} />);
   await waitFor(() => expect(document.querySelector('[data-targets-strip="2026-12-07"]')).toBeTruthy());
-  expect(document.querySelector('[data-monday-panel="2026-11-30"]')).toHaveAttribute('data-business', 'b1');
+  expect(document.querySelector('[data-monday-panel="2026-11-30"]')).toBeTruthy();
   expect(goalsApi.mondayReport).toHaveBeenCalledTimes(1);
   expect(goalsApi.mondayReport).toHaveBeenCalledWith('b1');
   fireEvent.click(document.querySelector('[data-monday-panel]'));
-  await waitFor(() => expect(goalsApi.mondayReport).toHaveBeenCalledTimes(2));
+  expect(openGoals).toHaveBeenCalledTimes(1);
   rerender(<HomeView businessId="b1" period="last_week" owner={null} />);
   await waitFor(() => expect(goalsApi.pulse).toHaveBeenCalledWith('b1', { period: 'last_week', owner: null }));
-  expect(goalsApi.mondayReport).toHaveBeenCalledTimes(2);
+  expect(goalsApi.mondayReport).toHaveBeenCalledTimes(1);
+  goalsApi.mondayReport.mockReset().mockRejectedValue(new Error('boom'));
   rerender(<HomeView businessId="b2" period="last_week" owner={null} />);
   await waitFor(() => expect(document.querySelector('[data-targets-strip="boom"]')).toBeTruthy());
   expect(document.querySelector('[data-monday-panel="boom"]')).toBeTruthy();
-  expect(goalsApi.mondayReport).toHaveBeenCalledTimes(3);
+  expect(goalsApi.mondayReport).toHaveBeenCalledTimes(1);
 });
 
 // dashboard-rev-v1 D7: 2027 targets · This week vs target · Visiting companies · Insights · Diagnostics · Explorer · the lists.

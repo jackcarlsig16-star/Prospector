@@ -9,7 +9,7 @@ jest.mock('./goalsApi', () => ({
   OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record',
   goalsApi: {
     partners: jest.fn(), makeClient: jest.fn(), undoClient: jest.fn(), markClient: jest.fn(), clientFiles: jest.fn(), clientUploadUrl: jest.fn(),
-    recordClientFile: jest.fn(), clientFileUrl: jest.fn(), archiveClientFile: jest.fn(), restoreClientFile: jest.fn(), referredBy: jest.fn(), clients: jest.fn(), sourcesNetwork: jest.fn(),
+    recordClientFile: jest.fn(), clientFileUrl: jest.fn(), archiveClientFile: jest.fn(), restoreClientFile: jest.fn(), referredBy: jest.fn(), clients: jest.fn(), sourcesNetwork: jest.fn(), companyChannels: jest.fn(),
   },
 }));
 
@@ -17,7 +17,7 @@ jest.mock('./goalsApi', () => ({
 const EMP = { type: 'employer', id: 'e1', name: 'Zz Momentum' };
 const PARTNERS = [{ id: 'p-hub', name: 'Zz Hub' }, { id: 'p-up', name: 'Zz Upside' }];
 const made = { client: { id: 'e1', name: 'Zz Momentum', client_status: 'verbal_yes' }, created: false, contacts_stopped: 2, todo_id: 't1', warnings: ['1 person is in Apollo sequences - stop them in Apollo'], event_id: 'ev1' };
-beforeEach(() => { goalsApi.partners.mockResolvedValue(PARTNERS); });
+beforeEach(() => { goalsApi.partners.mockResolvedValue(PARTNERS); goalsApi.companyChannels.mockResolvedValue({ channels: [], pills: [] }); });
 afterEach(() => jest.clearAllMocks());
 
 test('Make client: prefilled from the record, sends status + lives + dates + source, toast says what else happened, Undo calls undo', async () => {

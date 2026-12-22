@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import TodayList from './TodayList';
 import TodayFixes from './TodayFixes';
+import { ToastHost } from '../../../../ui/overlay/Toast';
 import { goalsApi } from '../goalsApi';
 import { scoutApi } from '../../../scout/scoutApi';
 import { dueWords, doneWords, nextMonday, snoozeChoices, bulkDates, scoutRow, todayQuery, SOURCE, queueWork, readLine } from './todayRows';
@@ -9,7 +10,7 @@ import { dueWords, doneWords, nextMonday, snoozeChoices, bulkDates, scoutRow, to
 // fold, Everything else collapsed, chips / source / search, the five strip, the check circle and the ⋯ menu through
 // Scout's plan -> act -> undo, the bulk-date card, the empty states, the Viewer, the phone list, and Fix the list.
 // Made-up rows; names, titles and companies only - no address or phone anywhere.
-jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayWork: jest.fn(), planLines: jest.fn() } }));
+jest.mock('../goalsApi', () => ({ ...jest.requireActual('../goalsApi'), goalsApi: { today: jest.fn(), todayWork: jest.fn(), planLines: jest.fn(), leverDone: jest.fn(), undoTodoEvent: jest.fn() } }));
 jest.mock('./NoteReview', () => ({ noteId, extractNow, onAccepted, onClose }) => <div data-review-stub>{noteId} · {extractNow ? 'extract now' : 'review'}<button type="button" onClick={() => onAccepted(1, { title: 'Northwind weekly' }, {})}>stub accept</button><button type="button" onClick={onClose}>stub close</button></div>);
 jest.mock('../compose/WriteEmail', () => ({ target, onClose }) => <div data-write-stub data-kind={target.kind} data-key={target.key} data-verb={target.verb}>{target.title} · {target.company}{target.onDone && <button type="button" onClick={() => { onClose(); target.onDone(); }}>stub copy + mark done</button>}<button type="button" onClick={onClose}>stub close</button></div>);
 jest.mock('../../../scout/scoutApi', () => ({ scoutApi: { plan: jest.fn(), act: jest.fn(), undo: jest.fn() } }));
@@ -624,4 +625,35 @@ test('Fix the list: a visitor row is "Open list ▸" - in-app, no reload; a View
   fireEvent.click(within(fix).getByRole('button', { name: 'Open list ▸' }));
   expect(onOpenList).toHaveBeenCalledWith(open);
   expect(scoutApi.plan).not.toHaveBeenCalled();
+});
+
+// goals-loop-v1 D5: the week's lever is the first group; a virtual row says why, has Done (one act, with Undo) and no verb or ⋯.
+test('the lever group: its rows carry the why; Done on a virtual row makes the to-do done through lever-done and its Undo takes it back; a Viewer has no Done', async () => {
+  const lever = [{ ...row('Qualified, not emailed: Elm', { company: co('Elm'), source: 'plan', owner_user_id: null, owner: null, virtual: true, why: 'tier B since Dec 1 · no touch in 4 business days' }), key: 'lever:qualified_not_emailed:employer:e', kind: 'lever', id: null },
+    row('Email Cedar', { company: co('Cedar'), why: 'tier A since Nov 27 · no touch in 9 business days' })];
+  const v = view();
+  goalsApi.today.mockResolvedValue({ ...v, lever: { key: 'qualified_not_emailed', word: 'Qualified, not emailed', source: 'stored', count: 2, unset: false }, groups: [GROUP('lever', 'Qualified, not emailed', 'Tier A or B with no touch of ours since. · the lever set for the week', lever), ...v.groups] });
+  goalsApi.leverDone.mockResolvedValue({ done: 'Done: Qualified, not emailed: Elm.', todo_id: 't9', event_id: 'ev-7' });
+  goalsApi.undoTodoEvent.mockResolvedValue({});
+  const first = render(<><TodayList businessId="b1" canEdit lookup={lookup} /><ToastHost /></>);
+  await waitFor(() => expect(document.querySelector('[data-today-group="lever"]')).not.toBeNull());
+  expect([...document.querySelectorAll('[data-today-group]')].map(g => g.getAttribute('data-today-group'))[0]).toBe('lever');
+  const virtual = document.querySelector('[data-today-row="lever:qualified_not_emailed:employer:e"]');
+  expect(virtual).toHaveAttribute('data-kind', 'lever');
+  expect(virtual.querySelector('[data-today-why]').textContent).toBe('tier B since Dec 1 · no touch in 4 business days');
+  expect(rowOf('Email Cedar').querySelector('[data-today-why]').textContent).toBe('tier A since Nov 27 · no touch in 9 business days');
+  expect(virtual.querySelector('[data-today-verb]')).toBeNull();
+  expect(virtual.querySelector('[data-today-more]')).toBeNull();
+  expect(virtual.querySelector('[data-today-setdate]')).toBeNull();
+  const reads = goalsApi.today.mock.calls.length;
+  fireEvent.click(within(virtual).getByRole('button', { name: 'Done: Qualified, not emailed: Elm' }));
+  await waitFor(() => expect(goalsApi.leverDone).toHaveBeenCalledWith('b1', 'lever:qualified_not_emailed:employer:e'));
+  expect(scoutApi.plan).not.toHaveBeenCalled();
+  expect(await screen.findByText('Done: Qualified, not emailed: Elm.')).toBeTruthy();
+  await waitFor(() => expect(goalsApi.today.mock.calls.length).toBeGreaterThan(reads));
+  fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
+  await waitFor(() => expect(goalsApi.undoTodoEvent).toHaveBeenCalledWith('b1', 'ev-7'));
+  first.unmount();
+  await show({ canEdit: false });
+  expect(document.querySelector('[data-today-row="lever:qualified_not_emailed:employer:e"] [data-today-done]')).toBeNull();
 });

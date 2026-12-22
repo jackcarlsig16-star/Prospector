@@ -213,13 +213,15 @@ function reader({ inputs, targets, actuals, today }) {
   const facts = categoryFacts(inputs), T = new Map(targets.map(r => [storedKey(r), r])), A = new Map(actuals.map(r => [storedKey(r), r]));
   const actual = (v, m, w) => { const r = A.get(cellKey(v, m, w)); return r && (r.source === 'typed' || isClosedWeek(w, today)) ? { value: num(r.value), from: r.source } : { value: liveCell(facts, v, m, w).value, from: 'live' }; };
   const target = (v, m, w) => { const r = T.get(cellKey(v, m, w)); return r ? num(r.target) : null; };
+  const targetSource = (v, m, w) => T.get(cellKey(v, m, w))?.source || null;
   const over = (v, m, weeks) => {
     let a = 0, t = null;
     for (const w of weeks) { a += actual(v, m, w).value || 0; const x = target(v, m, w); if (x != null) t = (t || 0) + x; }
     return { actual: a, target: t };
   };
-  return { facts, actual, target, over };
+  return { facts, actual, target, targetSource, over };
 }
+export const CLOSED_WEEK_NOTE = 'closed week: rows are the Monday write';
 const STAGE_RANK = Object.fromEntries(STAGE_MEASURES.map((m, i) => [m, i]));
 const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE_RANK[b] - STAGE_RANK[a])[0] || null;
 
@@ -230,7 +232,8 @@ const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE
 // family's) and any other its companies carry, each with its own six sub-totals (no target: targets are a channel's)
 // and its companies. week: the Monday the page stands on (the Monday report reads the closed week). owners: 'type:id'
 // -> the record's owner; a company line also carries its stored qualification tier (qualItems).
-export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, week = mondayOf(today), owners = new Map(), lastRead = null, lastWrite = null }) {
+// formulaOf(channel, measure, week) = what the plan's formula gives that cell now (the ⓘ of a typed target).
+export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, week = mondayOf(today), owners = new Map(), lastRead = null, lastWrite = null, formulaOf = () => null }) {
   const V = inputs.rows.verticals || CODE_VERTICALS, C = inputs.channels || channelTable([]), R = reader({ inputs, targets, actuals, today });
   const start = inputs.start || null, tiers = new Map((inputs.qualItems || []).map(i => [i.key, i.tier]));
   // A stored tier is keyed by the record ('type:id') or, for a visiting company, by its normalised name.
@@ -245,7 +248,9 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
     const cells = Object.fromEntries(CATEGORY_MEASURES.map(m => {
       const now = R.over(key, m, windowWeeks), toDate = toDateWeeks ? R.over(key, m, toDateWeeks) : null;
       const basis = toDate && toDate.target != null ? toDate : now;
-      return [m, { actual: now.actual, target: now.target, to_date: toDate, ...cellColour(basis.actual, basis.target, inputs.settings), ...(m === 'lives' && ch?.kind === 'partner' ? { modelled: true } : {}) }];
+      const source = window === 'week' ? R.targetSource(key, m, week) : null;
+      return [m, { actual: now.actual, target: now.target, to_date: toDate, ...cellColour(basis.actual, basis.target, inputs.settings), ...(m === 'lives' && ch?.kind === 'partner' ? { modelled: true } : {}),
+        ...(source ? { source, ...(source === 'typed' ? { formula: formulaOf(key, m, week) } : {}) } : {}) }];
     }));
     const mine = reached.filter(f => f.channels.includes(key)), mapped = ch ? pointsAt(ch) : [], held = new Set(mine.map(f => f.vertical || NO_VERTICAL));
     const verticals = [...V.rows.map(v => v.key).filter(k => held.has(k) || mapped.includes(k)), ...(held.has(NO_VERTICAL) ? [NO_VERTICAL] : [])].map(vk => {
@@ -260,17 +265,25 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
     return {
       channel_key: key, label: ch ? ch.name : UNCATEGORISED_WORD, kind: ch?.kind || null, band: ch?.kind === 'employer' ? bandWord(ch) : null, default_band: !!ch?.default_band,
       lives_via_channel: ch?.lives_via_channel ?? null, lives_basis: ch?.lives_basis ?? null, cells, colour,
+      // M3: a sub-channel prints under its parent. head = the fields the owner edits in place on the row (R2).
+      parent_key: ch?.parent_key && C.byKey.get(ch.parent_key) && !C.byKey.get(ch.parent_key).archived ? ch.parent_key : null,
+      ...(ch ? { head: { lives_target: ch.lives_target, share: ch.share, owner_user_id: ch.owner_user_id, eoy_goal_count: ch.eoy_goal_count, eoy_goal_label: ch.eoy_goal_label, status: ch.status, stamp: ch.updated_at } } : {}),
       // One state word a row (D13.3): what the owner has to do first.
       state: !ch ? null : !mapped.length ? NO_VERTICALS_WORD : colour === 'grey' ? NO_CATEGORY_TARGET : null,
       verticals, companies: mine.length,
       ...(ch ? {} : { by_kind: Object.fromEntries(['employer', 'partner', 'other'].map(k => [k, mine.filter(f => f.kind === k).length])) }),
     };
   };
-  const channels = [...C.live.map(ch => row(ch.key, ch)), ...(!C.live.length || reached.some(f => f.channel === UNCATEGORISED) ? [row(UNCATEGORISED, null)] : [])];
+  const isSub = ch => !!ch.parent_key && !!C.byKey.get(ch.parent_key) && !C.byKey.get(ch.parent_key).archived;
+  const ordered = C.live.filter(ch => !isSub(ch)).flatMap(ch => [ch, ...C.live.filter(sub => isSub(sub) && sub.parent_key === ch.key)]);
+  const channels = [...ordered.map(ch => row(ch.key, ch)), ...(!C.live.length || reached.some(f => f.channel === UNCATEGORISED) ? [row(UNCATEGORISED, null)] : [])];
   // Each company once, whatever channels hold it (read live from the facts, never from the stored channel rows).
   const once = (m, weeks) => { const stage = m === 'lives' ? 'signed' : m, set = new Set(weeks), list = R.facts.list.filter(f => f.days[stage] && set.has(mondayOf(f.days[stage]))); return m === 'lives' ? livesOf(list) : list.length; };
   const inTwo = reached.filter(f => f.families > 1).length;
-  const total = { cells: Object.fromEntries(CATEGORY_MEASURES.map(m => [m, { actual: once(m, windowWeeks), to_date: toDateWeeks ? { actual: once(m, toDateWeeks) } : null }])), companies: reached.length, in_two: inTwo, note: inTwoLine(inTwo) };
+  // Closeout choice 1: a closed week's channel rows are the Monday write, the total is read live - said, not hidden.
+  const shownWeeks = window === 'week' ? [...windowWeeks, ...(toDateWeeks || [])] : windowWeeks;
+  const total = { cells: Object.fromEntries(CATEGORY_MEASURES.map(m => [m, { actual: once(m, windowWeeks), to_date: toDateWeeks ? { actual: once(m, toDateWeeks) } : null }])), companies: reached.length, in_two: inTwo, note: inTwoLine(inTwo),
+    closed_note: shownWeeks.some(w => isClosedWeek(w, today)) ? CLOSED_WEEK_NOTE : null };
   const withTarget = channels.filter(r => r.colour !== 'grey');
   const synced = [lastRead?.at, lastWrite?.at].filter(Boolean).sort().pop() || null;
   return {
@@ -289,7 +302,10 @@ export async function loadCategoryScorecard(supabase, businessId, { window = 'we
     categoryReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId),
     latestEvent(supabase, businessId, 'read_lists'), latestEvent(supabase, businessId, 'write_actuals'), categoryReads.owners(supabase, businessId),
   ]);
-  return reply(200, categoryBody({ inputs, targets, actuals, window, today: laDateString(new Date(now)), owners, lastRead, lastWrite }));
+  const today = laDateString(new Date(now)), week = mondayOf(today);
+  const typed = window === 'week' && targets.some(r => r.source === 'typed' && day(r.week_start) === week);
+  const formula = typed ? await import('./goalsEngine.js').then(m => m.formulaCells(supabase, businessId)).catch(() => null) : null;
+  return reply(200, categoryBody({ inputs, targets, actuals, window, today, owners, lastRead, lastWrite, formulaOf: (v, m, w) => formula?.channel.get(`${v}|${w}|${m}`) ?? null }));
 }
 
 // The Monday report's "By category" block (D10) and Home › Overview's one line, off the read set the report already
@@ -301,7 +317,8 @@ export async function mondayCategories(supabase, businessId, { inputs: base, wee
   const b = of(week), any = c => c.actual || c.target != null || c.to_date?.actual || c.to_date?.target != null;
   return {
     week_start: week, start: b.start, measures: b.measures.map(m => ({ key: m.key, label: m.label })),
-    rows: b.channels.filter(r => Object.values(r.cells).some(any)).map(r => ({ channel_key: r.channel_key, label: r.label, band: r.band, colour: r.colour, cells: r.cells })),
+    rows: b.channels.filter(r => Object.values(r.cells).some(any)).map(r => ({ channel_key: r.channel_key, label: r.label, band: r.band, colour: r.colour, cells: r.cells, parent_key: r.parent_key })),
+    closed_note: b.total.closed_note,
     summary: b.summary, now: week === mondayOf(today) ? b.summary : of(mondayOf(today)).summary,
   };
 }

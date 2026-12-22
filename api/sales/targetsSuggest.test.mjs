@@ -1,13 +1,13 @@
 // node --test api/sales/targetsSuggest.test.mjs  (react-scripts' Jest only runs src/)
 // targets-suggest-v1: the arithmetic on a fixture year (goal − to-date ÷ weeks left; each rate step; measured against
 // the plan file's ratio when there is nothing to measure or the measured rate is 0; the four "no rate" lines; the
-// settings row's window), the plan / act pair (one column of one row, one 'suggest_apply' event, a moved value or a
-// moved suggestion refused), Undo, and Scout's targets_suggest tool. In-memory Supabase. 0 network, 0 Claude, 0 Apollo.
+// settings row's window) and Scout's targets_suggest tool. The write moved to the Monday card (mondayCard.test.mjs).
+// In-memory Supabase. 0 network, 0 Claude, 0 Apollo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
-import { buildSuggestion, suggest, planApply, actApply, tooFew, RATE_MIN_EVENTS, SUGGEST_ROWS, APPLY_KEYS } from './targetsSuggest.js';
-import { undoEvent, weeklyReads } from './weeklyTargets.js';
+import { buildSuggestion, suggest, tooFew, RATE_MIN_EVENTS, SUGGEST_ROWS, APPLY_KEYS } from './targetsSuggest.js';
+import { weeklyReads } from './weeklyTargets.js';
 import { MEASURED, MODEL } from './funnelInOut.js';
 import { salesTools, salesReads, SUGGEST_RULE } from './scoutTools.js';
 import { mergeSettings } from '../../src/utils/visitorMetrics.js';
@@ -142,68 +142,6 @@ test('no goal, no weeks left, the goal covered: said in words, nothing downstrea
   const done = buildSuggestion({ inputs: base(), targets: targets().map(t => (t.lives_to_date ? { ...t, lives_to_date: 3000 } : t)), actuals: [], weekStart: THIS, today: TODAY, now: NOW });
   assert.deepEqual([done.remaining, done.measures.lives_signed_total.suggested, done.measures.emails_delivered.suggested], [0, 0, 0]);
   assert.equal(done.measures.lives_signed_total.arithmetic, '3,000 − 4,000: the year goal is covered, 0 signed lives/week needed');
-});
-
-test('Use this: the plan says the confirm card’s words and writes nothing; the act updates ONE column of ONE row and leaves one event; Undo restores', async () => {
-  const sb = db();
-  await withInputs(measured(), async () => {
-    assert.equal((await suggest(sb, B, { now: NOW })).body.measures.emails_delivered.suggested, 12000);
-    const plan = await planApply(sb, { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW });
-    assert.equal(plan.status, 200);
-    assert.equal(plan.body.title, 'Set this week’s emails delivered target to 12,000 (was 300). Undo for 8 s.');
-    assert.deepEqual(plan.body.rows, [{ key: 'emails_delivered', title: 'Emails delivered', kind: MODEL, from: '300', to: '12,000' }]);
-    assert.deepEqual(plan.body.confirm, { measures: ['emails_delivered'], values: { emails_delivered: 12000 }, expect: { emails_delivered: 300 } });
-    assert.equal(sb.db.sales_weekly_events.length, 0);
-    assert.deepEqual(sb.db.sales_weekly_targets, targets(), 'the plan wrote nothing');
-
-    const before = targets();
-    const act = await actApply(sb, { businessId: B, userId: U, body: plan.body.confirm, now: NOW });
-    assert.equal(act.status, 200);
-    const row = sb.db.sales_weekly_targets.find(t => t.week_start === THIS), was = before.find(t => t.week_start === THIS);
-    assert.deepEqual(Object.keys(row).filter(k => row[k] !== was[k]).sort(), ['emails_delivered', 'updated_at', 'updated_by']);
-    assert.deepEqual([row.emails_delivered, row.updated_by], [12000, U]);
-    assert.deepEqual(sb.db.sales_weekly_targets.filter(t => t.week_start !== THIS), before.filter(t => t.week_start !== THIS));
-    assert.equal(sb.db.sales_weekly_events.length, 1);
-    const ev = sb.db.sales_weekly_events[0];
-    assert.deepEqual([ev.kind, ev.week_start, ev.measure, ev.before, ev.after, ev.by_user, ev.origin], ['suggest_apply', THIS, 'emails_delivered', { emails_delivered: 300 }, { emails_delivered: 12000 }, U, 'manual']);
-    assert.deepEqual([ev.detail.rate_weeks, ev.detail.lines.emails_delivered.tag], [8, MODEL]);
-    assert.match(ev.detail.lines.emails_delivered.arithmetic, /= 12,000 emails delivered\/week$/);
-
-    const again = await planApply(sb, { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW });
-    assert.deepEqual([again.body.unchanged, again.body.skipped], [true, ['emails_delivered']]);
-    const undo = await undoEvent(sb, { businessId: B, userId: U, eventId: ev.id, now: NOW });
-    assert.equal(undo.status, 200);
-    assert.equal(sb.db.sales_weekly_targets.find(t => t.week_start === THIS).emails_delivered, 300);
-    assert.deepEqual(sb.db.sales_weekly_events.map(e => [e.kind, !!e.undone_at, e.undo_of || null]), [['suggest_apply', true, null], ['undo', false, ev.id]]);
-    assert.equal((await undoEvent(sb, { businessId: B, userId: U, eventId: ev.id, now: NOW })).status, 409);
-  });
-});
-
-test('Use all: one row update of the columns that differ, ONE event; a target or a suggestion that moved since is refused and nothing is written', async () => {
-  const sb = db();
-  await withInputs(measured(), async () => {
-    const plan = await planApply(sb, { businessId: B, body: { measures: APPLY_KEYS }, now: NOW });
-    assert.equal(plan.body.title, 'Set 5 of this week’s targets at the plan file’s rates. Undo for 8 s.');
-    assert.deepEqual(plan.body.confirm.values, { lives_signed_total: 20000, lives_in_first_meetings: 60000, first_meetings: 120, high_intent_lives: 80000, emails_delivered: 12000 });
-
-    const stale = await actApply(sb, { businessId: B, userId: U, body: { ...plan.body.confirm, expect: { ...plan.body.confirm.expect, first_meetings: 9 } }, now: NOW });
-    assert.deepEqual([stale.status, stale.body.measure], [409, 'first_meetings']);
-    const drift = await actApply(sb, { businessId: B, userId: U, body: { ...plan.body.confirm, values: { ...plan.body.confirm.values, emails_delivered: 999 } }, now: NOW });
-    assert.deepEqual([drift.status, drift.body.error], [409, 'The suggestion moved since you looked - reload']);
-    assert.equal(sb.db.sales_weekly_events.length, 0);
-    assert.deepEqual(sb.db.sales_weekly_targets, targets());
-
-    const act = await actApply(sb, { businessId: B, userId: U, body: plan.body.confirm, now: NOW });
-    assert.equal(act.status, 200);
-    assert.deepEqual([sb.db.sales_weekly_events.length, sb.db.sales_weekly_events[0].measure, Object.keys(sb.db.sales_weekly_events[0].after).length], [1, null, 5]);
-    const row = sb.db.sales_weekly_targets.find(t => t.week_start === THIS);
-    assert.deepEqual(APPLY_KEYS.map(k => row[k]), [20000, 60000, 120, 80000, 12000]);
-    row.first_meetings = 7;
-    const undo = await undoEvent(sb, { businessId: B, userId: U, eventId: sb.db.sales_weekly_events[0].id, now: NOW });
-    assert.deepEqual([undo.status, undo.body.error], [409, `The target for the week of ${THIS} has changed since; nothing was undone`]);
-  });
-  for (const body of [{}, { measures: [] }, { measures: ['replies'] }, { measures: ['linkedin_tasks'] }, { measures: ['emails_delivered', 'emails_delivered'] }]) assert.equal((await planApply(sb, { businessId: B, body, now: NOW })).status, 400);
-  await withInputs(measured(), async () => assert.equal((await planApply(db({ sales_weekly_targets: targets().slice(1) }), { businessId: B, body: { measures: ['emails_delivered'] }, now: NOW })).status, 409, 'no row for this week'));
 });
 
 test('Scout: targets_suggest returns both columns with their arithmetic and the gap in one line, no row to act on', async () => {

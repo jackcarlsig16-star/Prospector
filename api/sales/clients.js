@@ -9,6 +9,7 @@ import { validateSource, sourceOf, logSource, SOURCE_FIELDS } from './leadSource
 import { editSource } from './sourceRoutes.js';
 import { contactAction } from './outreachRoutes.js';
 import { todoOn } from './companyPanel.js';
+import { primaryChannelOf } from './companyChannels.js';
 import { ownerOrCaller, employerOwner, memberNames, ownerFirst } from './companyFields.js';
 import { findOpportunity } from './opportunityMatch.js';
 import { normalizeDomain } from '../../src/constants/partnerDomains.js';
@@ -37,7 +38,7 @@ export const UNDO_WINDOW_MS = 2 * 60e3;
 import { CLIENT_COLS } from './clientCols.js';
 export { CLIENT_COLS };
 // Every column a client change may write - the Undo snapshot.
-const TOUCHED = [...CLIENT_COLS, 'stage', 'covered_lives', 'expected_launch', 'apollo_account_id', 'champion', 'notes', 'domain', 'domain_source', 'domain_at', ...SOURCE_FIELDS, 'source_set_by', 'source_set_at', 'updated_at'];
+const TOUCHED = [...CLIENT_COLS, 'signed_channel_key', 'stage', 'covered_lives', 'expected_launch', 'apollo_account_id', 'champion', 'notes', 'domain', 'domain_source', 'domain_at', ...SOURCE_FIELDS, 'source_set_by', 'source_set_at', 'updated_at'];
 const ROW_COLS = `id, business_id, organization, owner_user_id, owner_team, co_owner_name, archived_at, created_at, ${TOUCHED.join(', ')}`;
 const pick = (row, keys) => Object.fromEntries(keys.map(k => [k, row?.[k] ?? null]));
 export const SEND_AGREEMENT = 'Send agreement';
@@ -156,6 +157,10 @@ async function inApolloSequences(supabase, { businessId, id }) {
     .filter(p => p.status !== 'dead').length;
 }
 
+// goals-loop-v1 M2: a signing counts once, under the channel the company's primary is on the day it is marked signed.
+// A key already on the row (typed on the client card) stands.
+const signingChannel = async (supabase, businessId, row) => (row.signed_channel_key ? {} : { signed_channel_key: await primaryChannelOf(supabase, businessId, 'employer', row.id) });
+
 async function logClient(supabase, { businessId, id, kind, from, to, userId, via, meta = {}, now }) {
   return must(await supabase.from('sales_client_events').insert({
     business_id: businessId, opportunity_id: id, kind, from_status: from ?? null, to_status: to ?? null, by_user: userId, via, meta, at: now.toISOString(),
@@ -191,7 +196,7 @@ export async function makeClient(supabase, { businessId, userId, body = {}, via 
     const warnings = [];
     const patch = {
       client_status: v.status, client_since: row.client_since || today,
-      ...(v.status === 'signed' || v.status === 'launched' ? { signed_date: v.signed_date || row.signed_date || today } : v.signed_date ? { signed_date: v.signed_date } : {}),
+      ...(v.status === 'signed' || v.status === 'launched' ? { signed_date: v.signed_date || row.signed_date || today, ...await signingChannel(supabase, businessId, row) } : v.signed_date ? { signed_date: v.signed_date } : {}),
       ...pick(v, ['eligible_now', 'eligible_added', 'eligible_added_note', 'expected_signing_date', 'apollo_account_id', 'apollo_deal_id', 'apollo_org_id'].filter(k => k in v)),
       ...(v.launch_date ? { expected_launch: v.launch_date } : {}),
       ...(v.eligible_now != null && row.covered_lives == null ? { covered_lives: v.eligible_now } : {}),
@@ -249,9 +254,9 @@ export async function markClient(supabase, { businessId, userId, id, to, body = 
     if (row.client_status === to) return reply(409, { error: `${row.organization} is already ${CLIENT_STATUS_LABEL[to].toLowerCase()}` });
     if (to === 'signed' && row.client_status === 'launched') return reply(409, { error: `${row.organization} is already launched` });
     const today = laDateString(now);
-    const patch = to === 'signed'
+    const patch = { ...(to === 'signed'
       ? { client_status: 'signed', signed_date: date || today }
-      : { client_status: 'launched', expected_launch: date || today, signed_date: row.signed_date || date || today };
+      : { client_status: 'launched', expected_launch: date || today, signed_date: row.signed_date || date || today }), ...await signingChannel(supabase, businessId, row) };
     const prior = pick(row, TOUCHED);
     const moved = must(await supabase.from('sales_opportunities').update({ ...patch, updated_at: now.toISOString() })
       .eq('business_id', businessId).eq('id', id).eq('client_status', row.client_status).select('id'));

@@ -9,13 +9,17 @@ import { engineFigure, engineLine, NO_BOTTLENECK, NO_BOTTLENECK_NO_TARGET, NO_DE
 // internal only. The six gauges print only when a target is set for the week (rulings Dec 10 6:10 PM, 3); the actuals,
 // the meetings by engine, the bottleneck, the decision line and the red runs always do.
 export const MONDAY_URL = `${ORIGIN}/?tab=dashboard&view=home`;
+// goals-loop-v1 D4 / P2: the Monday card rides in the email read-only, with ONE link - the email never writes.
+export const SET_WEEK_URL = `${ORIGIN}/?tab=dashboard&view=goals&card=open`;
+export const SET_WEEK_WORD = 'Set this week ▸';
 export const MONDAY_FOOT = 'Internal: do not forward. Prospector · HomeLover';
 const HUE = { green: DARK.good, amber: '#F2B544', red: DARK.bad, grey: DARK.muted, none: DARK.muted };
 const md = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const word = x => (colourWord(x) ? ` (${colourWord(x)})` : '');
 
 export const MOVES_SHOWN = 20;
-export function buildMondayEmail(r) {
+// card = GET goals/monday-card's body (mondayCard.js), or null: the email reads as it did.
+export function buildMondayEmail(r, card = null) {
   const title = `This week vs target · week of ${md(r.week_start)}`;
   const sub = `${r.closed ? 'The closed week, as written' : 'The week so far, read now'} · ${r.target ? `targets: ${r.target.label}${r.target.phase ? ` · ${r.target.phase}` : ''}` : 'no target row'}`;
   const bottleneck = r.bottleneck ? r.bottleneck.line : r.has_target ? NO_BOTTLENECK : NO_BOTTLENECK_NO_TARGET;
@@ -41,6 +45,18 @@ export function buildMondayEmail(r) {
   const catLine = row => `${row.label}: ${cats.measures.filter(m => catShown(row.cells[m.key])).map(m => `${m.label} ${pair(row.cells[m.key])}${toDate(row.cells[m.key]) ? ` · ${toDate(row.cells[m.key])}` : ''}`).join('; ')}`;
   const catNote = cats ? `Actual / target for the week${cats.start ? `, and to date since ${md(cats.start)}` : ''}. A company counts once per stage, in the week it first reached it.` : null;
 
+  // The Monday card: last week's delta, this week's targets as they stand, the levers.
+  const signed = v => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${gaugeNumber(Math.abs(v))}`);
+  const lastRows = card ? card.last.rows.filter(x => x.target != null) : [];
+  const thisRows = card ? card.this.rows.filter(x => x.target != null) : [];
+  const leverLine = l => `${l.word}: ${l.unset ? `${l.setting} not set` : gaugeNumber(l.count)}${l.chosen ? ' · this week’s lever' : ''}`;
+  const cardText = card ? [
+    'THE WEEK’S GOALS',
+    ...(lastRows.length ? [`Last week (${md(card.last.week_start)})`, ...lastRows.map(x => `${x.label}: ${gaugeNumber(x.actual)} / ${gaugeNumber(x.target)} · ${signed(x.delta)}${x.word ? ` (${x.word})` : ''}`)] : ['Last week: no target was set.']),
+    ...(thisRows.length ? [`This week (${md(card.this.week_start)})`, ...thisRows.map(x => `${x.label}: ${gaugeNumber(x.target)} · ${x.source}`)] : ['This week: no target is set yet.']),
+    'Close the gap', ...card.levers.map(leverLine), `${SET_WEEK_WORD} ${SET_WEEK_URL}`, '',
+  ] : [];
+
   const h = t => `<div style="font:600 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:${DARK.muted};margin-top:26px">${esc(t)}</div>`;
   const tinted = x => `${esc(gaugeFigure(x))}${colourWord(x) ? ` <span style="color:${HUE[x.colour]}">(${esc(colourWord(x))})</span>` : ''}`;
   const strong = t => `<span style="font:600 13px ${SANS};color:${DARK.text}">${esc(t)}</span>`;
@@ -52,6 +68,10 @@ export function buildMondayEmail(r) {
     eyebrow: 'HomeLover · Monday report', title, sub: esc(sub),
     body: `${r.has_target ? `${h('The six gauges')}
 ${dataTable(['Gauge', 'Actual / target'], [56, 44], r.gauges.map(x => [`${strong(x.label)}${gaugeBase(x) ? small(gaugeBase(x)) : ''}`, tinted(x)]))}` : box(esc('No target is set for this week: the gauges are not printed. The actuals are below.'))}
+${card ? `${h('The week’s goals')}
+${lastRows.length ? dataTable([`Last week · ${md(card.last.week_start)}`, 'Actual / target', 'Delta'], [44, 32, 24], lastRows.map(x => [strong(x.label), esc(`${gaugeNumber(x.actual)} / ${gaugeNumber(x.target)}`), `<span style="color:${HUE[x.colour]}">${esc(signed(x.delta))}${x.word ? ` (${esc(x.word)})` : ''}</span>`])) : box(esc('Last week: no target was set.'))}
+${thisRows.length ? dataTable([`This week · ${md(card.this.week_start)}`, 'Target', 'From'], [44, 32, 24], thisRows.map(x => [strong(x.label), esc(gaugeNumber(x.target)), esc(x.source)])) : box(esc('This week: no target is set yet.'))}
+${box(`${card.levers.map(l => `<div style="color:${l.chosen ? DARK.text : DARK.soft};font-weight:${l.chosen ? 600 : 400}">${esc(leverLine(l))}</div>`).join('')}<div style="margin-top:10px">${dlink(SET_WEEK_URL, SET_WEEK_WORD, true)}</div>`, DARK.accent)}` : ''}
 ${h('Actuals')}
 <div style="font:12.5px ${SANS};color:${DARK.soft};line-height:1.7;margin-top:10px">${actuals.map(esc).join(' &nbsp;·&nbsp; ')}</div>
 ${cats ? `${h('By category')}
@@ -77,6 +97,7 @@ ${box(r.red.map(x => `<div style="color:${DARK.bad};font-weight:600">${esc(x.lin
   const text = [
     title, sub, '',
     ...(r.has_target ? ['THE SIX GAUGES', ...r.gauges.map(x => `${x.label}: ${gaugeFigure(x)}${word(x)}${gaugeBase(x) ? ` · ${gaugeBase(x)}` : ''}`), ''] : ['No target is set for this week: the gauges are not printed.', '']),
+    ...cardText,
     'ACTUALS', actuals.join(' · '), '',
     ...(cats ? ['BY CATEGORY', ...cats.rows.map(catLine), catNote, ''] : []),
     'MEETINGS BY ENGINE', ...r.engines.map(e => `${engineLine(e)}${e.companies.length ? ` · ${e.companies.join(', ')}` : ''}`), engineTotal, '',
@@ -86,5 +107,5 @@ ${box(r.red.map(x => `<div style="color:${DARK.bad};font-weight:600">${esc(x.lin
     ...(r.red.length ? [`RED ${r.red[0].weeks} WEEKS RUNNING`, ...r.red.map(x => x.line), ''] : []),
     `Open Home › Overview: ${MONDAY_URL}`, MONDAY_FOOT,
   ].join('\n');
-  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length, tracks: t ? t.rows.length : 0, categories: cats ? cats.rows.length : 0, moves: t?.has_history ? t.moves.length : 0 };
+  return { subject, html, text, gauges: r.has_target ? r.gauges.length : 0, engines: r.engines.length, red: r.red.length, tracks: t ? t.rows.length : 0, categories: cats ? cats.rows.length : 0, card: card ? { last: lastRows.length, this: thisRows.length, levers: card.levers.length } : null, moves: t?.has_history ? t.moves.length : 0 };
 }
