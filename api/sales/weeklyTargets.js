@@ -127,6 +127,7 @@ export function weekMeasures(inputs, weekStart, { now = Date.now() } = {}) {
 
   const signed = (rows.opportunities || []).filter(o => isSigned(o.client_status) && here(day(o.signed_date)));
   out.lives_signed = { value: sum(signed, o => o.employees), detail: { clients: signed.length, headcount_unknown: signed.filter(o => !Number(o.employees)).length } };
+  out.signed_employers = { value: signed.length, detail: { companies: signed.map(o => o.organization).filter(Boolean).sort() } };
 
   const delivered = (rows.delivered || []).filter(d => here(day(d.delivered_day || la(d.delivered_at))));
   const counts = daily.filter(r => here(day(r.day)));

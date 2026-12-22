@@ -309,14 +309,17 @@ test('the writer: a closed week only, asks before replacing by hand, never over 
 test('the Monday job: 06:30 on Mondays, after the 06:00 sync, and it writes the week that closed', async () => {
   const calls = [];
   const READ = { rows: {} };
-  const jobs = hlJobs({ weekInputs: async () => READ, writeActuals: async (sb, o) => { calls.push(o); return { status: 200, body: { week_start: WEEK, written: [1, 2], kept_typed: [] } }; }, writeCategoryActuals: async (sb, o) => { calls.push(o); return { status: 200, body: { written: 102 } }; } });
+  const jobs = hlJobs({ weekInputs: async () => READ, writeActuals: async (sb, o) => { calls.push(o); return { status: 200, body: { week_start: WEEK, written: [1, 2], kept_typed: [] } }; }, writeCategoryActuals: async (sb, o) => { calls.push(o); return { status: 200, body: { written: 102 } }; }, regenerate: async (sb, o) => { hooked.push(o); return { regenerate: 'settings unchanged' }; } });
+  const hooked = [];
   const job = jobs.find(j => j.name === WEEKLY_ACTUALS_JOB);
   assert.deepEqual([job.at, job.days, job.scope], ['06:30', [1], 'team']);
   assert.ok(jobs.findIndex(j => j.name === 'apollo-sync') < jobs.indexOf(job));
-  assert.deepEqual(await job.run({ supabase: null, scope: B, now: NOW }), { week_start: WEEK, written: 2, kept_typed: 0, category_rows: 102 });
+  assert.deepEqual(await job.run({ supabase: null, scope: B, now: NOW }), { week_start: WEEK, written: 2, kept_typed: 0, category_rows: 102, regenerate: 'settings unchanged' });
+  // goals-loop-v1 D8: the targets' hook runs after both passes.
+  assert.deepEqual(hooked, [{ businessId: B, now: NOW }]);
   // category-scorecard-v1 D9: the second pass runs after the first, off the one read set the job loaded.
   assert.deepEqual(calls, Array(2).fill({ businessId: B, origin: 'system', inputs: READ, now: NOW }));
-  const failing = hlJobs({ weekInputs: async () => READ, writeActuals: async () => ({ status: 200, body: { week_start: WEEK, written: [1], kept_typed: [] } }), writeCategoryActuals: async () => { throw new Error('boom'); } }).find(j => j.name === WEEKLY_ACTUALS_JOB);
-  assert.deepEqual(await failing.run({ supabase: null, scope: B, now: NOW }), { week_start: WEEK, written: 1, kept_typed: 0, category_error: 'boom' });
+  const failing = hlJobs({ weekInputs: async () => READ, writeActuals: async () => ({ status: 200, body: { week_start: WEEK, written: [1], kept_typed: [] } }), writeCategoryActuals: async () => { throw new Error('boom'); }, regenerate: async () => { throw new Error('bang'); } }).find(j => j.name === WEEKLY_ACTUALS_JOB);
+  assert.deepEqual(await failing.run({ supabase: null, scope: B, now: NOW }), { week_start: WEEK, written: 1, kept_typed: 0, category_error: 'boom', regenerate_error: 'bang' });
   assert.match(schedulerLine(jobs), /weekly-actuals 06:30 Mon/);
 });

@@ -2,7 +2,8 @@ import { gaugeColour, gaugePct, basisUnmatched, NO_LIST, NO_TARGET } from './wee
 
 // dashboard-rev-v1 D2 - Home › Overview's "2027 to date" row, pure (api/sales/mondayReport.js builds it into the Monday
 // read; nothing here reads a table). Six gauges in the weekly gauges' own shape, so one dial draws both rows.
-//   a summed measure  the weeks whose row carries a target for it, up to the running week: the file's targets summed
+//   a summed measure  the PLAN weeks whose row carries a target for it, up to the running week (a ramp week shows its
+//                     targets and stays out of the year: goals-loop-v1 L10): the file's targets summed
 //                     against the stored actuals of the closed weeks (as written) plus the running week's live count.
 //                     A closed week with no stored row adds nothing and is counted in `missing`.
 //   a to-date column  the file's own figure for the running week (never summed), against the count to date
@@ -16,7 +17,7 @@ function summed(rows, stored, liveOf, current, targetKey, measure) {
   let target = null, actual = 0, weeks = 0, missing = 0, from = null;
   for (const r of rows) {
     const w = day(r.week_start);
-    if (w > current || r[targetKey] == null) continue;
+    if (w > current || r[targetKey] == null || (r.phase || (r.label === 'Ramp' ? 'ramp' : null)) === 'ramp') continue;
     target = (target || 0) + Number(r[targetKey]); weeks += 1; from ||= w;
     if (w === current) actual += Number(liveOf(measure)) || 0;
     else if (stored.has(`${w}|${measure}`)) actual += Number(stored.get(`${w}|${measure}`)) || 0;

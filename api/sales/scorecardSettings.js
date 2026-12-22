@@ -4,6 +4,7 @@ import { loadMembers } from './teamEmails/send.js';
 import { writeSettings, undoSettingsEvent, SETTINGS_TABLE } from './settingsEvents.js';
 import { SCORECARD_ROWS, SCORECARD_DEFAULTS, scorecardValueError, scorecardPairError, scorecardSettings } from '../../src/utils/weeklyTargets.js';
 import { pendingError } from './weeklyTargets.js';
+import { thenRegenerate } from './goalsEngine.js';
 
 // scorecard-2027-v1 Stage 3c - the scorecard_* settings rows behind Settings › Plan (ten, and the G2 basis). Nothing is seeded: a row not
 // typed is NULL and every reader takes the code default (scorecardSettings).
@@ -47,5 +48,5 @@ export const undoScorecardSetting = (supabase, { businessId, userId, eventId }) 
 const guard = fn => async (req, res) => { try { const r = await fn(req); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ error: pendingError(e) }); } };
 const ownerOnly = fn => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: 'The workspace owner sets these' }));
 export const scorecardSettingsRoute = guard(req => loadScorecardSettings(getSupabase(), req.params.businessId));
-export const saveScorecardSettingRoute = guard(ownerOnly(req => saveScorecardSetting(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} })));
-export const undoScorecardSettingRoute = guard(ownerOnly(req => undoScorecardSetting(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, eventId: req.params.id })));
+export const saveScorecardSettingRoute = guard(ownerOnly(thenRegenerate(req => saveScorecardSetting(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, body: req.body || {} }), req => req.body?.key)));
+export const undoScorecardSettingRoute = guard(ownerOnly(thenRegenerate(req => undoScorecardSetting(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, eventId: req.params.id }), (_req, r) => `${r.body.key} (undo)`)));

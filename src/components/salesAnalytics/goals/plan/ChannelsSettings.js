@@ -20,9 +20,13 @@ const n = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const text = v => (v == null ? '' : String(v));
 const amount = t => (String(t).trim() === '' ? null : Number(String(t).replace(/,/g, '')));
 const draftOf = c => ({ name: c?.name || '', kind: c?.kind || 'employer', headcount_min: text(c?.headcount_min), headcount_max: text(c?.headcount_max), default_band: !!c?.default_band, lives_via_channel: text(c?.lives_via_channel), lives_basis: c?.lives_basis || '',
-  lives_target: text(c?.lives_target), share: c?.share == null ? '' : text(Math.round(c.share * 1e4) / 100), deal_size: text(c?.deal_size), meetings_per_week: text(c?.meetings_per_week), owner_user_id: c?.owner_user_id || '', counts_as: c?.counts_as || '' });
+  lives_target: text(c?.lives_target), share: c?.share == null ? '' : text(Math.round(c.share * 1e4) / 100), deal_size: text(c?.deal_size), meetings_per_week: text(c?.meetings_per_week), owner_user_id: c?.owner_user_id || '', counts_as: c?.counts_as || '',
+  eoy_goal_count: text(c?.eoy_goal_count), eoy_goal_label: c?.eoy_goal_label || '', status: c?.status || 'planned', parent_key: c?.parent_key || '' });
 const bodyOf = d => ({ name: d.name.trim(), ...(d.kind === 'employer' ? { headcount_min: amount(d.headcount_min), headcount_max: amount(d.headcount_max), default_band: d.default_band } : {}), lives_via_channel: amount(d.lives_via_channel), lives_basis: d.lives_basis.trim() || null,
-  lives_target: amount(d.lives_target), share: readShare(d.share), deal_size: amount(d.deal_size), meetings_per_week: amount(d.meetings_per_week), owner_user_id: d.owner_user_id || null, counts_as: d.counts_as || null });
+  lives_target: amount(d.lives_target), share: readShare(d.share), deal_size: amount(d.deal_size), meetings_per_week: amount(d.meetings_per_week), owner_user_id: d.owner_user_id || null, counts_as: d.counts_as || null,
+  eoy_goal_count: amount(d.eoy_goal_count), eoy_goal_label: d.eoy_goal_label.trim() || null, status: d.status, parent_key: d.parent_key || null });
+// The arithmetic beside the typed end-of-year goal, so a goal that disagrees with it shows (rulings Dec 21 22:00, 1).
+export const dealsNeeded = (lives, size) => (lives > 0 && size > 0 ? `lives ÷ deal size = ${n(Math.round((lives / size) * 10) / 10)} deals` : 'deals needed: type the lives target and the deal size');
 export const shareReads = t => { const v = readShare(t); return v == null ? 'type 25 or 0.25' : Number.isNaN(v) ? 'not a share: type 25 or 0.25' : `reads as ${n(v * 100)} %`; };
 
 function ChannelModal({ businessId, channel, data, onClose, onDone }) {
@@ -45,6 +49,7 @@ function ChannelModal({ businessId, channel, data, onClose, onDone }) {
     </label>
   );
   const number = { inputMode: 'decimal' }, employer = d.kind === 'employer';
+  const parents = data.channels.filter(c => c.kind === d.kind && !c.parent_key && c.key !== channel?.key);
   return (
     <Modal label={channel ? 'Edit channel' : 'Add a channel'} sub={channel ? `key ${channel.key} · never changes` : 'the key is made from the name, once'} width={560} dirty={dirty && !step} onSave={save} saving={busy} onClose={onClose} data-channel-modal={channel?.key || 'new'}
       footer={step ? null : <>
@@ -83,6 +88,14 @@ function ChannelModal({ businessId, channel, data, onClose, onDone }) {
           </label>
           <label style={fieldStyle} data-field="counts_as">Counts as
             <select className="ui-input" value={d.counts_as} onChange={e => set({ counts_as: e.target.value })}><option value="">Not set</option>{data.counts_as.map(c => <option key={c.id} value={c.id}>{c.word}</option>)}</select>
+          </label>
+          {field('End-of-year goal', 'eoy_goal_count', { inputMode: 'numeric' }, dealsNeeded(amount(d.lives_target), amount(d.deal_size)))}
+          {field('… of what', 'eoy_goal_label', { maxLength: 60, style: undefined, placeholder: 'employers live' })}
+          <label style={fieldStyle} data-field="status">Status
+            <select className="ui-input" value={d.status} onChange={e => set({ status: e.target.value })}>{data.statuses.map(s => <option key={s.id} value={s.id}>{s.word}</option>)}</select>
+          </label>
+          <label style={fieldStyle} data-field="parent_key">Under
+            <select className="ui-input" value={d.parent_key} onChange={e => set({ parent_key: e.target.value })}><option value="">No parent · top level</option>{parents.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select>
           </label>
           {error && <div style={{ gridColumn: '1 / -1' }}><ErrorNote message={error} /></div>}
         </div>
@@ -126,15 +139,16 @@ export default function ChannelsSettings({ businessId, isOwner }) {
         {rows.map((c, i) => (
           <li key={c.key} data-channel={c.key} style={{ ...rowStyle, flexWrap: 'wrap', gap: '4px 12px' }}>
             <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 500, color: SA.text, overflowWrap: 'anywhere' }}>{c.name}</div>
+              <div style={{ fontSize: 14, fontWeight: 500, color: SA.text, overflowWrap: 'anywhere', paddingLeft: c.parent ? 16 : 0 }}>{c.parent ? '↳ ' : ''}{c.name}{c.status === 'proposed' && <span data-channel-status style={{ ...monoStyle, marginLeft: 8, padding: '1px 6px', border: `1px solid ${SA.border}`, borderRadius: 999, color: SA.warn }}>proposed</span>}</div>
               <div style={monoStyle} data-channel-facts>
-                {data.kinds.find(k => k.id === c.kind)?.word}{c.band ? ` · ${c.band}` : ''}{c.default_band ? ' · default band' : ''} · {c.verticals.length ? `${c.verticals.length} ${c.verticals.length === 1 ? 'vertical' : 'verticals'}` : 'no verticals mapped'}{c.owner ? ` · ${c.owner.name}` : ''}
+                {data.kinds.find(k => k.id === c.kind)?.word}{c.band ? ` · ${c.band}` : ''}{c.default_band ? ' · default band' : ''} · {c.verticals.length ? `${c.verticals.length} ${c.verticals.length === 1 ? 'vertical' : 'verticals'}` : 'no verticals mapped'}{c.owner ? ` · ${c.owner.name}` : ''}{c.parent ? ` · under ${c.parent}` : ''}
               </div>
             </div>
             <div style={{ flex: '0 1 250px', minWidth: 0, ...monoStyle }} data-channel-plan>
               {c.lives_via_channel != null && <span style={{ color: SA.warn }} title={c.lives_basis || undefined}>{n(c.lives_via_channel)} lives via channel</span>}
               {c.lives_via_channel != null && (c.lives_target != null || c.share != null) && ' · '}
               {[c.lives_target != null ? `target ${n(c.lives_target)}` : null, c.share != null ? `${n(c.share * 100)} %` : null].filter(Boolean).join(' · ')}
+              {(c.eoy_goal_count != null || c.eoy_goal_label) && <div data-channel-eoy>EOY {[c.eoy_goal_count != null ? n(c.eoy_goal_count) : null, c.eoy_goal_label].filter(Boolean).join(' ')}{c.deals_needed != null ? ` · ${n(c.deals_needed)} deals by the arithmetic` : ''}</div>}
             </div>
             {can && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 2, flex: 'none' }}>

@@ -1,0 +1,34 @@
+goals-loop-v1-stage2 · declared: a temp workspace for about 400 requests · 2 page loads, about 60 data requests + one read set in node · cap 420 s · paid 0 · Apollo 0
+[2s] PASS temp: nothing typed - regenerate writes 0 rows, files no event and names what is missing - 20 keys named
+[8s] PASS temp: the invented settings file - plan lists every key and the three channels and writes nothing; act writes them under one batch id + ONE settings_import event - 22 settings and 3 channels set from invented.yaml.
+[10s] PASS temp: regenerate - the expected weeks x measures, every cell marked formula, this week on; one regenerate event; the channel rows formula too - 500 targets in 50 weeks · 150 channel rows · the real CHECKs took 'formula' and the basis
+[12s] PASS temp: a typed figure stands, an imported one gives way to the formula (R5), an earlier week is never rewritten - W10 typed 99 kept and carried into W14's signed employers · W11 back to 133 · W2 untouched
+[16s] PASS temp: one setting saved (Q3 first meetings 10 -> 20) and the save-triggered run (R3) - ONE event naming the key, only its cells move - 26 cells in 17 weeks (W27 to W43)
+[27s] PASS temp: Undo - the latest regeneration goes back; the import goes back as one (18 keys, the 4 scorecard inputs, 3 channels archived) - 22 keys and 3 channels put back
+temp workspace removed (64263e64)
+part A: 80 writes of 188 database requests (declared about 400), every write inside the temp workspace · rows left behind: 0
+  goal settings typed: 0 · would write: 0 cells in 0 weeks, 0 channel rows
+  missing (18): close_rate, direct_total, email_cap, meetings_dec, meetings_q1_end, meetings_q1_start, meetings_q2, meetings_q3, meetings_q4, partners_target_q, q1_all_direct, qualified_per_week, quarter_added_lives, reply_rate, senders, shape_end, shape_start, sign_lag_weeks
+[32s] PASS real workspace: regenerate ASKED, not applied - 0 cells, 0 weeks, every missing key named, no event filed - 0 rows · 18 keys named
+  running week 2026-12-21 (Ramp)
+  Covered lives: before 0 / 0 (2 wk) -> after — / 0 (0 wk)
+  First meetings: before 0 / 4 (2 wk) -> after — / — (0 wk)
+  Fortune 500 reached: before — / 103 -> after — / 103
+  Strategic partners: before 0 / 0 -> after 0 / 0
+  High-intent lives: before 214,926 / 0 (2 wk) -> after — / — (0 wk)
+  Emails delivered: before 287 / 600 (2 wk) -> after — / — (0 wk)
+[38s] PASS real workspace: Home › Overview "to date", ramp weeks in (before) and out (after) - one read set - printed above
+[59s] PASS 1440: Settings › Plan › Goal settings - 31 rows, the four scorecard inputs, the owner's two buttons; the page's values = the GET - 0 of 31 set · 572 words on the card
+[60s] PASS 1440: axe 0 on the card
+[60s] PASS 1440: N2 0 px
+[60s] PASS 1440: Channels list still renders beside it
+[75s] PASS 390: Settings › Plan › Goal settings - 31 rows, the four scorecard inputs, the owner's two buttons; the page's values = the GET - 0 of 31 set · 572 words on the card
+[75s] PASS 390: axe 0 on the card
+[75s] PASS 390: N2 0 px
+[75s] PASS 390: Channels list still renders beside it
+16 of 16 checks passed · 42 data requests (declared 60) · 76 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/goals-loop-v1/ stage2-settings-plan-1440.png · stage2-settings-plan-390.png · report: audits/goals-loop-v1-stage2-live.txt

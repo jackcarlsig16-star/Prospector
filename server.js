@@ -1162,6 +1162,15 @@ app.post('/api/sales/:businessId/goals/category-scorecard/events/:id/undo', sale
 app.get('/api/sales/:businessId/goals/category-scorecard/start', salesModuleRoute('./api/sales/categoryScorecard.js', 'startRoute', 'goals/category-scorecard/start'));
 app.put('/api/sales/:businessId/goals/category-scorecard/start', salesModuleRoute('./api/sales/categoryScorecard.js', 'saveStartRoute', 'goals/category-scorecard/start PUT'));
 app.post('/api/sales/:businessId/goals/category-scorecard/start/events/:id/undo', salesModuleRoute('./api/sales/categoryScorecard.js', 'undoStartRoute', 'goals/category-scorecard/start/events/:id/undo POST'));
+// goals-loop-v1 Stage 2 - the goal settings (everyone reads, the owner writes) and the regenerator.
+app.get('/api/sales/:businessId/goals/goal-settings', salesModuleRoute('./api/sales/goalSettings.js', 'goalSettingsRoute', 'goals/goal-settings'));
+app.put('/api/sales/:businessId/goals/goal-settings', salesModuleRoute('./api/sales/goalSettings.js', 'saveGoalSettingRoute', 'goals/goal-settings PUT'));
+app.post('/api/sales/:businessId/goals/goal-settings/events/:id/undo', salesModuleRoute('./api/sales/goalSettings.js', 'undoGoalSettingRoute', 'goals/goal-settings/events/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/goal-settings/import/plan', salesModuleRoute('./api/sales/goalSettings.js', 'planImportRoute', 'goals/goal-settings/import/plan POST'));
+app.post('/api/sales/:businessId/goals/goal-settings/import/act', salesModuleRoute('./api/sales/goalSettings.js', 'actImportRoute', 'goals/goal-settings/import/act POST'));
+app.post('/api/sales/:businessId/goals/goal-settings/import/events/:id/undo', salesModuleRoute('./api/sales/goalSettings.js', 'undoImportRoute', 'goals/goal-settings/import/events/:id/undo POST'));
+app.post('/api/sales/:businessId/goals/plan/regenerate', salesModuleRoute('./api/sales/goalsEngine.js', 'regenerateRoute', 'goals/plan/regenerate POST'));
+app.post('/api/sales/:businessId/goals/plan/regenerate/events/:id/undo', salesModuleRoute('./api/sales/goalsEngine.js', 'undoRegenerateRoute', 'goals/plan/regenerate/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/weekly-targets/monday',salesModuleRoute('./api/sales/mondayReport.js', 'mondayRoute', 'goals/weekly-targets/monday'));
 app.get('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'listMailboxesRoute', 'goals/mailbox-map'));
 app.put('/api/sales/:businessId/goals/mailbox-map', salesModuleRoute('./api/sales/mailboxMap.js', 'saveMailboxRoute', 'goals/mailbox-map PUT'));

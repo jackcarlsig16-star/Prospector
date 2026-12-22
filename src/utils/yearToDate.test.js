@@ -32,11 +32,11 @@ const SET = { ...SCORECARD_DEFAULTS, g2_basis: 'prospector' };
 const by = (out, key) => out.gauges.find(g => g.key === key);
 const run = (over = {}) => yearToDate({ targets: TARGETS, actuals: ACTUALS, thisWeek: thisWeek(), current: '2027-01-11', settings: SET, ...over });
 
-test('a summed measure: the weeks with a target, closed weeks as written plus this week live; history adds nothing', () => {
+test('a summed measure: the PLAN weeks with a target, closed weeks as written plus this week live; history and ramp weeks add nothing (goals-loop-v1 L10)', () => {
   const out = run(), emails = by(out, 'Y6'), meetings = by(out, 'Y2');
-  expect([emails.actual, emails.target, emails.weeks, emails.missing, emails.from]).toEqual([250 + 280 + 310 + 90, 1200, 4, 0, '2026-12-14']);
-  expect([emails.pct, emails.colour]).toEqual([78, 'amber']);
-  expect([meetings.actual, meetings.target, meetings.missing]).toEqual([1 + 2 + 3, 12.8, 1]);
+  expect([emails.actual, emails.target, emails.weeks, emails.missing, emails.from]).toEqual([310 + 90, 600, 2, 0, '2027-01-04']);
+  expect([emails.pct, emails.colour]).toEqual([67, 'amber']);
+  expect([meetings.actual, meetings.target, meetings.missing]).toEqual([3, 8.8, 1]);
   expect(meetings.colour).toBe('red');
   expect(out.gauges.map(g => g.key)).toEqual(['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']);
   expect(out.week_start).toBe('2027-01-11');
@@ -44,7 +44,7 @@ test('a summed measure: the weeks with a target, closed weeks as written plus th
 
 test('covered lives: the clients signed in the plan\'s weeks against the file\'s to-date figure for this week', () => {
   const lives = by(run(), 'Y1');
-  expect([lives.actual, lives.target, lives.pct, lives.colour]).toEqual([0 + 1200 + 9000 + 800, 28442, 39, 'red']);
+  expect([lives.actual, lives.target, lives.pct, lives.colour]).toEqual([9000 + 800, 28442, 34, 'red']);
   expect([lives.label, lives.short, lives.basis]).toEqual(['Covered lives under contract', 'Covered lives', 'sum']);
 });
 
@@ -58,9 +58,9 @@ test('the to-date columns are the file\'s figure for the running week, never a s
 
 test('high-intent lives: summed, and read against nothing while the basis is not settled', () => {
   const typed = by(run(), 'Y5');
-  expect([typed.actual, typed.target, typed.colour]).toEqual([300000 + 250000 + 150000 + 100000, 286440, 'green']);
+  expect([typed.actual, typed.target, typed.colour]).toEqual([150000 + 100000, 286440, 'amber']);
   const open = by(run({ settings: SCORECARD_DEFAULTS }), 'Y5');
-  expect([open.actual, open.target, open.pct, open.colour, open.basis_unmatched]).toEqual([800000, 286440, null, 'none', true]);
+  expect([open.actual, open.target, open.pct, open.colour, open.basis_unmatched]).toEqual([250000, 286440, null, 'none', true]);
 });
 
 test('a week before the plan starts: nothing to sum and no target, never a 0 of 0', () => {
@@ -70,10 +70,12 @@ test('a week before the plan starts: nothing to sum and no target, never a 0 of 
   expect(by(out, 'Y2').weeks).toBe(0);
 });
 
-test('a target of 0 is "not started"', () => {
+test('a ramp week: its targets stay out of the year, so nothing is summed; a to-date target of 0 is "not started"', () => {
   const out = run({ current: '2026-12-14', thisWeek: thisWeek({ gauges: [{ key: 'G4', actual: 0, to_date: 0 }, { key: 'G5', actual: 0 }] }) });
-  expect([by(out, 'Y1').target, by(out, 'Y1').colour, by(out, 'Y4').colour, by(out, 'Y5').colour]).toEqual([0, 'grey', 'grey', 'grey']);
-  expect([by(out, 'Y6').actual, by(out, 'Y6').target]).toEqual([90, 300]);
+  expect([by(out, 'Y1').target, by(out, 'Y1').colour, by(out, 'Y4').colour, by(out, 'Y5').colour]).toEqual([0, 'grey', 'grey', 'none']);
+  expect([by(out, 'Y6').actual, by(out, 'Y6').target, by(out, 'Y6').weeks]).toEqual([null, null, 0]);
+  const phased = run({ targets: TARGETS.map(t => (t.label === 'W1' ? { ...t, phase: 'ramp' } : t)) });
+  expect([by(phased, 'Y6').weeks, by(phased, 'Y6').from]).toEqual([1, '2027-01-11']);
 });
 
 test('the year end and the quarter line are the file\'s rows: the last quarter row, and the running (else the next) quarter\'s last row', () => {

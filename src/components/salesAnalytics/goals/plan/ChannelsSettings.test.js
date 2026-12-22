@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import ChannelsSettings, { shareReads } from './ChannelsSettings';
+import ChannelsSettings, { shareReads, dealsNeeded } from './ChannelsSettings';
 import { goalsApi } from '../goalsApi';
 import { ToastHost } from '../../../../ui/overlay/Toast';
 
@@ -8,7 +8,7 @@ jest.mock('../goalsApi', () => ({ goalsApi: { channels: jest.fn(), planChannel: 
 // category-scorecard-v1 Stage 4b - Settings › Plan › Channels over an invented GET goals/channels. 0 network.
 const ch = (key, name, kind, extra = {}) => ({ id: `id-${key}`, key, name, kind, band: null, headcount_min: null, headcount_max: null, default_band: false, lives_via_channel: null, lives_basis: null, lives_target: null, share: null, deal_size: null, meetings_per_week: null, owner_user_id: null, counts_as: null, owner: null, verticals: [], stamp: 's1', ...extra });
 const ROWS = [ch('ch_small', 'Direct under 500', 'employer', { band: 'under 500', headcount_min: 1, headcount_max: 500, default_band: true, verticals: ['Healthcare', 'Retail'] }), ch('ch_big', 'Direct 500+', 'employer', { band: '500+', headcount_min: 500, lives_target: 360000, share: 0.15 }), ch('ch_brokers', 'Brokers', 'partner', { lives_via_channel: 5000, lives_basis: 'deal size', owner_user_id: 'u1', owner: { id: 'u1', name: 'Jack' } })];
-const board = (over = {}) => ({ can_edit: true, channels: ROWS, archived: [], kinds: [{ id: 'employer', word: 'Employer' }, { id: 'partner', word: 'Partner' }], counts_as: [{ id: 'employer', word: 'Employer lives' }, { id: 'member', word: 'Member lives' }], members: [{ id: 'u1', name: 'Jack' }, { id: 'u2', name: 'Cyrus' }], ...over });
+const board = (over = {}) => ({ can_edit: true, channels: ROWS, archived: [], statuses: [{ id: 'planned', word: 'Planned' }, { id: 'proposed', word: 'Proposed' }], kinds: [{ id: 'employer', word: 'Employer' }, { id: 'partner', word: 'Partner' }], counts_as: [{ id: 'employer', word: 'Employer lives' }, { id: 'member', word: 'Member lives' }], members: [{ id: 'u1', name: 'Jack' }, { id: 'u2', name: 'Cyrus' }], ...over });
 const mount = (props = {}) => render(<><ChannelsSettings businessId="b1" isOwner {...props} /><ToastHost /></>);
 const found = sel => waitFor(() => { const el = document.querySelector(sel); expect(el).toBeTruthy(); return el; });
 const field = key => document.querySelector(`[data-field="${key}"] input, [data-field="${key}"] select`);
@@ -55,7 +55,7 @@ test('＋ Channel: the modal asks name and kind; an employer gets a band and the
   fireEvent.change(field('share'), { target: { value: '25' } });
   expect(document.querySelector('[data-field="share"]')).toHaveTextContent('reads as 25 %');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(goalsApi.planChannel).toHaveBeenCalledWith('b1', { op: 'create', kind: 'partner', name: 'Credit unions', lives_via_channel: 20000, lives_basis: null, lives_target: null, share: 0.25, deal_size: null, meetings_per_week: null, owner_user_id: null, counts_as: null }));
+  await waitFor(() => expect(goalsApi.planChannel).toHaveBeenCalledWith('b1', { op: 'create', kind: 'partner', name: 'Credit unions', lives_via_channel: 20000, lives_basis: null, lives_target: null, share: 0.25, deal_size: null, meetings_per_week: null, owner_user_id: null, counts_as: null, eoy_goal_count: null, eoy_goal_label: null, status: 'planned', parent_key: null }));
   expect(goalsApi.actChannel).not.toHaveBeenCalled();
   fireEvent.click(within(await found('[data-channel-confirm="create"]')).getByRole('button', { name: /Add/ }));
   await waitFor(() => expect(goalsApi.actChannel).toHaveBeenCalledTimes(1));
@@ -97,4 +97,24 @@ test('reorder by the arrows; an archived channel is brought back from the fold; 
   await found('[data-channels-list]');
   expect(screen.queryByRole('button', { name: 'Edit Brokers' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Move Brokers up' })).toBeNull();
+});
+
+test('goals-loop-v1 Stage 2: a proposed sub-channel shows its pill, its parent and its end-of-year goal beside the arithmetic; the modal sends only the four fields that moved', async () => {
+  goalsApi.channels.mockResolvedValue(board({ channels: [...ROWS, ch('ch_peos', 'PEOs', 'partner', { status: 'proposed', parent_key: 'ch_brokers', parent: 'Brokers', eoy_goal_count: 3, eoy_goal_label: 'PEO partnerships', deals_needed: 5 })] }));
+  mount();
+  const row = await found('[data-channel="ch_peos"]');
+  expect(row.querySelector('[data-channel-status]')).toHaveTextContent('proposed');
+  expect(row.querySelector('[data-channel-facts]').textContent).toMatch(/· under Brokers$/);
+  expect(row.querySelector('[data-channel-eoy]')).toHaveTextContent('EOY 3 PEO partnerships · 5 deals by the arithmetic');
+  expect(document.querySelector('[data-channel="ch_big"] [data-channel-status]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit PEOs' }));
+  await found('[data-channel-modal="ch_peos"]');
+  expect([field('status').value, field('parent_key').value, field('eoy_goal_count').value]).toEqual(['proposed', 'ch_brokers', '3']);
+  expect([...field('parent_key').options].map(o => o.textContent)).toEqual(['No parent · top level', 'Brokers']);
+  fireEvent.change(field('status'), { target: { value: 'planned' } });
+  fireEvent.change(field('eoy_goal_count'), { target: { value: '4' } });
+  fireEvent.change(field('parent_key'), { target: { value: '' } });
+  fireEvent.click(within(document.querySelector('[data-channel-modal="ch_peos"]')).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(goalsApi.planChannel).toHaveBeenCalledWith('b1', { op: 'edit', key: 'ch_peos', eoy_goal_count: 4, status: 'planned', parent_key: null }));
+  expect([dealsNeeded(1200000, 250000), dealsNeeded(null, 5)]).toEqual(['lives ÷ deal size = 4.8 deals', 'deals needed: type the lives target and the deal size']);
 });

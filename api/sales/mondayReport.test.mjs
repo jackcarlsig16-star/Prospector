@@ -291,7 +291,7 @@ test('the route asks for Home\'s list and year row and the email does not: top_v
 });
 
 // dashboard-rev-v1 D2: the year row is built from every stored row - one read of each table, whatever the week asked.
-test('to_date on the route: the plan\'s weeks summed (closed weeks as written + this week live) against the file, the file\'s year end and quarter', async () => {
+test('to_date on the route: the plan\'s weeks summed (closed weeks as written + this week live; ramp weeks out) against the file, the file\'s year end and quarter', async () => {
   const W = (week, label, quarter, over = {}) => ({ ...blank(week, label), quarter, ...over });
   const sb = db({
     sales_weekly_targets: [
@@ -305,9 +305,9 @@ test('to_date on the route: the plan\'s weeks summed (closed weeks as written + 
   });
   const r = await withInputs(() => loadMondayReport(sb, B, { now: NOW, home: true }));
   const y = Object.fromEntries(r.body.to_date.gauges.map(g => [g.key, g]));
-  assert.deepEqual([y.Y6.actual, y.Y6.target, y.Y6.weeks, y.Y6.from], [90 + 110 + 1, 900, 3, PRIOR], 'the history week\'s 999 is not in it; this week is the live count');
-  assert.deepEqual([y.Y2.actual, y.Y2.target, y.Y2.missing], [1 + 0 + r.body.this_week.measures.find(m => m.measure === 'first_meetings').value, 8, 1]);
-  assert.deepEqual([y.Y1.actual, y.Y1.target], [1200 + r.body.this_week.measures.find(m => m.measure === 'lives_signed').value, 2000]);
+  assert.deepEqual([y.Y6.actual, y.Y6.target, y.Y6.weeks, y.Y6.from], [1, 300, 1, THIS], 'the history week\'s 999 and the two ramp weeks (goals-loop-v1 L10) are not in it; this week is the live count');
+  assert.deepEqual([y.Y2.actual, y.Y2.target, y.Y2.missing], [r.body.this_week.measures.find(m => m.measure === 'first_meetings').value, 4, 0]);
+  assert.deepEqual([y.Y1.actual, y.Y1.target], [r.body.this_week.measures.find(m => m.measure === 'lives_signed').value, 2000]);
   assert.deepEqual([y.Y4.actual, y.Y4.target, y.Y3.text], [r.body.this_week.gauges[4].actual, 1, 'No list yet']);
   assert.deepEqual(r.body.to_date.year_end, { quarter: 'Q4 2027', ends: '2027-12-31', lives_to_date: 2400000 });
   assert.deepEqual(r.body.to_date.quarter, { quarter: 'Q1 2027', ends: '2027-03-31', lives_to_date: 255000 });

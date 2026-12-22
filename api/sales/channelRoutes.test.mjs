@@ -171,3 +171,28 @@ test('verticals: a key starting ch_ is refused; a vertical’s channel is one of
   assert.equal((await undoVerticalEvent(sb, { businessId: B, userId: JACK, eventId: done.body.event.id, now: NOW + 6e5 })).status, 200);
   assert.equal(await stored(), null);
 });
+
+test('goals-loop-v1 Stage 2: the end-of-year goal, the status and a sub-channel one level under a live channel of its kind', async () => {
+  const sb = db();
+  await three(sb);
+  const made = await run(sb, { op: 'create', name: 'PEOs', kind: 'partner', status: 'proposed', parent_key: BRK, eoy_goal_count: 3, eoy_goal_label: 'PEO partnerships' });
+  assert.equal(made.status, 201);
+  const peo = await rowOf(sb, 'ch_peos');
+  assert.deepEqual([peo.status, peo.parent_key, peo.eoy_goal_count, peo.eoy_goal_label, (await rowOf(sb, BRK)).status], ['proposed', BRK, 3, 'PEO partnerships', 'planned']);
+  const plan = await planChannel(sb, { businessId: B, body: { op: 'edit', key: 'ch_peos', status: 'planned', parent_key: null, eoy_goal_count: 4 } });
+  assert.deepEqual(plan.body.lines, ['end-of-year goal: 3 → 4', 'status: Proposed → Planned', 'under: Brokers & consultancies → not set']);
+  const refuse = async body => (await planChannel(sb, { businessId: B, body })).body.error;
+  assert.equal(await refuse({ op: 'edit', key: 'ch_peos', parent_key: 'ch_peos' }), 'A channel is not its own parent');
+  assert.equal(await refuse({ op: 'edit', key: 'ch_peos', parent_key: BIG }), 'A sub-channel has its parent’s kind');
+  assert.equal(await refuse({ op: 'edit', key: 'ch_peos', parent_key: 'ch_nowhere' }), 'That parent is not a live channel - reload');
+  assert.equal(await refuse({ op: 'edit', key: BRK, parent_key: 'ch_peos' }), 'PEOs is itself a sub-channel: pick its parent');
+  await run(sb, { op: 'create', name: 'Marketplaces', kind: 'partner' });
+  assert.equal(await refuse({ op: 'edit', key: BRK, parent_key: 'ch_marketplaces' }), 'This channel has sub-channels of its own, so it cannot go under another');
+  assert.equal(await refuse({ op: 'create', name: 'Deeper', kind: 'partner', parent_key: 'ch_peos' }), 'PEOs is itself a sub-channel: pick its parent');
+  assert.equal(await refuse({ op: 'archive', key: BRK }), 'PEOs sits under Brokers & consultancies: move it first');
+  assert.equal(await refuse({ op: 'edit', key: 'ch_peos', status: 'maybe' }), 'status must be one of planned, proposed');
+  assert.equal(await refuse({ op: 'edit', key: 'ch_peos', eoy_goal_count: 2.5 }), 'The end-of-year goal is a whole number of 0 or more, or empty');
+  await run(sb, { op: 'edit', key: BRK, lives_target: 600, deal_size: 50 });
+  const list = (await listChannels(sb, B, { canEdit: true })).body;
+  assert.deepEqual([list.channels.find(c => c.key === 'ch_peos').parent, list.channels.find(c => c.key === BRK).deals_needed, list.statuses.map(s => s.id)], ['Brokers & consultancies', 12, ['planned', 'proposed']]);
+});
