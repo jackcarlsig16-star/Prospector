@@ -1,0 +1,315 @@
+goals-loop-v1 — Stage 0 report (read-only)
+Spec: inbox/2026-12-21-2040-goals-loop-v1.txt (no REV) · HEAD f88ebea (= origin/main) · read 2026-12-22
+Live reads: HomeLover only, 11 SELECTs (service key) + 2 page loads in the read-only browser. 0 writes, 0 Apollo,
+0 Claude. restored: yes (nothing was written; the owner session was signed out, last_seen_at restored, 1 sign-in
+row kept by rule).
+
+THE FIVE THINGS THAT DO NOT MATCH THE SPEC (each needs a ruling; details under its letter)
+  1. sales_settings is ONE ROW PER WORKSPACE WITH A COLUMN PER KEY (61 columns), not key/value rows. There is no
+     per-key basis text and no per-key updated_at. D2 + L3 ("settings rows with a basis text and updated_at") need
+     either ~35 value columns + ~35 basis columns, or a new key/value table.                                  → (a)
+  2. sales_weekly_targets is ONE ROW PER WEEK WITH 16 TARGET COLUMNS. It has no source column, no measure column
+     and no basis column, so "source CHECK … admits 'formula'" has nothing to alter there, and 'typed' / 'formula' /
+     'imported' cannot be told apart per cell today. D1 and L2 need a per-cell source.                        → (b)
+  3. D3's measure names are not the table's columns: replies, signed_employers and qualified_employers have NO
+     target column; strategic partners is a TO-DATE column, not a weekly one.                                → (b)
+  4. Today ranks TO-DOS, not companies, and a row has no "why" field (the group's note is the why). D5's levers are
+     lists of companies.                                                                                     → (e)
+  5. Failed sends are not stored at all; bounces are stored only as a daily count per mailbox (no company), so the
+     failed_sends lever can be a number but never a list.                                                    → (f)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+a. THE SETTINGS TABLE AND KEYS
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Table: public.sales_settings — one row per business (PK business_id), 61 columns live, one updated_at for the whole
+row. Every Settings write goes through writeSettings (api/sales/settingsEvents.js:23), which files one
+sales_settings_events row per changed column (kind CHECK: 'set' | 'undo' only; migration 20261213:30). Undo =
+undoSettingsEvent (:40). So "who changed it and when" exists per key, in the events table, not on the row.
+
+The 14 scorecard / plan columns (all NULL on HomeLover today — nothing typed):
+  column                              type     where read
+  scorecard_green_pct                 numeric  scorecardSettings (src/utils/weeklyTargets.js:176) → gaugeColour :224
+  scorecard_amber_pct                 numeric  same
+  scorecard_red_weeks                 int      mondayReport.js:69, redGaugeItems :105
+  scorecard_email_cap                 int      emailCapacity (src/utils/weeklyTargets.js:233)
+  scorecard_email_cap_after           int      same
+  scorecard_email_cap_after_date      date     same
+  scorecard_people_sending            int      same
+  scorecard_engine_target_visitors    numeric  engineRows (src/utils/mondayReport.js:42)
+  scorecard_engine_target_outbound    numeric  same
+  scorecard_engine_target_partners    numeric  same
+  scorecard_g2_basis                  text     basisUnmatched (src/utils/weeklyTargets.js:184)
+  scorecard_rate_weeks                int      targetsSuggest.js:67
+  category_scorecard_start            date     categoryScorecard.js (the to-date start)
+  plan_tolerance_pct                  numeric  planMath.js (company-plan)
+  The Settings › Plan rows are SCORECARD_ROWS (src/utils/weeklyTargets.js:191); the route is scorecardSettings.js.
+
+L3 CONFLICT, already in code: SCORECARD_DEFAULTS (src/utils/weeklyTargets.js:171) holds green 90 · amber 50 · red
+weeks 2 · cap 30 · cap after 60 · senders 2 · engine targets 3 / 1.5 / 1.5 · rate weeks 8. A NULL column reads as
+that default. So on HomeLover today emailCapacity returns 30 × 2 × 5 = 300 from code constants. L3 says no constant
+figure in code. Also RATE_MIN_EVENTS = 5 is a constant (targetsSuggest.js:36; a settings row was promised for it).
+
+D2 keys against what exists:
+  EXIST (4, under another name): email_cap = scorecard_email_cap · email_cap_after = scorecard_email_cap_after ·
+    email_cap_after_date = scorecard_email_cap_after_date · pace_window_weeks = scorecard_rate_weeks.
+    Status green/amber = scorecard_green_pct / scorecard_amber_pct.
+  PROBABLY THE SAME KEY (1): senders = scorecard_people_sending ("Senders" on Settings › Plan). The spec lists
+    senders as new and does not list people_sending as existing in D2. One key or two?
+  NEW (26 scalar keys + 2 lists of 4): goal_lives · goal_floor · count_lives_from · tracking_start · ramp_start ·
+    quarter_added_lives[4] · direct_total · q1_all_direct · shape_start · shape_end · meetings_dec ·
+    meetings_q1_start · meetings_q1_end · meetings_q2 · meetings_q3 · meetings_q4 · meetings_partner_discount ·
+    reply_rate · close_rate · sign_lag_weeks · lives_per_signed_employer · qualified_per_week ·
+    partners_target_q[4] · fortune500_year_end · and D5's lever_days · lever_reply_days · lever_deal_days (named in
+    D5, missing from D2's list and from Stage 1's migration line).
+  USED BY NO FORMULA in D3: goal_lives · goal_floor · meetings_partner_discount · lives_per_signed_employer.
+    Are they inputs to Stage 4's Year view only, or is a formula missing?
+  Per channel: lives_target · share · deal_size · meetings_per_week · owner_user_id · counts_as ALREADY EXIST on
+    sales_channels (migration 20261224, Stage 4a, lines 46–51) and are typed on the Channels modal. Stage 1's
+    "sales_channels gains …" line is already done. HomeLover has 0 channel rows.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+b. sales_weekly_targets: THE WEEK LABEL → PHASE, AND THE SOURCE CHECK
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Label: column `label`, CHECK label ~ '^(Actual|Ramp|W[1-9][0-9]?)$' (migration 20261214). Live, 63 rows:
+  label     rows  weeks                      quarter text      rows holding any target
+  Actual      8   2026-10-19 → 2026-12-07    "History"         0   (every target column NULL)
+  Ramp        3   2026-12-14 → 2026-12-28    "Dec 2026"        3
+  W1 … W52   52   2027-01-04 → 2027-12-27    Q1–Q4 2027, 13 each   52
+The mapping is exact and needs no date: Actual → history · Ramp → ramp · W<n> → plan. It agrees with L10 on the
+live rows (history rows hold no targets; ramp rows hold targets).
+A `phase` column exists (text ≤ 40, no value list) and is NULL on all 63 rows; nothing writes it, one reader
+passes it through (weeklyTargets.js:223 → the Monday email's sub line). yearToDate.js does not read label or phase:
+it sums every row that carries a target up to the running week, so TODAY THE 3 RAMP WEEKS COUNT INTO "2027 to date"
+(first meetings 2 a week, emails 300 a week). L10 says ramp sits outside the year's totals — that is a behaviour
+change for Home › Overview's to-date row, not only a label.
+Two sources of phase after this spec: the label (per row) and the three date settings (tracking_start, ramp_start,
+count_lives_from). They can disagree. Which wins, and does a formula-generated week get a label?
+
+Source: there is NO source column and no basis column on sales_weekly_targets (27 columns: 16 targets, label,
+quarter, phase, 3 decision columns, ids and stamps). "Imported" is known only from sales_weekly_events
+(1 import_targets event live; 0 suggest_apply). So Stage 1 is not a CHECK change on this table; it must add the
+per-cell source. sales_category_weekly_targets DOES have it: source CHECK IN ('imported', 'typed') → admitting
+'formula' there is a one-word CHECK change; it has no basis column; 0 rows live.
+
+Measure names. Target COLUMNS (16): emails_delivered · linkedin_tasks · new_employers_reached · seif_new_employers
+· fortune500_reached · fortune500_to_date · qualified_lives_visiting · high_intent_lives · lives_in_first_meetings ·
+first_meetings · lives_signed_direct · lives_signed_strategic · lives_signed_total · lives_to_date ·
+registered_users · strategic_partners_to_date. The "nine measures" are the ACTUALS' measure list, a different set.
+  D3 name                 target column today
+  emails_delivered        emails_delivered
+  first_meetings          first_meetings
+  lives_signed            lives_signed_total      (and lives_to_date, the running sum, must follow or G6 breaks)
+  lives_signed_direct     lives_signed_direct
+  lives_signed_partner    lives_signed_strategic
+  fortune500_reached      fortune500_reached      (and fortune500_to_date)
+  strategic_partners      strategic_partners_to_date — CUMULATIVE. D3 says "split evenly over the quarter's weeks";
+                          the file steps it up in the quarter's last week (0…0 2 | 2…2 4 | 4…4 7 | 7…7 10).
+  replies                 NONE (no target column; targets-suggest prints "no file figure")
+  signed_employers        NONE (not an actuals measure either)
+  qualified_employers     NONE (P1; the CHECK it would join is on sales_weekly_actuals.measure, 9 values)
+Per channel, sales_category_weekly_targets.measure CHECK = started · contacted · replied · first_meeting · signed ·
+lives. D3's per-channel lives_signed → 'lives', first_meetings → 'first_meeting'. vertical_key holds the channel key
+since REV 4 (a COMMENT only; the ch_ CHECK is still owed, per RESUME).
+
+Events: sales_weekly_events.kind CHECK = import_targets · import_fortune500 · write_actuals · type_actual · undo ·
+decision · suggest_apply. 'regenerate' and 'week_set' are new words there. 'settings_import' does not belong
+there if the import writes sales_settings: writeSettings files 'set' rows in sales_settings_events (one per key,
+one batch_id) and its Undo is per key, latest value only. An import of ~35 keys = 35 'set' rows under one batch,
+with no batch Undo today.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+c. actApply — THE ROW-UPDATE SHAPE TO REUSE
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+actApply (targetsSuggest.js:162) re-computes the suggestion, refuses with 409 if it moved, then calls
+setWeekTargets (weeklyTargets.js:388) — that is the writer to reuse:
+  setWeekTargets(supabase, { businessId, userId, week, set: { <target column>: number, … },
+                             expect: { <column>: the value the screen showed }, kind, detail })
+  - reads the week's row; no row → 409 "has no target row; import the weekly targets first"
+  - any column ≠ expect → 409, nothing written (the stale-screen guard)
+  - ONE update: { ...set, updated_by, updated_at } on the one row
+  - ONE sales_weekly_events row: kind, week_start, measure (the column when one, else null),
+    before { column: old }, after = set, detail, by_user, origin 'manual'
+  - if the event insert fails, the row is put back
+Event kind today: 'suggest_apply'. Undo = POST goals/weekly-targets/events/:id/undo (undoEvent :453): latest event
+of its kind only, refused if the row moved since. UNDO_SECONDS = 8. Owner only.
+For D4's "Set this week":
+  - it can call setWeekTargets with kind 'week_set' once the CHECK admits it and undoEvent's UNDO_WORD + its
+    suggest_apply branch (:468) also take 'week_set' (two small edits).
+  - APPLY_KEYS (:29) is five columns; the card types more (replies has no column — see b).
+  - setWeekTargets UPDATES an existing row only. A formula-only workspace has no row until the regenerator
+    inserts it, and an insert needs a label (NOT NULL, the regex above).
+  - it does not write a source (there is none) and it writes one table: per-channel targets on the same card go
+    through categoryScorecard's own writer and events table (sales_category_scorecard_events, kind 'type_target'),
+    so one "Set this week" click = two writers and two events unless ruled otherwise.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+d. mondayReport.js — WHERE THE CARD SLOTS IN, WHAT THE EMAIL CAN RENDER
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+loadMondayReport (mondayReport.js:64) returns one body for the email and Home › Overview (lines 88–98):
+  ...report (the closed week: week_start, closed, target, measures[9], gauges[6]) · this_week (the running week,
+  same shape) · engines · bottleneck (:91) · decision (:92–95) · red · tracks · categories · [home only: top_visiting,
+  to_date].
+What the card needs is mostly already in that body:
+  "Last week"   = report.measures + report.gauges (target · actual · pct · colour) + categories.rows (per channel) +
+                  bottleneck. Note measures[] carry no target; only the six gauges do. A per-measure target/delta
+                  for all nine needs the target row's columns joined in (and 3 of the 9 have no target column).
+  "This week"   = this_week.target is only { label, quarter, phase, new_employers_reached } (weeklyTargets.js:223);
+                  the proposed targets need the row's 16 columns + their source added there.
+  "What today's rates imply" = buildSuggestion's `today` column (targetsSuggest.js:119) — a second read set
+                  (weeklyReads.inputs again unless the inputs already loaded at :68 are passed in; buildSuggestion is
+                  pure and takes inputs, so it can share them: 0 extra reads).
+  "Close the gap" = new (levers.js), keyed off bottleneck.key (G1…G6).
+  New keys would sit beside `decision` at :92: e.g. card: { last_week, this_week, levers }.
+The email (teamEmails/mondayEmail.js, buildMondayEmail :18): pure over that body; dark shell; tables and inline
+styles only. It can render: dataTable(heads, widths, rows) with 2–4 columns (used 4 times), box() callouts with a
+coloured edge, tinted colour words, small() sub-lines, dlink() links, and a plain-text twin of every block. So a
+"Last week" table (Measure · Target · Actual · Delta) and a lever list with counts both fit; input fields do not
+(read-only, as P2 says). One link exists today: "Open Home › Overview →" (MONDAY_URL :11 = /?tab=dashboard&view=home).
+The job refuses to send if the text holds "@" (jobs.js:187) — lever lists must print company names only.
+Schedule (teamEmails/jobs.js): weekly-actuals Mon 06:30 (:243, then the category pass) · Monday email 07:10 (:254),
+OFF until monday_on. D8's regenerate hook goes inside the 06:30 job after the two passes, or as its own slot
+between 06:30 and 07:10.
+Client: the suggest card = src/components/salesAnalytics/goals/plan/SuggestedTargets.js (327 words on Settings ›
+Plan today); routes at server.js:1150–1152, 1165.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+e. TODAY'S RANKER AND THE ROW "WHY"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+There is no todayModel.js. GET goals/today = todayRoute (todayRoutes.js) → loadToday (:44) → buildToday
+(api/sales/todayRank.js:71), pure.
+A row is a TO-DO (or a virtual "Reply to X" row, a waiting row, a call note to review). Companies with no to-do
+never appear. A row lands in the first of five groups (GROUPS :16–22; the test is one expression in finish(), :93):
+  due → top (pinned or P1) → visited (7 days) → reply → rest. Inside a group: earliest due, score, newest (:65).
+"Why": a row has NO why field. The only reason printed is the GROUP's note (GROUPS' third item, shown at
+TodayList.js:328) and RULE_TEXT (:23) in the "How this is ranked" popover. Row fields: key, kind, text, company,
+person, owner, due, source, group, verb, rank.
+Where one rule at the top goes: a sixth group ahead of 'due' — one entry at the head of GROUPS, one clause at the
+head of the :93 expression (row.company.key ∈ the lever's company set), one clause in RULE_TEXT. buildToday takes
+the set as an argument (pure); loadToday computes it. The group's note carries the lever's name = the "why" with
+no new field; or add row.why.
+What that does NOT do: a lever company with no open to-do gets no row. The lever lists (e.g. "A/B companies not
+emailed in 2 business days") are mostly companies WITHOUT a to-do. Either the lever makes virtual rows, the way
+reply-owed makes "Reply to X" (:108–113; nothing stored until "Add to-do"), or only existing to-dos move up.
+Cost note: loadToday does not read the weekly targets or the gauges. Knowing the week's lever means knowing the
+bottleneck = weeklyReads.inputs (the funnel's read set) on every Today load, unless the chosen lever is STORED
+when the card is set (e.g. on the week_set event / the week's row) and Today reads that one value.
+goals/today is already a heavy read (146 KB).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+f. FAILED / BOUNCED SENDS
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Failed (Apollo could not send): NOT stored anywhere.
+Bounced, three places:
+  sales_email_daily_counts.hard_bounced / spam_blocked — per day × mailbox × sequence × step, from Apollo's stats
+    (emailCounts.js:17–18). Live, last 28 days: 642 delivered · 3 hard bounced · 2 spam blocked (73 rows).
+    A COUNT with no contact and no company.
+  sales_email_messages.bounced (boolean, per message) — live: 0 of 544.
+  sales_email_activity event 'bounce' — live: 0 rows.
+  Why the last two are 0: activitySync only searches messages that were opened, clicked or replied
+  (STATS, activitySync.js:19; the bounced filter was never confirmed live, :15–17). A bounced message is none of
+  those, so it is never fetched. Structural, not luck.
+So: the failed_sends lever can print "5 bounced or blocked this week" from the daily counts; it cannot list
+companies or feed Today. A list would need a new Apollo read (L8: zero calls in this spec). By D5's own rule
+("else the lever is absent, not faked") the lever is absent, or it is a count-only line with no "Open in Today".
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+g. sales_plan_goals — 2027 LIVE ROWS
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+14 rows, all year 2027, all live (none archived). No month rows, no week rows, no 'scorecard' measure anywhere.
+  level    period                    name                                   measure          target
+  company  2027-01-01 → 12-31        (the year's statement, a sentence)     none             —
+  company  2027-01-01 → 12-31        Meetings with target accounts          funnel meeting   31
+  company  2027-01-01 → 12-31        Hospitality                            funnel meeting   10
+  company  2027-01-01 → 12-31        Wealth · banks · credit unions         funnel meeting   6
+  company  2027-01-01 → 12-31        Brokers · consultants                  funnel meeting   5
+  company  2027-01-01 → 12-31        PEO · platforms                        funnel meeting   5
+  company  2027-01-01 → 12-31        Government                             funnel meeting   5
+  company  2027-01-01 → 12-31        Fitness                                funnel meeting   —
+  company  2027-01-01 → 12-31        Real estate                            funnel client    3
+  company  2027-01-01 → 12-31        Membership                             funnel client    3
+  quarter  Q1 · Q2 · Q3 · Q4         "Q1" "Q2" "Q3" "Q4"                    funnel meeting   8 · 8 · 8 · 7 (= 31)
+The four quarter rows are the even split of "Meetings with target accounts", named Q1–Q4; they are not milestones
+in words. They are calendar quarters (Jan 1 – Mar 31); the grid's quarters are 13 Monday weeks (Q1 = Jan 4 –
+Apr 4). And they say 31 meetings in the year while the weekly file says 4 → 13 a week in Q1 and 14.5 a week
+after — two plans on one Quarter view.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+h. THE 13-WEEK SHAPE MEAN
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+shape(i) = shape_start + (shape_end − shape_start) × (i − 1) / 12, i = 1…13. Its mean is exactly
+(shape_start + shape_end) / 2. So the mean is 1.0 only when shape_start + shape_end = 2.
+  0.7 → 1.3 (the framework's pair, quoted in the spec): sum 13, mean 1 — exact in floating point too.
+  Any pair that does not add to 2 (e.g. 0.8 → 1.3: mean 1.05) makes the quarter's weeks sum to 5 % more than
+  quarter_added_lives. Nothing in D2 stops Jack typing such a pair.
+  → Either the save refuses a pair that does not add to 2, or the regenerator divides by the mean and says so.
+Rounding: with whole-number weeks, rounding each week by itself usually sums to the quarter but not always (the
+residue is ±1 or so). "The last week absorbs it" works and is printable.
+The stored file already has this shape (live read): every quarter's first week is 0.700 × the quarter's mean and
+its last 1.300 ×; quarter sums 255,000 · 575,000 · 726,000 · 844,000 = 2,400,000 = the last lives_to_date. The file
+rounds each column by itself, so total = direct + strategic is off by 1 in some weeks of Q2–Q4 (e.g. 22,885 +
+8,077 = 30,962 holds; others do not). D3's "partner = total − direct" keeps the identity; keep that order.
+Also seen in the file, against D3: emails 300 a week for the 3 ramp weeks + W1–W2, 600 from W3 (= 2 × 30 × 5 then
+2 × 60 × 5: the formula reproduces it if the cap date is 2027-01-18) · first meetings 2 a week in ramp, 4 → 13
+linear across Q1 (4, 4.8, 5.5 … 13, one decimal), 14.5 flat after — D3 reproduces all of it · Fortune 500 reached
+25 a week in ramp, 30 a week W1–W12, 12 in W13, 0 after (D3's "linear to year end" does NOT reproduce this).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+i. WORD COUNTS AT 1440 (the build of f88ebea, HomeLover, signed in as the owner)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  screen            words   data requests   heavy reads (> 100 KB)
+  Home › Goals         60        14          4  (businesses 142 KB · goals/land 196 KB · category-scorecard 126 KB ·
+                                                 goals/today 146 KB)
+  Settings › Plan     903        19          3  (goals/land 196 KB · businesses 142 KB · goals/today 146 KB)
+Settings › Plan by card: Plan settings 43 · Weekly targets 184 · Suggested targets 327 · Scorecard settings 249 ·
+Channels 37 · Goals by category 63.
+Home › Goals is 60 words because HomeLover has 0 channels (one "Uncategorised" row); it grows when Jack types
+them. L9's cap is 400 closed: 340 words of room for the Monday card before any channel row is added.
+Settings › Plan loses 327 words when the suggest card folds into the Monday card (Stage 3) and gains ~35 keys ×
+(name + value + basis) in "Goal settings" (Stage 2). The spec sets no word cap for Settings › Plan.
+Saved: audits/goals-loop-v1-before.json (script: scripts/verify/goals-loop-v1-before.mjs).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+CHOICES FOR RULINGS (the recommended option first)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1. Where the D2 settings live.
+    A. A new key/value table, e.g. sales_goal_settings (business_id, key, value jsonb, basis text, updated_by,
+       updated_at; key CHECKed against the D2 list), with its own events + batch Undo for the import. The four
+       existing scorecard_* columns stay where they are and are read from there.
+    B. ~30 value columns + ~30 basis columns on sales_settings (the house pattern; writeSettings + per-key Undo
+       work as is; the import's Undo is 35 separate undos unless a batch undo is added).
+ 2. Per-cell source on the business targets.
+    A. One jsonb column on sales_weekly_targets, `sources` { column: 'formula' | 'typed' | 'imported' } (absent =
+       imported, so the 63 rows need no backfill), + `basis` jsonb beside it. Regenerate rewrites only columns
+       marked formula or absent-and-NULL. Readers (gauges, yearToDate, suggest, export) do not change.
+    B. A new narrow table (week, measure, value, source, basis) as D1 words it — every reader of the 16 columns
+       is re-pointed (gauges, yearToDate, targets-suggest, import/export, Monday report). Much larger.
+ 3. The measures with no target column: replies · signed_employers · qualified_employers.
+    A. Add three nullable target columns (and qualified_employers to the actuals CHECK, P1); signed_employers gets
+       a target only, no actual, until someone defines the read.
+    B. Generate only what has a column; leave the three out of this spec.
+ 4. strategic_partners: generate the TO-DATE column (cumulative, stepping evenly through the quarter) — or keep the
+    file's step at the quarter's last week? D3's words ("split evenly") give the first.
+ 5. Phase: the label decides (Actual / Ramp / W) and the three dates only GENERATE labels for new weeks — or the
+    dates decide and the label is display. And: do ramp weeks leave "2027 to date" on Home › Overview (L10)? Today
+    they are summed in.
+ 6. Code defaults (green 90, amber 50, cap 30 / 60, senders 2, rate weeks 8, engine targets, min events 5): leave
+    as they are for the existing rows and apply L3 to the NEW keys only — or strip them (then HomeLover's gauges
+    lose their colours until Jack types green and amber).
+ 7. senders = scorecard_people_sending (one key) — yes?
+ 8. Shape pair: refuse a save where shape_start + shape_end ≠ 2 — or normalise by the mean and print it.
+ 9. Today and the levers: (A) virtual rows for lever companies with no to-do, in a new top group named after the
+    lever; (B) only existing to-dos at lever companies move up. And: store the chosen lever when the week is set
+    (Today reads one value) — or compute the bottleneck on every Today load (the funnel's read set each time).
+10. failed_sends: absent (D5's own rule) — or a count-only line from the daily counts, no list, no Today link.
+11. "Set this week" with channel rows on the card: two writers and two events (business row + category rows) with
+    one confirm card — or business targets only on the card in Stage 3, channels typed where they are today.
+12. Quarter view "milestones": the four sales_plan_goals quarter rows are a meeting split (8 · 8 · 8 · 7) on
+    calendar quarters that disagrees with the weekly file. Show them as they are, labelled "company plan" — or
+    leave the Quarter view to the grid alone until the tree holds real milestones.
+13. goal_lives · goal_floor · meetings_partner_discount · lives_per_signed_employer feed no D3 formula. Year-view
+    inputs only?
+14. lever_days · lever_reply_days · lever_deal_days join D2 and the Stage 1 migration — yes?
+15. Stage 1's "sales_channels gains …" is already shipped (Stage 4a). Drop it from Stage 1.
+
+Files written by this stage: this report · audits/goals-loop-v1-before.json · scripts/verify/goals-loop-v1-before.mjs.
+No tracked file changed. The three files are untracked and NOT committed (the go asked for no commit).
