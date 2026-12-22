@@ -1,0 +1,23 @@
+goals-loop-v1-stage2c · declared: a temp workspace for about 300 requests · 2 page loads, about 40 data requests + one read set in node · cap 300 s · paid 0 · Apollo 0
+[6s] PASS temp: two invented channels, a vertical pointed at one, ONE invented company sequenced and signed this week - it stands in one channel; the total counts it once and says nothing
+[7s] PASS temp: tagged to the second channel (a typed row) - it is in BOTH drawers and both activity counts; signed and lives stay ONCE, under its primary; the total counts it once and says "1 company counted in two channels" - the two rows sum to 2 in sequence; the total says 1
+[9s] PASS temp: the signing moved to the second channel (signed_channel_key) - signed and lives are in that channel only, still once
+[12s] PASS temp: the derived membership is stored on the real table - one primary row, the typed row left alone; a second primary and a removed primary are refused by the database itself - unique index 23505 · CHECK 23514
+[14s] PASS temp: the tag taken off - one drawer again, the total says nothing
+temp workspace removed (6ee3849c)
+part A: 19 writes of 319 database requests (declared about 300), every write inside the temp workspace · rows left behind: 0
+  12 months, each company once: in sequence 348 · contacted 449 · replied 5 · first meeting 8 · signed 2 · lives 0
+  the rows' own sums (stored closed weeks + live): contacted 449 · replied 5 · signed 2
+[21s] PASS real workspace: the GET body carries the total - each company once, checked against the facts counted a second way; no membership row is stored, so no company is in two channels - 1 row(s) · 451 companies reached a stage
+[35s] PASS 1440: Home › Goals renders; the total line shows only once a channel exists (the real workspace has 0); at most 400 words - 1 row(s) · 60 words · total line not shown
+[35s] PASS 1440: axe 0
+[35s] PASS 1440: N2 0 px
+[44s] PASS 390: Home › Goals renders; the total line shows only once a channel exists (the real workspace has 0); at most 400 words - 1 row(s) · 60 words · total line not shown
+[44s] PASS 390: axe 0
+[44s] PASS 390: N2 0 px
+12 of 12 checks passed · 28 data requests (declared 40) · 48 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/goals-loop-v1/ stage2c-goals-1440.png · stage2c-goals-390.png · report: audits/goals-loop-v1-stage2c-live.txt

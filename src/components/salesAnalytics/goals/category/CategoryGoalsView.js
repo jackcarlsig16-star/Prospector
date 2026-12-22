@@ -226,6 +226,17 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
               </div>
             );
           })}
+          {data.total && data.channels.some(r => r.channel_key !== UNCATEGORISED) && (
+            <div role="rowgroup" data-goals-total data-in-two={data.total.in_two}>
+              <div role="row" className="cg-tr">
+                <span role="rowheader" className="cg-head">
+                  <span className="cg-vn" style={{ fontWeight: 600 }}>All companies</span>
+                  {data.total.note && <DialInfo label="About the total" lines={['All companies', 'Each company once, whatever channels hold it.', data.total.note]} compact={compact} />}
+                </span>
+                {data.measures.map(m => <SubCell key={m.key} measure={m} c={data.total.cells[m.key]} window={window_} />)}
+              </div>
+            </div>
+          )}
         </div>
         {data.channels.every(r => r.channel_key === UNCATEGORISED) && <p className="cg-grey" style={{ padding: '14px 0', whiteSpace: 'normal' }} data-goals-empty>No channel yet.{isOwner && <> <button type="button" className="ov-link" onClick={() => onNav('settings', 'plan')}>Add channels ▸</button></>}</p>}
         <div className="cg-foot" data-goals-foot>

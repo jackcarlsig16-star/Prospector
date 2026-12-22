@@ -122,3 +122,19 @@ test('a viewer has no Write now and no Import; a workspace never synced says so,
   expect(document.querySelector('[data-export]')).toBeTruthy();
   expect(document.querySelector('[data-goals-empty]')).toHaveTextContent(/^No channel yet\.$/);
 });
+
+test('goals-loop-v1 M2: the total line counts each company once; its info mark appears only when a company sits in two channels, and says how many', async () => {
+  const total = (in_two, note) => ({ cells: sub({ replied: 2, signed: 3 }), companies: 33, in_two, note });
+  goalsApi.categoryScorecard.mockImplementation(async (_b, window) => body({ window, total: total(1, '1 company counted in two channels') }));
+  const first = render(<CategoryGoalsView businessId="b1" lookup={lookup} members={[]} meId="u1" onNav={jest.fn()} />);
+  const line = await waitFor(() => { const el = document.querySelector('[data-goals-total]'); expect(el).toBeTruthy(); return el; });
+  expect([line.dataset.inTwo, within(line).getByRole('rowheader').textContent.trim().startsWith('All companies')]).toEqual(['1', true]);
+  expect(line.querySelector('[data-cell="replied"]').getAttribute('aria-label')).toBe('Replied: 2, to date 6');
+  fireEvent.click(within(line).getByRole('button', { name: 'About the total' }));
+  expect(await screen.findByText('1 company counted in two channels')).toBeTruthy();
+  first.unmount();
+  goalsApi.categoryScorecard.mockImplementation(async (_b, window) => body({ window, total: total(0, null) }));
+  render(<CategoryGoalsView businessId="b1" lookup={lookup} members={[]} meId="u1" onNav={jest.fn()} />);
+  const plain = await waitFor(() => { const el = document.querySelector('[data-goals-total]'); expect(el).toBeTruthy(); return el; });
+  expect(within(plain).queryByRole('button', { name: 'About the total' })).toBeNull();
+});

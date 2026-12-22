@@ -18,7 +18,7 @@ import { CODE_VERTICALS } from '../../src/constants/verticals.js';
 import { mondayOf, addDays, closedWeekStart, isClosedWeek } from '../../src/utils/weeklyTargets.js';
 import {
   STAGE_MEASURES, CATEGORY_MEASURES, CATEGORY_MEASURE_WORD, CATEGORY_MEASURE_DEFINITION, UNCATEGORISED, UNCATEGORISED_WORD, WINDOWS,
-  NO_VERTICAL, NO_VERTICAL_WORD, NO_VERTICALS_WORD, NO_CATEGORY_TARGET, isCategoryKey, channelTable, channelOf, bandWord, weeksBetween, readCategoryTargetsCsv, diffCategoryTargets, importLine, cellColour, rowColour, exportCategoryCsv,
+  NO_VERTICAL, NO_VERTICAL_WORD, NO_VERTICALS_WORD, NO_CATEGORY_TARGET, isCategoryKey, channelTable, channelOf, channelsOf, signingChannels, inTwoLine, bandWord, weeksBetween, readCategoryTargetsCsv, diffCategoryTargets, importLine, cellColour, rowColour, exportCategoryCsv,
 } from '../../src/utils/categoryScorecard.js';
 
 // category-scorecard-v1 Stage 2, re-pointed by Stage 4b (REVISION 4) - the ONE module behind the scorecard by
@@ -40,6 +40,11 @@ import {
 //   sales_category_weekly_targets  by the targets file only ('imported'), or typed
 //   sales_category_weekly_actuals  the Monday writer's second pass ('read'), never over 'typed'
 //   sales_category_scorecard_events  one row per import, writer run, undo (and per Apollo list read: apolloLists.js)
+// goals-loop-v1 M1 / M2 (rulings Dec 22 11:40): a company may sit in more than one channel (sales_company_channels).
+//   the four activity stages count it in EVERY channel it belongs to (and once in a sub-channel's parent);
+//   signed and lives count ONCE, under the signing's channel (signed_channel_key, else the primary channel);
+//   body.total = each company once, and how many are counted in two channels - so the rows' sum and the total
+//   disagree in the open. syncDerivedChannels stores the derived memberships (never over a typed row).
 // 0 Apollo, 0 Claude.
 const CSV_MAX = 1e6, NAMES_KEPT = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,20 +59,23 @@ export const CATEGORY_PENDING_ERROR = 'Run supabase/migrations/20261223_category
 const pendingError = e => (/sales_category_|category_scorecard_start|apollo_label|lives_via_channel/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '') ? CATEGORY_PENDING_ERROR : e.message);
 
 // The week's read set (weeklyTargets') plus what the categories add, in one Promise.all. base = a read set already loaded.
+const noTable = e => { if (/sales_company_channels|signed_channel_key/.test(e.message || '') && /does not exist|schema cache|PGRST205|42703/.test(e.message || '')) return []; throw e; };
 export async function loadCategoryInputs(supabase, businessId, base = null) {
   const all = (table, cols, build = q => q, order = 'id') => selectAllPages(() => build(supabase.from(table).select(cols).eq('business_id', businessId)).order(order));
-  const [week, sequencedFirst, livePartners, liveMoves, settings, w1, channels] = await Promise.all([
+  const [week, sequencedFirst, livePartners, liveMoves, settings, w1, channels, memberships, signedIn] = await Promise.all([
     base || weeklyReads.inputs(supabase, businessId),
     all('sales_sequenced_accounts', 'account_id, name, first_sequenced_at', q => q, 'account_id'),
-    all('sales_goals', 'id, name, pipeline_status', q => q.eq('goal_type', 'partnership').in('pipeline_status', PARTNER_SIGNED_STATUSES)),
+    all('sales_goals', 'id, name, pipeline_status, signed_channel_key', q => q.eq('goal_type', 'partnership').in('pipeline_status', PARTNER_SIGNED_STATUSES)).catch(() => all('sales_goals', 'id, name, pipeline_status', q => q.eq('goal_type', 'partnership').in('pipeline_status', PARTNER_SIGNED_STATUSES))),
     all('sales_partner_events', 'id, goal_id, at, to_status', q => q.eq('event', 'status').in('to_status', PARTNER_SIGNED_STATUSES), 'at'),
     supabase.from('sales_settings').select('category_scorecard_start').eq('business_id', businessId).maybeSingle().then(must),
     supabase.from('sales_weekly_targets').select('week_start').eq('business_id', businessId).eq('label', 'W1').order('week_start').limit(1).then(must),
     loadChannels(supabase, businessId),
+    all('sales_company_channels', 'id, record_kind, record_id, channel_key, source, is_primary, removed').catch(noTable),
+    all('sales_opportunities', 'id, signed_channel_key', q => q.not('signed_channel_key', 'is', null)).catch(noTable),
   ]);
   // Stage 0 ruling 9: the typed date, else the first plan week (the W1 row), else nothing.
   const typed = day(settings?.category_scorecard_start), plan = day(w1[0]?.week_start);
-  return { ...week, channels, sequencedFirst, livePartners, liveMoves, start: typed || plan || null, start_from: typed ? 'typed' : plan ? 'plan' : null };
+  return { ...week, channels, memberships, signedIn, sequencedFirst, livePartners, liveMoves, start: typed || plan || null, start_from: typed ? 'typed' : plan ? 'plan' : null };
 }
 const OWNER_TABLE = { employer: 'sales_opportunities', target: 'sales_targets', partner: 'sales_goals' };
 // 'type:id' -> owner_user_id, for the drawer's owner dot.
@@ -78,17 +86,26 @@ async function loadRecordOwners(supabase, businessId) {
 export const categoryReads = { inputs: loadCategoryInputs, owners: loadRecordOwners };
 
 const memo = new WeakMap();
-// -> { list: [{ key, type, id, name, kind, vertical, channel, headcount, last_touch, days: { stage: LA day }, lives, lives_modelled }], gaps, byCell, bySub }
+// -> { list: [{ key, type, id, name, kind, vertical, derived, channel (= primary), own, channels, families, signed_in, headcount, last_touch, days: { stage: LA day }, lives, lives_modelled }], gaps, byCell, bySub }
+export const RECORD_KIND = { employer: 'opportunity', target: 'target', partner: 'partner' };
+const TYPE_OF_KIND = { opportunity: 'employer', target: 'target', partner: 'partner' };
 export function categoryFacts(inputs) {
   if (memo.has(inputs)) return memo.get(inputs);
   const { rows, companies = [], sequencedFirst = [], livePartners = [], liveMoves = [] } = inputs;
   const V = rows.verticals || CODE_VERTICALS, C = inputs.channels || channelTable([]), { canon } = companyFold(rows);
   const facts = new Map(), byAlias = new Map(), nameOf = new Map();
   const sizeOf = new Map([...(rows.opportunities || []).map(o => [`employer:${o.id}`, o.employees]), ...(rows.targets || []).map(t => [`target:${t.id}`, t.employees]), ...(rows.partners || []).map(p => [`partner:${p.id}`, p.employees])]);
-  const placed = (vertical, key, employees) => { const headcount = Number(employees ?? sizeOf.get(key)) > 0 ? Number(employees ?? sizeOf.get(key)) : null; return { headcount, channel: channelOf({ channel_key: V.byKey?.get(vertical)?.channel_key, headcount }, C) }; };
+  const tagged = new Map();
+  for (const r of inputs.memberships || []) { const k = `${TYPE_OF_KIND[r.record_kind]}:${r.record_id}`; if (!tagged.has(k)) tagged.set(k, []); tagged.get(k).push(r); }
+  const signedKey = new Map([...(inputs.signedIn || []).map(o => [`employer:${o.id}`, o.signed_channel_key]), ...livePartners.filter(p => p.signed_channel_key).map(p => [`partner:${p.id}`, p.signed_channel_key])]);
+  const placed = (vertical, key, employees, aliases = [key]) => {
+    const headcount = Number(employees ?? sizeOf.get(key)) > 0 ? Number(employees ?? sizeOf.get(key)) : null, derived = channelOf({ channel_key: V.byKey?.get(vertical)?.channel_key, headcount }, C);
+    const m = channelsOf({ derived, rows: aliases.flatMap(a => tagged.get(a) || []) }, C);
+    return { headcount, derived, channel: m.primary, own: m.own, channels: m.channels, families: m.families, signed_in: signingChannels(null, m, C) };
+  };
   for (const c of companies) {
     if (!c.id) continue;
-    const f = { key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical || null, ...placed(c.vertical, c.key, c.employees), last_touch: c.last_touch || null, days: { contacted: c.first_touch }, lives: null, lives_modelled: false };
+    const f = { key: c.key, type: c.type, id: c.id, name: c.name, kind: c.kind, vertical: c.vertical || null, ...placed(c.vertical, c.key, c.employees, c.aliases || [c.key]), last_touch: c.last_touch || null, days: { contacted: c.first_touch }, lives: null, lives_modelled: false };
     facts.set(c.key, f);
     for (const a of c.aliases || [c.key]) if (!a.startsWith('name:')) byAlias.set(a, f);
   }
@@ -130,6 +147,7 @@ export function categoryFacts(inputs) {
     if (!isSigned(o.client_status) || !o.signed_date || o.archived_at) continue;
     const f = find(`employer:${o.id}`, o.organization);
     earlier(f, 'signed', day(o.signed_date));
+    if (f && signedKey.has(`employer:${o.id}`)) f.signed_in = signingChannels(signedKey.get(`employer:${o.id}`), { primary: f.channel }, C);
     if (f && f.lives == null) f.lives = Number(o.employees) > 0 ? Number(o.employees) : null;
   }
   const liveDay = new Map();
@@ -139,7 +157,8 @@ export function categoryFacts(inputs) {
     const f = find(`partner:${p.id}`, p.name), d = liveDay.get(p.id);
     if (!d) { liveNoDate += 1; continue; }
     earlier(f, 'signed', d);
-    if (f && f.lives == null) { f.lives = V.byKey?.get(f.vertical)?.lives_via_channel ?? C.byKey.get(f.channel)?.lives_via_channel ?? null; f.lives_modelled = true; }
+    if (f && signedKey.has(`partner:${p.id}`)) f.signed_in = signingChannels(signedKey.get(`partner:${p.id}`), { primary: f.channel }, C);
+    if (f && f.lives == null) { f.lives = V.byKey?.get(f.vertical)?.lives_via_channel ?? C.byKey.get(f.signed_in[0])?.lives_via_channel ?? null; f.lives_modelled = true; }
   }
 
   const list = [...facts.values()], byCell = new Map(), bySub = new Map();
@@ -147,8 +166,7 @@ export function categoryFacts(inputs) {
   for (const f of list) for (const stage of STAGE_MEASURES) {
     if (!f.days[stage]) continue;
     const w = mondayOf(f.days[stage]);
-    put(byCell, cellKey(f.channel, stage, w), f);
-    put(bySub, cellKey(subKey(f.channel, f.vertical), stage, w), f);
+    for (const ch of stage === 'signed' ? f.signed_in : f.channels) { put(byCell, cellKey(ch, stage, w), f); put(bySub, cellKey(subKey(ch, f.vertical), stage, w), f); }
   }
   const out = { list, byCell, bySub, gaps: { sequenced_not_in_prospector: sequencedOut, approached_with_no_record: companies.filter(c => !c.id).length, live_partner_with_no_date: liveNoDate } };
   memo.set(inputs, out);
@@ -220,7 +238,7 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
   const toDateWeeks = start && start <= week ? weeksBetween(start, week) : null;
   const windowWeeks = window === 'week' ? [week] : window === 'ytd' ? toDateWeeks || [] : weeksBetween(addDays(week, -51 * 7), week);
   const reached = R.facts.list.filter(furthest);
-  const line = f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch, owner_user_id: owners.get(f.key) || null, tier: tierOf(f) }; };
+  const line = f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, channels: f.own, primary: f.channel, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch, owner_user_id: owners.get(f.key) || null, tier: tierOf(f) }; };
   const byStage = (a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || String(b.last_touch || '').localeCompare(String(a.last_touch || '')) || a.name.localeCompare(b.name);
   const pointsAt = ch => V.rows.filter(v => !v.archived && v.channel_key && (v.channel_key === ch.key || (ch.kind === 'employer' && C.byKey.get(v.channel_key)?.kind === 'employer'))).map(v => v.key);
   const row = (key, ch) => {
@@ -229,7 +247,7 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
       const basis = toDate && toDate.target != null ? toDate : now;
       return [m, { actual: now.actual, target: now.target, to_date: toDate, ...cellColour(basis.actual, basis.target, inputs.settings), ...(m === 'lives' && ch?.kind === 'partner' ? { modelled: true } : {}) }];
     }));
-    const mine = reached.filter(f => f.channel === key), mapped = ch ? pointsAt(ch) : [], held = new Set(mine.map(f => f.vertical || NO_VERTICAL));
+    const mine = reached.filter(f => f.channels.includes(key)), mapped = ch ? pointsAt(ch) : [], held = new Set(mine.map(f => f.vertical || NO_VERTICAL));
     const verticals = [...V.rows.map(v => v.key).filter(k => held.has(k) || mapped.includes(k)), ...(held.has(NO_VERTICAL) ? [NO_VERTICAL] : [])].map(vk => {
       const v = V.byKey.get(vk) || null;
       return {
@@ -249,13 +267,17 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
     };
   };
   const channels = [...C.live.map(ch => row(ch.key, ch)), ...(!C.live.length || reached.some(f => f.channel === UNCATEGORISED) ? [row(UNCATEGORISED, null)] : [])];
+  // Each company once, whatever channels hold it (read live from the facts, never from the stored channel rows).
+  const once = (m, weeks) => { const stage = m === 'lives' ? 'signed' : m, set = new Set(weeks), list = R.facts.list.filter(f => f.days[stage] && set.has(mondayOf(f.days[stage]))); return m === 'lives' ? livesOf(list) : list.length; };
+  const inTwo = reached.filter(f => f.families > 1).length;
+  const total = { cells: Object.fromEntries(CATEGORY_MEASURES.map(m => [m, { actual: once(m, windowWeeks), to_date: toDateWeeks ? { actual: once(m, toDateWeeks) } : null }])), companies: reached.length, in_two: inTwo, note: inTwoLine(inTwo) };
   const withTarget = channels.filter(r => r.colour !== 'grey');
   const synced = [lastRead?.at, lastWrite?.at].filter(Boolean).sort().pop() || null;
   return {
     today, window, week_start: week, start, start_from: inputs.start_from || null, started: !!toDateWeeks,
     last_synced: synced, list_read: lastRead ? { at: lastRead.at, line: lastRead.detail?.line || null } : null, last_write: lastWrite ? { at: lastWrite.at, week_start: day(lastWrite.week_start) } : null,
     measures: CATEGORY_MEASURES.map(m => ({ key: m, label: CATEGORY_MEASURE_WORD[m], definition: CATEGORY_MEASURE_DEFINITION[m] })),
-    channels, summary: { green: withTarget.filter(r => r.colour === 'green').length, with_target: withTarget.length, channels: channels.length },
+    channels, total, summary: { green: withTarget.filter(r => r.colour === 'green').length, with_target: withTarget.length, channels: channels.length },
     gaps: R.facts.gaps, settings: { green_pct: inputs.settings.green_pct, amber_pct: inputs.settings.amber_pct },
   };
 }
@@ -305,7 +327,28 @@ export async function writeCategoryActuals(supabase, { businessId, weekStart = n
     business_id: businessId, kind: 'write_actuals', week_start: week, before: { rows: existing.map(pick) }, after: { rows: rows.filter(r => r.value).map(pick) },
     detail: { channels: Object.keys(measures).length, measures: CATEGORY_MEASURES.length, written: rows.length, kept_typed: typed.size }, by_user: userId, origin, at,
   });
-  return reply(200, { week_start: week, written: rows.length, channels: Object.keys(measures).length, kept_typed: typed.size, event: { id: event.id, at: event.at } });
+  const memberships = await syncDerivedChannels(supabase, { businessId, inputs: read, now }).catch(e => ({ error: String(e.message || e).slice(0, 200) }));
+  return reply(200, { week_start: week, written: rows.length, channels: Object.keys(measures).length, kept_typed: typed.size, memberships, event: { id: event.id, at: event.at } });
+}
+
+// M1: the derived memberships, stored - one row per record under the channel its vertical and headcount give, marked
+// primary unless a typed row holds the primary. A typed row is never written over; a derived row the reading no
+// longer gives is removed. Idempotent; called by the Monday pass and "Write now" off the read set they hold.
+const CHUNK = 500;
+export async function syncDerivedChannels(supabase, { businessId, inputs, now = Date.now() }) {
+  const facts = categoryFacts(inputs), at = new Date(now).toISOString(), rowKey = r => `${r.record_kind}:${r.record_id}:${r.channel_key}`;
+  const stored = inputs.memberships || [], typed = new Set(stored.filter(r => r.source === 'typed').map(rowKey)), derived = new Map(stored.filter(r => r.source === 'derived').map(r => [rowKey(r), r]));
+  const want = new Map();
+  for (const f of facts.list) {
+    if (!f.id || !RECORD_KIND[f.type] || f.derived === UNCATEGORISED) continue;
+    const row = { record_kind: RECORD_KIND[f.type], record_id: f.id, channel_key: f.derived, is_primary: f.channel === f.derived };
+    if (!typed.has(rowKey(row))) want.set(rowKey(row), row);
+  }
+  const gone = [...derived].filter(([k]) => !want.has(k)).map(([, r]) => r.id), write = [...want].filter(([k, r]) => !derived.has(k) || !!derived.get(k).is_primary !== r.is_primary).map(([, r]) => r);
+  // A record's old derived row goes before its new one arrives: one live primary a record, by a unique index.
+  for (let i = 0; i < gone.length; i += CHUNK) must(await supabase.from('sales_company_channels').delete().eq('business_id', businessId).eq('source', 'derived').in('id', gone.slice(i, i + CHUNK)).select('id'));
+  for (let i = 0; i < write.length; i += CHUNK) must(await supabase.from('sales_company_channels').upsert(write.slice(i, i + CHUNK).map(r => ({ business_id: businessId, ...r, source: 'derived', removed: false, updated_at: at })), { onConflict: 'business_id,record_kind,record_id,channel_key' }).select('id'));
+  return { written: write.length, removed: gone.length, kept_typed: typed.size };
 }
 
 // The targets file against what is stored (D5): nothing is written here. A category is a live channel's name.

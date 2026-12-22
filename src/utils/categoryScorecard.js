@@ -55,6 +55,28 @@ export function channelOf({ channel_key = null, headcount = null } = {}, C) {
   const band = h == null ? null : C.employers.find(r => (r.headcount_min != null || r.headcount_max != null) && (r.headcount_min == null || r.headcount_min <= h) && (r.headcount_max == null || h < r.headcount_max));
   return (band || C.defaultBand)?.key || UNCATEGORISED;
 }
+// goals-loop-v1 M1 / M2 (rulings Dec 22 11:40) - the channels ONE company belongs to. derived = channelOf's answer;
+// rows = its sales_company_channels rows. Only the typed rows change the reading (a derived row is this function's own
+// answer, stored): a typed row adds its channel, a typed `removed` row takes the derived one off, and the typed row
+// marked primary is where the company counts when a thing counts once - else the derived channel, else the first typed.
+// -> { own: the channels it is tagged to, channels: own + each one's parent (a sub-channel rolls up once), primary,
+//      families: how many top-level channels hold it }. No channel at all = Uncategorised.
+const withParents = (keys, C) => [...new Set(keys.flatMap(k => { const p = C.byKey.get(k)?.parent_key; return p && C.byKey.get(p) && !C.byKey.get(p).archived ? [k, p] : [k]; }))];
+export function channelsOf({ derived = UNCATEGORISED, rows = [] } = {}, C) {
+  const live = k => { const ch = C.byKey.get(k); return !!ch && !ch.archived; };
+  const typed = rows.filter(r => r.source === 'typed' && !r.removed && live(r.channel_key)), removed = new Set(rows.filter(r => r.source === 'typed' && r.removed).map(r => r.channel_key));
+  const base = derived !== UNCATEGORISED && !removed.has(derived) ? [derived] : [];
+  const own = [...new Set([...base, ...typed.map(r => r.channel_key)])];
+  if (!own.length) return { own: [UNCATEGORISED], channels: [UNCATEGORISED], primary: UNCATEGORISED, families: 0 };
+  return { own, channels: withParents(own, C), primary: typed.find(r => r.is_primary)?.channel_key || base[0] || own[0], families: new Set(own.map(k => C.byKey.get(k)?.parent_key || k)).size };
+}
+// Where a signing counts (signed and lives count ONCE): the record's signed_channel_key while that channel is live,
+// else the company's primary channel - and that channel's parent, the roll-up.
+export function signingChannels(signedKey, membership, C) {
+  const ch = signedKey ? C.byKey.get(signedKey) : null, key = ch && !ch.archived ? signedKey : membership.primary;
+  return key === UNCATEGORISED ? [UNCATEGORISED] : withParents([key], C);
+}
+export const inTwoLine = count => (count ? `${count.toLocaleString('en-US')} ${count === 1 ? 'company' : 'companies'} counted in two channels` : null);
 // An employer channel's band as the row head says it: "500+", "under 500", "100–499"; no band typed = nothing.
 export function bandWord(ch) {
   const min = ch?.headcount_min > 1 ? ch.headcount_min : null, max = ch?.headcount_max ?? null, n = v => Number(v).toLocaleString('en-US');

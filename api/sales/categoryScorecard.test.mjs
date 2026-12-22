@@ -12,12 +12,12 @@ import { planFills } from './verticalFill.js';
 import { forgetVerticals } from './verticals.js';
 import {
   categoryFacts, loadCategoryWeek, categoryBody, categoryReads, writeCategoryActuals, planTargetsImport, actTargetsImport, undoTargetsImport,
-  exportCategoryScorecard, loadCategoryScorecard, saveStart, mondayCategories, loadStart,
+  exportCategoryScorecard, loadCategoryScorecard, saveStart, mondayCategories, loadStart, syncDerivedChannels,
 } from './categoryScorecard.js';
 import { buildMondayEmail } from './teamEmails/mondayEmail.js';
 import { verticalTable, DEFAULT_VERTICALS } from '../../src/constants/verticals.js';
 import { SCORECARD_DEFAULTS } from '../../src/utils/weeklyTargets.js';
-import { mondaysOfMonth, readCategoryTargetsCsv, channelTable, CATEGORY_MEASURES, EXPORT_HEADER, UNCATEGORISED } from '../../src/utils/categoryScorecard.js';
+import { mondaysOfMonth, readCategoryTargetsCsv, channelTable, channelsOf, signingChannels, inTwoLine, CATEGORY_MEASURES, EXPORT_HEADER, UNCATEGORISED } from '../../src/utils/categoryScorecard.js';
 
 const B = '00000000-0000-4000-8000-0000000000b1', U = '00000000-0000-4000-8000-0000000000a1';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -387,4 +387,56 @@ test('Stage 3: the Monday report by category - the closed week, the channels tha
   assert.deepEqual([mail.categories, none.categories, none.text.includes('BY CATEGORY')], [4, 0, false]);
   const start = await loadStart(sb, B);
   assert.deepEqual([start.status, Object.keys(start.body)], [200, ['value', 'plan_week', 'last']]);
+});
+
+// ── goals-loop-v1 Stage 2c (M1 / M2): a company in more than one channel ──────────────────────────────────────────────
+const tag = (n, channel_key, over = {}) => ({ id: id(900 + n + Object.keys(over).length * 7 + channel_key.length), record_kind: 'opportunity', record_id: id(n), channel_key, source: 'typed', is_primary: false, removed: false, ...over });
+test('M1 the membership list: a typed row adds a channel, a removed row takes the derived one off, the typed primary wins, a sub-channel rolls up to its parent once', () => {
+  const C = channelTable([...CH, { key: 'ch_peos', name: 'PEOs', kind: 'partner', parent_key: BRK, sort: 3 }, { key: 'ch_old', name: 'Old', kind: 'partner', archived: true, sort: 4 }]);
+  assert.deepEqual(channelsOf({ derived: BIG, rows: [] }, C), { own: [BIG], channels: [BIG], primary: BIG, families: 1 });
+  assert.deepEqual(channelsOf({ derived: BIG, rows: [tag(1, BRK)] }, C), { own: [BIG, BRK], channels: [BIG, BRK], primary: BIG, families: 2 });
+  assert.deepEqual(channelsOf({ derived: BIG, rows: [tag(1, BRK, { is_primary: true })] }, C).primary, BRK);
+  assert.deepEqual(channelsOf({ derived: SMALL, rows: [tag(2, SMALL, { removed: true })] }, C), { own: [UNCATEGORISED], channels: [UNCATEGORISED], primary: UNCATEGORISED, families: 0 });
+  assert.deepEqual(channelsOf({ derived: SMALL, rows: [tag(2, SMALL, { removed: true }), tag(2, 'ch_peos')] }, C), { own: ['ch_peos'], channels: ['ch_peos', BRK], primary: 'ch_peos', families: 1 });
+  assert.deepEqual(channelsOf({ derived: BIG, rows: [tag(1, 'ch_old'), tag(1, 'ch_nowhere'), { ...tag(1, BRK), source: 'derived' }] }, C).own, [BIG], 'an archived or unknown channel, and a stored derived row, add nothing');
+  assert.deepEqual([signingChannels(null, { primary: BIG }, C), signingChannels('ch_peos', { primary: BIG }, C), signingChannels('ch_old', { primary: BIG }, C), signingChannels(null, { primary: UNCATEGORISED }, C)], [[BIG], ['ch_peos', BRK], [BIG], [UNCATEGORISED]]);
+  assert.deepEqual([inTwoLine(0), inTwoLine(1), inTwoLine(1200)], [null, '1 company counted in two channels', '1,200 companies counted in two channels']);
+});
+
+test('M2 counting: activity counts in EVERY channel the company is in; signed and lives count ONCE, under the signing’s channel', () => {
+  const both = inputsOf({ memberships: [tag(1, BRK)] }), week = (inputs, w, c, m) => loadCategoryWeek(inputs, w)[c][m].value;
+  assert.deepEqual(categoryFacts(both).list.find(f => f.name === 'Alpha Health').own, [BIG, BRK]);
+  assert.deepEqual([week(both, '2027-01-18', BIG, 'replied'), week(both, '2027-01-18', BRK, 'replied'), week(both, '2027-01-25', BRK, 'first_meeting'), week(both, '2027-01-11', BRK, 'started')], [1, 1, 1, 1]);
+  assert.deepEqual([week(both, '2027-02-01', BIG, 'signed'), week(both, '2027-02-01', BIG, 'lives'), week(both, '2027-02-01', BRK, 'signed'), week(both, '2027-02-01', BRK, 'lives')], [1, 1200, 1, 400], 'signed under its primary channel only: the broker row holds Broker One alone');
+  const moved = inputsOf({ memberships: [tag(1, BRK)], signedIn: [{ id: id(1), signed_channel_key: BRK }] });
+  assert.deepEqual([week(moved, '2027-02-01', BIG, 'signed'), week(moved, '2027-02-01', BIG, 'lives'), week(moved, '2027-02-01', BRK, 'signed'), week(moved, '2027-02-01', BRK, 'lives')], [0, 0, 2, 1600], 'the signing’s own channel takes it, once');
+  const primary = inputsOf({ memberships: [tag(1, BRK, { is_primary: true })] });
+  assert.deepEqual([categoryFacts(primary).list.find(f => f.name === 'Alpha Health').channel, week(primary, '2027-02-01', BIG, 'signed'), week(primary, '2027-02-01', BRK, 'signed')], [BRK, 0, 2]);
+  const gone = inputsOf({ memberships: [tag(2, SMALL, { removed: true })] });
+  assert.deepEqual([week(gone, '2027-02-08', SMALL, 'replied'), week(gone, '2027-02-08', UNCATEGORISED, 'replied')], [0, 1], 'a membership taken off: the company reports under Uncategorised');
+});
+
+test('M2 the total: each company once, and the page is told how many sit in two channels; a drawer line carries its channels', () => {
+  const body = categoryBody({ inputs: inputsOf({ memberships: [tag(1, BRK)] }), window: 'ytd', today: '2027-02-10' }), of = k => body.channels.find(r => r.channel_key === k);
+  assert.deepEqual([of(BIG).cells.replied.actual, of(SMALL).cells.replied.actual, of(BRK).cells.replied.actual, body.total.cells.replied.actual], [1, 1, 1, 2], 'the rows sum to 3; two companies replied');
+  assert.deepEqual([body.total.cells.signed.actual, body.total.cells.lives.actual, body.total.in_two, body.total.note, body.total.companies], [3, 1200 + 50 + 400, 1, '1 company counted in two channels', 5]);
+  const lines = of(BRK).verticals.flatMap(v => v.companies);
+  assert.deepEqual(lines.map(c => [c.name, c.channels, c.primary]).sort(), [['Alpha Health', [BIG, BRK], BIG], ['Broker One', [BRK], BRK]]);
+  assert.equal(of(BRK).companies, 2);
+  const plain = categoryBody({ inputs: inputsOf(), window: 'ytd', today: '2027-02-10' });
+  assert.deepEqual([plain.total.in_two, plain.total.note, plain.total.cells.replied.actual], [0, null, 2]);
+});
+
+test('M1 the derived memberships are stored: one row a record under its channel, never over a typed row, a stale one removed; a second pass writes nothing', async () => {
+  const sb = fakeSupabase({ sales_company_channels: [
+    { id: id(700), business_id: B, record_kind: 'opportunity', record_id: id(1), channel_key: BIG, source: 'typed', is_primary: true, removed: false },
+    { id: id(701), business_id: B, record_kind: 'opportunity', record_id: id(2), channel_key: BIG, source: 'derived', is_primary: true, removed: false },
+  ] });
+  const stored = async () => (await sb.from('sales_company_channels').select('*')).data;
+  const first = await syncDerivedChannels(sb, { businessId: B, inputs: inputsOf({ memberships: await stored() }), now: NOW });
+  assert.deepEqual(first, { written: 3, removed: 1, kept_typed: 1 });
+  assert.deepEqual((await stored()).map(r => [r.record_kind, r.record_id, r.channel_key, r.source, r.is_primary]).sort(), [
+    ['opportunity', id(1), BIG, 'typed', true], ['opportunity', id(2), SMALL, 'derived', true], ['opportunity', id(4), SMALL, 'derived', true], ['partner', id(5), BRK, 'derived', true],
+  ].sort());
+  assert.deepEqual(await syncDerivedChannels(sb, { businessId: B, inputs: inputsOf({ memberships: await stored() }), now: NOW }), { written: 0, removed: 0, kept_typed: 1 });
 });
