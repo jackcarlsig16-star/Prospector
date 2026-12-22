@@ -11,9 +11,9 @@ export const memoryWords = d => {
   const peak = !run ? 'No sync has recorded its memory yet'
     : `Last sync${agoOf(run.at) ? ` (${agoOf(run.at)})` : ''} peaked at ${fmt(run.peak_rss)} MB${plan ? ` of ${fmt(plan)} MB (${Math.round((run.peak_rss / plan) * 100)} %)` : ''}`;
   const step = run?.largest && run.largest.delta > 0 ? `largest step ${run.largest.step.replace(/_/g, ' ')} +${fmt(run.largest.delta)} MB` : null;
-  const heap = d.heap_limit ? `heap limit ${fmt(d.heap_limit)} MB` : 'no heap limit';
-  const restart = d.heap_limit_asked !== d.heap_limit ? `${d.heap_limit_asked ? `${fmt(d.heap_limit_asked)} MB` : 'none'} at the next restart` : null;
-  return [peak, step, heap, restart].filter(Boolean).join(' · ');
+  const heap = `heap limit ${fmt(d.heap_limit)} MB${d.old_space ? '' : ' (not capped)'}`;
+  const restart = d.old_space_asked !== d.old_space ? `${d.old_space_asked ? `capped from ${fmt(d.render_memory_mb)} MB` : 'not capped'} at the next restart` : null;
+  return [peak, run?.near_limit, step, heap, restart].filter(Boolean).join(' · ');
 };
 
 export default function MemoryLine({ businessId }) {

@@ -1294,4 +1294,4 @@ if (process.env.HK_SCHEDULER === 'cron' && !hkCronRegistered) {
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`✓ Prospector running on port ${PORT}`));
+app.listen(PORT, () => console.log(`✓ Prospector running on port ${PORT} · heap limit ${Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576)} MB`));

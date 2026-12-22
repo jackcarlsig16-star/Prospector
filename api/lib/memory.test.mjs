@@ -2,7 +2,7 @@
 // sync-memory-v1 D1 / D2 - the memory log the sync run row keeps and the heap limit the start command passes. 0 network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { memoryNow, memoryLog, heapLimitFor, heapLimitPassed, largestStep } from './memory.js';
+import { memoryNow, memoryLog, heapLimitFor, heapLimitPassed, heapWholeLimit, nearLimit, largestStep } from './memory.js';
 
 test('memoryNow is whole MB of rss, heapUsed and heapTotal', () => {
   const m = memoryNow();
@@ -31,9 +31,10 @@ test('the peak sees a high point between two marks', async () => {
   assert.equal(big, null);
 });
 
-test('heapLimitFor: 0.6 x the plan limit, rounded; nothing typed = no flag', () => {
-  assert.equal(heapLimitFor(512), 307);
-  assert.equal(heapLimitFor(2048), 1229);
+test('heapLimitFor: old space = 0.5 x the plan limit, rounded; nothing typed = no flag', () => {
+  assert.equal(heapLimitFor(512), 256);
+  assert.equal(heapLimitFor(2048), 1024);
+  assert.equal(heapLimitFor(513), 257);
   for (const v of [null, undefined, 0, -5, 'x', NaN]) assert.equal(heapLimitFor(v), null);
 });
 
@@ -41,6 +42,19 @@ test('heapLimitPassed reads the flag off the process flags, either spelling', ()
   assert.equal(heapLimitPassed(['--dns-result-order=ipv4first', '--max-old-space-size=307']), 307);
   assert.equal(heapLimitPassed(['--max_old_space_size=1229']), 1229);
   assert.equal(heapLimitPassed(['--dns-result-order=ipv4first']), null);
+});
+
+test('heap near limit: said once the peak live heap passes 0.7 x old space, never without a flag', () => {
+  assert.equal(nearLimit(179, 256), null);
+  assert.equal(nearLimit(180, 256), 'heap near limit: live heap peaked at 180 MB of 256 MB old space');
+  assert.equal(nearLimit(900, null), null);
+  const quiet = memoryLog().done(100000);
+  assert.ok(!('near_limit' in quiet));
+  assert.match(memoryLog().done(1).near_limit, /^heap near limit: live heap peaked at \d+ MB of 1 MB old space$/);
+});
+
+test('heapWholeLimit is what V8 reports for this process, whole MB', () => {
+  assert.ok(Number.isInteger(heapWholeLimit()) && heapWholeLimit() > 0);
 });
 
 test('largestStep: the step that added the most rss over the mark before it', () => {

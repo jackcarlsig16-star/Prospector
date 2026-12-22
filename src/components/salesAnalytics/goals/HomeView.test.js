@@ -46,7 +46,7 @@ const openDiagnostics = async () => fireEvent.click(await screen.findByRole('but
 beforeEach(() => {
   localStorage.clear();
   goalsApi.planPulse.mockResolvedValue(null);
-  goalsApi.memory.mockResolvedValue({ can_edit: false, run: null, render_memory_mb: null, heap_limit: null, heap_limit_asked: null });
+  goalsApi.memory.mockResolvedValue({ can_edit: false, run: null, render_memory_mb: null, heap_limit: 2240, old_space: null, old_space_asked: null });
   goalsApi.mondayReport.mockReset().mockResolvedValue({ week_start: '2026-11-30', this_week: { week_start: '2026-12-07' }, top_visiting: { week_start: '2026-12-07', n: 0, rows: [], last_pull: null } });
   goalsApi.pulse.mockResolvedValue(PULSE);
   goalsApi.funnel.mockResolvedValue({ ready: false });

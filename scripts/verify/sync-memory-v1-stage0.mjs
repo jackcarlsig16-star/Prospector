@@ -46,14 +46,18 @@ const SYNC_STEPS = ['start', 'sequences', 'accounts', 'prospects', 'mailboxes', 
 const whole = m => ['rss', 'heapUsed', 'heapTotal'].every(k => Number.isInteger(m[k]) && m[k] > 0);
 const table = memory => memory.steps.map((s, i) => `    ${s.step.padEnd(17)} rss ${String(s.rss).padStart(4)}  heapUsed ${String(s.heapUsed).padStart(4)}  heapTotal ${String(s.heapTotal).padStart(4)}${i ? `  (${s.rss - memory.steps[i - 1].rss >= 0 ? '+' : ''}${s.rss - memory.steps[i - 1].rss})` : ''}`).join('\n');
 
-// One local server through the start command; answers its node flags once the port is open, then stops it.
+// One local server through the start command; answers its node flags and its own boot line (the whole heap limit V8
+// reports inside that process) once the port is open, then stops it.
 async function startAndRead(port) {
-  const child = spawn('sh', ['scripts/start.sh'], { cwd: ROOT, env: { ...process.env, PORT: String(port), RENDER: '' }, stdio: 'ignore' });
+  const child = spawn('sh', ['scripts/start.sh'], { cwd: ROOT, env: { ...process.env, PORT: String(port), RENDER: '' }, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  child.stdout.on('data', d => { out += d; });
   try {
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 500));
       const up = await realFetch(`http://localhost:${port}/`).then(r => r.status > 0, () => false);
-      if (up) return execFileSync('ps', ['-o', 'args=', '-p', String(child.pid)]).toString().trim();
+      const boot = out.match(/running on port \d+ · heap limit (\d+) MB/);
+      if (up && boot) return { args: execFileSync('ps', ['-o', 'args=', '-p', String(child.pid)]).toString().trim(), whole: Number(boot[1]) };
     }
     throw new Error('the server did not open its port in 30 s');
   } finally { child.kill('SIGTERM'); await new Promise(r => child.once('exit', r)); }
@@ -112,31 +116,31 @@ try {
     await check('B1 GET goals/memory reads that run: peak, largest step, nothing typed, no flag on this process', async () => {
       const b = (await loadMemory(svc, T)).body;
       assert.equal(b.run.peak_rss, row.counts.memory.peak_rss);
-      assert.deepEqual([b.render_memory_mb, b.heap_limit, b.heap_limit_asked, b.can_edit], [null, null, null, false]);
+      assert.deepEqual([b.render_memory_mb, b.old_space, b.old_space_asked, b.can_edit, b.run.near_limit], [null, null, null, false, null]);
+      assert.ok(Number.isInteger(b.heap_limit) && b.heap_limit > 0);
       return `largest step ${b.run.largest.step} +${b.run.largest.delta} MB`;
     });
-    await check('C1 the owner\'s PUT: 512 saved with one settings event and asks for 307; 5, 12.5, "512" and a stray key refused; null clears', async () => {
+    await check('C1 the owner\'s PUT: 512 saved with one settings event and asks for 256 MB old space; 5, 12.5, "512" and a stray key refused; null clears', async () => {
       const put = body => saveMemoryLimit(svc, { businessId: T, userId: null, body });
       const ok = await put({ render_memory_mb: 512 });
-      assert.deepEqual([ok.status, ok.body.render_memory_mb, ok.body.heap_limit_asked], [200, 512, 307]);
+      assert.deepEqual([ok.status, ok.body.render_memory_mb, ok.body.old_space_asked], [200, 512, 256]);
       assert.equal(must(await svc.from('sales_settings_events').select('id').eq('business_id', T).eq('key', 'render_memory_mb')).length, 1);
       for (const bad of [{ render_memory_mb: 5 }, { render_memory_mb: 12.5 }, { render_memory_mb: '512' }, { render_memory_mb: 512, x: 1 }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
       assert.equal(must(await svc.from('sales_settings').select('render_memory_mb').eq('business_id', T).single()).render_memory_mb, 512);
     });
-    const expected = heapLimitFor(Math.min(512, ...typedElsewhere.map(r => r.render_memory_mb)));
-    await check(`D1 typed: the start command passes --max-old-space-size=${expected} and the app opens its port`, async () => {
-      const args = await startAndRead(3991);
-      assert.match(args, new RegExp(`--max-old-space-size=${expected}\\b.* server\\.js$`), args);
-      const seen = execFileSync('node', [`--max-old-space-size=${expected}`, '-e', "import('./api/lib/memory.js').then(m => console.log(m.heapLimitPassed(), Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576)))"], { cwd: ROOT }).toString().trim();
-      assert.equal(seen.split(' ')[0], String(expected));
-      return `${args} · process.execArgv reads ${seen.split(' ')[0]}, V8 heap_size_limit ${seen.split(' ')[1]} MB`;
+    const plan = Math.min(512, ...typedElsewhere.map(r => r.render_memory_mb)), expected = heapLimitFor(plan);
+    await check(`D1 typed ${plan}: the real start passes --max-old-space-size=${expected} --max-semi-space-size=16 and that process reports a whole heap limit of about 0.6 x ${plan}`, async () => {
+      const { args, whole } = await startAndRead(3991);
+      assert.match(args, new RegExp(`--max-old-space-size=${expected} --max-semi-space-size=16 server\\.js$`), args);
+      assert.ok(Math.abs(whole - plan * 0.6) <= plan * 0.03, `whole limit ${whole} MB`);
+      return `${args} · its boot line: heap limit ${whole} MB (0.6 x ${plan} = ${Math.round(plan * 0.6)})`;
     });
     await check('D2 cleared: no typed limit, the flag is not passed and the app opens its port', async () => {
       assert.equal((await saveMemoryLimit(svc, { businessId: T, userId: null, body: { render_memory_mb: null } })).body.render_memory_mb, null);
       if (typedElsewhere.length) return `not run: ${typedElsewhere.length} real workspace(s) hold a typed limit, so the flag is rightly passed`;
-      const args = await startAndRead(3991);
-      assert.ok(!/max-old-space-size/.test(args) && / server\.js$/.test(args), args);
-      return args;
+      const { args, whole } = await startAndRead(3991);
+      assert.ok(!/max-(old|semi)-space-size/.test(args) && / server\.js$/.test(args), args);
+      return `${args} · its boot line: heap limit ${whole} MB`;
     });
   }
 } catch (e) { results.push(false); say(`FAIL - ${e.message}`); }

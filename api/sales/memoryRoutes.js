@@ -1,12 +1,13 @@
 import { hasRole } from '../lib/requireAuth.js';
 import { getSupabase } from './goalsShared.js';
 import { writeSettings, SETTINGS_TABLE } from './settingsEvents.js';
-import { heapLimitFor, heapLimitPassed, largestStep } from '../lib/memory.js';
+import { heapLimitFor, heapLimitPassed, heapWholeLimit, largestStep } from '../lib/memory.js';
 
 // sync-memory-v1 D1 - Home › Diagnostics' memory line.
 //   GET goals/memory                        (Viewer) the last sync run that kept its memory (peak rss, the step that
-//                                           added the most), the plan limit the owner typed, the heap limit this process
-//                                           was started with and the one the typed limit asks for
+//                                           added the most, "heap near limit" when it said so), the plan limit the owner typed,
+//                                           the WHOLE heap limit V8 reports for this process, the old-space flag it was
+//                                           started with and the one the typed limit asks for
 //   PUT goals/memory { render_memory_mb }   (Owner)  the plan limit in MB; null = not set. NOTHING IS SEEDED.
 // The start command (scripts/start.sh) reads the typed limit once, at boot: a new value takes effect at the next restart.
 export const PLAN_MB_MIN = 128;
@@ -22,10 +23,11 @@ export async function loadMemory(supabase, businessId, { canEdit = false } = {})
   const run = runs[0] || null, planMb = settings?.render_memory_mb ?? null;
   return reply(200, {
     can_edit: canEdit,
-    run: run ? { at: run.finished_at, trigger: run.trigger, peak_rss: run.memory.peak_rss, peak_heap_used: run.memory.peak_heap_used, largest: largestStep(run.memory) } : null,
+    run: run ? { at: run.finished_at, trigger: run.trigger, peak_rss: run.memory.peak_rss, peak_heap_used: run.memory.peak_heap_used, largest: largestStep(run.memory), near_limit: run.memory.near_limit || null } : null,
     render_memory_mb: planMb,
-    heap_limit: heapLimitPassed(),
-    heap_limit_asked: heapLimitFor(planMb),
+    heap_limit: heapWholeLimit(),
+    old_space: heapLimitPassed(),
+    old_space_asked: heapLimitFor(planMb),
   });
 }
 
