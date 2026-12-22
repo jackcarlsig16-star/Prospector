@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { KIT2 } from '../../../../ui/tokens';
-import { KitPage, K2Button, K2Seg, K2Tag, FadedLine } from '../../../../ui/kit2';
+import { KitPage, K2Button, K2Seg, K2Tag, K2Pill, FadedLine } from '../../../../ui/kit2';
 import Modal from '../../../../ui/overlay/Modal';
 import ConfirmCard from '../../../../ui/overlay/ConfirmCard';
 import { toast } from '../../../../ui/overlay/Toast';
@@ -12,11 +12,13 @@ import PeopleCompanyPanel from '../../PeopleCompanyPanel';
 import { COLOUR_WORD } from '../../../../utils/weeklyTargets';
 import { WINDOWS, WINDOW_WORD, NO_CATEGORY_TARGET, NO_LIST_WORD, UNCATEGORISED } from '../../../../utils/categoryScorecard';
 
-// category-scorecard-v1 Stage 3 (D13) - Home › Goals: the scorecard by category, one page. Header (since · last
-// synced), the six measures as column heads (each definition behind its info mark and nowhere else), one row per
-// category - "actual / target" for the window, the to-date pair under it in the Week window, one colour word - and a
-// row opens in place to its companies. Every figure is GET goals/category-scorecard's; this file only formats.
-// A row none of whose cells has a target says "no target" once, in its head, instead of six times.
+
+// category-scorecard-v1 Stage 3 + 4c (D13, REVISION 4) - Home › Goals: the scorecard by channel, one page. Header
+// (since · last synced), the six measures as column heads (each definition behind its info mark and nowhere else),
+// one row per channel - "actual / target" for the window, the to-date pair under it in the Week window, one colour
+// word. A channel opens in place to its verticals (how the work is split: the same six figures, no target), and a
+// vertical opens to its companies. Every figure is GET goals/category-scorecard's; this file only formats.
+// A row says ONE state word, as one grey pill: "no verticals mapped", else "no target"; a vertical, "no list".
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const DRAWER_SHOWN = 25;
 const INK = { green: KIT2.good, amber: KIT2.gap, red: KIT2.bad };
@@ -39,6 +41,11 @@ const CSS = `
 .cg-w{font:500 11.5px ${MONO};white-space:nowrap}
 .cg-drawer{list-style:none;margin:0;padding:0 0 6px 18px;border-top:1px solid ${KIT2.hairline}}
 .cg-drawrow{display:block}
+.cg-vrow{padding:6px 0;border-top:1px dashed ${KIT2.hairline}}
+.cg-vrow .cg-head{padding-left:18px}
+.cg-vrow .cg-open{font-weight:500;font-size:13.5px;color:${KIT2.body}}
+.cg-vn{font:500 13.5px 'Geist',ui-sans-serif,system-ui,sans-serif;color:${KIT2.body};white-space:nowrap}
+.cg-drawer{margin-left:18px}
 .cg-drawer li{border-top:1px solid ${KIT2.hairline}}
 .cg-drawer li:first-child{border-top:0}
 .cg-line{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,.8fr) 56px 76px;gap:0 12px;align-items:center;width:100%;min-height:36px;font-size:13.5px;color:${KIT2.body}}
@@ -50,7 +57,8 @@ const CSS = `
   .cg-tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
   .cg-tr > :first-child{grid-column:1 / -1}
   .cg-cell::before{content:attr(data-label);font:500 10px ${MONO};letter-spacing:.08em;text-transform:uppercase;color:${KIT2.muted}}
-  .cg-drawer{padding-left:0}
+  .cg-drawer{padding-left:0;margin-left:0}
+  .cg-vrow .cg-head{padding-left:0}
   .cg-line{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;min-height:44px}
   .cg-line > :nth-child(n+3){grid-column:auto}
   .cg-open{min-height:44px;align-items:center}
@@ -75,20 +83,31 @@ function Cell({ measure, c, window, rowHasTarget, basis }) {
   const label = `${measure.label}: ${said(c.actual, c.target)}${under ? `, to date ${said(under.actual, under.target)}` : ''}${word ? `, ${word}` : ''}${c.modelled ? `, modelled${basis ? `: ${basis}` : ''}` : ''}`;
   return (
     <span role="cell" className="cg-cell" data-cell={measure.key} data-colour={c.colour} data-label={measure.label} aria-label={label}>
-      <span className="cg-n" data-modelled={c.modelled || undefined} title={c.modelled ? `Modelled: the lives via channel typed on Settings › Verticals${basis ? ` · ${basis}` : ''}` : undefined} style={c.modelled ? { color: KIT2.gap } : undefined}><Pair a={c.actual} t={c.target} /></span>
+      <span className="cg-n" data-modelled={c.modelled || undefined} title={c.modelled ? `Modelled: the lives via channel typed on Settings › Plan › Channels${basis ? ` · ${basis}` : ''}` : undefined} style={c.modelled ? { color: KIT2.gap } : undefined}><Pair a={c.actual} t={c.target} /></span>
       {under && <span className="cg-td" data-to-date><Pair a={under.actual} t={under.target} /></span>}
       {word && <span className="cg-w" style={{ color: INK[c.colour] || KIT2.muted }}>{word}</span>}
     </span>
   );
 }
 
-function Drawer({ row, lookup, onOpen }) {
-  const [all, setAll] = useState(false);
-  const list = all ? row.companies : row.companies.slice(0, DRAWER_SHOWN);
-  if (!list.length) return <div role="row" className="cg-drawrow" id={`cg-drawer-${row.vertical_key}`}><p role="cell" className="cg-grey" style={{ margin: 0, padding: '8px 0 10px 18px' }}>No company has reached a stage here yet.</p></div>;
+const idOf = (...keys) => `cg-${keys.join('-')}`;
+function SubCell({ measure, c, window }) {
+  const under = window === 'week' && c.to_date ? c.to_date : null;
   return (
-    <div role="row" className="cg-drawrow" id={`cg-drawer-${row.vertical_key}`}><div role="cell">
-    <ul className="cg-drawer" data-drawer={row.vertical_key} aria-label={`${row.label}: companies`}>
+    <span role="cell" className="cg-cell" data-cell={measure.key} data-label={measure.label} aria-label={`${measure.label}: ${n(c.actual)}${under ? `, to date ${n(under.actual)}` : ''}`}>
+      <span className="cg-vn">{n(c.actual)}</span>
+      {under && <span className="cg-td" data-to-date>{n(under.actual)}</span>}
+    </span>
+  );
+}
+
+function Companies({ id, vertical, lookup, onOpen }) {
+  const [all, setAll] = useState(false);
+  const list = all ? vertical.companies : vertical.companies.slice(0, DRAWER_SHOWN);
+  if (!list.length) return <div role="row" className="cg-drawrow" id={id}><p role="cell" className="cg-grey" style={{ margin: 0, padding: '8px 0 10px 36px' }}>No company has reached a stage here yet.</p></div>;
+  return (
+    <div role="row" className="cg-drawrow" id={id}><div role="cell">
+    <ul className="cg-drawer" data-drawer={vertical.vertical_key} aria-label={`${vertical.label}: companies`}>
       {list.map(c => {
         const who = c.owner_user_id ? lookup(c.owner_user_id) : null;
         return (
@@ -103,9 +122,36 @@ function Drawer({ row, lookup, onOpen }) {
           </li>
         );
       })}
-      {!all && row.companies.length > DRAWER_SHOWN && <li><button type="button" className="cg-more" onClick={() => setAll(true)} data-show-all>Show all {n(row.companies.length)}</button></li>}
+      {!all && vertical.companies.length > DRAWER_SHOWN && <li><button type="button" className="cg-more" onClick={() => setAll(true)} data-show-all>Show all {n(vertical.companies.length)}</button></li>}
     </ul>
     </div></div>
+  );
+}
+
+// An open channel: its verticals as sub-rows, one of them open to its companies.
+function Verticals({ row, measures, window, openV, setOpenV, lookup, onOpen }) {
+  if (!row.verticals.length) return <div role="row" className="cg-drawrow" id={idOf(row.channel_key)}><p role="cell" className="cg-grey" style={{ margin: 0, padding: '8px 0 10px 18px' }}>No vertical points at this channel yet.</p></div>;
+  return (
+    <div role="presentation" id={idOf(row.channel_key)} data-verticals={row.channel_key}>
+      {row.verticals.map(v => {
+        const isOpen = openV === v.vertical_key, id = idOf(row.channel_key, v.vertical_key);
+        return (
+          <div key={v.vertical_key} role="presentation" data-vertical={v.vertical_key}>
+            <div role="row" className="cg-tr cg-vrow">
+              <span role="rowheader" className="cg-head">
+                <button type="button" className="cg-open" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpenV(isOpen ? null : v.vertical_key)}>
+                  <span aria-hidden="true" style={{ color: KIT2.muted, fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>{v.label}
+                </button>
+                {v.short_code && <K2Tag>{v.short_code}</K2Tag>}
+                {v.no_list && <K2Pill data-no-list>{NO_LIST_WORD}</K2Pill>}
+              </span>
+              {measures.map(m => <SubCell key={m.key} measure={m} c={v.cells[m.key]} window={window} />)}
+            </div>
+            {isOpen && <Companies id={id} vertical={v} lookup={lookup} onOpen={onOpen} />}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -114,6 +160,7 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
+  const [openV, setOpenV] = useState(null);
   const [ask, setAsk] = useState(null);
   const [busy, setBusy] = useState(false);
   const [win, setWin] = useState(null);
@@ -143,7 +190,7 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
 
   return (
     <KitPage>
-      <section className="ov-page" aria-labelledby="h-category-goals" data-category-goals={window_} data-rows={data.rows.length}>
+      <section className="ov-page" aria-labelledby="h-category-goals" data-category-goals={window_} data-rows={data.channels.length}>
         <PageHead crumb="Home › Goals" title={<span id="h-category-goals">Goals</span>} compact={compact}>
           <K2Seg label="Window" items={WINDOWS.map(w => [w, WINDOW_WORD[w]])} value={window_} onChange={setWindow} />
         </PageHead>
@@ -155,33 +202,32 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
         </p>
         {error && <p role="alert" style={{ color: KIT2.bad, fontSize: 13, margin: '0 0 8px' }}>{error}</p>}
         <FadedLine />
-        <div role="table" aria-label={`Goals by category, ${WINDOW_WORD[window_].toLowerCase()}`} data-goals-table style={{ marginTop: 12 }}>
+        <div role="table" aria-label={`Goals by channel, ${WINDOW_WORD[window_].toLowerCase()}`} data-goals-table style={{ marginTop: 12 }}>
           <div role="row" className="cg-tr cg-th">
-            <span role="columnheader"><span className="cg-cat">Category{window_ === 'week' && <span className="cg-sub">this week · to date under it</span>}</span></span>
+            <span role="columnheader"><span className="cg-cat">Channel{window_ === 'week' && <span className="cg-sub">this week · to date under it</span>}</span></span>
             {data.measures.map(m => <span key={m.key} role="columnheader" data-head={m.key}>{m.label}<DialInfo label={`About ${m.label}`} lines={[m.label, m.definition]} compact={compact} /></span>)}
           </div>
-          {data.rows.map(row => {
-            const isOpen = open === row.vertical_key, rowHasTarget = row.colour !== 'grey', none = row.vertical_key === UNCATEGORISED;
+          {data.channels.map(row => {
+            const isOpen = open === row.channel_key, rowHasTarget = row.colour !== 'grey', none = row.channel_key === UNCATEGORISED;
             return (
-              <div key={row.vertical_key} role="rowgroup" data-category={row.vertical_key} data-colour={row.colour}>
+              <div key={row.channel_key} role="rowgroup" data-category={row.channel_key} data-colour={row.colour}>
                 <div role="row" className="cg-tr">
                   <span role="rowheader" className="cg-head">
-                    <button type="button" className="cg-open" aria-expanded={isOpen} aria-controls={`cg-drawer-${row.vertical_key}`} onClick={() => setOpen(isOpen ? null : row.vertical_key)} style={none ? { color: KIT2.muted } : undefined}>
+                    <button type="button" className="cg-open" aria-expanded={isOpen} aria-controls={idOf(row.channel_key)} onClick={() => { setOpen(isOpen ? null : row.channel_key); setOpenV(null); }} style={none ? { color: KIT2.muted } : undefined}>
                       <span aria-hidden="true" style={{ color: KIT2.muted, fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>{row.label}
                     </button>
-                    {row.short_code && <K2Tag>{row.short_code}</K2Tag>}
-                    {none && <DialInfo label="About Uncategorised" lines={['Uncategorised', 'Records with no vertical stored or derived. It has no target.', `Employers ${n(row.by_kind.employer)} · partners ${n(row.by_kind.partner)} · other ${n(row.by_kind.other)}`]} compact={compact} />}
-                    {row.no_list && <span className="cg-grey" data-no-list>{NO_LIST_WORD}</span>}
-                    {!rowHasTarget && !none && <span className="cg-grey" data-no-target>{NO_CATEGORY_TARGET}</span>}
+                    {row.band && <K2Tag data-band>{row.band}</K2Tag>}
+                    {none && <DialInfo label="About Uncategorised" lines={['Uncategorised', 'Companies with no vertical, or whose vertical has no channel. It has no target.', `Employers ${n(row.by_kind.employer)} · partners ${n(row.by_kind.partner)} · other ${n(row.by_kind.other)}`]} compact={compact} />}
+                    {row.state && <K2Pill data-state>{row.state}</K2Pill>}
                   </span>
                   {data.measures.map(m => <Cell key={m.key} measure={m} c={row.cells[m.key]} window={window_} rowHasTarget={rowHasTarget} basis={row.lives_basis} />)}
                 </div>
-                {isOpen && <Drawer row={row} lookup={lookup} onOpen={c => setWin({ company: c.name, link: { type: c.type, id: c.id } })} />}
+                {isOpen && <Verticals row={row} measures={data.measures} window={window_} openV={openV} setOpenV={setOpenV} lookup={lookup} onOpen={c => setWin({ company: c.name, link: { type: c.type, id: c.id } })} />}
               </div>
             );
           })}
-          {!data.rows.length && <p className="cg-grey" style={{ padding: '14px 0' }} data-goals-empty>No category has a target or an actual yet.</p>}
         </div>
+        {data.channels.every(r => r.channel_key === UNCATEGORISED) && <p className="cg-grey" style={{ padding: '14px 0', whiteSpace: 'normal' }} data-goals-empty>No channel yet.{isOwner && <> <button type="button" className="ov-link" onClick={() => onNav('settings', 'plan')}>Add channels ▸</button></>}</p>}
         <div className="cg-foot" data-goals-foot>
           {canEdit && <K2Button disabled={busy} onClick={() => writeNow(false)} data-write-now>Write now</K2Button>}
           {isOwner && <K2Button onClick={() => onNav('settings', 'plan')} data-import-targets>Import category targets</K2Button>}
@@ -189,7 +235,7 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
         </div>
       </section>
       {ask && (
-        <Modal label="Write last week's actuals by category" bare compact={compact} onClose={() => setAsk(null)}>
+        <Modal label="Write last week's actuals by channel" bare compact={compact} onClose={() => setAsk(null)}>
           <ConfirmCard title={ask} confirm="Replace" busy={busy} onConfirm={() => writeNow(true)} onCancel={() => setAsk(null)} data-write-confirm />
         </Modal>
       )}

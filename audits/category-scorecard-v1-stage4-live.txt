@@ -1,0 +1,46 @@
+category-scorecard-v1-stage4 · declared: a temp workspace for about 60 writes · 10 page loads, about 350 data requests + one read set in node · cap 480 s · paid 0 · Apollo 0
+[5s] PASS temp: no channel rows - GET returns ONE row, Uncategorised; nothing was seeded
+[7s] PASS temp: three channels through plan -> act on the real table - ch_ keys generated (a typed key is ignored), the first employer row is the default band, a share typed 25 is stored 0.25 - ch_zz_direct_under_500 · ch_zz_direct_500 · ch_zz_brokers
+[8s] PASS temp: refused in words before the database is asked - a band on a partner, max under min, a name twice, the default band switched off, a ch_ vertical key
+[11s] PASS temp: a vertical points at "Direct employers" once (stored as the default band, whichever band was picked) or at a partner channel - hospitality, government -> Direct employers · real_estate -> ZZ Brokers · fitness left with no channel
+[15s] PASS temp: five invented signed companies land by band and kind - 499 under, 500 over, no headcount in the default band, a partner vertical whole, an unmapped vertical under Uncategorised - ZZ Direct under 500 2 signed · ZZ Direct 500+ 1 signed · ZZ Brokers 1 signed · Uncategorised 1 signed
+[19s] PASS temp: the 3-row targets file maps by channel NAME (a vertical name is unmapped) - plan lists 3 and writes 0, act writes 3 under ch_ keys - 3 rows · 3 new · 0 changed · 0 unchanged · 1 unmapped
+[24s] PASS temp: Monday write-now = (channels + 1) x 6 rows of the closed week, idempotent; by hand it asks before replacing - week of 2026-12-14: 24 rows = (3 + 1) x 6
+[30s] PASS temp: Undo removes the 3 imported targets; Undo of a channel edit restores the row; a moved default band goes back - 7 channel events
+temp workspace removed (5848fa7e)
+part A: 44 writes, every one inside the temp workspace · rows left behind: 0
+real workspace: 0 live channel rows · 0 stored 'uncategorised' actual rows from before the channels
+[57s] PASS 1440 real: no channel rows - GET returns ONE row, Uncategorised, holding every company: its to-date and 12-month figures = the business totals counted here from the read set - 450 companies · 12 months: started 348 · contacted 448 · replied 5 · first_meeting 8 · signed 2 · lives 0 · the 13 verticals sum to the row on all six
+[57s] PASS 1440 real: header, six heads with an info mark each, the footer; with no channel the page says so and points the owner at Settings › Plan - No channel yet. Add channels ▸
+[57s] PASS 1440 real: a row per channel the feed returns, in its order - each cell its figures, its band, ONE grey state pill at most - 1 rows · 6 cells · pills: none
+[58s] PASS 1440 real: closed - at most 400 prose words, axe 0, N2 0 px - 60 words
+[58s] PASS 1440 real: one channel open - its verticals as sub-rows in the feed's order, each its six sub-totals; axe 0, N2 0 px - Uncategorised: 13 verticals · 12 with the no list pill
+[59s] PASS 1440 real: one vertical open - its companies in the feed's order (25 then Show all), stage, owner, tier; axe 0, N2 0 px - Uncategorised › Hospitality: 13 of 13 lines
+[62s] PASS 1440 real: a company line opens the quick company window with "Open full ▸"
+[71s] PASS 1440 FIXTURE feed (the temp workspace’s GET body): a row per channel the feed returns, in its order - each cell its figures, its band, ONE grey state pill at most - 4 rows · 24 cells · pills: none
+[71s] PASS 1440 FIXTURE feed (the temp workspace’s GET body): closed - at most 400 prose words, axe 0, N2 0 px - 146 words
+[72s] PASS 1440 FIXTURE feed (the temp workspace’s GET body): one channel open - its verticals as sub-rows in the feed's order, each its six sub-totals; axe 0, N2 0 px - ZZ Direct under 500: 2 verticals · 2 with the no list pill
+[72s] PASS 1440 FIXTURE feed (the temp workspace’s GET body): one vertical open - its companies in the feed's order (25 then Show all), stage, owner, tier; axe 0, N2 0 px - ZZ Direct under 500 › Hospitality: 1 of 1 lines
+[84s] PASS 1440: Settings › Plan › Channels - the route's rows (nothing seeded: the empty line while there are none), ＋ Channel for the owner; axe 0, N2 0 px - 0 channels · can_edit true
+[84s] PASS 1440: ＋ Channel opens the one modal - name, kind, band and default band for an employer, the share field says how it reads; axe 0
+[106s] PASS 1440: Settings › Verticals - a Channel cell per live vertical: the route's options ("Direct employers" once), or "add channels first" while there is none; axe 0, N2 0 px - 16 rows · 0 channel options
+[124s] PASS 1440: Overview - the one line counts channels, from the Monday read - Goals: no channel has a target yet ▸ · Monday block: 1 channel rows
+[136s] PASS 390 real: header, six heads with an info mark each, the footer; with no channel the page says so and points the owner at Settings › Plan - No channel yet. Add channels ▸
+[136s] PASS 390 real: a row per channel the feed returns, in its order - each cell its figures, its band, ONE grey state pill at most - 1 rows · 6 cells · pills: none
+[136s] PASS 390 real: closed - at most 400 prose words, axe 0, N2 0 px - 60 words
+[136s] PASS 390 real: one channel open - its verticals as sub-rows in the feed's order, each its six sub-totals; axe 0, N2 0 px - Uncategorised: 13 verticals · 12 with the no list pill
+[137s] PASS 390 real: one vertical open - its companies in the feed's order (25 then Show all), stage, owner, tier; axe 0, N2 0 px - Uncategorised › Hospitality: 13 of 13 lines
+[145s] PASS 390 FIXTURE feed (the temp workspace’s GET body): a row per channel the feed returns, in its order - each cell its figures, its band, ONE grey state pill at most - 4 rows · 24 cells · pills: none
+[145s] PASS 390 FIXTURE feed (the temp workspace’s GET body): closed - at most 400 prose words, axe 0, N2 0 px - 146 words
+[145s] PASS 390 FIXTURE feed (the temp workspace’s GET body): one channel open - its verticals as sub-rows in the feed's order, each its six sub-totals; axe 0, N2 0 px - ZZ Direct under 500: 2 verticals · 2 with the no list pill
+[146s] PASS 390 FIXTURE feed (the temp workspace’s GET body): one vertical open - its companies in the feed's order (25 then Show all), stage, owner, tier; axe 0, N2 0 px - ZZ Direct under 500 › Hospitality: 1 of 1 lines
+[157s] PASS 390: Settings › Plan › Channels - the route's rows (nothing seeded: the empty line while there are none), ＋ Channel for the owner; axe 0, N2 0 px - 0 channels · can_edit true
+[158s] PASS 390: ＋ Channel opens the one modal - name, kind, band and default band for an employer, the share field says how it reads; axe 0
+[179s] PASS 390: Settings › Verticals - a Channel cell per live vertical: the route's options ("Direct employers" once), or "add channels first" while there is none; axe 0, N2 0 px - 16 rows · 0 channel options
+[197s] PASS 390: Overview - the one line counts channels, from the Monday read - Goals: no channel has a target yet ▸ · Monday block: 1 channel rows
+36 of 36 checks passed · 231 data requests (declared 350) · 199 s · the browser refused 2 writes (POST /api/sales/bc69beab-effd-452d-9e81-fd652333bb95/goals/channels/plan)
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/category-scorecard-v1/ stage4-goals-closed-1440.png · stage4-goals-channel-1440.png · stage4-goals-vertical-1440.png · stage4-fixture-closed-1440.png · stage4-fixture-channel-1440.png · stage4-fixture-vertical-1440.png · stage4-channels-modal-1440.png · stage4-plan-1440.png · stage4-verticals-1440.png · stage4-goals-closed-390.png · stage4-goals-channel-390.png · stage4-goals-vertical-390.png · stage4-fixture-closed-390.png · stage4-fixture-channel-390.png · stage4-fixture-vertical-390.png · stage4-channels-modal-390.png · stage4-plan-390.png · stage4-verticals-390.png · stage4-sidebyside-goals-closed.png · stage4-sidebyside-goals-channel.png · stage4-sidebyside-goals-vertical.png · stage4-sidebyside-fixture-closed.png · stage4-sidebyside-fixture-channel.png · stage4-sidebyside-fixture-vertical.png · stage4-sidebyside-plan.png · stage4-sidebyside-verticals.png · report: audits/category-scorecard-v1-stage4-live.txt

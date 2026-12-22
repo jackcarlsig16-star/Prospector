@@ -191,7 +191,7 @@ export default function VerticalsSettings({ businessId, lookup, compact = false,
             {can && <button type="button" className="ov-link" disabled={busy} aria-label={`Bring ${v.label} back`} onClick={() => ask({ op: 'restore', key: v.key })}>Bring back</button>}
           </div>
         ))}
-        <VerticalLists businessId={businessId} can={can} compact={compact} stamp={rows.map(v => v.stamp).join()} onDone={done} />
+        <VerticalLists businessId={businessId} can={can} compact={compact} stamp={rows.map(v => v.stamp).join()} channels={data.channels || []} channelBy={Object.fromEntries(rows.map(v => [v.key, v.channel]))} onDone={done} />
       </section>
       {modal && <VerticalModal businessId={businessId} vertical={modal.vertical} focus={modal.focus} data={data} compact={compact} onClose={() => setModal(null)} onDone={done} />}
       {card && (

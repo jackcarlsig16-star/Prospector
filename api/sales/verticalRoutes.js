@@ -5,6 +5,8 @@ import { forgetCampaigns } from './campaignRoutes.js';
 import { loadVerticals, forgetVerticals, VERTICALS_PENDING_ERROR, verticalsMissing } from './verticals.js';
 import { loadOwners } from './owners.js';
 import { latestRead } from './apolloLists.js';
+import { loadChannels } from './channels.js';
+import { CHANNEL_PREFIX, DIRECT_WORD } from '../../src/utils/categoryScorecard.js';
 import { PLAYS, PLAY_WORD, VERTICAL_KINDS } from '../../src/constants/verticals.js';
 import { ALL_VERTICALS } from '../../src/constants/buckets.js';
 
@@ -18,6 +20,9 @@ import { ALL_VERTICALS } from '../../src/constants/buckets.js';
 //     restore { key } · reorder { key, to } (to = its new place among the live rows, from 0).
 // category-scorecard-v1 Stage 3: an edit also carries apollo_label_ids (the Apollo account lists the row reads, each one
 // of the last lists read; their names are kept beside them), lives_via_channel and lives_basis - same plan, act, undo.
+// Stage 4b: an edit also carries channel_key - the channel the vertical's companies count under (a live sales_channels
+// row, or empty). The employer channels are one family split by headcount, so any of them is stored as the default
+// band's key and offered once, as "Direct employers". A vertical's key never starts with 'ch_' (a channel's prefix).
 // A KEY is made from the label once and never changes. A vertical is archived, never deleted: its records, campaigns
 // and plan lines keep the key and read "archived: <label>". A code that is typed here is Prospector's own
 // (code_source 'prospector') until the Apollo standard lists it. Every write drops the loader's table and the
@@ -29,10 +34,10 @@ export const VERTICAL_OPS = ['create', 'edit', 'archive', 'restore', 'reorder'];
 export const LABEL_MAX = 60, RULE_MAX = 60, RULE_TEXT_MAX = 80;
 const KEY = /^[a-z][a-z0-9_]{1,39}$/, RESERVED = ['all', 'employer', 'partner', 'other'], CODE = /^[A-Z]{2,4}$/;
 const SIDES = ['any', 'employer', 'partner'], RULE_KEYS = ['industries', 'naics', 'name'];
-const FIELDS = ['label', 'short_code', 'code_source', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'apollo_label_names', 'lives_via_channel', 'lives_basis'];
+const FIELDS = ['label', 'short_code', 'code_source', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'apollo_label_names', 'lives_via_channel', 'lives_basis', 'channel_key'];
 export const LISTS_MAX = 20, BASIS_MAX = 140;
 const KIND_WORD = { employer: 'Employer', partner: 'Partner' };
-const FIELD_WORD = { label: 'label', short_code: 'code', kind: 'kind', play: 'play', promise: 'promise', fit: 'fit', rules: 'rules', apollo_label_names: 'Apollo lists', lives_via_channel: 'lives via channel', lives_basis: 'lives basis' };
+const FIELD_WORD = { label: 'label', short_code: 'code', kind: 'kind', play: 'play', promise: 'promise', fit: 'fit', rules: 'rules', apollo_label_names: 'Apollo lists', lives_via_channel: 'lives via channel', lives_basis: 'lives basis', channel_key: 'channel' };
 
 export const keyOf = label => String(label || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'v_$1').slice(0, 40).replace(/_+$/, '');
 const usable = f => { try { return !!new RegExp(f); } catch { return false; } };
@@ -97,7 +102,16 @@ export function readVertical(body, { partial = false } = {}) {
     if (t == null || t.length > BASIS_MAX) return { error: `The lives basis is at most ${BASIS_MAX} characters` };
     out.lives_basis = t || null;
   }
+  if ('channel_key' in body) {
+    if (body.channel_key != null && body.channel_key !== '' && typeof body.channel_key !== 'string') return { error: 'channel_key is a channel of this workspace, or empty' };
+    out.channel_key = body.channel_key || null;
+  }
   return { fields: out };
+}
+// The channels a vertical can point at: the employer family once (stored as its default band), then each partner channel.
+export function channelOptions(C) {
+  const direct = C.defaultBand || C.employers[0] || null;
+  return [...(direct ? [{ value: direct.key, label: DIRECT_WORD, keys: C.employers.map(r => r.key) }] : []), ...C.live.filter(r => r.kind === 'partner').map(r => ({ value: r.key, label: r.name, keys: [r.key] }))];
 }
 
 async function board(supabase, businessId) {
@@ -124,6 +138,7 @@ async function resolve(supabase, businessId, body) {
     const f = readVertical(body);
     if (f.error) return { error: reply(400, { error: f.error }) };
     const key = keyOf(f.fields.label);
+    if (key.startsWith(CHANNEL_PREFIX)) return { error: reply(400, { error: `A vertical's key cannot start with ${CHANNEL_PREFIX} (that marks a channel) - word the label differently` }) };
     if (!KEY.test(key) || RESERVED.includes(key)) return { error: reply(400, { error: 'That label makes no usable key - start it with a letter, and not All, Employer, Partner or Other' }) };
     const twin = b.rows.find(r => r.key === key), taken = twin ? `${twin.label} already holds the key ${key}${twin.archived ? ' (archived - bring it back instead)' : ''}` : clash(f.fields, null);
     if (taken) return { error: reply(409, { error: taken }) };
@@ -148,10 +163,17 @@ async function resolve(supabase, businessId, body) {
       if (unknown) return { error: reply(400, { error: 'That list is not among the Apollo lists last read - read the Apollo lists again' }) };
       f.fields.apollo_label_names = f.fields.apollo_label_ids.map(id => read.get(id) ?? held.get(id));
     }
+    let channelWord = null;
+    if ('channel_key' in f.fields) {
+      const options = channelOptions(await loadChannels(supabase, businessId)), hit = f.fields.channel_key ? options.find(o => o.keys.includes(f.fields.channel_key)) : null;
+      if (f.fields.channel_key && !hit) return { error: reply(400, { error: 'That channel is not on Settings › Plan › Channels - reload' }) };
+      f.fields.channel_key = hit ? hit.value : null;
+      channelWord = key => (key ? options.find(o => o.keys.includes(key))?.label || 'an archived channel' : 'not set');
+    }
     const after = { ...before, ...f.fields };
     if ('short_code' in f.fields && f.fields.short_code !== before.short_code) after.code_source = 'prospector';
     const moved = FIELDS.filter(k => k !== 'code_source' && !same(before[k], after[k]));
-    return { op, b, row, before, after, unchanged: !moved.length, expect: row.updated_at, text: `Save ${row.label}?`, lines: moved.filter(k => FIELD_WORD[k]).map(k => `${FIELD_WORD[k]}: ${fieldWords(k, before[k])} → ${fieldWords(k, after[k])}`) };
+    return { op, b, row, before, after, unchanged: !moved.length, expect: row.updated_at, text: `Save ${row.label}?`, lines: moved.filter(k => FIELD_WORD[k]).map(k => `${FIELD_WORD[k]}: ${k === 'channel_key' ? channelWord(before[k]) : fieldWords(k, before[k])} → ${k === 'channel_key' ? channelWord(after[k]) : fieldWords(k, after[k])}`) };
   }
   if (op === 'archive' || op === 'restore') {
     if ((op === 'archive') === row.archived) return { error: reply(409, { error: `${row.label} is ${row.archived ? 'already archived' : 'not archived'}` }) };
@@ -171,7 +193,7 @@ async function resolve(supabase, businessId, body) {
 export async function planVertical(supabase, { businessId, body = {} }) {
   const p = await resolve(supabase, businessId, body);
   if (p.error) return p.error;
-  const sent = Object.fromEntries(Object.entries(body).filter(([k]) => ['op', 'key', 'to', 'label', 'short_code', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'lives_via_channel', 'lives_basis'].includes(k)));
+  const sent = Object.fromEntries(Object.entries(body).filter(([k]) => ['op', 'key', 'to', 'label', 'short_code', 'kind', 'play', 'promise', 'fit', 'rules', 'apollo_label_ids', 'lives_via_channel', 'lives_basis', 'channel_key'].includes(k)));
   return reply(200, { op: p.op, text: p.text, lines: p.lines, key: p.row?.key || p.key, unchanged: p.unchanged, confirm: { ...sent, expect: p.expect } });
 }
 
@@ -241,11 +263,13 @@ export async function undoVerticalEvent(supabase, { businessId, userId, eventId,
 
 // GET verticals.
 export async function listVerticals(supabase, businessId, { canEdit = false } = {}) {
-  const [o, members] = await Promise.all([loadOwners(supabase, businessId), loadMembers(supabase, businessId)]);
+  const [o, members, C] = await Promise.all([loadOwners(supabase, businessId), loadMembers(supabase, businessId), loadChannels(supabase, businessId)]);
+  const channels = channelOptions(C);
   const names = new Map(members.map(m => [m.userId, m.firstName || 'A member']));
-  const out = r => { const lead = r.id ? o.byVertical.get(r.id)?.lead || null : null; return { id: r.id || null, key: r.key, label: r.label, short_code: r.short_code || null, code_source: r.code_source, kind: r.kind, play: r.play, promise: r.promise, fit: r.fit, rules: r.rules, rules_count: rulesCount(r.rules), apollo_label_ids: r.apollo_label_ids || [], apollo_label_names: r.apollo_label_names || [], lives_via_channel: r.lives_via_channel ?? null, lives_basis: r.lives_basis ?? null, lead: lead ? { id: lead, name: names.get(lead) || 'A former member' } : null, stamp: r.updated_at || null }; };
+  const out = r => { const lead = r.id ? o.byVertical.get(r.id)?.lead || null : null; return { id: r.id || null, key: r.key, label: r.label, short_code: r.short_code || null, code_source: r.code_source, kind: r.kind, play: r.play, promise: r.promise, fit: r.fit, rules: r.rules, rules_count: rulesCount(r.rules), apollo_label_ids: r.apollo_label_ids || [], apollo_label_names: r.apollo_label_names || [], lives_via_channel: r.lives_via_channel ?? null, lives_basis: r.lives_basis ?? null, channel_key: r.channel_key || null, channel: channels.find(c => c.keys.includes(r.channel_key))?.value || null, lead: lead ? { id: lead, name: names.get(lead) || 'A former member' } : null, stamp: r.updated_at || null }; };
   const live = o.verticals.live.map(out);
   return reply(200, { can_edit: canEdit && live.every(r => r.id), migration_pending: live.some(r => !r.id), verticals: live, archived: o.verticals.rows.filter(r => r.archived).map(out),
+    channels: channels.map(({ value, label }) => ({ value, label })),
     plays: PLAYS.map(id => ({ id, word: PLAY_WORD[id] })), kinds: VERTICAL_KINDS.map(id => ({ id, word: KIND_WORD[id] })),
     counts: { live: live.length, codes: live.filter(r => r.short_code).length, no_lead: live.filter(r => !r.lead).length, not_standard: live.filter(r => r.short_code && r.code_source === 'prospector').length } });
 }

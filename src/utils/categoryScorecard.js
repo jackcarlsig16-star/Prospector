@@ -15,18 +15,60 @@ export const CATEGORY_MEASURE_DEFINITION = {
   signed: 'An employer: client signed or launched, by its signed date. A partner: the day it reached Live.',
   lives: 'Employees of the employers signed; for a partner category, the lives modelled per channel.',
 };
-// The row of the records no vertical is stored or derived for: a reserved key, never a vertical row.
+// The row of the companies no channel holds (no vertical, or a vertical with no channel): a reserved key, never a row.
 export const UNCATEGORISED = 'uncategorised';
 export const UNCATEGORISED_WORD = 'Uncategorised';
 export const NO_CATEGORY_TARGET = 'no target';
 export const NO_LIST_WORD = 'no list';
+export const NO_VERTICALS_WORD = 'no verticals mapped';
+// Inside a channel, the companies with no vertical stand under this sub-row key.
+export const NO_VERTICAL = 'none';
+export const NO_VERTICAL_WORD = 'No vertical';
+export const DIRECT_WORD = 'Direct employers';
 export const WINDOWS = ['week', 'ytd', '12m'];
 export const WINDOW_WORD = { week: 'Week', ytd: 'To date', '12m': '12 months' };
-export const EXPORT_HEADER = ['category', 'week_start', 'measure', 'target', 'actual', 'ytd_target', 'ytd_actual', 'lives_via_channel', 'basis'];
+export const EXPORT_HEADER = ['category', 'vertical', 'week_start', 'measure', 'target', 'actual', 'ytd_target', 'ytd_actual', 'lives_via_channel', 'basis'];
 
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 const round4 = x => Math.round(x * 1e4) / 1e4;
 const words = v => String(v ?? '').trim().toLowerCase().replace(/[\s_]+/g, ' ');
+
+// REVISION 4: a category is a CHANNEL, a sales_channels row. Its key is made from its name once, always under the
+// prefix a vertical key can never carry, so the two never meet in the category tables' one key column.
+export const CHANNEL_PREFIX = 'ch_';
+export const isCategoryKey = k => k === UNCATEGORISED || String(k || '').startsWith(CHANNEL_PREFIX);
+export const channelKeyOf = name => { const slug = String(name || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return slug ? `${CHANNEL_PREFIX}${slug}`.slice(0, 40).replace(/_+$/, '') : ''; };
+export function channelTable(list = []) {
+  const rows = [...list].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.key.localeCompare(b.key));
+  const live = rows.filter(r => !r.archived), employers = live.filter(r => r.kind === 'employer');
+  return { rows, live, employers, byKey: new Map(rows.map(r => [r.key, r])), defaultBand: employers.find(r => r.default_band) || null };
+}
+// The channel a company counts under. channel_key = its vertical's. A partner channel takes the vertical whole. The
+// employer channels together are one family: whichever of them the vertical points at, the company lands in the live
+// employer row whose band holds its headcount (min <= h < max, an empty side open); a headcount no band holds, or no
+// headcount, lands in the default band. Size never sends a company to Uncategorised while a default band exists.
+export function channelOf({ channel_key = null, headcount = null } = {}, C) {
+  const ch = channel_key ? C.byKey.get(channel_key) : null;
+  if (!ch) return UNCATEGORISED;
+  if (ch.kind !== 'employer') return ch.archived ? UNCATEGORISED : ch.key;
+  const h = Number(headcount) > 0 ? Number(headcount) : null;
+  const band = h == null ? null : C.employers.find(r => (r.headcount_min != null || r.headcount_max != null) && (r.headcount_min == null || r.headcount_min <= h) && (r.headcount_max == null || h < r.headcount_max));
+  return (band || C.defaultBand)?.key || UNCATEGORISED;
+}
+// An employer channel's band as the row head says it: "500+", "under 500", "100–499"; no band typed = nothing.
+export function bandWord(ch) {
+  const min = ch?.headcount_min > 1 ? ch.headcount_min : null, max = ch?.headcount_max ?? null, n = v => Number(v).toLocaleString('en-US');
+  return min != null && max != null ? `${n(min)}–${n(max - 1)}` : min != null ? `${n(min)}+` : max != null ? `under ${n(max)}` : null;
+}
+// A share as typed -> the fraction stored: "25", "25%" and "0.25" are all 0.25 (a figure over 1 is a percentage).
+// null = empty; NaN = not a share.
+export function readShare(raw) {
+  if (raw == null || String(raw).trim() === '') return null;
+  const s = String(raw).trim(), pct = s.endsWith('%'), x = Number(s.replace(/%$/, '').trim().replace(/,/g, ''));
+  if (!Number.isFinite(x) || x < 0) return NaN;
+  const v = pct || x > 1 ? x / 100 : x;
+  return v > 1 ? NaN : round4(v);
+}
 
 // 'YYYY-MM' -> the Mondays that fall in that month.
 export function mondaysOfMonth(month) {
@@ -42,20 +84,21 @@ const COLUMNS = { category: ['category'], week_start: ['week start', 'week start
 const MEASURE_ALIASES = { ...Object.fromEntries(CATEGORY_MEASURES.map(m => [words(m), m])), ...Object.fromEntries(CATEGORY_MEASURES.map(m => [words(CATEGORY_MEASURE_WORD[m]), m])), 'first meetings': 'first_meeting', meeting: 'first_meeting', meetings: 'first_meeting', 'lives signed': 'lives' };
 const amount = raw => { const s = String(raw ?? '').trim().replace(/,/g, ''); if (s === '') return null; const x = Number(s); return Number.isFinite(x) && x >= 0 ? x : NaN; };
 
-// The targets file (D5) -> { rows: [{ vertical_key, week_start, measure, target, detail }], lives: [{ vertical_key,
-// lives_via_channel }], unmapped: [category as written], file_rows } or { error }. A header row is required, its order
-// free: category, week_start (a Monday) OR month (YYYY-MM), measure, target, lives_via_channel (optional). A month row
-// is split evenly over its Mondays. A category no live vertical row answers to (by key, name or short code) is listed
-// as unmapped and nothing of it is read. Nothing is half-read: the first problem found is the answer, naming its row.
-export function readCategoryTargetsCsv(text, verticals = []) {
+// The targets file (D5) -> { rows: [{ vertical_key (the category tables' column: the CHANNEL key), week_start, measure,
+// target, detail }], lives: [{ channel_key, lives_via_channel }], unmapped: [category as written], file_rows } or
+// { error }. A header row is required, its order free: category, week_start (a Monday) OR month (YYYY-MM), measure,
+// target, lives_via_channel (optional). A month row is split evenly over its Mondays. A category is a live channel's
+// NAME (any case, spacing free) - never a vertical's name, key or code; one no channel answers to is listed as
+// unmapped and nothing of it is read. Nothing is half-read: the first problem found is the answer, naming its row.
+export function readCategoryTargetsCsv(text, channels = []) {
   const grid = parseCsv(text);
   if (grid.length < 2) return { error: 'The file needs a header row and at least one row under it' };
   const head = grid[0].map(words);
   const at = Object.fromEntries(Object.entries(COLUMNS).map(([k, names]) => [k, head.findIndex(h => names.includes(h))]));
   for (const k of ['category', 'measure', 'target']) if (at[k] < 0) return { error: `The file has no ${k} column`, column: k };
   if (at.week_start < 0 && at.month < 0) return { error: 'The file needs a week_start or a month column', column: 'week_start' };
-  const live = verticals.filter(v => !v.archived);
-  const find = name => { const w = words(name); return live.find(v => words(v.key) === w || words(v.label) === w || (v.short_code && words(v.short_code) === w)) || null; };
+  const live = channels.filter(c => !c.archived);
+  const find = name => { const w = words(name); return live.find(c => words(c.name) === w) || null; };
   const cell = (row, k) => (at[k] < 0 ? '' : String(row[at[k]] ?? '').trim());
   const byKey = new Map(), lives = new Map(), unmapped = [];
   for (let i = 1; i < grid.length; i += 1) {
@@ -86,7 +129,7 @@ export function readCategoryTargetsCsv(text, verticals = []) {
     }
   }
   const rows = [...byKey.values()].map(({ split, ...r }) => r).sort((a, b) => a.vertical_key.localeCompare(b.vertical_key) || a.week_start.localeCompare(b.week_start) || CATEGORY_MEASURES.indexOf(a.measure) - CATEGORY_MEASURES.indexOf(b.measure));
-  return { rows, lives: [...lives].map(([vertical_key, lives_via_channel]) => ({ vertical_key, lives_via_channel })), unmapped, file_rows: grid.length - 1 };
+  return { rows, lives: [...lives].map(([channel_key, lives_via_channel]) => ({ channel_key, lives_via_channel })), unmapped, file_rows: grid.length - 1 };
 }
 
 // Where a row's figure came from, as the file says it: its own week, or a month's share.

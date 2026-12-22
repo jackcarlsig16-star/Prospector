@@ -28,8 +28,8 @@ export const PERIODS = [['this_week', 'This week'], ['last_week', 'Last week'], 
 export const DEFAULT_PERIOD = 'this_week';
 export { HOME_TILES as TILES };
 const SEVERITY = { bad: { color: SA.bad, word: 'Problem' }, warn: { color: SA.warn, word: 'Watch' }, info: { color: SA.good, word: 'Good news' } };
-// category-scorecard-v1 D13: the one line under the dials. A category's colour is the worst of its cells with a target.
-export const goalsLine = s => (s.with_target ? `Goals: ${s.green} of ${s.with_target} categories green` : 'Goals: no category has a target yet');
+// category-scorecard-v1 D13: the one line under the dials. A channel's colour is the worst of its cells with a target.
+export const goalsLine = s => (s.with_target ? `Goals: ${s.green} of ${s.with_target} channels green` : 'Goals: no channel has a target yet');
 export const topInsights = (insights, n = 3) => (insights || []).slice(0, n);
 
 function Insights({ data, error, syncedAgo, onOpenEmail }) {

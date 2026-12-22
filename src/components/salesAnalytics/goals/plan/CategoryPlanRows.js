@@ -83,7 +83,7 @@ export default function CategoryPlanRows({ businessId, isOwner }) {
       <div data-row="category_targets" style={{ ...rowStyle, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 320px', minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 500, color: SA.text }}>Import category targets (CSV)</div>
-          <div style={{ fontSize: 13, color: SA.muted, lineHeight: 1.5 }}>Columns: category, week_start or month, measure, target, lives_via_channel (optional). A month is split evenly over its Mondays. A typed target is never replaced.</div>
+          <div style={{ fontSize: 13, color: SA.muted, lineHeight: 1.5 }}>Columns: category (a channel’s name), week_start or month, measure, target, lives_via_channel (optional). A month is split evenly over its Mondays. A typed target is never replaced.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
           {isOwner && <Button size="sm" variant="secondary" disabled={busy} onClick={() => pick.current.click()}>Import…</Button>}
@@ -110,7 +110,7 @@ export default function CategoryPlanRows({ businessId, isOwner }) {
               </dl>
             )}
             {p && p.unmapped.length > 0 && <span data-category-unmapped style={{ ...monoStyle, color: SA.warn }}>Unmapped, not written: {p.unmapped.slice(0, 20).join(' · ')}{p.unmapped.length > 20 ? ` · and ${p.unmapped.length - 20} more` : ''}</span>}
-            <span style={monoStyle}>Nothing is written before Import. A category that matches no vertical row by name, key or code is listed and left out.</span>
+            <span style={monoStyle}>Nothing is written before Import. A category that is not a channel’s name (Channels, above) is listed and left out.</span>
           </div>
         </Modal>
       )}

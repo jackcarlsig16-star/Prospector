@@ -1066,6 +1066,11 @@ app.get('/api/sales/:businessId/goals/verticals', salesModuleRoute('./api/sales/
 app.post('/api/sales/:businessId/goals/verticals/plan', salesModuleRoute('./api/sales/verticalRoutes.js', 'planVerticalRoute', 'goals/verticals/plan POST'));
 app.post('/api/sales/:businessId/goals/verticals/act', salesModuleRoute('./api/sales/verticalRoutes.js', 'actVerticalRoute', 'goals/verticals/act POST'));
 app.post('/api/sales/:businessId/goals/verticals/events/:id/undo', salesModuleRoute('./api/sales/verticalRoutes.js', 'undoVerticalEventRoute', 'goals/verticals/events/:id/undo POST'));
+// category-scorecard-v1 Stage 4b - Settings > Plan > Channels (everyone reads, the owner writes: plan -> act -> undo).
+app.get('/api/sales/:businessId/goals/channels', salesModuleRoute('./api/sales/channelRoutes.js', 'listChannelsRoute', 'goals/channels'));
+app.post('/api/sales/:businessId/goals/channels/plan', salesModuleRoute('./api/sales/channelRoutes.js', 'planChannelRoute', 'goals/channels/plan POST'));
+app.post('/api/sales/:businessId/goals/channels/act', salesModuleRoute('./api/sales/channelRoutes.js', 'actChannelRoute', 'goals/channels/act POST'));
+app.post('/api/sales/:businessId/goals/channels/events/:id/undo', salesModuleRoute('./api/sales/channelRoutes.js', 'undoChannelEventRoute', 'goals/channels/events/:id/undo POST'));
 app.get('/api/sales/:businessId/goals/company-context', salesModuleRoute('./api/sales/companyContextRoutes.js', 'listContextRoute', 'goals/company-context'));
 app.post('/api/sales/:businessId/goals/company-context/plan', salesModuleRoute('./api/sales/companyContextRoutes.js', 'planContextRoute', 'goals/company-context/plan POST'));
 app.post('/api/sales/:businessId/goals/company-context/act', salesModuleRoute('./api/sales/companyContextRoutes.js', 'actContextRoute', 'goals/company-context/act POST'));

@@ -367,7 +367,7 @@
  },
  {
   "name": "category_scorecard",
-  "description": "The scorecard by audience category (vertical): for each category the companies that first reached In sequence, Contacted, Replied, First meeting and Signed, and lives, against its target - this week, to date, or the last 12 months. Use for \"how is each category tracking\", \"which category is behind\", \"how are brokers doing\".",
+  "description": "The scorecard by category - a category is a channel (where lives come from), with its verticals underneath: for each channel the companies that first reached In sequence, Contacted, Replied, First meeting and Signed, and lives, against its target - this week, to date, or the last 12 months. Use for \"how is each category tracking\", \"which channel is behind\", \"how are brokers doing\".",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -382,7 +382,7 @@
     },
     "category": {
      "type": "string",
-     "description": "One category by its name or short code, e.g. \"brokers\" or \"HLT\". Omit for every category."
+     "description": "One channel by its name, or by the name or short code of a vertical inside it, e.g. \"brokers\" or \"HLT\". Omit for every channel."
     }
    },
    "required": [],

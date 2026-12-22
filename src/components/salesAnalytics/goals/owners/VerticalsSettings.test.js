@@ -9,8 +9,9 @@ jest.mock('../goalsApi', () => ({ goalsApi: { verticals: jest.fn(), planVertical
 // dashed Prospector codes, "— Set ▸" for what is not typed, "No lead ▸" going to Owners, the one modal, the confirm card
 // inside it, the done line with Undo, archive (never delete) and bring back. Invented rows, 0 network.
 const v = (key, label, short_code, kind, extra = {}) => ({ id: `id-${key}`, key, label, short_code, code_source: 'standard', kind, play: null, promise: null, fit: null, rules: { industries: { any: ['Hospitality', 'Hotels'] }, naics: { any: ['72'] }, name: { any: ['hotel'] } }, rules_count: { industries: 2, naics: 1, words: 1 }, lead: null, stamp: 's1', archived: false, apollo_label_ids: [], apollo_label_names: [], lives_via_channel: null, lives_basis: null, ...extra });
-const ROWS = [v('hospitality', 'Hospitality', 'HOS', 'employer', { lead: { id: 'u2', name: 'Cyrus' } }), v('membership', 'Membership', 'MEM', 'partner', { code_source: 'prospector' }), v('retail', 'Retail', 'RET', 'employer', { play: 'lead_now', promise: 4, fit: 2 })];
+const ROWS = [v('hospitality', 'Hospitality', 'HOS', 'employer', { lead: { id: 'u2', name: 'Cyrus' }, channel: 'ch_small', channel_key: 'ch_small' }), v('membership', 'Membership', 'MEM', 'partner', { code_source: 'prospector' }), v('retail', 'Retail', 'RET', 'employer', { play: 'lead_now', promise: 4, fit: 2 })];
 const board = (over = {}) => ({ can_edit: true, migration_pending: false, verticals: ROWS, archived: [], plays: [['lead_now', 'Lead now'], ['fix_and_push', 'Fix and push'], ['harvest_inbound', 'Harvest inbound'], ['later', 'Later'], ['partner', 'Partner']].map(([id, word]) => ({ id, word })),
+  channels: [{ value: 'ch_small', label: 'Direct employers' }, { value: 'ch_brokers', label: 'Brokers' }],
   kinds: [{ id: 'employer', word: 'Employer' }, { id: 'partner', word: 'Partner' }], counts: { live: 3, codes: 3, no_lead: 2, not_standard: 1 }, ...over });
 const LISTS = (over = {}) => ({ last_read: { at: '2026-12-21T14:00:00Z', line: 'Read Dec 21, 2026 · 1 list · 30 matched · 0 written' }, labels: [{ id: 'L1', name: 'PTR-MEM', count: 31, mapped: false }, { id: 'L2', name: 'ALL-HUB', count: 36, mapped: false }, { id: 'L3', name: 'EMP-RET', count: 116, mapped: true }], verticals: ROWS.map(r => (r.key === 'retail' ? { ...r, apollo_label_ids: ['L3'], apollo_label_names: ['EMP-RET'], lives_via_channel: 250, lives_basis: 'typed' } : r)), ...over });
 const lookup = id => ({ color: id === 'u2' ? '#C97626' : '#6F8CF0' });
@@ -172,4 +173,35 @@ test('category-scorecard-v1: a reader sees the lists and the lives figure, and n
   expect(within(box).queryAllByRole('textbox')).toHaveLength(0);
   expect(box.querySelector('[data-list-row="retail"]')).toHaveTextContent('EMP-RET');
   expect(box.querySelector('[data-list-row="retail"]')).toHaveTextContent('250');
+});
+
+test('category-scorecard-v1 Stage 4b: each vertical picks its channel - the employer channels offered once as Direct employers; the channel rides the save only when it moved; a reader sees the word', async () => {
+  mount();
+  const box = await found('[data-vertical-lists]');
+  const row = key => box.querySelector(`[data-list-row="${key}"]`);
+  const pick = key => within(row(key)).getByLabelText(new RegExp(`^Channel of `));
+  expect([...pick('hospitality').options].map(o => o.textContent)).toEqual(['No channel', 'Direct employers', 'Brokers']);
+  expect([pick('hospitality').value, pick('membership').value]).toEqual(['ch_small', '']);
+  expect(row('membership').querySelector('[data-save-lists]')).toBeNull();
+  fireEvent.change(pick('membership'), { target: { value: 'ch_brokers' } });
+  fireEvent.click(row('membership').querySelector('[data-save-lists]'));
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenCalledWith('b1', { op: 'edit', key: 'membership', channel_key: 'ch_brokers', apollo_label_ids: [], lives_via_channel: null, lives_basis: null }));
+  fireEvent.click(within(await found('[data-vertical-confirm="lists"]')).getByRole('button', { name: /Save/ }));
+  await waitFor(() => expect(goalsApi.actVertical).toHaveBeenCalledTimes(1));
+  fireEvent.change(pick('hospitality'), { target: { value: '' } });
+  fireEvent.click(row('hospitality').querySelector('[data-save-lists]'));
+  await waitFor(() => expect(goalsApi.planVertical).toHaveBeenLastCalledWith('b1', expect.objectContaining({ key: 'hospitality', channel_key: null })));
+});
+
+test('category-scorecard-v1 Stage 4b: with no channel typed the row says to add channels first; a reader reads the channel as a word', async () => {
+  goalsApi.verticals.mockResolvedValue(board({ channels: [] }));
+  const first = render(<VerticalsSettings businessId="b1" lookup={lookup} onNav={() => {}} />);
+  expect(await found('[data-list-row="retail"] [data-row-channel="none"]')).toHaveTextContent('add channels first');
+  first.unmount();
+  goalsApi.verticals.mockResolvedValue(board({ can_edit: false }));
+  mount();
+  const box = await found('[data-vertical-lists]');
+  expect(box.querySelector('[data-list-row="hospitality"] [data-row-channel]')).toHaveTextContent('Direct employers');
+  expect(box.querySelector('[data-list-row="retail"] [data-row-channel]')).toHaveTextContent('No channel');
+  expect(within(box).queryAllByRole('combobox')).toHaveLength(0);
 });

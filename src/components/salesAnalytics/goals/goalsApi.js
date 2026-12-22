@@ -108,7 +108,7 @@ export const goalsApi = {
   typeWeeklyActuals: (id, body) => call(id, '/weekly-targets/typed', { method: 'POST', body }).then(sure('typed')),
   importFortune500: (id, body) => call(id, '/weekly-targets/fortune-500/import', { method: 'POST', body }).then(sure('diff')),
   // category-scorecard-v1 Stage 3: Home › Goals, Settings › Verticals' Apollo lists, Settings › Plan's category rows.
-  categoryScorecard: (id, window) => call(id, `/category-scorecard?${q({ window })}`).then(sure('rows')),
+  categoryScorecard: (id, window) => call(id, `/category-scorecard?${q({ window })}`).then(sure('channels')),
   categoryExportUrl: (id, window) => `/api/sales/${id}/goals/category-scorecard/export?${q({ window })}`,
   writeCategoryActuals: (id, body) => call(id, '/category-scorecard/write-now', { method: 'POST', body }).then(sure('written')),
   planCategoryTargets: (id, body) => call(id, '/category-scorecard/import/targets/plan', { method: 'POST', body }).then(sure('counts')),
@@ -119,6 +119,11 @@ export const goalsApi = {
   categoryStart: id => call(id, '/category-scorecard/start'),
   saveCategoryStart: (id, value) => call(id, '/category-scorecard/start', { method: 'PUT', body: { value } }).then(sure('saved')),
   undoCategoryStart: (id, eventId) => call(id, `/category-scorecard/start/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
+  // category-scorecard-v1 Stage 4b: Settings › Plan › Channels.
+  channels: id => call(id, '/channels').then(sure('channels')),
+  planChannel: (id, body) => call(id, '/channels/plan', { method: 'POST', body }).then(sure('confirm')),
+  actChannel: (id, confirm) => call(id, '/channels/act', { method: 'POST', body: confirm }),
+  undoChannel: (id, eventId) => call(id, `/channels/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),
   scorecardSettings: id => call(id, '/scorecard-settings').then(sure('rows')).then(d => d.rows),
   saveScorecardSetting: (id, body) => call(id, '/scorecard-settings', { method: 'PUT', body }).then(sure('saved')),
   undoScorecardSetting: (id, eventId) => call(id, `/scorecard-settings/events/${eventId}/undo`, { method: 'POST' }).then(sure('undone')),

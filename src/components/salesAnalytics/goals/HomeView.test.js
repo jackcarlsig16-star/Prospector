@@ -242,12 +242,12 @@ test('D4 storage refused: Diagnostics still opens for the visit', async () => {
   get.mockRestore(); set.mockRestore();
 });
 
-test('category-scorecard-v1 D13: one line under the dials - "Goals: n of m categories green ▸" opens Home › Goals; nothing when the read carries no categories', async () => {
+test('category-scorecard-v1 D13: one line under the dials - "Goals: n of m channels green ▸" opens Home › Goals; nothing when the read carries no categories', async () => {
   const base = { week_start: '2026-11-30', this_week: { week_start: '2026-12-07' } };
   goalsApi.mondayReport.mockResolvedValueOnce({ ...base, categories: { rows: [], summary: { green: 9, with_target: 9, categories: 9 }, now: { green: 3, with_target: 7, categories: 12 } } });
   const onOpenGoals = jest.fn();
   const { unmount } = render(<HomeView businessId="b1" period="this_week" owner={null} canEdit onOpenEmail={() => {}} onOpenGoals={onOpenGoals} />);
-  const line = await screen.findByRole('button', { name: 'Goals: 3 of 7 categories green ▸' });
+  const line = await screen.findByRole('button', { name: 'Goals: 3 of 7 channels green ▸' });
   expect(line.compareDocumentPosition(screen.getByLabelText('2027 targets')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(line.compareDocumentPosition(screen.getByLabelText('This week vs target')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(line);
@@ -257,5 +257,5 @@ test('category-scorecard-v1 D13: one line under the dials - "Goals: n of m categ
   render(<HomeView businessId="b2" period="this_week" owner={null} canEdit onOpenEmail={() => {}} />);
   await waitFor(() => expect(document.querySelector('[data-targets-strip="2026-12-07"]')).toBeTruthy());
   expect(document.querySelector('[data-home-goals]')).toBeNull();
-  expect([goalsLine({ green: 0, with_target: 0 }), goalsLine({ green: 2, with_target: 5 })]).toEqual(['Goals: no category has a target yet', 'Goals: 2 of 5 categories green']);
+  expect([goalsLine({ green: 0, with_target: 0 }), goalsLine({ green: 2, with_target: 5 })]).toEqual(['Goals: no channel has a target yet', 'Goals: 2 of 5 channels green']);
 });

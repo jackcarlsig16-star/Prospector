@@ -7,23 +7,27 @@ import { toast } from '../../../../ui/overlay/Toast';
 import { goalsApi } from '../goalsApi';
 import { Section, num } from './ownersUi';
 
-// category-scorecard-v1 Stage 3 - Settings › Verticals, "Apollo lists and lives": which Apollo account lists each
+// category-scorecard-v1 Stage 3 + 4b - Settings › Verticals, "Channel, Apollo lists and lives": the channel each
+// vertical's companies count under on Home › Goals (the rows of Settings › Plan › Channels; the employer channels are
+// offered once, as Direct employers - headcount picks the band), which Apollo account lists each
 // vertical reads its companies from (the owner's choice from the lists last read - nothing is seeded; a list whose
 // name carries the row's code is offered first and still has to be picked), the lives a signed partner of the vertical
-// stands for with its basis (a model: amber), the last read's ledger line and "Read Apollo lists now". A row saves
+// stands for with its basis (a model: amber; empty = the channel's own figure), the last read's ledger line and "Read Apollo lists now". A row saves
 // through the vertical writer: plan -> the confirm card -> act, with Undo on the toast (onDone, the page's own).
-const COLS = 'minmax(130px,1.1fr) minmax(200px,2.2fr) 110px minmax(140px,1.4fr) 60px';
+const COLS = 'minmax(120px,1fr) 150px minmax(180px,2fr) 100px minmax(120px,1.2fr) 60px';
 const BASIS_MAX = 140;
 const tokensOf = name => String(name || '').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
 export const suggestedFor = (v, labels) => (v.short_code ? labels.filter(l => tokensOf(l.name).includes(v.short_code)) : []);
-const draftOf = v => ({ ids: v.apollo_label_ids, lives: v.lives_via_channel == null ? '' : String(v.lives_via_channel), basis: v.lives_basis || '' });
-const bodyOf = d => ({ apollo_label_ids: d.ids, lives_via_channel: d.lives.trim() === '' ? null : Number(d.lives), lives_basis: d.basis.trim() || null });
+const draftOf = (v, channel) => ({ channel: channel || '', ids: v.apollo_label_ids, lives: v.lives_via_channel == null ? '' : String(v.lives_via_channel), basis: v.lives_basis || '' });
+const bodyOf = d => ({ channel_key: d.channel || null, apollo_label_ids: d.ids, lives_via_channel: d.lives.trim() === '' ? null : Number(d.lives), lives_basis: d.basis.trim() || null });
 
-function ListRow({ v, labels, can, compact, onSave }) {
-  const [d, setD] = useState(() => draftOf(v));
-  useEffect(() => { setD(draftOf(v)); }, [v]);
+function ListRow({ v, labels, channels, channel, can, compact, onSave }) {
+  const [d, setD] = useState(() => draftOf(v, channel));
+  useEffect(() => { setD(draftOf(v, channel)); }, [v, channel]);
   const nameOf = id => labels.find(l => l.id === id)?.name || v.apollo_label_names[v.apollo_label_ids.indexOf(id)] || 'a list no longer in Apollo';
-  const dirty = JSON.stringify(bodyOf(d)) !== JSON.stringify(bodyOf(draftOf(v)));
+  const dirty = JSON.stringify(bodyOf(d)) !== JSON.stringify(bodyOf(draftOf(v, channel)));
+  // The channel rides the save only when it moved: a row whose channel was archived can still save its lists.
+  const sent = () => { const { channel_key, ...rest } = bodyOf(d); return d.channel === (channel || '') ? rest : { channel_key, ...rest }; };
   const livesWrong = d.lives.trim() !== '' && !(Number(d.lives) >= 0);
   const free = labels.filter(l => !d.ids.includes(l.id)), suggested = suggestedFor(v, free);
   const add = id => { if (id) setD(x => ({ ...x, ids: [...x.ids, id] })); };
@@ -40,17 +44,27 @@ function ListRow({ v, labels, can, compact, onSave }) {
         : !d.ids.length && <span className="ov-mono">read the lists first</span>)}
     </div>
   );
+  const channelWord = channels.find(c => c.value === d.channel)?.label || 'No channel';
+  const pickChannel = can
+    ? (channels.length
+      ? <select className="ov-in" aria-label={`Channel of ${v.label}`} value={d.channel} onChange={e => setD(x => ({ ...x, channel: e.target.value }))} data-row-channel style={{ minHeight: 32, padding: '4px 8px', fontSize: 13, width: '100%' }}>
+          <option value="">No channel</option>
+          {channels.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+      : <span className="ov-mono" data-row-channel="none">add channels first</span>)
+    : <span className={d.channel ? undefined : 'ov-mono'} data-row-channel style={{ fontSize: 13 }}>{channelWord}</span>;
   const lives = can
-    ? <input className="ov-in" type="number" min="0" step="any" inputMode="decimal" aria-label={`Lives via channel, ${v.label} (a model)`} aria-invalid={livesWrong} value={d.lives} placeholder="—" onChange={e => setD(x => ({ ...x, lives: e.target.value }))} style={{ color: KIT2.gap, minHeight: 32, padding: '4px 8px', fontVariantNumeric: 'tabular-nums' }} />
+    ? <input className="ov-in" type="number" min="0" step="any" inputMode="decimal" aria-label={`Lives via channel, ${v.label} (a model)`} aria-invalid={livesWrong} value={d.lives} placeholder="channel’s" onChange={e => setD(x => ({ ...x, lives: e.target.value }))} style={{ color: KIT2.gap, minHeight: 32, padding: '4px 8px', fontVariantNumeric: 'tabular-nums' }} />
     : <span style={{ color: v.lives_via_channel == null ? KIT2.muted : KIT2.gap, fontVariantNumeric: 'tabular-nums' }}>{v.lives_via_channel == null ? '—' : num(v.lives_via_channel)}</span>;
   const basis = can
     ? <input className="ov-in" type="text" maxLength={BASIS_MAX} aria-label={`Basis of the lives figure, ${v.label}`} value={d.basis} placeholder="where the figure comes from" onChange={e => setD(x => ({ ...x, basis: e.target.value }))} style={{ minHeight: 32, padding: '4px 8px', fontSize: 13 }} />
     : <span className="ov-mono" style={{ overflowWrap: 'anywhere' }}>{v.lives_basis || '—'}</span>;
-  const save = can && dirty && <button type="button" className="ov-link" disabled={livesWrong} aria-label={`Save ${v.label}'s lists and lives`} onClick={() => onSave(v, bodyOf(d))} data-save-lists>Save ▸</button>;
+  const save = can && dirty && <button type="button" className="ov-link" disabled={livesWrong} aria-label={`Save ${v.label}'s channel, lists and lives`} onClick={() => onSave(v, sent())} data-save-lists>Save ▸</button>;
   const head = <><b className="ov-clip" style={{ fontWeight: 600 }} title={v.label}>{v.label}</b>{v.short_code && <> <K2Tag>{v.short_code}</K2Tag></>}</>;
   if (compact) return (
     <li data-list-row={v.key} style={{ borderTop: `1px solid ${KIT2.hairline}`, padding: '10px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}><span style={{ flex: 1, minWidth: 0 }}>{head}</span>{save}</div>
+      {pickChannel}
       {lists}
       <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0,1fr)', gap: 8, alignItems: 'center' }}>{lives}{basis}</div>
     </li>
@@ -58,6 +72,7 @@ function ListRow({ v, labels, can, compact, onSave }) {
   return (
     <div role="row" className="ov-tr" data-list-row={v.key} style={{ gridTemplateColumns: COLS, padding: '6px 0' }}>
       <span role="cell" style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{head}</span>
+      <span role="cell">{pickChannel}</span>
       <span role="cell">{lists}</span>
       <span role="cell">{lives}</span>
       <span role="cell">{basis}</span>
@@ -66,7 +81,7 @@ function ListRow({ v, labels, can, compact, onSave }) {
   );
 }
 
-export default function VerticalLists({ businessId, can, compact = false, stamp, onDone }) {
+export default function VerticalLists({ businessId, can, compact = false, stamp, channels = [], channelBy = {}, onDone }) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [card, setCard] = useState(null);
@@ -83,21 +98,21 @@ export default function VerticalLists({ businessId, can, compact = false, stamp,
 
   return (
     <div data-vertical-lists style={{ marginTop: 10 }}>
-      <Section id="h-vertical-lists" title="Apollo lists and lives" scope={<span data-lists-ledger>{state.last_read?.line || 'The Apollo lists have not been read yet.'}</span>}>
+      <Section id="h-vertical-lists" title="Channel, Apollo lists and lives" scope={<span data-lists-ledger>{state.last_read?.line || 'The Apollo lists have not been read yet.'}</span>}>
         {can && <K2Button disabled={busy} onClick={read} data-read-lists>{busy ? 'Reading…' : 'Read Apollo lists now'}</K2Button>}
       </Section>
       <FadedLine />
       {error && <p role="alert" style={{ color: KIT2.bad, fontSize: 13, margin: '8px 0 0' }}>{error}</p>}
-      {compact ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{rows.map(v => <ListRow key={v.key} v={v} labels={labels} can={can} compact onSave={ask} />)}</ul> : (
+      {compact ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{rows.map(v => <ListRow key={v.key} v={v} labels={labels} channels={channels} channel={channelBy[v.key]} can={can} compact onSave={ask} />)}</ul> : (
         <div role="table" aria-labelledby="h-vertical-lists">
           <div role="row" className="ov-tr ov-th" style={{ gridTemplateColumns: COLS }}>
-            {['Vertical', 'Reads the Apollo lists', 'Lives via channel', 'Basis'].map(h => <span key={h} role="columnheader" style={h === 'Lives via channel' ? { color: KIT2.gap } : undefined}>{h}</span>)}<span role="columnheader"><span className="k2-sr">Save</span></span>
+            {['Vertical', 'Channel', 'Reads the Apollo lists', 'Lives via channel', 'Basis'].map(h => <span key={h} role="columnheader" style={h === 'Lives via channel' ? { color: KIT2.gap } : undefined}>{h}</span>)}<span role="columnheader"><span className="k2-sr">Save</span></span>
           </div>
-          {rows.map(v => <ListRow key={v.key} v={v} labels={labels} can={can} onSave={ask} />)}
+          {rows.map(v => <ListRow key={v.key} v={v} labels={labels} channels={channels} channel={channelBy[v.key]} can={can} onSave={ask} />)}
         </div>
       )}
       <p className="ov-mono" style={{ margin: '8px 0 0', lineHeight: 1.5 }} data-lists-foot>
-        {labels.length ? `${num(mapped)} of ${num(labels.length)} Apollo lists are read by a vertical. A list with no vertical row yet reads nothing: add the row above, then pick the list.` : 'No list is on file yet: read the Apollo lists, then pick each vertical’s.'} Lives via channel is a model, shown amber.
+        {labels.length ? `${num(mapped)} of ${num(labels.length)} Apollo lists are read by a vertical. A list with no vertical row yet reads nothing: add the row above, then pick the list.` : 'No list is on file yet: read the Apollo lists, then pick each vertical’s.'} Lives via channel is a model, shown amber; empty, the channel’s own figure stands.
       </p>
       {card && (
         <Modal bare label="Confirm the change" width={420} compact={compact} onClose={() => setCard(null)}>
