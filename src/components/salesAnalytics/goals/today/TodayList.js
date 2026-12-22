@@ -30,8 +30,10 @@ const stored = () => { try { return localStorage.getItem(STRIP_KEY) !== '0'; } c
 const COLS = [42, 30, null, 220, 186, 96, 104, 42, 150, 44];
 const openTasks = () => window.dispatchEvent(new CustomEvent(OPEN_TASKS, { detail: { link: null, filter: 'me' } }));
 
-export default function TodayList({ businessId, canEdit, lookup, compact = false }) {
-  const [owner, setOwner] = useState(canEdit ? 'me' : 'team');
+// owner = whose to-dos, held by the header's Me | Team switch (goals-loop-v1 D7): 'me', 'team', or a member's id
+// when the workspace owner picks one.
+export default function TodayList({ businessId, canEdit, lookup, owner, onOwner: setOwner, compact = false }) {
+  const whose = owner === 'me' ? 'Mine' : owner === 'team' ? 'Team' : lookup(owner).first;
   const [chip, setChip] = useState(null);
   const [source, setSource] = useState('');
   const [search, setSearch] = useState('');
@@ -171,7 +173,7 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
   );
   const bar = compact ? (
     <div className="td-bar" role="group" aria-label="Filter the list">
-      <button type="button" className="k2-btn td-f" aria-pressed={owner === 'me'} onClick={() => setOwner(o => (o === 'me' ? 'team' : 'me'))} data-today-chip={owner}>{owner === 'me' ? 'Mine' : 'Team'} <b className="td-num">{owner === 'me' ? counts.mine : counts.team}</b></button>
+      <button type="button" className="k2-btn td-f" aria-pressed={owner === 'me'} onClick={() => setOwner(owner === 'me' ? 'team' : 'me')} data-today-chip={owner}>{whose} <b className="td-num">{owner === 'team' ? counts.team : counts.shown}</b></button>
       {chipBtn('overdue', 'Overdue', counts.overdue, true)}
       <button ref={filtRef} type="button" className="k2-btn td-f" aria-haspopup="dialog" aria-expanded={pop === 'filters'} onClick={() => setPop('filters')} data-today-filters>Filters ▾</button>
       <button type="button" className="k2-btn td-f" onClick={openTasks} data-today-tasks>Tasks ▸</button>
@@ -193,7 +195,7 @@ export default function TodayList({ businessId, canEdit, lookup, compact = false
     <div className="td-head" data-today-head>
       {!compact && <DotGrid style={{ top: -18, right: 0, width: 240, height: 110 }} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, position: 'relative', minWidth: 0 }}>
-        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Eyebrow color="var(--sh-ink, #EE6FA8)">Today</Eyebrow><K2Tag>{owner === 'me' ? 'Mine' : 'Team'}</K2Tag></span>
+        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Eyebrow color="var(--sh-ink, #EE6FA8)">Today</Eyebrow><K2Tag data-today-whose>{whose}</K2Tag></span>
         <h1 className="td-h1">{dayTitle(today, compact)}</h1>
         <span className="k2-mono td-num" data-today-count>
           {compact ? <>{counts.shown} of {counts.team} open · ranked for you</> : <>Showing {counts.shown} of {counts.team} open · ranked for you, not sortable · </>}

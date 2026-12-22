@@ -1,0 +1,67 @@
+goals-loop-v1-stage4 · declared: a temp workspace for about 400 requests · 6 page loads, about 700 data requests · cap 480 s · paid 0 · Apollo 0 · sends 0
+[5s] PASS temp: seven invented week rows, eight actuals, two channels (one Jack’s) with a lives target and actual each, one milestone - the real CHECKs accept them
+[8s] PASS temp, YEAR: goal to date and actual to date equal the rows inserted AND Home › Overview’s own reader (yearToDate), to the unit; a closed week never written is counted as missing; pace skips it; needed per week = what is left ÷ the weeks left - emails 400 of 1000 (year 1600) · pace 163.3 over 3 weeks · projected 726.7 · needed 600 a week · meetings 5 of 10
+[10s] PASS temp, MONTH and QUARTER: the sums are the inserted weeks by the month and quarter of their Thursday; the ramp week is labelled in its month and in no quarter; the milestone sits on Q1 - 3 months (Nov 2026: ramp) · Q1 400 of 1,000
+[19s] PASS temp, ME: Jack’s rows are his one channel - on the week table, in the Year rows and in the channel table; the team sees both; a member who owns none sees none - Me: ch_zz_mine · team: 2 channels
+[22s] PASS temp, EXPORT: the year block is one header, one line a measure and one a channel - 10 lines
+temp workspace removed (a1750b90)
+part A: 14 writes of 581 database requests (declared about 400), every write inside the temp workspace · rows left behind: 0
+  Emails delivered: goal 30600 · to date — of — · pace 217.5 · projected 11310 · needed 588.5
+  Replies: goal — · to date — of — · pace 0.3 · projected 13 · needed —
+  First meetings: goal 676 · to date — of — · pace 0 · projected 0 · needed 13
+  High-intent lives: goal 7447440 · to date — of — · pace 303960 · projected 15805920 · needed 143220
+  Qualified employers: goal — · to date — of — · pace — · projected — · needed —
+  Signed employers: goal — · to date — of — · pace — · projected — · needed —
+  Covered lives signed: goal 2400000 · to date — of 0 · pace 0 · projected 0 · needed 46153.8
+  New employers reached: goal 10200 · to date — of — · pace 21.7 · projected 1126.7 · needed 196.2
+  Fortune 500 reached: goal 500 · to date — of 103 · pace — · projected — · needed —
+  LinkedIn tasks: goal 7800 · to date — of — · pace 25.7 · projected 1337.1 · needed 150
+  Strategic partners signed: goal 10 · to date 0 of 0 · pace — · projected — · needed 0.2
+  52 of 52 plan weeks left · pace window 8 · inputs: Year goal not set · Year floor not set · Partner discount not set · Lives per signed employer not set · channels 0
+[35s] PASS real workspace, YEAR: every row’s goal to date and actual to date is the Monday report’s "to date" gauge (the Scorecard’s own figure), to the unit - 6 rows equal (Y1 Y2 Y3 Y4 Y5 Y6)
+[39s] PASS real workspace, QUARTER and MONTH: the company plan line is the plan’s quarter rows as stored; a ramp month’s emails target is the sum of its ramp rows in the table - "company plan: meetings 8 · 8 · 8 · 7" · 4 quarters, milestones 0 typed · 15 months, ramp: Dec 2026 (ramp · 3 of 5 weeks)
+[45s] PASS real workspace, EXPORT: the Goals export route answers the weekly lines and, under them, the year rows - one line a measure, as the Year view lists them - 1 weekly lines · 11 year lines · text/csv; charset=utf-8
+[68s] PASS 1440: Home › Goals, Month - the table is on the page and the Monday card and the week table are not; at most 400 words - 15 rows · 333 words
+[69s] PASS 1440: goals Month axe 0
+[69s] PASS 1440: goals Month N2 0 px
+[74s] PASS 1440: Home › Goals, Quarter - the table is on the page and the Monday card and the week table are not; at most 400 words - 4 rows · 145 words
+[74s] PASS 1440: goals Quarter axe 0
+[74s] PASS 1440: goals Quarter N2 0 px
+[81s] PASS 1440: Home › Goals, Year - the table is on the page and the Monday card and the week table are not; at most 400 words - 11 rows · 207 words
+[81s] PASS 1440: the Year rows on the page are the body’s, figure for figure - 11 rows
+[82s] PASS 1440: goals Year axe 0
+[82s] PASS 1440: goals Year N2 0 px
+[148s] PASS 1440: Me on Home › Goals - the reads carry Jack’s id and the page shows his channels only (the real workspace: 0 of 0) - Jack owns no channel here: "No channel has this owner yet."
+[148s] PASS 1440: goals Me axe 0
+[148s] PASS 1440: goals Me N2 0 px
+[168s] PASS 1440: Today with Me - the header switch stands on Me, the list is Jack’s, the tag says Mine; Team re-reads the list - Mine 48 rows · Team 48 rows
+[168s] PASS 1440: today Me axe 0
+[168s] PASS 1440: today Me N2 0 px
+[215s] PASS 1440: Pipeline › Companies with Me - only rows Jack owns; Team shows more - Me 27 rows on the page · Team 27 · Jack owns employers in the table: yes
+[220s] PASS 1440: companies Me axe 0
+[220s] PASS 1440: companies Me N2 0 px
+[255s] PASS 390: Home › Goals, Month - the table is on the page and the Monday card and the week table are not; at most 400 words - 15 rows · 310 words
+[256s] PASS 390: goals Month axe 0
+[256s] PASS 390: goals Month N2 0 px
+[260s] PASS 390: Home › Goals, Quarter - the table is on the page and the Monday card and the week table are not; at most 400 words - 4 rows · 122 words
+[260s] PASS 390: goals Quarter axe 0
+[260s] PASS 390: goals Quarter N2 0 px
+[264s] PASS 390: Home › Goals, Year - the table is on the page and the Monday card and the week table are not; at most 400 words - 11 rows · 185 words
+[264s] PASS 390: the Year rows on the page are the body’s, figure for figure - 11 rows
+[264s] PASS 390: goals Year axe 0
+[264s] PASS 390: goals Year N2 0 px
+[276s] PASS 390: Me on Home › Goals - the reads carry Jack’s id and the page shows his channels only (the real workspace: 0 of 0) - Jack owns no channel here: "No channel has this owner yet."
+[276s] PASS 390: goals Me axe 0
+[276s] PASS 390: goals Me N2 0 px
+[292s] PASS 390: Today with Me - the header switch stands on Me, the list is Jack’s, the tag says Mine; Team re-reads the list - Mine 48 rows · Team 48 rows
+[292s] PASS 390: today Me axe 0
+[292s] PASS 390: today Me N2 0 px
+[314s] PASS 390: Pipeline › Companies with Me - only rows Jack owns; Team shows more - Me 20 rows on the page · Team 27 · Jack owns employers in the table: yes
+[315s] PASS 390: companies Me axe 0
+[315s] PASS 390: companies Me N2 0 px
+46 of 46 checks passed · 114 data requests (declared 700) · 318 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0 · Apollo 0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/goals-loop-v1/ stage4-goals-month-1440.png · stage4-goals-quarter-1440.png · stage4-goals-year-1440.png · stage4-goals-me-1440.png · stage4-today-me-1440.png · stage4-companies-me-1440.png · stage4-goals-month-390.png · stage4-goals-quarter-390.png · stage4-goals-year-390.png · stage4-goals-me-390.png · stage4-today-me-390.png · stage4-companies-me-390.png · stage4-sidebyside-goals-month.png · stage4-sidebyside-goals-quarter.png · stage4-sidebyside-goals-year.png · stage4-sidebyside-goals-me.png · stage4-sidebyside-today-me.png · stage4-sidebyside-companies-me.png · report: audits/goals-loop-v1-stage4-live.txt

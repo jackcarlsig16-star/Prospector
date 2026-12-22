@@ -1160,6 +1160,7 @@ app.post('/api/sales/:businessId/goals/company-channels/:type/:id/act', salesMod
 app.post('/api/sales/:businessId/goals/company-channels/events/:id/undo', salesModuleRoute('./api/sales/companyChannels.js', 'undoCompanyChannelsRoute', 'goals/company-channels/events/:id/undo POST'));
 // category-scorecard-v1 Stage 2 - the scorecard by category (GET: Viewer; the rest Member by salesGate, the owner's ones checked in the module).
 app.get('/api/sales/:businessId/goals/category-scorecard', salesModuleRoute('./api/sales/categoryScorecard.js', 'categoryScorecardRoute', 'goals/category-scorecard'));
+app.get('/api/sales/:businessId/goals/views', salesModuleRoute('./api/sales/goalViews.js', 'goalViewsRoute', 'goals/views'));
 app.get('/api/sales/:businessId/goals/category-scorecard/export', salesModuleRoute('./api/sales/categoryScorecard.js', 'exportCategoryRoute', 'goals/category-scorecard/export'));
 app.get('/api/sales/:businessId/goals/category-scorecard/lists', salesModuleRoute('./api/sales/apolloLists.js', 'listsStateRoute', 'goals/category-scorecard/lists'));
 app.post('/api/sales/:businessId/goals/category-scorecard/read-lists', salesModuleRoute('./api/sales/apolloLists.js', 'readListsRoute', 'goals/category-scorecard/read-lists POST'));

@@ -3,7 +3,7 @@ import CategoryGoalsView, { cellWord } from './CategoryGoalsView';
 import { goalsApi } from '../goalsApi';
 import { ToastHost } from '../../../../ui/overlay/Toast';
 
-jest.mock('../goalsApi', () => ({ OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record', goalsApi: { mondayCard: jest.fn(), planChannelTarget: jest.fn(), actChannelTarget: jest.fn(), undoChannelTarget: jest.fn(), planChannel: jest.fn(), actChannel: jest.fn(), undoChannel: jest.fn(), companyChannels: jest.fn(), planCompanyChannels: jest.fn(), actCompanyChannels: jest.fn(), undoCompanyChannels: jest.fn(), categoryScorecard: jest.fn(), writeCategoryActuals: jest.fn(), categoryExportUrl: (id, w) => `/api/sales/${id}/goals/category-scorecard/export?window=${w}` } }));
+jest.mock('../goalsApi', () => ({ OPEN_PIPELINE_RECORD: 'prospector:open-pipeline-record', goalsApi: { mondayCard: jest.fn(), planChannelTarget: jest.fn(), actChannelTarget: jest.fn(), undoChannelTarget: jest.fn(), planChannel: jest.fn(), actChannel: jest.fn(), undoChannel: jest.fn(), companyChannels: jest.fn(), planCompanyChannels: jest.fn(), actCompanyChannels: jest.fn(), undoCompanyChannels: jest.fn(), categoryScorecard: jest.fn(), goalViews: jest.fn(), writeCategoryActuals: jest.fn(), categoryExportUrl: (id, w) => `/api/sales/${id}/goals/category-scorecard/export?window=${w}` } }));
 jest.mock('../../PeopleCompanyPanel', () => ({ __esModule: true, default: ({ person, onOpenFull }) => <div role="dialog" aria-label={person.company} data-window={`${person.link.type}-${person.link.id}`}><button type="button" onClick={onOpenFull}>Open full ▸</button></div> }));
 
 // category-scorecard-v1 Stage 3 + 4c - Home › Goals over an invented GET goals/category-scorecard: channel rows, each
@@ -95,15 +95,13 @@ test('a channel opens in place to its verticals (the six sub-totals, a no list p
   expect([...document.querySelectorAll('[data-verticals="uncategorised"] [data-vertical]')].map(v => v.textContent.slice(1, 12))).toEqual(['No vertical']);
 });
 
-test('the window switch is one reader; the footer: Write now asks before replacing, Import goes to Settings › Plan, Export follows the window; never synced reads grey', async () => {
+test('the window switch is week | month | quarter | year; the footer: Write now asks before replacing, Import goes to Settings › Plan, Export is the to-date file; never synced reads grey', async () => {
   goalsApi.writeCategoryActuals.mockRejectedValueOnce(Object.assign(new Error('Replace the week of 2027-02-01? Typed values are kept.'), { status: 409 })).mockResolvedValue({ week_start: '2027-02-01', written: 102, kept_typed: 0 });
   const { onNav } = mount();
   await screen.findByRole('heading', { level: 1, name: 'Goals' });
   expect(document.querySelector('[data-export]')).toHaveAttribute('href', '/api/sales/b1/goals/category-scorecard/export?window=ytd');
-  fireEvent.click(screen.getByRole('button', { name: '12 months' }));
-  await waitFor(() => expect(goalsApi.categoryScorecard).toHaveBeenLastCalledWith('b1', '12m'));
-  await waitFor(() => expect(document.querySelector('[data-export]')).toHaveAttribute('href', '/api/sales/b1/goals/category-scorecard/export?window=12m'));
-  expect(document.querySelector('[data-to-date]')).toBeNull();
+  expect(within(screen.getByRole('group', { name: 'Window' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Week', 'Month', 'Quarter', 'Year']);
+  expect(goalsApi.categoryScorecard).toHaveBeenLastCalledWith('b1', 'week', null);
   fireEvent.click(document.querySelector('[data-write-now]'));
   fireEvent.click(within(await waitFor(() => { const el = document.querySelector('[data-write-confirm]'); expect(el).toBeTruthy(); return el; })).getByRole('button', { name: /Replace/ }));
   await waitFor(() => expect(goalsApi.writeCategoryActuals).toHaveBeenLastCalledWith('b1', { confirm: true }));
@@ -223,4 +221,82 @@ test('a company line opens Channels for the company: tick a second channel, the 
   await waitFor(() => expect(goalsApi.undoCompanyChannels).toHaveBeenCalledWith('b1', 'ev-3'));
   fireEvent.click(screen.getByRole('button', { name: 'About the total' }));
   expect(await screen.findByText('closed week: rows are the Monday write')).toBeTruthy();
+});
+
+// goals-loop-v1 Stage 4 - the Month / Quarter / Year windows over an invented GET goals/views, and Me.
+const VM = [{ key: 'emails_delivered', label: 'Emails delivered' }, { key: 'first_meetings', label: 'First meetings' }];
+const pc = (target, actual) => ({ target, actual, delta: target == null || actual == null ? null : actual - target });
+const views = (window, over = {}) => ({ window, today: '2027-01-20', week_start: '2027-01-18', scope: { owner: null, channels: null }, weeks: 8, measures: VM, ...over });
+const MONTH = views('month', { periods: [{ key: '2026-12', label: 'Dec 2026', weeks: 3, ramp: 'ramp · 2 of 3 weeks', cells: { emails_delivered: pc(600, 630), first_meetings: pc(4, 1) } }, { key: '2027-04', label: 'Apr 2027', weeks: 1, ramp: null, cells: { emails_delivered: pc(600, null), first_meetings: pc(10, null) } }] });
+const QUARTER = views('quarter', { company_plan: 'company plan: meetings 8 · 8 · 8 · 7', periods: [{ key: 'Q1 2027', label: 'Q1 2027', weeks: 3, ramp: null, milestone: 'Two marketplaces signed', cells: { emails_delivered: pc(960, 690), first_meetings: pc(15, 5) } }, { key: 'Q2 2027', label: 'Q2 2027', weeks: 1, ramp: null, milestone: null, cells: { emails_delivered: pc(600, null), first_meetings: pc(10, null) } }] });
+const yr = (measure, label, over = {}) => ({ measure, label, goal: 2160, goal_to_date: 960, actual_to_date: 690, delta: -270, pace: 300, pace_weeks: 8, missing: 0, projected: 1290, gap: -870, needed: 735, goal_from: 'plan', ...over });
+const YEAR = views('year', {
+  weeks_left: 2, pace_window: 8, plan_weeks: 5, fields: [['goal', 'Annual goal'], ['goal_to_date', 'Goal to date'], ['actual_to_date', 'Actual to date'], ['delta', 'Delta'], ['pace', 'Pace'], ['projected', 'Projected year end'], ['gap', 'Gap'], ['needed', 'Needed per week']].map(([key, label]) => ({ key, label })),
+  rows: [yr('emails_delivered', 'Emails delivered'), yr('lives_signed', 'Covered lives signed', { goal: 30000, floor: 21000, pace: 1200, pace_weeks: 2, missing: 1, needed: null })],
+  channels: [{ channel_key: 'ch_brokers', label: 'Brokers', parent_key: null, modelled: true, lives_target: 9000, signed: 900, pace: 150, projected: 1200, gap: -7800 }, { channel_key: 'ch_direct', label: 'Direct', parent_key: null, modelled: false, lives_target: null, signed: 0, pace: null, projected: null, gap: null }],
+  inputs: [{ key: 'goal_lives', name: 'Year goal', word: '30,000 lives', set: true, amber: false }, { key: 'goal_floor', name: 'Year floor', word: 'not set', set: false, amber: false }, { key: 'lives_per_signed_employer', name: 'Lives per signed employer', word: '8,000 lives', set: true, amber: true }],
+});
+const pick = async name => { fireEvent.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name })); await waitFor(() => expect(document.querySelector('[data-goal-views]')).not.toBeNull()); };
+
+test('Stage 4, month and quarter: a row a period, actual over "of target" with the delta, a ramp month labelled, a quarter’s milestone and the ONE company plan line; the Monday card and the channel table are the week’s', async () => {
+  goalsApi.goalViews.mockImplementation(async (_b, window) => (window === 'month' ? MONTH : QUARTER));
+  mount();
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  await pick('Month');
+  expect(goalsApi.goalViews).toHaveBeenLastCalledWith('b1', 'month', null);
+  expect(document.querySelector('[data-goals-table]')).toBeNull();
+  const dec = document.querySelector('[data-period="2026-12"]');
+  expect(dec.querySelector('[data-ramp]')).toHaveTextContent('ramp · 2 of 3 weeks');
+  expect(within(dec).getByRole('cell', { name: 'Emails delivered: 630 of 600, delta +30' })).toHaveTextContent('630600+30');
+  expect(within(dec).getByRole('cell', { name: 'First meetings: 1 of 4, delta −3' })).toBeInTheDocument();
+  expect(within(document.querySelector('[data-period="2027-04"]')).getByRole('cell', { name: 'Emails delivered: — of 600' })).toBeInTheDocument();
+  expect(document.querySelector('[data-period="2027-04"] [data-ramp]')).toBeNull();
+  await waitFor(() => expect(document.querySelector('[data-goal-views="month"]')).not.toBeNull());
+  fireEvent.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name: 'Quarter' }));
+  await waitFor(() => expect(document.querySelector('[data-goal-views="quarter"]')).not.toBeNull());
+  expect(document.querySelector('[data-company-plan]')).toHaveTextContent('company plan: meetings 8 · 8 · 8 · 7');
+  expect([...document.querySelectorAll('[data-milestone]')].map(m => [m.getAttribute('data-milestone'), m.textContent])).toEqual([['set', 'Two marketplaces signed'], ['none', 'no milestone']]);
+  expect(document.querySelector('[data-export]')).toHaveAttribute('href', '/api/sales/b1/goals/category-scorecard/export?window=ytd');
+});
+
+test('Stage 4, year: a row a measure across the eight figures, the floor under the goal, the inputs with an assumption in amber, and the channel table', async () => {
+  goalsApi.goalViews.mockResolvedValue(YEAR);
+  const { onNav } = mount();
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  await pick('Year');
+  const emails = document.querySelector('[data-year-row="emails_delivered"]'), lives = document.querySelector('[data-year-row="lives_signed"]');
+  expect([...emails.querySelectorAll('[role=cell]')].map(c => c.getAttribute('aria-label'))).toEqual(['Annual goal: 2,160', 'Goal to date: 960', 'Actual to date: 690', 'Delta: −270', 'Pace: 300', 'Projected year end: 1,290', 'Gap: −870', 'Needed per week: 735']);
+  expect(lives.querySelector('[data-floor]')).toHaveTextContent('floor 21,000');
+  expect(lives.querySelector('[data-missing]')).toHaveTextContent('1 week not written');
+  expect(within(lives).getByRole('cell', { name: 'Pace: 1,200' })).toHaveTextContent('2 of 8 weeks');
+  expect(within(lives).getByRole('cell', { name: 'Needed per week: —' })).toBeInTheDocument();
+  const meta = document.querySelector('[data-year-meta]');
+  expect(meta).toHaveTextContent('2 of 5 plan weeks left');
+  expect([...meta.querySelectorAll('[data-year-input]')].map(i => [i.getAttribute('data-year-input'), i.hasAttribute('data-amber')])).toEqual([['goal_lives', false], ['goal_floor', false], ['lives_per_signed_employer', true]]);
+  fireEvent.click(within(meta).getByRole('button', { name: 'Set ▸' }));
+  expect(onNav).toHaveBeenCalledWith('settings', 'plan');
+  const brokers = document.querySelector('[data-year-channel="ch_brokers"]');
+  expect([...brokers.querySelectorAll('[role=cell]')].map(c => c.getAttribute('aria-label'))).toEqual(['Lives target: 9,000', 'Signed: 900, modelled', 'Projected: 1,200, gap −7,800']);
+  expect([...document.querySelector('[data-year-channel="ch_direct"]').querySelectorAll('[role=cell]')].map(c => c.getAttribute('aria-label'))).toEqual(['Lives target: —', 'Signed: 0', 'Projected: —']);
+});
+
+test('Stage 4, Me: the reads carry the member, the Monday card is the team’s, and a member who owns no channel is told so in every window', async () => {
+  goalsApi.categoryScorecard.mockResolvedValue(body({ scope: { owner: 'u2' }, total: null, channels: [] }));
+  goalsApi.goalViews.mockResolvedValue(views('year', { scope: { owner: 'u2', channels: [] }, rows: [], channels: [], inputs: [], fields: [] }));
+  // The switch to a member happens on a page already holding the team's answer: that render must not read it as hers.
+  goalsApi.goalViews.mockResolvedValueOnce(YEAR);
+  const page = (owner = null) => <><CategoryGoalsView businessId="b1" canEdit isOwner lookup={lookup} members={[]} meId="u1" onNav={jest.fn()} owner={owner} /><ToastHost /></>;
+  const { rerender } = render(page());
+  await screen.findByRole('heading', { level: 1, name: 'Goals' });
+  await pick('Year');
+  rerender(page('u2'));
+  await waitFor(() => expect(document.querySelector('[data-views-empty="channels"]')).not.toBeNull());
+  fireEvent.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name: 'Week' }));
+  await waitFor(() => expect(document.querySelector('[data-goals-empty="owner"]')).not.toBeNull());
+  expect(goalsApi.categoryScorecard).toHaveBeenLastCalledWith('b1', 'week', 'u2');
+  expect(document.querySelector('[data-monday-card]')).toBeNull();
+  expect(document.querySelector('[data-goals-empty="owner"]')).toHaveTextContent('No channel has this owner yet.');
+  fireEvent.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name: 'Year' }));
+  await waitFor(() => expect(document.querySelector('[data-views-empty="channels"]')).toHaveTextContent('No channel has this owner yet.'));
+  expect(goalsApi.goalViews).toHaveBeenLastCalledWith('b1', 'year', 'u2');
 });

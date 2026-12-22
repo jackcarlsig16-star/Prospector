@@ -80,4 +80,4 @@ let wanted = null;
 export const queueWork = d => { wanted = d; window.dispatchEvent(new CustomEvent(TODAY_WORK, { detail: d })); };
 export const takeWork = () => { const d = wanted; wanted = null; return d; };
 
-export const todayQuery = ({ owner, chip, source, q }) => ({ ...(owner === 'me' ? { owner: 'me' } : {}), ...(chip ? { chips: chip } : {}), ...(source ? { source } : {}), ...(q ? { q } : {}) });
+export const todayQuery = ({ owner, chip, source, q }) => ({ ...(owner && owner !== 'team' ? { owner } : {}), ...(chip ? { chips: chip } : {}), ...(source ? { source } : {}), ...(q ? { q } : {}) });

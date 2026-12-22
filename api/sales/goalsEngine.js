@@ -7,6 +7,7 @@ import { loadChannels } from './channels.js';
 import { targetRows, pendingError } from './weeklyTargets.js';
 import { SCORECARD_SETTING_KEYS, mondayOf, addDays } from '../../src/utils/weeklyTargets.js';
 import { GOAL_KEYS } from '../../src/utils/goalSettings.js';
+import { phaseOf } from '../../src/utils/goalViews.js';
 
 // goals-loop-v1 Stage 2 - the regenerator: the weekly targets COMPUTED from the owner's goal settings (D3, as ruled
 // Dec 22 01:15). Nothing here is a default: a formula whose settings are not typed writes nothing and its keys are
@@ -37,7 +38,6 @@ const r1 = x => Math.round(x * 10) / 10;
 const n = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const total = list => list.reduce((s, x) => s + x, 0);
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const phaseOf = row => row.phase || (row.label === 'Actual' ? 'history' : row.label === 'Ramp' ? 'ramp' : 'plan');
 
 // A quarter's figure over its 13 weeks: figure ÷ 13 × shape, the shape a line from start to end. Whole numbers; the
 // last week carries what the rounding left, so the weeks sum to the quarter exactly. -> { weeks, carried }

@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
-import TodayList from './TodayList';
+import List from './TodayList';
 import TodayFixes from './TodayFixes';
 import { ToastHost } from '../../../../ui/overlay/Toast';
 import { goalsApi } from '../goalsApi';
@@ -40,6 +41,8 @@ const view = (over = {}) => {
   };
 };
 const lookup = id => ({ first: id === 'u1' ? 'Jack' : 'Cyrus', color: 'rgb(111, 140, 240)' });
+// Whose to-dos is the header switch's (GoalsTab); here a holder stands in for it.
+function TodayList(props) { const [owner, setOwner] = useState(props.canEdit ? 'me' : 'team'); return <List owner={owner} onOwner={setOwner} {...props} />; }
 const show = async (props = {}) => { const r = render(<TodayList businessId="b1" canEdit lookup={lookup} {...props} />); await waitFor(() => expect(document.querySelector('[data-today-count]')).not.toBeNull()); return r; };
 const rowOf = text => screen.getByText(text).closest('[data-today-row]');
 const CARD = (verb, rows) => ({ plan_id: 'pl1', verb, rows: rows.map(t => ({ key: t, kind: 'task', title: t, from: 'open', to: 'done', skipped: null, note: null })), summary: { will: rows.length, skipped: 0 }, to: null, when: null });
@@ -66,6 +69,7 @@ test('model: due words, done lines, dates, the nine sources, the query', () => {
   expect(scoutRow({ kind: 'reply', person: { key: 'prospect:p2', name: 'Crys Pringle' }, company: { id: null } })).toEqual({ entity: 'people', id: 'prospect:p2', title: 'Crys Pringle', company: null });
   expect(todayQuery({ owner: 'me', chip: 'overdue', source: 'reply', q: 'x' })).toEqual({ owner: 'me', chips: 'overdue', source: 'reply', q: 'x' });
   expect(todayQuery({ owner: 'team', chip: null, source: '', q: '' })).toEqual({});
+  expect(todayQuery({ owner: 'u2', chip: null, source: '', q: '' })).toEqual({ owner: 'u2' });
 });
 
 test('the list: five group headers with counts, a row once with its rank, company pill + pin + visits, person + heat, owner, due, From glyph and the verb', async () => {
@@ -656,4 +660,12 @@ test('the lever group: its rows carry the why; Done on a virtual row makes the t
   first.unmount();
   await show({ canEdit: false });
   expect(document.querySelector('[data-today-row="lever:qualified_not_emailed:employer:e"] [data-today-done]')).toBeNull();
+});
+
+test('goals-loop-v1 D7: the header switch holds whose to-dos - another member the owner picked is read by id and named on the tag', async () => {
+  render(<List businessId="b1" canEdit lookup={lookup} owner="u2" onOwner={jest.fn()} />);
+  await waitFor(() => expect(document.querySelector('[data-today-count]')).not.toBeNull());
+  expect(goalsApi.today).toHaveBeenLastCalledWith('b1', { owner: 'u2' });
+  expect(document.querySelector('[data-today-whose]')).toHaveTextContent('Cyrus');
+  expect(screen.getByRole('button', { name: /^Mine/ })).toHaveAttribute('aria-pressed', 'false');
 });

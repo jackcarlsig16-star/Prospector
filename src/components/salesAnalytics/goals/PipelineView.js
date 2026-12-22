@@ -72,7 +72,8 @@ const workCell = (n, late, what) => (n ? <span style={{ ...numStyle, color: late
 // The focusTarget already opened (its n): this view unmounts when the window sends the user back to another Pipeline
 // view, and the same target must not open its window again on the next visit to Companies.
 let handledTarget = null;
-export default function PipelineView({ businessId, canEdit, isAdmin = false, meId, onOpenPartner, onOpenCompanies, onOpenPeople, onReturn, focusTarget = null }) {
+// ownerUserId = the member the header's Me | Team switch stands on (goals-loop-v1 D7): only their companies; null = all.
+export default function PipelineView({ businessId, canEdit, isAdmin = false, meId, ownerUserId = null, onOpenPartner, onOpenCompanies, onOpenPeople, onReturn, focusTarget = null }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [pendingVisitor, setPendingVisitor] = useState(readVisitorParam); // FIX touch-truth T3: ?visitors=<company_key> resolves against the loaded rows
@@ -181,8 +182,8 @@ export default function PipelineView({ businessId, canEdit, isAdmin = false, meI
   // company-workflow-v1 W3: Owner = the person (first name) wherever the record has one; the old text otherwise.
   const all = useMemo(() => {
     const first = new Map(members.map(m => [m.user_id, (m.name || '').split(' ')[0]]));
-    return (rows || []).map(r => (r.owner_user_id && first.get(r.owner_user_id) ? { ...r, owner: first.get(r.owner_user_id) } : r));
-  }, [rows, members]);
+    return (rows || []).filter(r => !ownerUserId || r.owner_user_id === ownerUserId).map(r => (r.owner_user_id && first.get(r.owner_user_id) ? { ...r, owner: first.get(r.owner_user_id) } : r));
+  }, [rows, members, ownerUserId]);
   const owners = useMemo(() => ownersOf(all), [all]);
   const stages = useMemo(() => stagesOf(all), [all]);
   const view = useMemo(() => companiesView(all, channel, filters), [all, channel, filters]);

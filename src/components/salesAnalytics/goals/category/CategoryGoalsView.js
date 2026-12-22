@@ -10,10 +10,12 @@ import { DialInfo } from '../Dial';
 import TierChip from '../topTargets/TierChip';
 import PeopleCompanyPanel from '../../PeopleCompanyPanel';
 import { COLOUR_WORD } from '../../../../utils/weeklyTargets';
-import { WINDOWS, WINDOW_WORD, NO_CATEGORY_TARGET, NO_LIST_WORD, UNCATEGORISED } from '../../../../utils/categoryScorecard';
+import { NO_CATEGORY_TARGET, NO_LIST_WORD, UNCATEGORISED } from '../../../../utils/categoryScorecard';
+import { VIEW_WINDOWS, VIEW_WORD } from '../../../../utils/goalViews';
 import MondayCard from './MondayCard';
 import CompanyChannelsModal from './CompanyChannelsModal';
 import { TargetEdit, HeadFields } from './GoalEdits';
+import GoalViews from './GoalViews';
 
 
 // category-scorecard-v1 Stage 3 + 4c (D13, REVISION 4) - Home › Goals: the scorecard by channel, one page. Header
@@ -25,6 +27,9 @@ import { TargetEdit, HeadFields } from './GoalEdits';
 // goals-loop-v1 Stage 3: the Monday card sits above the table; a sub-channel prints under its parent; in the Week
 // window the owner types a channel's target in place and, on an open row, its plan fields (GoalEdits); a company line
 // opens "Channels for <company>" (M4).
+// Stage 4 (D6, D7): the window switch is week | month | quarter | year - the week is this table under the Monday card,
+// the other three are GoalViews; owner = the member the header's Me | Team switch stands on (their channels only, and
+// no Monday card: its rows are the business's).
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const DRAWER_SHOWN = 25;
 const INK = { green: KIT2.good, amber: KIT2.gap, red: KIT2.bad };
@@ -63,9 +68,14 @@ const CSS = `
 .cg-li{display:flex;align-items:center;gap:8px}
 .cg-li .cg-line{flex:1 1 auto;min-width:0;width:auto}
 .cg-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.gv-tr{grid-template-columns:minmax(150px,1.3fr) repeat(var(--gv-n),minmax(0,1fr))}
+.gv-note{flex-basis:100%;font:400 12.5px ${MONO};color:${KIT2.muted};overflow-wrap:anywhere}
+.gv-tr .cg-n,.gv-tr .cg-td{white-space:normal;overflow-wrap:anywhere}
 @media (max-width:899px){
   .cg-tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
   .cg-tr > :first-child{grid-column:1 / -1}
+  .gv-tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gv-th{display:none}
   .cg-cell::before{content:attr(data-label);font:500 10px ${MONO};letter-spacing:.08em;text-transform:uppercase;color:${KIT2.muted}}
   .cg-drawer{padding-left:0;margin-left:0}
   .cg-vrow .cg-head,.cg-sub-row .cg-head,.cg-fields{padding-left:0}
@@ -167,7 +177,7 @@ function Verticals({ row, measures, window, openV, setOpenV, lookup, onOpen, onC
   );
 }
 
-export default function CategoryGoalsView({ businessId, canEdit = false, isOwner = false, lookup, members, meId, compact = false, onNav }) {
+export default function CategoryGoalsView({ businessId, canEdit = false, isOwner = false, lookup, members, meId, owner = null, compact = false, onNav }) {
   const [window_, setWindow] = useState('week');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -177,7 +187,7 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
   const [busy, setBusy] = useState(false);
   const [win, setWin] = useState(null);
   const [tag, setTag] = useState(null);
-  const load = useCallback(() => goalsApi.categoryScorecard(businessId, window_).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId, window_]);
+  const load = useCallback(() => goalsApi.categoryScorecard(businessId, 'week', owner).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId, owner]);
   useEffect(() => { load(); }, [load]);
   const closeWin = useCallback(() => setWin(null), []);
   const winToast = useCallback(t => toast(t.text), []);
@@ -199,13 +209,13 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
     data.gaps.approached_with_no_record ? `Approached with no record · ${n(data.gaps.approached_with_no_record)}` : null,
     `Green from ${data.settings.green_pct} % of the target, amber from ${data.settings.amber_pct} %, read to date where a to-date target exists.`,
   ];
-  const exportWindow = window_ === '12m' ? '12m' : 'ytd';
+  const week = window_ === 'week';
 
   return (
     <KitPage>
       <section className="ov-page" aria-labelledby="h-category-goals" data-category-goals={window_} data-rows={data.channels.length}>
         <PageHead crumb="Home › Goals" title={<span id="h-category-goals">Goals</span>} compact={compact}>
-          <K2Seg label="Window" items={WINDOWS.map(w => [w, WINDOW_WORD[w]])} value={window_} onChange={setWindow} />
+          <K2Seg label="Window" items={VIEW_WINDOWS.map(w => [w, VIEW_WORD[w]])} value={window_} onChange={setWindow} />
         </PageHead>
         <p className="cg-meta" data-goals-meta>
           {data.start ? <span data-goals-since>since {dayWord(data.start)}</span> : <span data-goals-since="none">no start date{isOwner && <> · <button type="button" className="ov-link" onClick={() => onNav('settings', 'plan')}>Set ▸</button></>}</span>}
@@ -214,16 +224,17 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
           <DialInfo label="About the last sync" lines={syncLines} compact={compact} />
         </p>
         {error && <p role="alert" style={{ color: KIT2.bad, fontSize: 13, margin: '0 0 8px' }}>{error}</p>}
-        <MondayCard businessId={businessId} compact={compact} onNav={onNav} onChanged={load} />
-        <FadedLine />
-        <div role="table" aria-label={`Goals by channel, ${WINDOW_WORD[window_].toLowerCase()}`} data-goals-table style={{ marginTop: 12 }}>
+        {!week && <GoalViews businessId={businessId} window={window_} owner={owner} isOwner={isOwner} compact={compact} onNav={onNav} />}
+        {week && !owner && <MondayCard businessId={businessId} compact={compact} onNav={onNav} onChanged={load} />}
+        {week && <FadedLine />}
+        {week && <div role="table" aria-label="Goals by channel, week" data-goals-table style={{ marginTop: 12 }}>
           <div role="row" className="cg-tr cg-th">
-            <span role="columnheader"><span className="cg-cat">Channel{window_ === 'week' && <span className="cg-sub">this week · to date under it</span>}</span></span>
+            <span role="columnheader"><span className="cg-cat">Channel<span className="cg-sub">this week · to date under it</span></span></span>
             {data.measures.map(m => <span key={m.key} role="columnheader" data-head={m.key}>{m.label}<DialInfo label={`About ${m.label}`} lines={[m.label, m.definition]} compact={compact} /></span>)}
           </div>
           {data.channels.map(row => {
             const isOpen = open === row.channel_key, rowHasTarget = row.colour !== 'grey', none = row.channel_key === UNCATEGORISED;
-            const typing = isOwner && !none && window_ === 'week';
+            const typing = isOwner && !none;
             return (
               <div key={row.channel_key} role="rowgroup" data-category={row.channel_key} data-colour={row.colour}>
                 <div role="row" className={`cg-tr${row.parent_key ? ' cg-sub-row' : ''}`} data-parent={row.parent_key || undefined}>
@@ -235,11 +246,11 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
                     {none && <DialInfo label="About Uncategorised" lines={['Uncategorised', 'Companies with no vertical, or whose vertical has no channel. It has no target.', `Employers ${n(row.by_kind.employer)} · partners ${n(row.by_kind.partner)} · other ${n(row.by_kind.other)}`]} compact={compact} />}
                     {row.state && <K2Pill data-state>{row.state}</K2Pill>}
                   </span>
-                  {data.measures.map(m => <Cell key={m.key} measure={m} c={row.cells[m.key]} window={window_} rowHasTarget={rowHasTarget} basis={row.lives_basis}
+                  {data.measures.map(m => <Cell key={m.key} measure={m} c={row.cells[m.key]} window="week" rowHasTarget={rowHasTarget} basis={row.lives_basis}
                     edit={typing ? <TargetEdit businessId={businessId} channel={row} measure={m} week={data.week_start} cell={row.cells[m.key]} compact={compact} onDone={load} /> : null} />)}
                 </div>
                 {isOpen && isOwner && row.head && <HeadFields businessId={businessId} row={row} members={members} compact={compact} onDone={load} />}
-                {isOpen && <Verticals row={row} measures={data.measures} window={window_} openV={openV} setOpenV={setOpenV} lookup={lookup} onOpen={c => setWin({ company: c.name, link: { type: c.type, id: c.id } })} onChannels={canEdit || isOwner ? c => setTag({ type: c.type, id: c.id, name: c.name }) : null} />}
+                {isOpen && <Verticals row={row} measures={data.measures} window="week" openV={openV} setOpenV={setOpenV} lookup={lookup} onOpen={c => setWin({ company: c.name, link: { type: c.type, id: c.id } })} onChannels={canEdit || isOwner ? c => setTag({ type: c.type, id: c.id, name: c.name }) : null} />}
               </div>
             );
           })}
@@ -250,16 +261,16 @@ export default function CategoryGoalsView({ businessId, canEdit = false, isOwner
                   <span className="cg-vn" style={{ fontWeight: 600 }}>All companies</span>
                   {(data.total.note || data.total.closed_note) && <DialInfo label="About the total" lines={['All companies', 'Each company once, whatever channels hold it.', data.total.note, data.total.closed_note].filter(Boolean)} compact={compact} />}
                 </span>
-                {data.measures.map(m => <SubCell key={m.key} measure={m} c={data.total.cells[m.key]} window={window_} />)}
+                {data.measures.map(m => <SubCell key={m.key} measure={m} c={data.total.cells[m.key]} window="week" />)}
               </div>
             </div>
           )}
-        </div>
-        {data.channels.every(r => r.channel_key === UNCATEGORISED) && <p className="cg-grey" style={{ padding: '14px 0', whiteSpace: 'normal' }} data-goals-empty>No channel yet.{isOwner && <> <button type="button" className="ov-link" onClick={() => onNav('settings', 'plan')}>Add channels ▸</button></>}</p>}
+        </div>}
+        {week && data.channels.every(r => r.channel_key === UNCATEGORISED) && <p className="cg-grey" style={{ padding: '14px 0', whiteSpace: 'normal' }} data-goals-empty={owner ? 'owner' : 'none'}>{owner ? 'No channel has this owner yet.' : 'No channel yet.'}{isOwner && <> <button type="button" className="ov-link" onClick={() => onNav('settings', 'plan')}>{owner ? 'Set a channel’s owner ▸' : 'Add channels ▸'}</button></>}</p>}
         <div className="cg-foot" data-goals-foot>
           {canEdit && <K2Button disabled={busy} onClick={() => writeNow(false)} data-write-now>Write now</K2Button>}
           {isOwner && <K2Button onClick={() => onNav('settings', 'plan')} data-import-targets>Import category targets</K2Button>}
-          <a className="k2-btn" href={goalsApi.categoryExportUrl(businessId, exportWindow)} target="_blank" rel="noreferrer" data-export>Export</a>
+          <a className="k2-btn" href={goalsApi.categoryExportUrl(businessId, 'ytd')} target="_blank" rel="noreferrer" data-export>Export</a>
         </div>
       </section>
       {ask && (

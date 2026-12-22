@@ -212,6 +212,16 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
   // fixed-height row, portaled into SalesAnalyticsTab's #sales-frame-tools).
   const overview = section === 'dashboard' && view === 'overview', funnel = section === 'dashboard' && view === 'funnel';
   const showPeople = ['partners', 'overview'].includes(view);
+  // goals-loop-v1 D7 - Me | Team on Goals, Today and Pipeline › Companies: a member switches between the team and
+  // themselves, the workspace owner picks any member. The same stored choice as the Who filter; a choice these pages
+  // do not offer reads as Team.
+  const scoped = (section === 'dashboard' && view === 'goals') || section === 'actions' || (section === 'pipeline' && view === 'companies');
+  const mySlug = members.find(m => m.user_id === meId) ? slugOf(members.find(m => m.user_id === meId).name) : null;
+  const scopePeople = [...people.filter(p => p.id === mySlug).map(p => ({ ...p, label: 'Me' })), ...people.filter(p => p.id === 'team' || (isOwner && p.id !== mySlug))];
+  const scopeOwner = scopePeople.some(p => p.id === ownerSlug) ? owner : 'team';
+  // Companies fills the frame row with its own tools at 1440, so there the switch heads the page instead.
+  const onCompanies = section === 'pipeline' && view === 'companies';
+  const scopeSwitch = scoped && me && scopePeople.length > 1 ? <Segmented dense label="Me or the team" items={scopePeople} value={scopeOwner === 'team' ? 'team' : ownerSlug} onChange={setOwnerSlug} /> : null;
   const exportRect = exportOpen && document.getElementById('sales-export-btn')?.getBoundingClientRect();
   const tools = (
     <>
@@ -224,6 +234,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
       {funnel && <Segmented label="Window" items={WINDOW_ITEMS} value={funnelWindow} onChange={setFunnelWindow} />}
       {funnel && <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8 }}><span className="ui-group-label" aria-hidden="true">Who</span><Segmented label="Filter by person" items={people} value={funnelWho} onChange={setFunnelWho} /></div>}
       {overview && <Segmented label="Period" items={PERIODS.map(([id, label]) => ({ id, label }))} value={period} onChange={setPeriod} />}
+      {!onCompanies && scopeSwitch}
       {showPeople && <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>{!overview && <span className="ui-group-label" aria-hidden="true">Who</span>}<Segmented label="Filter by person" items={people} value={ownerSlug} onChange={setOwnerSlug} /></div>}
       {section === 'dashboard' && view === 'overview' && <Btn primary id="sales-export-btn" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen(o => !o)}>Export</Btn>}
     </>
@@ -250,7 +261,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {errors.members && <ErrorNote message={errors.members.message} />}
 
         {section === 'actions' && me && <>
-          <TodayList businessId={businessId} canEdit={canEdit} lookup={lookup} compact={compact} />
+          <TodayList businessId={businessId} canEdit={canEdit} lookup={lookup} compact={compact} owner={scopeOwner === 'team' ? 'team' : scopeOwner === meId ? 'me' : scopeOwner} onOwner={v => setOwnerSlug(v === 'me' ? mySlug || 'team' : 'team')} />
         </>}
 
         {overview && <HomeView businessId={businessId} period={period} owner={owner === 'team' ? null : owner} canEdit={canEdit} lookup={lookup} members={members} meId={meId}
@@ -266,7 +277,7 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'settings' && view === 'plan' && me && <ScorecardSettingsRows businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'plan' && me && <ChannelsSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'plan' && me && <CategoryPlanRows businessId={businessId} isOwner={isOwner} />}
-        {section === 'dashboard' && view === 'goals' && me && <CategoryGoalsView businessId={businessId} canEdit={canEdit} isOwner={isOwner} lookup={lookup} members={members} meId={meId} compact={phone} onNav={onNav} />}
+        {section === 'dashboard' && view === 'goals' && me && <CategoryGoalsView businessId={businessId} canEdit={canEdit} isOwner={isOwner} lookup={lookup} members={members} meId={meId} owner={scopeOwner === 'team' ? null : scopeOwner} compact={phone} onNav={onNav} />}
         {section === 'settings' && view === 'funnel-model' && me && <FunnelModelSettings businessId={businessId} isOwner={isOwner} />}
         {section === 'settings' && view === 'company-context' && me && <CompanyContextSettings businessId={businessId} canPropose={canEdit} />}
         {section === 'settings' && view === 'verticals' && me && <VerticalsSettings businessId={businessId} lookup={lookup} compact={phone} onNav={onNav} />}
@@ -329,8 +340,9 @@ export default function GoalsTab({ businessId, section, view, onNav, onOpenHuddl
         {section === 'pipeline' && view === 'priorities' && me && (
           <PrioritiesView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} meId={meId} onOpenPeople={company => { writePeopleCompany(company); onNav('pipeline', 'people'); }} />
         )}
+        {onCompanies && scopeSwitch && <div data-scope-row style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: -12 }}>{scopeSwitch}</div>}
         {section === 'pipeline' && view === 'companies' && (
-          <PipelineView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} meId={meId} focusTarget={pipelineTarget} onReturn={v => onNav('pipeline', v)}
+          <PipelineView businessId={businessId} canEdit={canEdit} isAdmin={isAdmin} meId={meId} ownerUserId={scopeOwner === 'team' ? null : scopeOwner} focusTarget={pipelineTarget} onReturn={v => onNav('pipeline', v)}
             onOpenPartner={(id, name) => go({ partners: { ids: [id], open: id, label: name } })} onOpenCompanies={w => go({ companies: w })}
             onOpenPeople={company => { writePeopleCompany(company); onNav('pipeline', 'people'); }} />
         )}

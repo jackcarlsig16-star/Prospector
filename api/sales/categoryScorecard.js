@@ -203,6 +203,7 @@ export function loadCategoryWeek(inputs, weekStart) {
 const CATEGORY_ROWS = 'vertical_key.ilike.ch_%,vertical_key.eq.uncategorised';
 const storedRows = table => (supabase, businessId) => selectAllPages(() => supabase.from(table).select('*').eq('business_id', businessId).or(CATEGORY_ROWS).order('week_start').order('vertical_key').order('measure')).then(list => list.filter(r => isCategoryKey(r.vertical_key)));
 const targetRows = storedRows('sales_category_weekly_targets'), actualRows = storedRows('sales_category_weekly_actuals');
+export const categoryStored = { targets: targetRows, actuals: actualRows };
 const storedKey = r => cellKey(r.vertical_key, r.measure, day(r.week_start));
 const logEvent = async (supabase, row) => must(await supabase.from('sales_category_scorecard_events').insert(row).select('*').single());
 const latestEvent = async (supabase, businessId, kind) => must(await supabase.from('sales_category_scorecard_events').select('*').eq('business_id', businessId).eq('kind', kind).order('at', { ascending: false }).limit(1))[0] || null;
@@ -221,6 +222,7 @@ function reader({ inputs, targets, actuals, today }) {
   };
   return { facts, actual, target, targetSource, over };
 }
+export { reader as categoryReader };
 export const CLOSED_WEEK_NOTE = 'closed week: rows are the Monday write';
 const STAGE_RANK = Object.fromEntries(STAGE_MEASURES.map((m, i) => [m, i]));
 const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE_RANK[b] - STAGE_RANK[a])[0] || null;
@@ -233,7 +235,8 @@ const furthest = f => STAGE_MEASURES.filter(m => f.days[m]).sort((a, b) => STAGE
 // and its companies. week: the Monday the page stands on (the Monday report reads the closed week). owners: 'type:id'
 // -> the record's owner; a company line also carries its stored qualification tier (qualItems).
 // formulaOf(channel, measure, week) = what the plan's formula gives that cell now (the ⓘ of a typed target).
-export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, week = mondayOf(today), owners = new Map(), lastRead = null, lastWrite = null, formulaOf = () => null }) {
+// owner (goals-loop-v1 D7, Me): only the channels that member owns - no Uncategorised row and no total.
+export function categoryBody({ inputs, targets = [], actuals = [], window = 'week', today, week = mondayOf(today), owners = new Map(), lastRead = null, lastWrite = null, formulaOf = () => null, owner = null }) {
   const V = inputs.rows.verticals || CODE_VERTICALS, C = inputs.channels || channelTable([]), R = reader({ inputs, targets, actuals, today });
   const start = inputs.start || null, tiers = new Map((inputs.qualItems || []).map(i => [i.key, i.tier]));
   // A stored tier is keyed by the record ('type:id') or, for a visiting company, by its normalised name.
@@ -244,6 +247,9 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
   const line = f => { const s = furthest(f); return { key: f.key, type: f.type, id: f.id, name: f.name, channels: f.own, primary: f.channel, stage: s, stage_word: CATEGORY_MEASURE_WORD[s], stage_day: f.days[s], last_touch: f.last_touch, owner_user_id: owners.get(f.key) || null, tier: tierOf(f) }; };
   const byStage = (a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || String(b.last_touch || '').localeCompare(String(a.last_touch || '')) || a.name.localeCompare(b.name);
   const pointsAt = ch => V.rows.filter(v => !v.archived && v.channel_key && (v.channel_key === ch.key || (ch.kind === 'employer' && C.byKey.get(v.channel_key)?.kind === 'employer'))).map(v => v.key);
+  const listed = owner ? C.live.filter(ch => ch.owner_user_id === owner) : C.live;
+  // A sub-channel prints under its parent while the parent is on the page.
+  const isSub = ch => !!ch.parent_key && listed.some(p => p.key === ch.parent_key);
   const row = (key, ch) => {
     const cells = Object.fromEntries(CATEGORY_MEASURES.map(m => {
       const now = R.over(key, m, windowWeeks), toDate = toDateWeeks ? R.over(key, m, toDateWeeks) : null;
@@ -266,7 +272,7 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
       channel_key: key, label: ch ? ch.name : UNCATEGORISED_WORD, kind: ch?.kind || null, band: ch?.kind === 'employer' ? bandWord(ch) : null, default_band: !!ch?.default_band,
       lives_via_channel: ch?.lives_via_channel ?? null, lives_basis: ch?.lives_basis ?? null, cells, colour,
       // M3: a sub-channel prints under its parent. head = the fields the owner edits in place on the row (R2).
-      parent_key: ch?.parent_key && C.byKey.get(ch.parent_key) && !C.byKey.get(ch.parent_key).archived ? ch.parent_key : null,
+      parent_key: ch && isSub(ch) ? ch.parent_key : null,
       ...(ch ? { head: { lives_target: ch.lives_target, share: ch.share, owner_user_id: ch.owner_user_id, eoy_goal_count: ch.eoy_goal_count, eoy_goal_label: ch.eoy_goal_label, status: ch.status, stamp: ch.updated_at } } : {}),
       // One state word a row (D13.3): what the owner has to do first.
       state: !ch ? null : !mapped.length ? NO_VERTICALS_WORD : colour === 'grey' ? NO_CATEGORY_TARGET : null,
@@ -274,9 +280,8 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
       ...(ch ? {} : { by_kind: Object.fromEntries(['employer', 'partner', 'other'].map(k => [k, mine.filter(f => f.kind === k).length])) }),
     };
   };
-  const isSub = ch => !!ch.parent_key && !!C.byKey.get(ch.parent_key) && !C.byKey.get(ch.parent_key).archived;
-  const ordered = C.live.filter(ch => !isSub(ch)).flatMap(ch => [ch, ...C.live.filter(sub => isSub(sub) && sub.parent_key === ch.key)]);
-  const channels = [...ordered.map(ch => row(ch.key, ch)), ...(!C.live.length || reached.some(f => f.channel === UNCATEGORISED) ? [row(UNCATEGORISED, null)] : [])];
+  const ordered = listed.filter(ch => !isSub(ch)).flatMap(ch => [ch, ...listed.filter(sub => isSub(sub) && sub.parent_key === ch.key)]);
+  const channels = [...ordered.map(ch => row(ch.key, ch)), ...(!owner && (!C.live.length || reached.some(f => f.channel === UNCATEGORISED)) ? [row(UNCATEGORISED, null)] : [])];
   // Each company once, whatever channels hold it (read live from the facts, never from the stored channel rows).
   const once = (m, weeks) => { const stage = m === 'lives' ? 'signed' : m, set = new Set(weeks), list = R.facts.list.filter(f => f.days[stage] && set.has(mondayOf(f.days[stage]))); return m === 'lives' ? livesOf(list) : list.length; };
   const inTwo = reached.filter(f => f.families > 1).length;
@@ -287,16 +292,16 @@ export function categoryBody({ inputs, targets = [], actuals = [], window = 'wee
   const withTarget = channels.filter(r => r.colour !== 'grey');
   const synced = [lastRead?.at, lastWrite?.at].filter(Boolean).sort().pop() || null;
   return {
-    today, window, week_start: week, start, start_from: inputs.start_from || null, started: !!toDateWeeks,
+    today, window, week_start: week, start, start_from: inputs.start_from || null, started: !!toDateWeeks, scope: { owner },
     last_synced: synced, list_read: lastRead ? { at: lastRead.at, line: lastRead.detail?.line || null } : null, last_write: lastWrite ? { at: lastWrite.at, week_start: day(lastWrite.week_start) } : null,
     measures: CATEGORY_MEASURES.map(m => ({ key: m, label: CATEGORY_MEASURE_WORD[m], definition: CATEGORY_MEASURE_DEFINITION[m] })),
-    channels, total, summary: { green: withTarget.filter(r => r.colour === 'green').length, with_target: withTarget.length, channels: channels.length },
+    channels, total: owner ? null : total, summary: { green: withTarget.filter(r => r.colour === 'green').length, with_target: withTarget.length, channels: channels.length },
     gaps: R.facts.gaps, settings: { green_pct: inputs.settings.green_pct, amber_pct: inputs.settings.amber_pct },
   };
 }
 
-// GET goals/category-scorecard?window=week|ytd|12m (Viewer).
-export async function loadCategoryScorecard(supabase, businessId, { window = 'week', now = Date.now() } = {}) {
+// GET goals/category-scorecard?window=week|ytd|12m&owner=<user id> (Viewer; another member's channels: the workspace owner).
+export async function loadCategoryScorecard(supabase, businessId, { window = 'week', owner = null, now = Date.now() } = {}) {
   if (!WINDOWS.includes(window)) return reply(400, { error: `window must be one of ${WINDOWS.join(', ')}` });
   const [inputs, targets, actuals, lastRead, lastWrite, owners] = await Promise.all([
     categoryReads.inputs(supabase, businessId), targetRows(supabase, businessId), actualRows(supabase, businessId),
@@ -305,7 +310,7 @@ export async function loadCategoryScorecard(supabase, businessId, { window = 'we
   const today = laDateString(new Date(now)), week = mondayOf(today);
   const typed = window === 'week' && targets.some(r => r.source === 'typed' && day(r.week_start) === week);
   const formula = typed ? await import('./goalsEngine.js').then(m => m.formulaCells(supabase, businessId)).catch(() => null) : null;
-  return reply(200, categoryBody({ inputs, targets, actuals, window, today, owners, lastRead, lastWrite, formulaOf: (v, m, w) => formula?.channel.get(`${v}|${w}|${m}`) ?? null }));
+  return reply(200, categoryBody({ inputs, targets, actuals, window, today, owners, lastRead, lastWrite, owner, formulaOf: (v, m, w) => formula?.channel.get(`${v}|${w}|${m}`) ?? null }));
 }
 
 // The Monday report's "By category" block (D10) and Home › Overview's one line, off the read set the report already
@@ -434,7 +439,8 @@ export async function undoTargetsImport(supabase, { businessId, userId, eventId,
 
 // GET goals/category-scorecard/export?window=ytd|12m (Viewer): category = the channel's name. Per channel, a line per
 // week x measure that carries a target or an actual with vertical "all" (the channel's own figures, targets and
-// to-date included), then the same per vertical inside it (its sub-total; a vertical has no target). Channels in the
+// to-date included), then the same per vertical inside it (its sub-total; a vertical has no target). Under them, the
+// Year view's rows under their own header (goalViews.js: one line a measure, one a channel). Channels in the
 // owner's order, then the verticals' own order, then week, then measure. ytd_* run from the start date. No event.
 export async function exportCategoryScorecard(supabase, businessId, { window = 'ytd', now = Date.now() } = {}) {
   if (!['ytd', '12m'].includes(window)) return reply(400, { error: 'window must be ytd or 12m' });
@@ -486,7 +492,10 @@ const who = req => ({ businessId: req.params.businessId, userId: req.auth.user.i
 const ownerOnly = (fn, refusal) => req => (hasRole(req, req.params.businessId, 'owner') ? fn(req) : reply(403, { error: refusal }));
 const IMPORT_REFUSAL = 'The workspace owner imports the category targets';
 
-export const categoryScorecardRoute = guard(req => loadCategoryScorecard(getSupabase(), req.params.businessId, { window: req.query.window ? String(req.query.window) : 'week' }));
+export const categoryScorecardRoute = guard(async req => {
+  const asked = (await import('./goalViews.js')).ownerAsked(req);
+  return asked.refusal || loadCategoryScorecard(getSupabase(), req.params.businessId, { window: req.query.window ? String(req.query.window) : 'week', owner: asked.owner });
+});
 export const categoryWriteNowRoute = guard(req => writeCategoryActuals(getSupabase(), { businessId: req.params.businessId, userId: req.auth.user.id, weekStart: req.body?.week || null, confirm: req.body?.confirm === true, origin: 'manual' }));
 export const planTargetsImportRoute = guard(ownerOnly(req => planTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
 export const actTargetsImportRoute = guard(ownerOnly(req => actTargetsImport(getSupabase(), who(req)), IMPORT_REFUSAL));
@@ -500,6 +509,6 @@ export async function exportCategoryRoute(req, res) {
     if (r.status !== 200) return send(res, r);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="category_scorecard_${laDateString()}.csv"`);
-    res.send(r.body.csv);
+    res.send(`${r.body.csv}\n${await (await import('./goalViews.js')).yearExportCsv(getSupabase(), req.params.businessId)}`);
   } catch (e) { res.status(500).json({ error: pendingError(e) }); }
 }

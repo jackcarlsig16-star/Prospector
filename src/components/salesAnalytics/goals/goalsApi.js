@@ -108,7 +108,9 @@ export const goalsApi = {
   typeWeeklyActuals: (id, body) => call(id, '/weekly-targets/typed', { method: 'POST', body }).then(sure('typed')),
   importFortune500: (id, body) => call(id, '/weekly-targets/fortune-500/import', { method: 'POST', body }).then(sure('diff')),
   // category-scorecard-v1 Stage 3: Home › Goals, Settings › Verticals' Apollo lists, Settings › Plan's category rows.
-  categoryScorecard: (id, window) => call(id, `/category-scorecard?${q({ window })}`).then(sure('channels')),
+  categoryScorecard: (id, window, owner) => call(id, `/category-scorecard?${q({ window, owner })}`).then(sure('channels')),
+  // goals-loop-v1 Stage 4: the Month / Quarter / Year windows; owner = a member's channels (Me), absent = the business.
+  goalViews: (id, window, owner) => call(id, `/views?${q({ window, owner })}`),
   categoryExportUrl: (id, window) => `/api/sales/${id}/goals/category-scorecard/export?${q({ window })}`,
   writeCategoryActuals: (id, body) => call(id, '/category-scorecard/write-now', { method: 'POST', body }).then(sure('written')),
   planCategoryTargets: (id, body) => call(id, '/category-scorecard/import/targets/plan', { method: 'POST', body }).then(sure('counts')),

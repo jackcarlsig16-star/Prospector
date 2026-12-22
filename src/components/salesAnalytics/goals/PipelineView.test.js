@@ -1042,3 +1042,10 @@ test('T3: ?visitors=<company_key> opens Website visitors on that one company wit
   await waitFor(() => expect(window.location.search).not.toContain('visitors='));
   window.history.replaceState(null, '', '/');
 });
+
+test('goals-loop-v1 D7, Me: only the companies the member owns are on the page; Team shows them all', async () => {
+  goalsApi.pipelineBoard.mockResolvedValue([{ ...ROWS[0], owner_user_id: 'u2' }, { ...ROWS[1], owner_user_id: 'u1' }, ROWS[2]]);
+  setup({ ownerUserId: 'u2' });
+  await screen.findByText('Gallagher');
+  expect([...document.querySelectorAll('[data-row-name]')].map(b => b.textContent)).toEqual(['Gallagher']);
+});

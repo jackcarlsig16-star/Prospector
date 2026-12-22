@@ -459,3 +459,12 @@ test('goals-loop Stage 3: a sub-channel prints under its parent, a row carries i
   assert.equal(categoryBody({ inputs: inputsOf({ channels: C, start: null }), targets, today: '2027-02-10' }).total.closed_note, null, 'the open week alone is read live');
   assert.equal(categoryBody({ inputs: inputsOf({ channels: C }), targets, window: 'ytd', today: '2027-02-10' }).channels[1].cells.contacted.source, undefined, 'a summed window has no one cell to type');
 });
+
+test('goals-loop Stage 4, Me: only the channels the member owns - no Uncategorised row and no total; a sub-channel whose parent is off the page stands on its own', () => {
+  const inputs = inputsOf({ channels: channelTable([{ ...CH[0], owner_user_id: U }, CH[1], { ...CH[2], owner_user_id: U, parent_key: SMALL }]) });
+  const mine = categoryBody({ inputs, today: '2027-02-10', owner: U }), team = categoryBody({ inputs, today: '2027-02-10' }), nobody = categoryBody({ inputs, today: '2027-02-10', owner: id(999) });
+  assert.deepEqual(mine.channels.map(r => [r.channel_key, r.parent_key]), [[BIG, null], [BRK, null]]);
+  assert.deepEqual([mine.total, mine.scope.owner, mine.summary.channels], [null, U, 2]);
+  assert.deepEqual(team.channels.map(r => [r.channel_key, r.parent_key]), [[BIG, null], [SMALL, null], [BRK, SMALL], [UNCATEGORISED, null]]);
+  assert.deepEqual([team.scope.owner, !!team.total, nobody.channels], [null, true, []]);
+});
