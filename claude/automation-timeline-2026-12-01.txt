@@ -1,0 +1,132 @@
+AUTOMATION TIMELINE — what Prospector builds next, in what order, what each build does for the 2027 plan, and how long
+each takes. The planner, Dec 1, 2026 1:00 AM PT. HEAD b9c66a7 (campaign-tracking-v1 Stage 2 in build).
+
+HOW THE ESTIMATES ARE MADE (read this first — no figure here is invented)
+Every duration is an ESTIMATE FROM OBSERVED BUILDS, Nov 19–30, labelled with the build it is compared to:
+  · audience-funnel-v1 — spec 11:00 AM → Stage 1 + Stage 2 + polish at bar 4 by 2:15 PM, Nov 30 (3 migrations)  ≈ ⅓ day
+  · company-plan-v1 — spec 1:00 PM → Stage 3 bar 4 10:00 PM + follow-up 10:50 PM, Nov 30 (3 migrations)         ≈ 1 day
+  · actions-v2 — spec 3:00 PM → Stage 3 rulings 6:35 PM, Nov 19                                                  ≈ ⅓ day
+  · app-shell-v2 — spec Nov 20 11:45 PM → Stage 3 rulings Nov 21 8:10 PM                                         ≈ 1 day
+  · email-by-member-v1 — spec Nov 19 → Stage 2 Nov 21 (two sessions)                                             ≈ 1 day
+  · campaign-tracking-v1 — spec 11:00 PM → Stage 0 + Stage 1 bar 4 11:50 PM, Nov 30 (1 migration)               ≈ 1 hour
+  · FIX touch-truth, FIX scout-company-lookup, FIX scout-generative, FIX claude-pack-dossier — each same session  ≈ ½ day
+  · fathom-notes-v1 — spec Nov 19 → Stage 3 Nov 24 (REV 2 in between; blocked on the token key + webhook)       ≈ 5 days
+  · FIX microsoft-consent — spec Nov 23 → built Nov 24; Cyrus's reconnect still open Dec 1                       ≈ 1 day + external
+The lesson in those numbers: a spec that lives entirely inside Prospector reaches bar 4 in ONE TERMINAL DAY or less.
+Anything that touches an outside account (Microsoft, Fathom, Apollo credits, a person's mailbox) takes days and is
+gated by someone other than the coder. And the OBSERVED PACE was 6 terminal days in 12 calendar days (Nov 19 · 20 · 21
+· 23 · 24 · 30) — "a terminal day" = Jack at the keyboard running /clear, /applaunch, pastes and migrations. The
+calendar column below assumes THAT pace continues; if Jack's weeks change, the terminal-day column still holds.
+Bar 5 (Jack's own click-through on prod) is not in any estimate: nothing has been clicked since Nov 18 and ~20 items
+wait. Everything "live" in this timeline is bar 4 until he does.
+
+====================================================================================================================
+WAVE 1 — "REPORT FROM WEEK ONE": the system can tell Seif the Monday number by the first Monday of January
+Plan milestones served: go.homelover.com mailboxes live ~Dec 14 · "Fix before January 1" · the Monday report · Q1 48K
+====================================================================================================================
+#  Build                              Contribution to the plan                                    Terminal days (compared to)   Calendar at observed pace
+1  campaign-tracking-v1 Stage 2       Every Apollo sequence filed, measured with the funnel's      in build now (funnel S2: hrs)  Dec 1
+   (running)                          reads, recommendations R1–R5, Campaigns list + plan band.
+                                      Plan §"Tracking actions": size · effectiveness · next.
+2  campaign-tracking Stage 2b —       The plan's 16 bucket codes become real: code-prefix rule,    1 (company-plan day)           Dec 2–4
+   plan alignment                     employer verticals in the table, ENGINE axis (visitor /
+                                      outbound / partner / typed), Verdict column with the
+                                      plan's 100 · 1-per-100 · 300 thresholds, 'draft' status for
+                                      built-never-sent sequences, R6 bucket score, 48-h untouched-
+                                      visitor row. Without this nothing can report BY ENGINE.
+3  weekly-engine-report-v1            The Monday table itself: engine · target · actual · sent ·  1 (email-by-member)            Dec 5–9
+                                      replies · bottleneck · one decision for Seif. Internal email
+                                      on the existing team-email path.
+4  company-plan follow-up 2           'client audience' measure (covered lives as the plan        ½ (plan follow-up: 1 hr)       Dec 9–11
+                                      counts them), typed-actual lines for deals Prospector
+                                      can't read, CSV of goals + actuals into Seif's model.
+5  FIX industry-fill (0 credits)      The 370 "employer · unclassified" shrink from data already   ½ (touch-truth)                Dec 11–12
+                                      stored; the Funnel, the Plan and the map get their
+                                      verticals. Prerequisite for the explorer being worth
+                                      looking at.
+6  JACK + SEIF — bar 5 walk           Funnel · Plan · Campaigns · Scorecard clicked on prod; the   Jack's time, not the coder's   before Dec 14
+   (bar5-walk skill)                  tiers typed; the four Seif decisions (when a life counts ·
+                                      marketplace lives · tiers · channel mix). This is what
+                                      turns Wave 1 from "built" into "the report Seif reads".
+Wave 1 total: ≈ 3 terminal days of building → at the observed 3 terminal days a week, done the week of Dec 8, which
+lands just before the go.homelover.com mailboxes start sending (~Dec 14). From then on every new sequence files itself.
+
+====================================================================================================================
+WAVE 2 — "THE INBOUND ENGINE": the plan's riskiest number (2 meetings/week from ~23 visitors) gets its instruments
+Plan milestones served: January visitor routine · "contacted within 48 h = 100 %" · the mid-February 6-week check
+====================================================================================================================
+#  Build                              Contribution                                                 Terminal days                  Calendar
+7  visitor-profile-v1 (+ REV 2 role)  Visitors by sector · headcount band · revenue band · ROLE    1 (funnel)                     Dec 15–17
+                                      of identified people (the plan's "only 4 % are HR titles");
+                                      the investor two-version email. Tells the routine WHO to
+                                      look up before any email goes out.
+8  scout-v4 (rebuild from the audit)  The daily 15 minutes get faster: Scout chooses its own reads 2 (larger than anything        Dec 17–22
+                                      from a tool list (≤ 3), answers agenda/goal questions,       observed; 2 is a floor)
+                                      asks stored. Serves "nothing unanswered more than a day".
+9  company-context-v1                 Proof points · voice · angles · objections per segment feed  1 (plan Stage 1–2)             Jan 5–7
+                                      Today's drafts for WARM and VISITOR follow-up. NOTE the
+                                      plan's rule "no AI-written sequence steps" — this never
+                                      writes a sequence; cold copy stays human. Addresses the
+                                      cause of generic drafts (empty proof_points, voice never
+                                      read).
+10 vertical-explorer-v1               The quarterly industry ranking becomes a screen: the        1–2 (app-shell)                Jan 7–12
+   (spec owed from REV 4 + rulings)   treemap of known companies by vertical, typed PROMISE and
+                                      FIT (the plan's 1–5 scores) with the 2×2, campaigns run
+                                      here, estimate per vertical at ≥ 20 known. Decides where
+                                      the next campaign goes. Needs #5 first or it maps 370
+                                      unclassified boxes.
+11 JACK — bar 5 on Wave 2; Cyrus's    Microsoft reconnect + "send test"; Fathom webhook → one       external                       by Jan 12
+   mailbox; Fathom on prod            recorded call → "bar 5 ok fathom-notes".
+Wave 2 total: ≈ 5–6 terminal days → late December into the second week of January at the observed pace, in time for
+the mid-February inbound check to be read off Prospector rather than off Apollo exports.
+
+====================================================================================================================
+WAVE 3 — "THE SYSTEM OF RECORD": replies, meetings and calls land by themselves; the quarter review reads itself
+Plan milestones served: Q1 review (observed rates replace model rates) · referral phase from May · investor monthly
+====================================================================================================================
+#  Build                              Contribution                                                 Terminal days                  Calendar
+12 mailbox-intake-v1 (SHEET, no spec) Replies and meeting requests read from the connected          no spec → no estimate.         Jan–Feb
+                                      mailboxes (read scopes already granted) so "replied" and    AUDIT first (what Graph
+                                      "meeting" stop depending on Apollo attribution or hand       returns under Mail.Read).
+                                      entry. The plan's "log meetings against the sequence" gap
+                                      closes from our side.
+13 calendar-intake-v1 (SHEET)         Meetings from Calendars.Read with the attendee's company →   no spec → no estimate          Feb
+                                      the funnel's meeting step and the meeting SOURCE (typed
+                                      once per meeting: friends & family · network · referral ·
+                                      outbound · visitor) — the plan's ramp-by-source table.
+14 notifications-v1 (SHEET)           The High-Intent alert, inside Prospector: visitor came back,  no spec → no estimate          Feb
+                                      reply landed, line behind pace — on Today and by team email.
+15 builder-tools-v1 + AUDIT site-map  Jack's own view of this timeline live (project cards with    audit ½ (scout-v4 audit) ·     Feb–Mar
+                                      stage/bar/HEAD written by the coder's /update skill);        build 1
+                                      Home vs Dashboard redundancy, Ideas → Builder.
+16 'fill headcount' (paid, Jack's     363 unknown headcounts → the audience number investors read  external (Apollo credits)      when Jack says
+   call) — or the 0-credit read of    is a count, not an estimate. #2's Stage 0 says how many of
+   sales_sequenced_accounts.employees the 363 Apollo already gave us.
+Wave 3 is where the plan's Q1 review ("observed rates replace model rates in B") runs off Prospector alone. The
+quarterly review itself is already built (Funnel model page: typed tier · observed rate · base).
+
+====================================================================================================================
+WHAT THIS DOES FOR THE STRATEGY, by engine (the plan's own targets; Prospector's part is instrumentation + routine)
+====================================================================================================================
+Inbound (2/wk)   — who visited, who came back, who is untouched past 48 h, which role we have and which we lack (#2, #7),
+                   drafts with real proof points for the warm follow-up (#9), alerts (#14). Observed meetings-per-
+                   visitor-company prints beside the 1-in-11–12 tier from the first week of January.
+Outbound (1.5/wk)— every sequence's verdict against the plan's thresholds with its base (#1, #2), what to launch next and
+                   why in numbers (R1–R6), per-campaign visited-after and meetings that Apollo cannot attribute (#1),
+                   meetings by source once calendar-intake lands (#13). Cold copy stays human-written, per the plan.
+Partners (1.5/wk)— partner reach kept apart from employer audience everywhere (built), the broker/marketplace campaigns
+                   filed to their bucket (#2), the 'draft' status so "built, never sent" is visible to the ranking (#2),
+                   Upside check / mark_signed / lookalikes already live.
+Seif             — the Monday table (#3), the Friday funnel (built), the monthly investor snapshot (built), the CSV into
+                   his model (#4), the quarterly industry ranking on a screen (#10). One decision a week, with its
+                   number and base.
+
+====================================================================================================================
+THE THREE THINGS THAT MOVE EVERY DATE
+====================================================================================================================
+1. Terminal days. 6 in 12 was the observed pace; the calendar column is only that pace extended. Two terminal days a
+   week pushes Wave 1 to the week of Dec 15; five pulls Wave 2 into December.
+2. Bar 5. Nothing above is "the report Seif reads" until Jack has clicked it on prod. The bar5-walk skill produces the
+   30-minute list; one walk per wave is the minimum.
+3. Decisions that gate builds (Seif: when a life counts · marketplace lives · tiers · channel mix; Jack: one visitor
+   score · fill headcount). A build waits at its Stage 0 until its decision exists — it is never guessed.

@@ -1,0 +1,69 @@
+PROSPECTOR — COMPANY PLAN LAYER: WHAT WE ARE BUILDING (overview for Jack's 2027 sales plan)
+Nov 30, 2026 · planner · plain text, no numbers invented — every figure below is a placeholder you fill in.
+
+WHY
+Seif wants to see the whole funnel and how it rolls up to the business. You want a plan you can drill into
+daily. Prospector already measures the bottom (weekly metrics, the account funnel being built this week); what
+is missing is the structure above it — the plan — and the connection from each goal down to the actions that
+move it. The plan is yours to write; Prospector's job is to hold it, show actuals under every line, and turn
+each goal into the daily work on Today.
+
+THE SHAPE — five levels, each a view of the one below
+  1. COMPANY (year 2027)     what the business must be true by year end — a few outcome goals
+  2. QUARTER (Q1–Q4)         what each quarter must deliver toward those outcomes
+  3. MONTH                   the quarter's number split by month (typed or evenly split, your choice)
+  4. WEEK                    the Scorecard's weekly goals — already exist (weekly-funnel); the plan sets them
+  5. DAY                     Today's list — what each person does, already exists (actions-v2 / Today)
+Drill-down = click a company goal → its quarters → the current quarter's months → this month's weeks → this
+week's days. Roll-up = every level shows "to date · pace · goal" from the level below, never retyped. One set of
+numbers; the weekly actuals already come from the registry (delivered, opens, replies, meetings, visited,
+identified, pipeline, LinkedIn); the account funnel adds approached · audience · visited after touch · returned
+· meeting · client per cohort.
+
+WHAT A GOAL LINE HOLDS (every level, same shape)
+  - name (your words) · metric (one of the registry's, or "outcome" for a yes/no like "sign 3 employer clients")
+  - target for the period · owner (Jack · Cyrus · Seif · team) · period
+  - actual (read, never typed) · pace ("on pace for ~n", counts only) · status (ahead / on pace / behind / done)
+  - children (the next level's lines) and parent
+  - "How Prospector moves this": the feature or automation attached — e.g. "Today's Draft email verb + Fathom
+    notes → replies"; "visitor auto-add + touch-truth → approached"; "weekly funnel email → Seif sees pace"
+  - notes (what changed, why; a line per edit — events, like to-dos)
+
+WHAT YOU WRITE FOR 2027 (the inputs the plan page will ask for — write them in this order)
+  A. Company outcomes for 2027: 3–5 lines. Examples of the KIND (your numbers): employer clients signed ·
+     employees with access to HomeLover (audience under contract) · partner channels live · revenue if you want it
+     in Prospector (optional — can stay in Seif's model).
+  B. The funnel assumptions that connect activity to outcomes — the tiers you and Seif type (approached → visited
+     → returned → meeting → client), with the observed rates shown beside them as the year accrues.
+  C. Quarterly goals: for each outcome, Q1–Q4 targets; and the activity goals per quarter that the tiers imply
+     (companies approached · audience approached · meetings).
+  D. Weekly cadence: the weekly numbers the Scorecard will carry per member (delivered · meetings · LinkedIn ·
+     calls) — the plan writes them into the existing weekly goals so nothing is typed twice.
+  E. Owners and channels: who owns which goal; which channels (outbound · inbound/site · partners/brokers ·
+     government · realtors) each quarter leans on — the funnel splits by source, so goals can too.
+  F. Review rhythm: what the Monday (plan) and Friday (funnel email) look at, and the monthly investor snapshot.
+
+HOW IT CONNECTS TO WHAT EXISTS / IS BEING BUILT
+  - Weekly goals + Scorecard + Friday email (built) = level 4 and its actuals.
+  - Today (built) = level 5; the plan's weekly line tells Today what counts this week (the five, the badge).
+  - Account funnel (building this week) = the actuals for approached / audience / visited / returned / meeting /
+    client, per cohort and per source — the numbers under levels 1–3.
+  - Visitor profile (written) = who is in the audience — industry, size, titles — for the investor view.
+  - Fathom calls, Scout, dossier, company context (built / queued) = how the daily work gets done.
+  - Monthly snapshot (funnel) = the plan's history: each month's page is kept, so Q2 can be compared to Q1.
+
+WHERE IT LIVES (for now)
+  A "Plan" page under Dashboard (next to Scorecard and Funnel), with Home's pulse reading the current week's line
+  from it. Owner edits goals; Members read and own their lines; Viewer reads. Monthly email = the snapshot with
+  the plan's status column, investor version strips people and internal scores (same rule as the funnel email).
+
+WHAT IT WILL NOT DO
+  - Invent a target, a rate or a forecast. Expected values are shown only from tiers you typed, labelled "model".
+  - Replace Seif's financial model: the plan exports CSV (goals + actuals by period) into it.
+  - Change how any number is computed: every actual is the existing registry's or the funnel's, imported.
+
+ORDER
+  This week: the account funnel (Stage 1 → audit → Stage 2, draft email tonight). Then the designer draws the
+  Plan page in the same family as the funnel visual. Then SPEC company-plan-v1 (one table for goal lines + events,
+  the drill-down, the CSV, the monthly snapshot join). Your 2027 inputs (A–F) can be written now in a doc; the
+  page will take them as typed rows when it ships.

@@ -1,0 +1,191 @@
+PLAN WALK-BACK — the 2027 Employer Sales Plan (Nov 25 → Dec 1) + "How the Apollo + Prospector system works" + the
+Apollo snapshot, walked backward from 1M covered lives to the data under it, checked component by component against
+what Prospector has built, has spec'd, or has nowhere. The planner, Dec 1, 2026 12:30 AM PT. HEAD b9c66a7
+(campaign-tracking-v1 Stage 2 in build). Every number below is the plan's or the app's own; nothing estimated.
+
+Bars: built = bar 4 (live-verified by the coder; Jack's bar 5 still owed on all of it) · WRITTEN = spec exists, unbuilt
+· SHEET = on todo/TODO.txt, no spec · NOWHERE = not built, not spec'd, not listed · APOLLO = lives in Apollo, Prospector
+only reads it · SEIF = a decision, not a build.
+
+================================================================================================================
+0. THE ONE STRUCTURAL FINDING — "bucket" ≠ "vertical"
+================================================================================================================
+The plan files every campaign into one of 16 BUCKET CODES (EMP-FIT · EMP-HOS · EMP-RET · EMP-HC · EMP-TECH · EMP-FIN ·
+EMP-MFG · EMP-MID · INB-VIS · INT-NEW · PRT-BRK · PRT-MKT · PRT-RR · FS-BANK · RE · GOV). Prospector files campaigns
+by VERTICAL from a 7-row code table (hospitality · real_estate · wealth_banks_credit_unions · government ·
+brokers_consultants · peo_platforms · membership) plus KIND (employer · partner). Three mismatches:
+  a. The plan's employer industries are mostly MISSING from the vertical table: fitness, retail, healthcare, tech,
+     financial services (as an employer), aerospace & manufacturing. Only hospitality is there. Today those campaigns
+     and companies land in "unclassified" (the 370 on the Funnel) by construction, not by missing data.
+  b. INB-VIS and INT-NEW are not verticals — they are ENGINES (where the first touch came from: a visit, a buying
+     signal). EMP-MID is a SIZE band. The plan's bucket = vertical × engine (× size). Prospector has vertical and kind;
+     it has no engine axis on a campaign or a company, and no size band on the plan.
+  c. The plan says "start every sequence name with its bucket code; Prospector reads the code". campaign-tracking K2
+     derives vertical from the accounts' majority → sequence-name keywords → unclassified. The code-prefix rule is not
+     in the spec — and it is the cheapest, most reliable rule of the three.
+→ FIX: (1) extend src/constants/verticals.js with the employer industries (fitness · retail · healthcare · tech ·
+  financial_services · manufacturing) and their Apollo-industry rules — and make the industry→vertical rule depend on
+  KIND (a bank as an employer → financial_services; a credit union as a partner → wealth_banks_credit_unions; MetLife is
+  the plan's own example: "partner, not employer"); (2) add an ENGINE field, derived: visitor (the company visited
+  before our first touch) · outbound (first touch = a sequence email) · partner (intro through a partner record /
+  Brad) · typed for the rest (friends & family · network · referral — nothing in the data can tell these apart);
+  (3) campaign-tracking K2 gets the bucket-code prefix as rule ONE: "[PRT-MKT] …" → kind partner · vertical
+  peo_platforms/marketplaces · engine partner; then majority; then keywords. Codes are a code-table row each, not a
+  regex in a view. Rides as campaign-tracking-v1 Stage 2b (after Stage 2 lands — do not interrupt the running build).
+
+================================================================================================================
+1. THE GOAL — 1M covered lives (48K Q1 · 200K Q2 · 500K Q3 · 1M Q4), by channel 15/25/50/10
+================================================================================================================
+Plan needs                                         Prospector                                      Gap / where it goes
+Covered lives = audience of signed clients,        built — the funnel's client step (signed +      CHECK the plan's measure list: a goal line
+cumulative, split by quarter                       "n verbal yes") with employer audience; the      with measure "client audience" (Σ employees
+                                                   Plan splits a line across quarters (F-3)         of signed) — if the Plan page offers only
+                                                                                                    'clients' (count), add the audience measure.
+                                                                                                    One line, company-plan follow-up.
+Lives by CHANNEL (direct / brokers / marketplaces  built: kind + vertical lines under a company     ENGINE axis missing (§0). "Employers via
+/ credit unions) via Apollo's "Intro source"       goal; partner reach separate, never summed       brokers" is an employer signed with a partner
+                                                                                                    intro — that needs the engine on the client,
+                                                                                                    not a vertical. Stage 2b.
+Marketplace lives: whole member base or only       SEIF (plan Q7 / blueprint Q2)                    Prospector already keeps reach and employees
+employers that switch on?                                                                           apart; whichever Seif picks, the client card
+                                                                                                    needs "reach under contract" as its own line
+                                                                                                    if marketplaces count. Decide first.
+When a life counts: signed / launched / enrolled   SEIF (blueprint Q1)                              Today = signed (+ verbal yes). "Launched" or
+                                                                                                    "enrolled" would be a new date on the client
+                                                                                                    record. Decide first; small FIX after.
+Revenue, attach rates                              stays in Seif's model (plan says so)             CSV export of goals + actuals — NOWHERE.
+                                                                                                    SHEET line to add.
+Quarterly first meetings ~196 (125 direct · ~63    built: the live plan holds "Meetings with        Jack retypes when he merges the plan (his
+brokers · ~9 marketplaces/CUs)                     target accounts" 31 (8/8/8/7) — Nov 30's draft   words: "I'll merge the sales plan later").
+                                                                                                    No build.
+
+================================================================================================================
+2. THE FUNNEL — approached → visited 30% → came back 50% → meeting 50% → signed 1 in 7
+================================================================================================================
+Plan needs                                         Prospector                                      Gap
+The five steps, in lives and in companies          built (audience-funnel-v1, bar 4): approached ·  none on shape. The plan's 30/50/50/1-in-7
+                                                   visited after touch · came back (2+ weeks) ·     are the TIERS Jack + Seif type in Settings ›
+                                                   identified · replied · meeting · client; counted  Funnel model; observed rates print beside
+                                                   floor + "estimate · <rule>" beside it            them with bases. Not typed yet (owed, Jack).
+Tiers per ENGINE (plan table B: inbound /          one tier set today (CHECK — the Funnel model     If one set: tiers by source becomes a small
+outbound / partners columns)                       page may already hold tiers per source)          FIX — the funnel already filters by source.
+"Came back" = 47% of visitors (251 of 532)         app says 11 came back of 23 visited-after-touch  Different bases: Apollo counts every visiting
+                                                   (Nov 30)                                         company; Prospector counts only companies WE
+                                                                                                    touched first. Both true. The plan should say
+                                                                                                    which it reports. SEIF/Jack — wording.
+Meetings: plan 3 (Apollo, all Fitness, hand-       app 8 (calendar | logged | stage, on approached  Different definitions. The drill-down audit
+entered)                                           accounts)                                        ("Looks right / Not a meeting") is the
+                                                                                                    reconciliation tool — Jack's bar 5 walk.
+Audience reached: plan "1.65M+ employees at 541    app 3,430,157 over 75 known · 363 unknown ·      Cannot both be the base. Apollo has a
+emailed companies"                                 partner reach 7,105,650 over 15                  headcount on all 541; Prospector on 75. This
+                                                                                                    is the 'fill headcount' decision (363, paid)
+                                                                                                    — or read Apollo's stored employee count
+                                                                                                    from sales_sequenced_accounts.employees
+                                                                                                    (0 credits, already in the table). AUDIT
+                                                                                                    first: how many of the 363 have it there.
+UTM on every link (utm_campaign=<bucket>-<ver>)    NOWHERE — does web_visits carry utm/referrer?    AUDIT read: if Apollo's visitor export has
+                                                                                                    utm, "visited after" becomes per-campaign
+                                                                                                    attribution for free. Stage 0 of 2b.
+
+================================================================================================================
+3. THE WEEKLY NUMBER — 16.4 first meetings a week by engine; the Monday report
+================================================================================================================
+Plan needs                                         Prospector                                      Gap
+Monday report BY ENGINE: target meetings vs        built: Friday funnel email (by source + cohort,   The Monday table is a third email: engine ·
+actual · emails sent · replies · bottleneck ·      pace to quarter) · plan monthly snapshot ·        target · actual · sent · replies · bottleneck
+"one decision for Seif"                            Scorecard weekly goals per member                 (the step with the worst observed-vs-tier).
+                                                                                                    Needs the engine axis (§0) first. NEW line:
+                                                                                                    weekly-engine-report-v1. Internal only.
+Meeting ramp by SOURCE (friends & family ·         NOWHERE — meetings have no source               Typed "source" on a logged meeting (5 values)
+networks · referrals · outbound · visitors),                                                        + derived where the data knows (visitor /
+Dec 2.5/wk → May 16/wk                                                                              outbound / partner). Same FIX as the engine.
+Weekly per person: delivered ~350/~225 · meetings  built: email-by-member (goals/weekly?member=,    LinkedIn: no source — a typed weekly count
+4/1 · LinkedIn 15 · calls                          Scorecard member rows, Friday by-member table) ·  or nothing. Calls: countable from the Calls
+                                                   Calls tab (Fathom)                               tab. CHECK the Scorecard's measure list.
+Capacity: 5 mailboxes, go.homelover.com from       built: sales_mailbox_owners (.ai + .com rows);    go.homelover.com × 2 and Claire's mailbox
+~Dec 14, Claire's mailbox, FS lead                  owner derived from the map                       need map rows when they go live, else
+                                                                                                    "unmapped" (JACK, through the map route).
+Bounce % and spam-blocked % by mailbox             CHECK — sales_email_messages holds opens ·        If bounces/spam are not stored, they stay
+                                                   clicks · replies; bounce/spam unknown             APOLLO. AUDIT read.
+Apollo credits by workflow (W2 500 · W5 150 …)     APOLLO — Prospector never reads credit usage     stays in Apollo; plan Q5 is Seif's.
+
+================================================================================================================
+4. THE ENGINES
+================================================================================================================
+INBOUND (2 meetings/wk — "the riskiest number")
+  ~23 qualified US visitors/wk, Tier A/B/C         built: visitors, visit weeks, identified people;  Two scoring systems: Apollo's 70+/50–69/<50
+                                                   auto-add qualifying visitors as targets under     vs Prospector's visitRules priority. CHECK
+                                                   an owner cap (touch-truth); /?visitors deep link  whether web_visits.priority IS Apollo's score.
+                                                                                                    If not, pick one — the plan's tiers are
+                                                                                                    Apollo's. Landmine for every visitor spec.
+  Contacted within 48 h = 100%                     touches.js knows first visit + first touch       Not surfaced. One measure on the engine
+                                                                                                    report + a Needs-attention row ("visited
+                                                                                                    n days ago, untouched"). Stage 2b.
+  Industry / headcount / titles of visitors;       WRITTEN: visitor-profile-v1 (NAICS sectors,      Add ROLE of identified people by title
+  "the buyer rarely visits" (4% HR titles)         headcount/revenue bands, investor email)          keywords (HR/benefits · exec · tech ·
+                                                                                                    recruiter · other) — REV 2 of that spec.
+  Find the HR/benefits lead for every Tier A/B     APOLLO (people search = credits)                 stays in Apollo's workflow; Prospector lists
+                                                                                                    "no HR/benefits contact known" as a gap row.
+  Daily 15-minute routine                          built: Today (actions-v2) + Needs attention       none.
+OUTBOUND (1.5/wk)
+  Per sequence: delivered · replies per 100 ·       built: campaign-tracking Stage 1 (K3 from the    Verdict column + thresholds: NOT in the spec
+  meetings · VERDICT (under 100 too small; 1+/100  funnel's reads, rates with bases); R3 uses a      as the plan states them. Stage 2b: a Verdict
+  = scale; 300+ below = stop/rewrite)              base of 50                                        column (Scale · Keep testing · Stop or
+                                                                                                    rewrite · Too small) with the plan's three
+                                                                                                    thresholds as Settings rows.
+  Meetings attributed to the sequence (Apollo      built: K3 meetings = touches on the campaign's   Prospector closes the plan's "gap to fix"
+  can't)                                           accounts after its first send                    without Apollo. Say so in the plan.
+  Tier 1 → 4 priority of WHO we email              APOLLO lists                                     Prospector reads; nothing to build.
+  "Built, never sent" sequences (Marketplaces,     ruling 6: only sequences with a stored send      Cheap amendment: the search call already
+  Brokers — ranked #1 and #3 "launch a first test") exist as campaigns → these are invisible        returns every sequence; file the unsent ones
+                                                                                                    as status 'draft' (0 credits) so R1/R2 can
+                                                                                                    say "built, never sent". Stage 2b.
+  Bucket priority score (share of the goal +       built: R1–R5 rule-ranked recommendations        R6: share of the parent goal (the plan line's
+  evidence bonus +25/+15/+10/+5/−10)               (vertical with audience and no live campaign;    split) + evidence bonus — bonuses as
+                                                   line behind pace; best shape; constituency idle;  Settings rows, never constants. Stage 2b.
+                                                   visited-no-second-step)
+  Nightly Apollo sync                              weekly fetch + "Sync campaigns" button           nothing depends on a cron (rule). The button
+                                                                                                    is the nightly. No build.
+PARTNERS (1.5/wk)
+  Partner stage · touches · call notes → tasks ·   built: partner reach line; pins; Fathom notes →  "Partner – Active" as a stage: CHECK the
+  Upside check · /apollo-deals (mark_signed,       tasks; check_upside_owned · mark_signed ·        pipeline's stage list. Otherwise none.
+  add_lookalikes → lookalikes back into lists)     add_lookalikes (MCP, live)
+  Intro source on the employer account             APOLLO custom field                              = the ENGINE (§0). Prospector derives its
+                                                                                                    own; reading Apollo's field is optional
+                                                                                                    (AUDIT: does the account search return
+                                                                                                    custom fields at 0 credits).
+
+================================================================================================================
+5. THE REVIEW RHYTHM
+================================================================================================================
+Daily (Today) built · Monday engine report NOWHERE (§3) · Friday funnel email built · Monthly investor snapshot built
+(people + scores removed = the investor switch) · Quarterly "observed replaces model" built (Funnel model page) ·
+Quarterly INDUSTRY RANKING (promise 1–5 × fit 1–5, the 2×2): NOWHERE — these are judgment scores. Fold into
+vertical-explorer-v1 (spec owed): two typed scores per vertical in the header, the 2×2 as a view, the "evidence" column
+filled by the explorer's own numbers (visitors · replies · meetings · known audience). Typed, never computed.
+Change log: the plan's — stays in the doc. Prospector's equivalent is plan events (built).
+
+================================================================================================================
+6. APOLLO-SIDE FIXES (plan §"Fix before January 1") — which ones Prospector depends on
+================================================================================================================
+Rename sequences with bucket codes → feeds K2 rule one (§0c). Account stages used → only if Prospector reads them
+(AUDIT). Intro source field → optional (§4). UTM tags → optional (§2). Relaunch the people workflow / add .com → more
+identified visitors in Prospector, no build. Meetings logged against sequences → not needed (K3 derives). The rest is
+Apollo hygiene. The Goal Calculator's Campaigns + Buckets tabs are superseded by Pipeline › Campaigns once Stage 2 is at
+bar 5 — keep the sheet for revenue and the channel mix, stop maintaining the campaign list there.
+
+================================================================================================================
+7. WHAT THIS ADDS TO THE SHEET (todo/TODO.txt) — in order
+================================================================================================================
+A. campaign-tracking-v1 Stage 2b "plan alignment" (after Stage 2 bar 4, before vertical-explorer): bucket-code rule
+   one · employer verticals in the code table + kind-aware industry rules · ENGINE derived/typed on campaigns,
+   companies and meetings · Verdict column + the plan's thresholds as settings · 'draft' status for built-never-sent ·
+   R6 bucket score · 48-h untouched-visitor row · Stage 0 reads: utm on visits? bounces stored? Apollo custom fields
+   at 0 credits? sales_sequenced_accounts.employees coverage of the 363.
+B. weekly-engine-report-v1 — the Monday table (needs A).
+C. visitor-profile-v1 REV 2 — role of identified people by title.
+D. vertical-explorer-v1 spec — + typed promise/fit and the 2×2.
+E. company-plan follow-up — "client audience" measure (if missing) · typed-actual measure for lines Prospector can't
+   read (marketplace deals live, CU deals live) · CSV export of goals + actuals.
+F. SEIF decisions that gate builds: when a life counts · marketplace lives · tiers typed · channel mix confirmed.
+G. JACK: map rows for go.homelover.com + Claire when live · retype the plan's quarterly lines · pick ONE visitor score.

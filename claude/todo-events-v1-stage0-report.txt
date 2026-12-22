@@ -1,0 +1,96 @@
+TODO-EVENTS-V1 STAGE 0 - REPORT (read-only) - STOPPED before Stage 1
+Spec: inbox/2026-11-10-2015-todo-events-v1.txt · HEAD 4bb2d80 · 2026-11-10 · 0 writes · 0 Claude · 0 Apollo
+One live read-only run (scripts/verify/todo-events-v1-stage0.mjs, 10 requests, refused 0); the rest is code, file:line.
+
+WHY IT STOPPED: (a) finds writers of sales_week_goals the spec does not name - 6 files, 21 statements - and the
+table holds three kinds of row (to-dos, commitments, waiting) plus flags. The go says STOP in that case.
+
+=====================================================================================================================
+(a) EVERY WRITER OF sales_week_goals / sales_week_goal_steps   (N = named in the spec · U = NOT named)
+=====================================================================================================================
+N goalsRoutes.js      :324 insert (POST goals/week) · :346 update (PATCH) · :370 delete (DELETE) ·
+                      :413 insert + :424 steps insert + :433 update (carry over) ·
+                      :472 / :494 / :506 steps insert / update / delete
+U goalsRoutes.js      :366 update - deleting a COMMITMENT unlinks the to-dos that pointed at it (link_type / link_id
+                      set to null) - a 'link' change with no event today
+N intakeAccept.js     :310 insert (many rows) · :314 delete (its own rollback) · :317 steps insert
+U intakeDeal.js       :143 insert of WAITING rows from call notes · :147 delete (rollback)
+N companyPanel.js     :374 insert (todoOn: book meeting, contacted, Scout's mark contacted)
+N signalsRoutes.js    :132 insert · :137 delete (rollback) · :210 DELETE of the to-do on undo · :213 update
+N tidyRoutes.js       :195 insert · :205 delete (rollback) · :257 DELETE of the to-do on undo
+N waitingRoutes.js    :21 insert (nudge)
+N weekPlanRoutes.js   :250 / :263 insert · :240 update (drop) · :284 update (relink) · :227-:229 its rollback
+                      (update, DELETE, update)
+U targetsRoutes.js    :170 update - promote a target: its to-dos are RELINKED to the new partner (:172 the undo)
+                      :296 update - contacted-undo drops the "Contacted" to-do
+                      :327 / :339 update - not a fit drops the target's open to-dos (and puts them back on a race)
+                      :343 update - not-a-fit undo REOPENS them
+U clients.js          :303 update - "make client" undo drops its to-do
+U partnerApolloCheck.js :35 insert - the "enrich" to-do from the partner Apollo check
+U masterImport.js     :494 insert - a to-do per imported partner row
+U huddleFlags.js      :57 insert + :64 steps + :66 delete (rollback) · :109 update · :140 DELETE · :165 / :186 / :194
+                      update - FLAGS are sales_week_goals rows (prospect_contact_id set); they already write
+                      sales_prospect_events and have their own 2-min delete
+- scripts/import-goals-seed.js writes the table directly (a one-off seed script, not a route).
+SQL side: no trigger and no function writes either table. Browser writes are closed (s5_write dropped,
+20261006_builds_audit_fix1). Three foreign keys act on a physical delete: steps ON DELETE CASCADE, carried_from_id
+and sales_signals.todo_id ON DELETE SET NULL.
+What the spec must rule on before T3 ("no second path survives"):
+ 1 Are commitments, waiting rows and flags inside applyTodo, or is the one writer for kind = 'todo' only? The grep
+   test fails either way unless it knows. (45 commitment / waiting rows, 8 flag rows today.)
+ 2 The cascades: not a fit (drop many + reopen many), promote (relink many), commitment delete (unlink many) -
+   each is a batch; do they become one batch_id through applyTodo?
+ 3 The rollback deletes inside intake / signals / tidy / week plan (a failed multi-write deletes what it just
+   inserted) and the signal / tidy UNDO deletes (:210, :257) - T4 says a create-undo is 'dropped', never a delete.
+   Do those two undos change to dropped (their tests assert the row is gone)?
+ 4 Steps (sales_week_goal_steps): T1's kinds have no step kind. In or out?
+ 5 masterImport and the seed script: reroute, or exempt by name in the grep test?
+
+=====================================================================================================================
+(b) COUNTS TODAY (HomeLover)
+=====================================================================================================================
+ rows 442 = to-do open 346 · to-do done 51 · commitment 32 (26 open, 6 done) · waiting 13 open. Dropped 0.
+ open to-dos by the one definition (openTodos.js) 343 · overdue 65 · no date 272 · linked to a record 76 ·
+ no link at all 252. (The spec's "342 / 271" was the morning's count; one undated to-do has been added since.)
+ origin heuristic - every to-do row (397): call notes (source_note_id) 346 · manual 19 · no creator (seed / import)
+ 13 · "Contacted" done to-dos from the panel 9 · flags 8 · "Follow up:" prefix 2
+ origin heuristic - open (343): call notes 319 · no creator 12 · manual 10 · "Follow up:" 2
+ "Follow up:" prefix rows: 10 ever, 2 open. NOTE: the 9 "Contacted" rows and the 13 with no creator do not fit the
+ spec's three-way backfill (scout / call_notes / manual); the columns that exist would also support panel
+ ("Contacted …"), carry_over (carried_from_id, 0 rows today) and plan (plan_id).
+ linkable by name: 26 unlinked open to-dos name a record - 18 name exactly ONE record · 1 names one company that
+ exists as two record kinds · 7 name two or more different companies. So an unambiguous backfill is 18, not 26;
+ the other 8 need a rule (first match? skip?).
+
+=====================================================================================================================
+(c) SCREENS THAT HOLD A TO-DO AND WRITE IT (would pass expect)   src/components/salesAnalytics/
+=====================================================================================================================
+ goals/ActionsView.js :109 (done / due / owner from the table) · :151
+ tasks/TaskDrawer.js  :119 create · :130-:160 update, delete, steps (10 calls)
+ tasks/WaitingList.js :45 ("Got it" on a waiting row)
+ goals/GoalsTab.js    :292 · goals/CompanyActions.js :93, :96 · goals/companyReach.js :19, :43 (the Undo paths)
+ goals/priorities/QuickMenu.js :67, :68 · people/PersonDetail.js :50 create, :52 delete-as-undo
+ capture/QuickCapture.js :102 create (no expect needed: a create)
+ src/components/ProductionRequestsPage.js :740 also calls updateStep - a different module's own function of the same
+ name; not a to-do.
+ PersonDetail :52, QuickMenu :68 and companyReach use DELETE or a reverse PATCH as their Undo today - T4 / T9 replace
+ those (the creator-within-2-min delete goes away).
+
+=====================================================================================================================
+(d) THE SIGNAL AND TIDY UNDOS TO WRAP
+=====================================================================================================================
+ signalsRoutes.js :184 undoSignal (route :243) - 10 min (:183); DELETES the to-do it made (:210) or, when the to-do
+ was edited since, keeps it and updates it (:213); the signal goes back to undecided.
+ tidyRoutes.js    :244 undoSuggestion (route :267) - 10 min (:243); DELETES the to-do (:257); a partner move it
+ made is undone through undoPartnerSignal.
+
+=====================================================================================================================
+(e) THE LINE SHAPE TO MIRROR
+=====================================================================================================================
+ The week strip (weekStripRoutes.js :80) reads sales_partner_events but returns per-day COUNTS (days, senders) - it
+ has no lines to mirror. The lines are "Pipeline moves this week" on the Actions screen (goals/GoalsSection.js :49,
+ :72) from GET goals/partners/events (partnersRoutes.js :34): rows { id, goal_id, event, from_status, to_status,
+ note, touch_type, contact_names, at, by_user, source, meta }. There is no screen called "ledger" in the sales
+ module. T8 needs to say which of these it means: a count on the strip, lines in Pipeline moves, or both.
+
+NOT MEASURED: which of the 26 name-matches are right (no text was read by eye); the to-dos of other workspaces.
