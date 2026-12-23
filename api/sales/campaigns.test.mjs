@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { fakeSupabase } from './testing/fakeSupabase.mjs';
 import { accountFunnel, funnelRollup } from './accountFunnel.js';
 import { deriveCampaign, sendFacts, statusOf, campaignMetrics, verticalFacts, recommendations, briefText, campaignWords, rateText, servesLine, verdictOf, verdictLine, bucketScores, evidenceOf, RATE_PARTIAL, VERDICT_WORD, BONUSES_NOT_SET, DEFAULT_THRESHOLDS, RULE_WORD, MAX_RECOMMENDATIONS, PARTIAL_NOTE } from './campaignMath.js';
-import { syncCampaigns, listCampaigns, getCampaign, updateCampaign, undoCampaignEvent, archiveCampaign, loadRecommendations, planRecommendation, saveThresholds, loadThresholds, planCampaigns, companyCampaigns, campaignsThisWeek, campaignSnapshot, forgetCampaigns, campaignReads, UNNAMED } from './campaignRoutes.js';
+import { CAMPAIGN_MARKS, syncCampaigns, listCampaigns, getCampaign, updateCampaign, undoCampaignEvent, archiveCampaign, loadRecommendations, planRecommendation, saveThresholds, loadThresholds, planCampaigns, companyCampaigns, campaignsThisWeek, campaignSnapshot, forgetCampaigns, campaignReads, UNNAMED } from './campaignRoutes.js';
 import { knownAudienceWords } from '../../src/constants/funnelWords.js';
 import { buildWeeklyEmail } from './teamEmails/weeklyEmail.js';
 import { OPENERS } from './scoutEntities.js';
@@ -158,6 +158,19 @@ test('K1 the sync files a campaign for every sequence a workspace mailbox sent -
   // a sequence the snapshot no longer names still files, and says so
   campaignReads.rows = async () => ({ ...rows(), delivered: [...rows().delivered, d('m20', 'c1', 'a1', '2026-11-18', 'S7', 1)] });
   assert.deepEqual((await syncCampaigns(sb, { businessId: B, now: NOV20 })).created.map(c => [c.name, c.status]), [[UNNAMED, 'live']]);
+});
+
+test('sync-memory-v1 Stage 1: handed the run’s memory log, the sync marks rows · daily · metrics · write in that order, every sequence derived before the first write, and files exactly what it files without one', async () => {
+  stub();
+  const plain = db(), marked = db(), seen = [];
+  const without = await syncCampaigns(plain, { businessId: B, now: NOV20 });
+  const memory = { mark: step => seen.push([step, marked.db.sales_campaigns.length]) };
+  const withLog = await syncCampaigns(marked, { businessId: B, now: NOV20, memory });
+  assert.deepEqual(seen, [['campaigns_rows', 0], ['campaigns_daily', 0], ['campaigns_metrics', 0], ['campaigns_write', 4]]);
+  assert.deepEqual(seen.map(s => s[0]), CAMPAIGN_MARKS);
+  const bare = o => JSON.parse(JSON.stringify(o).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id'));
+  const filed = sb => sb.db.sales_campaigns.map(({ id: _i, created_at: _c, recorded_at: _r, ...c }) => c);
+  assert.deepEqual([bare(withLog), filed(marked), marked.db.sales_campaign_events.map(e => [e.kind, e.after])], [bare(without), filed(plain), plain.db.sales_campaign_events.map(e => [e.kind, e.after])]);
 });
 
 test('a typed field wins over every later sync; null gives it back to the derivation; one event per field; undo puts back what it replaced and refuses once the field has moved', async () => {

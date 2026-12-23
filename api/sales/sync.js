@@ -296,7 +296,7 @@ export async function runSync({ businessId, trigger, maxCalls, partnerPeople }) 
   // campaign-tracking-v1 K1: every sequence this run (or an earlier one) stored a send for is filed as a campaign - from
   // the stored rows and the sequences snapshot written above, 0 Apollo calls.
   let campaigns = null;
-  try { const c = await syncCampaigns(supabase, { businessId }); campaigns = { created: c.created.length, updated: c.updated.length, unchanged: c.unchanged, not_ours: c.not_ours, archived: c.archived.length, restored: c.restored.length }; } catch (err) { adapterErrors.campaigns = String(err.message || err).slice(0, 300); }
+  try { const c = await syncCampaigns(supabase, { businessId, memory }); campaigns = { created: c.created.length, updated: c.updated.length, unchanged: c.unchanged, not_ours: c.not_ours, archived: c.archived.length, restored: c.restored.length }; } catch (err) { adapterErrors.campaigns = String(err.message || err).slice(0, 300); }
   memory.mark('campaigns');
 
   // partner-360-v1 Stage 3 - the people Apollo knows at confirmed-domain

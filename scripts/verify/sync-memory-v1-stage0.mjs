@@ -42,7 +42,7 @@ const temp = { id: null };
 const removeTemp = async () => { if (!temp.id) return; must(await svc.from('businesses').delete().eq('id', temp.id).select('id')); say(`temp workspace removed (${temp.id.slice(0, 8)})`); temp.id = null; };
 const cleanup = require('./lib/tempGuard.cjs')(removeTemp, { capMs: 240000 });
 
-const SYNC_STEPS = ['start', 'sequences', 'accounts', 'prospects', 'mailboxes', 'activity', 'email_counts', 'funnel_days', 'campaigns', 'partner_contacts', 'moves', 'lists', 'end'];
+const SYNC_STEPS = ['start', 'sequences', 'accounts', 'prospects', 'mailboxes', 'activity', 'email_counts', 'funnel_days', 'campaigns_rows', 'campaigns_daily', 'campaigns_metrics', 'campaigns_write', 'campaigns', 'partner_contacts', 'moves', 'lists', 'end'];
 const whole = m => ['rss', 'heapUsed', 'heapTotal'].every(k => Number.isInteger(m[k]) && m[k] > 0);
 const table = memory => memory.steps.map((s, i) => `    ${s.step.padEnd(17)} rss ${String(s.rss).padStart(4)}  heapUsed ${String(s.heapUsed).padStart(4)}  heapTotal ${String(s.heapTotal).padStart(4)}${i ? `  (${s.rss - memory.steps[i - 1].rss >= 0 ? '+' : ''}${s.rss - memory.steps[i - 1].rss})` : ''}`).join('\n');
 

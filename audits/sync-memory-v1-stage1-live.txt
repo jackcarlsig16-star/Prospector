@@ -1,0 +1,27 @@
+sync-memory-v1 Stage 1 - the campaigns step alone, local, Dec 23 2026 (scripts/verify/sync-memory-v1-stage1.mjs)
+The real sales workspace's rows, READ-ONLY: every write answered in-process and recorded (0 sent). Apollo 0 · Claude 0.
+
+What the step reads (--sizes): the funnel row set 3.6 MB as JSON (outlook 2,769 rows 1.1 MB · visits 2,398 1.0 MB ·
+delivered 1,842 0.5 MB · the rest under 0.3 MB each); sales_email_daily_counts 894 rows, 0.1 MB, Aug 28 -> Dec 22,
+28 with no sequence_id, 0 before the first campaign's started_on. S1 (a) and (b) would cut nothing measurable: not built
+(Jack, in session, Dec 23).
+
+The cause found: laDateString built a new Intl.DateTimeFormat on every call; a formatter's memory sits outside the JS
+heap (100,000 calls: +720 MB rss, heap +23 MB; one kept formatter: +11 MB, same answers).
+
+                     BEFORE (e2c777a)                 AFTER
+  start              rss 151  heapUsed  27            rss 153  heapUsed  25
+  campaigns_rows     -                                rss 165  heapUsed  34   (+12)
+  campaigns_daily    -                                rss 167  heapUsed  36   (+2)
+  campaigns_metrics  -                                rss 214  heapUsed  56   (+47)
+  campaigns_write    -                                rss 358  heapUsed 129   (+144)
+  end                rss 611  heapUsed 121            rss 358  heapUsed 129
+  step delta         +460 MB                          +205 MB
+  answer             unchanged 62 · drafts 40 · 0 writes held, both runs; the answer + writes files are byte-identical
+
+Inside the remaining +205: campaigns_write, +144, with no write made. One read-only probe splits it: syncEngines +21 MB
+(59 ms), runFills (the vertical refill pass, verticalFill.js planFills) +132 MB rss / +58 MB live heap (1.2 s). That is
+heap the collector has not been asked for yet (heapTotal 235): the typed 512 guard is what bounds it.
+
+Runs: sizes 1 · before 1 · trial 1 · after 1 · probe 1 = 5 read-only runs, about 4 MB read each. restored: yes
+(nothing was written). Proof still owed: the Dec 24 06:00 prod row.

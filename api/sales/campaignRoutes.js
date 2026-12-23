@@ -73,13 +73,17 @@ async function loadAttribution(supabase, businessId, set) {
 }
 
 // Everything a campaign read needs, loaded once: the funnel's rows, the daily counts, the newest sequences snapshot.
-async function loadData(supabase, businessId, { now = Date.now() } = {}) {
+// mark (the sync's memory log): the row set is read alone first, so 'rows' and 'daily' each stand for their own read.
+async function loadData(supabase, businessId, { now = Date.now(), mark = null } = {}) {
+  const reading = campaignReads.rows(supabase, businessId);
+  if (mark) { await reading; mark('rows'); }
   const [rows, daily, snap, thresholds, initials] = await Promise.all([
-    campaignReads.rows(supabase, businessId),
+    reading,
     selectAllPages(() => supabase.from('sales_email_daily_counts').select('day, mailbox, sequence_id, step, delivered, hard_bounced, spam_blocked, opened, replied').eq('business_id', businessId).order('day').order('mailbox').order('sequence_id').order('step')),
     supabase.from('sales_raw_snapshots').select('payload').eq('business_id', businessId).eq('entity', 'sequences').order('captured_at', { ascending: false }).limit(1).maybeSingle().then(must),
     loadThresholds(supabase, businessId), loadInitials(supabase, businessId),
   ]);
+  mark?.('daily');
   const owners = new Map((rows.mailboxes || []).map(m => [String(m.mailbox_email || '').toLowerCase(), m.user_id]));
   const dailyBy = new Map();
   for (const r of daily) { if (!r.sequence_id) continue; if (!dailyBy.has(r.sequence_id)) dailyBy.set(r.sequence_id, []); dailyBy.get(r.sequence_id).push(r); }
@@ -120,8 +124,12 @@ export async function campaignMeta(supabase, businessId) {
 }
 
 // K1. Files every sequence with a stored send from a workspace mailbox; refreshes what a member has not typed.
-export async function syncCampaigns(supabase, { businessId, userId = null, now = Date.now() }) {
-  const d = await loadData(supabase, businessId, { now }), at = new Date(now).toISOString();
+// memory: the sync run's memoryLog - the step marks campaigns_rows · _daily · _metrics · _write on it (every sequence
+// is derived before the first write, so the math and the writes each have their own mark).
+export const CAMPAIGN_MARKS = ['rows', 'daily', 'metrics', 'write'].map(k => `campaigns_${k}`);
+export async function syncCampaigns(supabase, { businessId, userId = null, now = Date.now(), memory = null }) {
+  const mark = memory ? step => memory.mark(`campaigns_${step}`) : null;
+  const d = await loadData(supabase, businessId, { now, mark }), at = new Date(now).toISOString();
   const have = new Map((await allCampaigns(supabase, businessId)).map(c => [c.sequence_id, c]));
   const out = { created: [], updated: [], unchanged: 0, not_ours: 0, drafts: 0, archived: [], restored: [] };
   const byApollo = await apolloArchived(supabase, businessId, [...have.values()]);
@@ -137,8 +145,9 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
   };
   // Every sequence with a stored send, then every sequence the snapshot lists with none (K5: a draft).
   const sent = sequenceIds(d), seen = new Set(sent);
-  for (const sequence of [...sent, ...[...d.apollo.keys()].filter(id => !seen.has(id)).sort()]) {
-    const { facts, apollo, derived, draft, fields } = derivedOf(d, sequence);
+  const read = [...sent, ...[...d.apollo.keys()].filter(id => !seen.has(id)).sort()].map(sequence => ({ sequence, ...derivedOf(d, sequence) }));
+  mark?.('metrics');
+  for (const { sequence, facts, apollo, derived, draft, fields } of read) {
     if (!draft && !facts.own) { out.not_ours += 1; continue; }
     if (draft) out.drafts += 1;
     const row = have.get(sequence);
@@ -164,6 +173,7 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
   // Rulings 1440 #1: a vertical filed from a campaign's name gives way to a stronger source, with its own event.
   out.refilled = (await runFills(supabase, { businessId, apply: true, refillOnly: true, rows: d.rows, now })).wrote.refilled;
   forgetCampaigns(businessId);
+  mark?.('write');
   return out;
 }
 
