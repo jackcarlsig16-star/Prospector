@@ -90,3 +90,10 @@ test('the year end and the quarter line are the file\'s rows: the last quarter r
   const bare = yearToDate({ targets: [], actuals: [], thisWeek: thisWeek(), current: '2027-01-11', settings: SET });
   expect([bare.year_end, bare.quarter]).toEqual([null, null]);
 });
+
+test('plan: the first week whose row says plan and the ramp weeks before it, from the rows; nothing without a plan row', () => {
+  expect(run().plan).toEqual({ starts: '2027-01-04', ramp_weeks: 2 });
+  expect(run({ current: '2026-12-21' }).plan).toEqual({ starts: '2027-01-04', ramp_weeks: 2 });
+  expect(run({ targets: TARGETS.map(t => (t.label === 'W1' ? { ...t, phase: 'ramp' } : t)) }).plan).toEqual({ starts: '2027-01-11', ramp_weeks: 3 });
+  expect(run({ targets: TARGETS.filter(t => !/^W/.test(t.label)) }).plan).toEqual({ starts: null, ramp_weeks: 0 });
+});

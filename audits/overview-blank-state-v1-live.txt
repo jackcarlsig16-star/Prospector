@@ -1,0 +1,40 @@
+overview-blank-state-v1 (after) · declared: 2 loads of Overview + Settings › Plan after the Import link, about 90 data requests · cap 300 s · paid 0 · Apollo 0 · writes none
+the read: week of 2026-12-21 · target {"label":"Ramp","quarter":"Dec 2026","phase":"ramp","new_employers_reached":100} · categories.start 2027-01-04 · to_date present · plan {"starts":"2027-01-04","ramp_weeks":3}
+  G1 actual 0 target 2 colour red text — -> draws
+  G2 actual 950 target 0 colour grey text — -> not yet
+  G3 actual 58 target 300 colour red text — cap 300 -> draws
+  G4 actual null target 25 colour none text No list yet -> not yet
+  G5 actual 0 target 0 colour grey text — -> not yet
+  G6 actual 0 target 0 colour grey text — -> not yet
+  Y1 actual null target 0 colour grey text — -> not yet
+  Y2 actual null target null colour none text no target set -> not yet
+  Y3 actual null target 103 colour none text No list yet -> not yet
+  Y4 actual 0 target 0 colour grey text — -> not yet
+  Y5 actual null target null colour none text no target set -> not yet
+  Y6 actual null target null colour none text no target set -> not yet
+words at 1440: Overview 1116 · the strip 68 · rings on the page 2
+[19s] PASS 1440: the week row draws the gauges the read can measure and lists the rest - 2 drawn (G1 G3) · 4 not yet: “High-intent lives · starts Jan 4” “Fortune 500 reached · no list yet · Import ▸” “Strategic partners · starts Jan 4” “Covered lives · starts Jan 4”
+[19s] PASS 1440: the grid is as wide as the drawn count - week 2 columns · year 0
+[19s] PASS 1440: a ring only where something is measured - 2 rings
+[19s] PASS 1440: the to-date row is hidden before the plan starts, with its one line - “2027 starts Jan 4 · 3 ramp weeks before it”
+[20s] PASS 1440: a line’s info mark opens the lines its dial had - 5 lines · “High-intent lives a week: 950 / 0 (not started)”
+[20s] PASS 1440: the words do not grow - Overview 1169 → 1116 (Stage 0 k: 1203) · the strip 121 → 68 · rings 12 → 2
+[20s] PASS 1440: axe 0
+[20s] PASS 1440: N2 0 px
+[21s] PASS 1440: the Monday panel is unchanged - PNG identical, byte for byte
+[24s] PASS 1440: Import lands on Settings › Plan’s Fortune 500 row - ?business=bc69beab-effd-452d-9e81-fd652333bb95&tab=settings&view=plan&owner=jack
+[39s] PASS 390: the week row draws the gauges the read can measure and lists the rest - 2 drawn (G1 G3) · 4 not yet: “High-intent lives · starts Jan 4” “Fortune 500 reached · no list yet · Import ▸” “Strategic partners · starts Jan 4” “Covered lives · starts Jan 4”
+[39s] PASS 390: the grid is as wide as the drawn count - week 2 columns · year 0
+[39s] PASS 390: a ring only where something is measured - 2 rings
+[39s] PASS 390: the to-date row is hidden before the plan starts, with its one line - “2027 starts Jan 4 · 3 ramp weeks before it”
+[39s] PASS 390: a line’s info mark opens the lines its dial had - 5 lines · “High-intent lives a week: 950 / 0 (not started)”
+[39s] PASS 390: axe 0
+[39s] PASS 390: N2 0 px
+[40s] PASS 390: the Monday panel is unchanged - PNG identical, byte for byte
+[43s] PASS 390: Import lands on Settings › Plan’s Fortune 500 row - ?business=bc69beab-effd-452d-9e81-fd652333bb95&tab=settings&view=plan&owner=jack
+19 of 19 checks passed · 82 data requests (declared 90) · 44 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · $0
+watched tables: unchanged
+restored: yes
+PNGs: .screenshots/overview-blank-state-v1/ after-overview-1440.png · after-overview-390.png · sidebyside-overview-1440.png · sidebyside-overview-390.png · report: audits/overview-blank-state-v1-live.txt

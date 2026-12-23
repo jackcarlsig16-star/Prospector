@@ -1,4 +1,5 @@
 import { gaugeColour, gaugePct, basisUnmatched, NO_LIST, NO_TARGET } from './weeklyTargets.js';
+import { phaseOf } from './goalViews.js';
 
 // dashboard-rev-v1 D2 - Home › Overview's "2027 to date" row, pure (api/sales/mondayReport.js builds it into the Monday
 // read; nothing here reads a table). Six gauges in the weekly gauges' own shape, so one dial draws both rows.
@@ -9,6 +10,8 @@ import { gaugeColour, gaugePct, basisUnmatched, NO_LIST, NO_TARGET } from './wee
 //   a to-date column  the file's own figure for the running week (never summed), against the count to date
 //   year_end, quarter the file's last quarter row and the running (else the next) quarter's last row - every figure
 //                     and every date is the file's; no constant here.
+//   plan              the first week whose row says phase plan, and the ramp weeks before it: what the row says in
+//                     words while the running week is not a plan week yet.
 const day = v => String(v || '').slice(0, 10);
 const QUARTER = /^Q([1-4]) (\d{4})$/;
 export const quarterEnd = q => { const m = QUARTER.exec(q || ''); return m ? new Date(Date.UTC(Number(m[2]), Number(m[1]) * 3, 0)).toISOString().slice(0, 10) : null; };
@@ -48,8 +51,10 @@ export function yearToDate({ targets = [], actuals = [], thisWeek, current, sett
   const running = closing.find(r => day(r.week_start) >= current)?.quarter || null;
   const quarterRow = running ? closing.filter(r => r.quarter === running).pop() : null;
   const end = r => (r ? { quarter: r.quarter, ends: quarterEnd(r.quarter), lives_to_date: r.lives_to_date == null ? null : Number(r.lives_to_date) } : null);
+  const starts = day(rows.find(r => phaseOf(r) === 'plan')?.week_start) || null;
   return {
     week_start: current, year_end: end(last), quarter: end(quarterRow),
+    plan: { starts, ramp_weeks: starts ? rows.filter(r => phaseOf(r) === 'ramp' && day(r.week_start) < starts).length : 0 },
     gauges: [
       g('Y1', 'Covered lives under contract', 'Covered lives', lives.actual, row?.lives_to_date ?? null, { measure: 'lives_signed', ...said(lives) }),
       g('Y2', 'First meetings to date', 'First meetings', meetings.actual, meetings.target, { measure: 'first_meetings', ...said(meetings) }),

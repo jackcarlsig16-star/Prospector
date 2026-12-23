@@ -49,6 +49,10 @@ export function dialOf(g, s) {
   return { state: colour, number, fill: colour === 'grey' ? 0 : share(g.actual, g.target), ink: GAUGE_INK[colour], tick: Math.min(100, s.green_pct), of: `of ${gaugeNumber(g.target)}`, word: COLOUR_WORD[colour] };
 }
 
+// A ring is drawn only for something to measure: a target over 0 (or a capacity) and a read. 'none', 'no-list' and
+// grey ("not started") are a line of words instead - twelve empty rings read as one broken instrument.
+export const draws = (state, g) => state === 'capacity' || (['green', 'amber', 'red', 'basis'].includes(state) && Number(g.target) > 0 && g.actual != null);
+
 export function DialInfo({ label, lines, compact = false }) {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
