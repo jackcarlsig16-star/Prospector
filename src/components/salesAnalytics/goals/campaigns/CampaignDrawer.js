@@ -83,6 +83,7 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
             <Button size="sm" onClick={onClose}>Close</Button>
           </div>
           <Verdict c={dft} line />
+          {dft.archived_in_apollo && <div data-campaign-archived-note style={{ ...note, color: SA.warn }}>Archived in Apollo {md(dft.archived_at.slice(0, 10))}. Restored in Apollo, it comes back with the next sync.</div>}
           <span style={{ fontSize: 13, lineHeight: 1.6, color: SA.soft }}>Built, not sent{dft.built_on ? ` · built ${md(dft.built_on)}` : ''}{dft.steps ? ` · ${num(dft.steps)} step${dft.steps === 1 ? '' : 's'}` : ''} · Apollo says {dft.active_in_apollo ? 'active' : 'inactive'} · {dft.vertical_word || 'vertical unclassified'}{dft.engine_word ? ` · ${dft.engine_word}` : ''}{dft.bucket_code ? ` · ${dft.bucket_code}` : ''}</span>
           <span style={note}>{dft.vertical_via ? `Vertical ${VIA_WORD[dft.vertical_via]}.` : 'Its name says no vertical and it has no company yet.'} It has no number and stands in no rate; its first send makes it a campaign on the next sync.</span>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, ...note }}>{data.events.slice(0, 6).map(e => <li key={e.id}>{md(e.at.slice(0, 10))} · {e.by} · {CHANGE[e.kind] || e.kind}</li>)}</ul>
@@ -120,7 +121,9 @@ export default function CampaignDrawer({ businessId, id, canEdit, members, optio
         </div>
         {said && <div role="status" data-campaign-said style={{ fontSize: 13, color: SA.text, display: 'flex', gap: 12, alignItems: 'center', background: SA.surface2, border: `1px solid ${SA.border}`, borderRadius: 8, padding: '8px 12px' }}>{said.text}{said.undo && <button type="button" style={linkBtn} onClick={() => undo(said.undo)}>Undo</button>}{said.restore && <button type="button" style={linkBtn} onClick={restore}>Undo</button>}</div>}
         {error && <ErrorNote message={error} />}
-        {c.archived_at && <div style={{ ...note, color: SA.warn }}>Archived {md(c.archived_at.slice(0, 10))}. {canEdit && <button type="button" style={linkBtn} onClick={restore}>Restore</button>}</div>}
+        {c.archived_at && (c.archived_in_apollo
+          ? <div data-campaign-archived-note style={{ ...note, color: SA.warn }}>Archived in Apollo {md(c.archived_at.slice(0, 10))}. Restored in Apollo, it comes back with the next sync.</div>
+          : <div style={{ ...note, color: SA.warn }}>Archived {md(c.archived_at.slice(0, 10))}. {canEdit && <button type="button" style={linkBtn} onClick={restore}>Restore</button>}</div>)}
 
         <section aria-label="Verdict" data-campaign-verdict-line style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h3 style={h}>Verdict · counted in contacts</h3>

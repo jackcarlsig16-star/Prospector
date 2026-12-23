@@ -600,3 +600,57 @@ test('Stage 2b: no address, no model and no threshold typed into a sentence in t
   const math = fs.readFileSync(new URL('./campaignMath.js', import.meta.url), 'utf8');
   assert.ok(!/people < \d|>= \d{2,}|< \d{2,}/.test(math.replace(/DEFAULT_THRESHOLDS = \{[^}]*\}/, '').replace(/THRESHOLD_RANGE = \{[^}]*\}/, '').replace(/BONUS_RANGE = \[[^\]]*\]/, '')), 'a verdict or rule boundary typed as a number');
 });
+
+// ── archived-sequences-v1 D2 / D3 ─────────────────────────────────────────────────────────────────────────────────────
+test('archived-sequences D2/D3: a sequence archived in Apollo sets archived_at with one event and keeps its status; it leaves the list for the "Archived in Apollo" rows; back in Apollo, it is restored with one event', async () => {
+  stub();
+  const sb = db(), row = seq => sb.db.sales_campaigns.find(c => c.sequence_id === seq), shelf = async () => (await listCampaigns(sb, B, { now: NOV20 })).body;
+  const snap = over => { sb.db.sales_raw_snapshots[0].payload = SNAPSHOT.map(x => (x.id in over ? { ...x, ...over[x.id] } : x)).filter(x => !x.gone); };
+  await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  const before = { status: row('S1').status, n: (await shelf()).campaigns.length, events: sb.db.sales_campaign_events.length };
+  assert.deepEqual([before.status, (await shelf()).archived_in_apollo], ['paused', []]);
+
+  snap({ S1: { archived: true }, SX: { archived: true } });
+  const first = await syncCampaigns(sb, { businessId: B, now: NOV20 + 60e3 });
+  assert.deepEqual(first.archived.map(a => a.name).sort(), ['Hotels 5-Step', 'Never sent']);
+  assert.deepEqual([row('S1').archived_at, row('S1').status, row('SX').status], [new Date(NOV20 + 60e3).toISOString(), 'paused', 'draft'], 'the status stays what it was');
+  const made = sb.db.sales_campaign_events.slice(before.events);
+  assert.deepEqual(made.map(e => [e.kind, e.by_user, e.after]).sort(), [['archive', null, { archived_at: row('S1').archived_at, source: 'apollo' }], ['archive', null, { archived_at: row('SX').archived_at, source: 'apollo' }]].sort());
+  const list = await shelf();
+  assert.deepEqual([list.campaigns.length, list.campaigns.some(c => c.name === 'Hotels 5-Step'), list.drafts.some(x => x.name === 'Never sent')], [before.n - 1, false, false], 'in no live count');
+  assert.deepEqual(list.archived_in_apollo.map(a => [a.name, a.status, a.last_sent_on, a.archived_on]), [['Hotels 5-Step', 'paused', '2026-11-05', '2026-11-20'], ['Never sent', 'draft', null, '2026-11-20']]);
+  const one = (await getCampaign(sb, B, { id: row('S1').id, now: NOV20 })).body;
+  assert.deepEqual([one.campaign.archived_in_apollo, one.campaign.status, one.campaign.metrics.people > 0, one.accounts.length], [true, 'paused', true, 3], 'its history reads by sequence id as before');
+
+  const again = await syncCampaigns(sb, { businessId: B, now: NOV20 + 120e3 });
+  assert.deepEqual([again.archived, again.restored, sb.db.sales_campaign_events.length], [[], [], before.events + 2], 'a second run writes nothing');
+
+  snap({ S1: { gone: true }, SX: { archived: true } });
+  const failed = await syncCampaigns(sb, { businessId: B, now: NOV20 + 180e3 });
+  assert.deepEqual([failed.restored, !!row('S1').archived_at], [[], true], 'D4: a sequence in neither set (the archived read failed) stays as it is');
+
+  snap({ SX: { archived: true } });
+  const back = await syncCampaigns(sb, { businessId: B, now: NOV20 + 240e3 });
+  assert.deepEqual([back.restored.map(a => a.name), row('S1').archived_at, row('S1').status, !!row('SX').archived_at], [['Hotels 5-Step'], null, 'paused', true]);
+  const last = sb.db.sales_campaign_events.at(-1);
+  assert.deepEqual([last.kind, last.by_user, last.before.archived_at != null, last.after], ['restore', null, true, { archived_at: null, source: 'apollo' }]);
+  assert.deepEqual((await shelf()).archived_in_apollo.map(a => a.name), ['Never sent']);
+});
+
+test('archived-sequences D2: a campaign a member archived is not the sync’s to restore and is not listed as archived in Apollo; a new archived sequence is filed and archived in one run', async () => {
+  stub();
+  const sb = db(), row = seq => sb.db.sales_campaigns.find(c => c.sequence_id === seq);
+  await syncCampaigns(sb, { businessId: B, now: NOV20 });
+  assert.equal((await archiveCampaign(sb, { ...as(JACK), id: row('S2').id })).status, 200);
+  const typed = row('S2').archived_at;
+  const next = await syncCampaigns(sb, { businessId: B, now: NOV20 + 60e3 });
+  assert.deepEqual([next.restored, next.archived, row('S2').archived_at], [[], [], typed]);
+  const list = (await listCampaigns(sb, B, { now: NOV20 })).body;
+  assert.deepEqual([list.archived_in_apollo, list.campaigns.some(c => c.name === 'V2 Fintech')], [[], false]);
+  assert.equal((await getCampaign(sb, B, { id: row('S2').id, now: NOV20 })).body.campaign.archived_in_apollo, false);
+
+  const fresh = db({ sales_raw_snapshots: [{ business_id: B, entity: 'sequences', captured_at: '2026-11-20T10:00:00Z', payload: SNAPSHOT.map(x => (x.id === 'S1' ? { ...x, archived: true } : x)) }] });
+  const first = await syncCampaigns(fresh, { businessId: B, now: NOV20 });
+  const s1 = fresh.db.sales_campaigns.find(c => c.sequence_id === 'S1');
+  assert.deepEqual([first.created.some(c => c.id === s1.id), first.archived.map(a => a.id), !!s1.archived_at, fresh.db.sales_campaign_events.filter(e => e.campaign_id === s1.id).map(e => e.kind)], [true, [s1.id], true, ['create', 'archive']]);
+});

@@ -102,6 +102,15 @@ function derivedOf(d, sequence) {
 const logEvent = async (supabase, { businessId, campaignId, kind, before = {}, after = {}, note = null, userId = null, now, undoOf = null }) => must(await supabase.from('sales_campaign_events')
   .insert({ business_id: businessId, campaign_id: campaignId, kind, before, after, note, by_user: userId, at: new Date(now).toISOString(), ...(undoOf ? { undo_of: undoOf } : {}) }).select('id, kind, at').single());
 const allCampaigns = (supabase, businessId) => selectAllPages(() => supabase.from('sales_campaigns').select('*').eq('business_id', businessId).order('created_at').order('id'));
+// archived_at has two writers: a member (Archive this campaign) and the sync (the sequence is archived in Apollo). The
+// last archive / restore event of a row says which: the sync's carries after.source = 'apollo'. Only those rows sit in
+// the "Archived in Apollo" fold, and only those does the sync un-archive when the sequence comes back.
+export const APOLLO = 'apollo';
+async function apolloArchived(supabase, businessId, rows) {
+  if (!rows.some(c => c.archived_at)) return new Set();
+  const events = await selectAllPages(() => supabase.from('sales_campaign_events').select('id, campaign_id, kind, after, at').eq('business_id', businessId).in('kind', ['archive', 'restore']).order('at').order('id'));
+  return new Set([...new Map(events.map(e => [e.campaign_id, e]))].filter(([, e]) => e.kind === 'archive' && e.after?.source === APOLLO).map(([id]) => id));
+}
 
 // GET campaigns/meta (Viewer+): the count the Campaigns tab shows by, and what Settings › Funnel model edits. No funnel
 // rows are read.
@@ -114,7 +123,18 @@ export async function campaignMeta(supabase, businessId) {
 export async function syncCampaigns(supabase, { businessId, userId = null, now = Date.now() }) {
   const d = await loadData(supabase, businessId, { now }), at = new Date(now).toISOString();
   const have = new Map((await allCampaigns(supabase, businessId)).map(c => [c.sequence_id, c]));
-  const out = { created: [], updated: [], unchanged: 0, not_ours: 0, drafts: 0 };
+  const out = { created: [], updated: [], unchanged: 0, not_ours: 0, drafts: 0, archived: [], restored: [] };
+  const byApollo = await apolloArchived(supabase, businessId, [...have.values()]);
+  // D2: the snapshot says a sequence is archived only when the archived read answered, and lists it unarchived only
+  // when the first read did - a sequence in neither (a failed read) is left as it is. The status is not touched.
+  const shelve = async (row, apollo) => {
+    const to = apollo?.archived && !row.archived_at ? at : apollo && !apollo.archived && row.archived_at && byApollo.has(row.id) ? null : undefined;
+    if (to === undefined) return;
+    const was = row.archived_at ?? null;
+    must(await supabase.from('sales_campaigns').update({ archived_at: to, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
+    await logEvent(supabase, { businessId, campaignId: row.id, kind: to ? 'archive' : 'restore', before: { archived_at: was }, after: { archived_at: to, source: APOLLO }, userId, now });
+    (to ? out.archived : out.restored).push({ id: row.id, name: row.name });
+  };
   // Every sequence with a stored send, then every sequence the snapshot lists with none (K5: a draft).
   const sent = sequenceIds(d), seen = new Set(sent);
   for (const sequence of [...sent, ...[...d.apollo.keys()].filter(id => !seen.has(id)).sort()]) {
@@ -126,11 +146,13 @@ export async function syncCampaigns(supabase, { businessId, userId = null, now =
       const made = must(await supabase.from('sales_campaigns').insert({ business_id: businessId, sequence_id: sequence, name: String(apollo?.name || UNNAMED).trim().slice(0, 300) || UNNAMED, ...fields, vertical_typed: false, kind_typed: false, owner_typed: false, status_typed: false, created_at: at, updated_at: at }).select('*').single());
       await logEvent(supabase, { businessId, campaignId: made.id, kind: 'create', after: { ...fields, name: made.name, companies: derived.counts.companies, vertical_why: derived.vertical_why }, userId, now });
       out.created.push({ id: made.id, name: made.name, vertical: made.vertical, vertical_via: made.vertical_via, vertical_why: derived.vertical_why, no_code_why: derived.no_code_why, bucket_code: made.bucket_code, engine: made.engine, verdict: made.verdict, kind: made.kind, status: made.status, started_on: made.started_on, last_sent_on: made.last_sent_on, companies: derived.counts.companies });
+      await shelve(made, apollo);
       continue;
     }
     const next = { started_on: fields.started_on, last_sent_on: fields.last_sent_on, bucket_code: fields.bucket_code, engine: fields.engine, play: fields.play, code_owner: fields.code_owner, verdict: fields.verdict, ...(apollo?.name ? { name: String(apollo.name).trim().slice(0, 300) } : {}),
-      ...(row.vertical_typed ? {} : { vertical: fields.vertical, vertical_via: fields.vertical_via }), ...(row.kind_typed ? {} : { kind: fields.kind }), ...(row.owner_typed ? {} : { owner_user_id: fields.owner_user_id }), ...(row.status_typed ? {} : { status: fields.status }) };
+      ...(row.vertical_typed ? {} : { vertical: fields.vertical, vertical_via: fields.vertical_via }), ...(row.kind_typed ? {} : { kind: fields.kind }), ...(row.owner_typed ? {} : { owner_user_id: fields.owner_user_id }), ...(row.status_typed || apollo?.archived || row.archived_at ? {} : { status: fields.status }) };
     const changed = Object.keys(next).filter(k => (next[k] ?? null) !== (row[k] ?? null));
+    await shelve(row, apollo);
     if (!changed.length) { out.unchanged += 1; continue; }
     const set = Object.fromEntries(changed.map(k => [k, next[k] ?? null])), before = Object.fromEntries(changed.map(k => [k, row[k] ?? null]));
     must(await supabase.from('sales_campaigns').update({ ...set, updated_at: at }).eq('business_id', businessId).eq('id', row.id).select('id'));
@@ -156,7 +178,7 @@ const view = (c, d, names, goals) => {
   const metrics = { ...read.metrics, meetings: { n: credited.meetings, of: base }, opportunities: { n: credited.opportunities, of: base }, clients: { n: credited.signed, of: base }, touched: { meetings: read.metrics.meetings.n, clients: read.metrics.clients.n }, attribution_days: d.credit.window_days };
   const delivery = deliveryOf(d.dailyBy.get(c.sequence_id) || []);
   // A status nobody typed is read again from the last send, so a campaign that went quiet since the last sync says so.
-  const status = c.status_typed ? c.status : statusOf({ last_sent_on: c.last_sent_on, apollo: d.apollo.get(c.sequence_id) || null, today: d.today, liveDays: d.thresholds.live_days });
+  const status = c.status_typed || c.archived_at ? c.status : statusOf({ last_sent_on: c.last_sent_on, apollo: d.apollo.get(c.sequence_id) || null, today: d.today, liveDays: d.thresholds.live_days });
   // The verdict is read again too (the stored one is what the last sync saw).
   const verdict = verdictOf({ people: metrics.people, replies: metrics.replies.n }, d.thresholds);
   return { row: { ...filing(c, d), owner: c.owner_user_id ? { id: c.owner_user_id, name: names.get(c.owner_user_id) || 'A former member' } : null, owner_typed: c.owner_typed, angle: c.angle, started_on: c.started_on, last_sent_on: c.last_sent_on, status, status_typed: c.status_typed,
@@ -172,7 +194,7 @@ async function board(supabase, businessId, { now = Date.now(), archived = false 
   const names = new Map(members.map(m => [m.userId, m.firstName || 'A member'])), goals = new Map(goalRows.map(g => [g.id, g.name]));
   // One order everywhere a campaign is listed: the newest send first, then the name.
   const live = rows.filter(c => archived || !c.archived_at);
-  return { d, names, goals, drafts: live.filter(c => c.status === DRAFT).map(c => draftView(c, d)).sort((x, y) => x.name.localeCompare(y.name)), views: live.filter(c => c.status !== DRAFT).map(c => view(c, d, names, goals)).sort((x, y) => String(y.row.last_sent_on || '').localeCompare(String(x.row.last_sent_on || '')) || x.row.name.localeCompare(y.row.name)) };
+  return { d, names, goals, rows, drafts: live.filter(c => c.status === DRAFT).map(c => draftView(c, d)).sort((x, y) => x.name.localeCompare(y.name)), views: live.filter(c => c.status !== DRAFT).map(c => view(c, d, names, goals)).sort((x, y) => String(y.row.last_sent_on || '').localeCompare(String(x.row.last_sent_on || '')) || x.row.name.localeCompare(y.row.name)) };
 }
 
 // The company window asks on every open: one board per workspace per CAMPAIGN_MEMO_MS in this server process (the
@@ -192,9 +214,12 @@ function recentBoard(supabase, businessId, { now = Date.now() } = {}) {
 // GET campaigns (Viewer+).
 export async function listCampaigns(supabase, businessId, { now = Date.now(), archived = false } = {}) {
   const b = await board(supabase, businessId, { now, archived });
+  // D3: the rows the sync archived because Apollo did - named under their own fold, in no count and no rate.
+  const byApollo = await apolloArchived(supabase, businessId, b.rows);
+  const shelved = b.rows.filter(c => c.archived_at && byApollo.has(c.id)).map(c => ({ id: c.id, name: c.name, status: c.status, last_sent_on: c.last_sent_on, archived_on: c.archived_at.slice(0, 10) })).sort((x, y) => x.name.localeCompare(y.name));
   const mine = b.d.daily.filter(r => b.d.owners.has(String(r.mailbox || '').toLowerCase())), total = deliveryOf(mine);
   const byMember = [...new Set(mine.map(r => b.d.owners.get(String(r.mailbox).toLowerCase())))].map(u => { const one = deliveryOf(mine.filter(r => b.d.owners.get(String(r.mailbox).toLowerCase()) === u)); return { owner: { id: u, name: b.names.get(u) || 'A former member' }, ...one, words: deliveryWords(one) }; }).sort((x, y) => y.delivered - x.delivered || x.owner.name.localeCompare(y.owner.name));
-  return reply(200, { today: b.d.today, campaigns: b.views.map(v => v.row), drafts: b.drafts,
+  return reply(200, { today: b.d.today, campaigns: b.views.map(v => v.row), drafts: b.drafts, archived_in_apollo: shelved,
     // A-2: Outlook mail is no campaign - these rows are computed on every read and never stored.
     outlook_rows: outlookRows(b.d.credit, b.names), families: familyGroups(b.views.map(v => v.row), b.drafts), metric_words: METRIC, play_words: PLAY_WORD,
     credit: { window_days: b.d.credit.window_days, totals: b.d.credit.totals, by_engine: b.d.credit.by_engine, undated: b.d.credit.undated, words: creditWords(b.d.credit) },
@@ -212,10 +237,11 @@ export async function getCampaign(supabase, businessId, { id, now = Date.now() }
   const b = await board(supabase, businessId, { now, archived: true });
   const v = b.views.find(x => x.row.id === c.id), draft = b.drafts.find(x => x.id === c.id);
   const events = await selectAllPages(() => supabase.from('sales_campaign_events').select('id, kind, before, after, note, by_user, at, undone_at').eq('business_id', businessId).eq('campaign_id', c.id).order('at', { ascending: false }).order('id'));
+  const inApollo = !!c.archived_at && (await apolloArchived(supabase, businessId, [c])).has(c.id);
   const said = events.map(({ by_user, ...e }) => ({ ...e, by: by_user ? b.names.get(by_user) || 'A former member' : 'The sync' }));
-  if (draft) return reply(200, { campaign: draft, draft: true, weekly: [], accounts: [], partial_note: null, steps: [], senders: [], unmapped_mailboxes: 0, events: said });
+  if (draft) return reply(200, { campaign: { ...draft, archived_in_apollo: inApollo }, draft: true, weekly: [], accounts: [], partial_note: null, steps: [], senders: [], unmapped_mailboxes: 0, events: said });
   const steps = b.d.steps[c.sequence_id] || null, facts = factsOf(b.d, c.sequence_id);
-  return reply(200, { campaign: v.row, credit_words: `${b.d.credit.window_days}-day window · ${OPPORTUNITY_WORDS}`, weekly: v.weekly, accounts: v.companies.map(ACCOUNT), partial_note: v.row.partial ? PARTIAL_NOTE : null,
+  return reply(200, { campaign: { ...v.row, archived_in_apollo: inApollo }, credit_words: `${b.d.credit.window_days}-day window · ${OPPORTUNITY_WORDS}`, weekly: v.weekly, accounts: v.companies.map(ACCOUNT), partial_note: v.row.partial ? PARTIAL_NOTE : null,
     steps: steps ? steps.steps.map(({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate }) => ({ step, messages, delivered, opened, replied, open_rate, reply_rate, bounce_rate })) : [],
     // Who sent it: the members the mailbox map names, never a mailbox.
     senders: facts.sender_user_ids.map(u => b.names.get(u) || 'A former member'), unmapped_mailboxes: facts.unmapped_mailboxes,

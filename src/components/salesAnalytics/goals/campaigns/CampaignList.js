@@ -47,6 +47,7 @@ export default function CampaignList({ businessId, canEdit, members }) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null);
   const [allDrafts, setAllDrafts] = useState(false);
+  const [shelfOpen, setShelfOpen] = useState(false);
   const [f, setF] = useState({ vertical: ALL, status: ALL, owner: ALL, kind: ALL, engine: ALL });
   const load = useCallback(() => goalsApi.campaigns(businessId).then(d => { setData(d); setError(''); }).catch(e => setError(e.message)), [businessId]);
   useEffect(() => { load(); }, [load]);
@@ -63,6 +64,7 @@ export default function CampaignList({ businessId, canEdit, members }) {
   const all = data.campaigns, has = key => [...new Set(all.map(key))];
   const drafts = (data.drafts || []).filter(d => (f.vertical === ALL || (f.vertical === 'none' ? !d.vertical : d.vertical === f.vertical)) && (f.engine === ALL || d.engine === f.engine));
   const draftsOnly = f.status === DRAFT;
+  const shelved = data.archived_in_apollo || [];
   const owners = [...new Map(all.filter(c => c.owner).map(c => [c.owner.id, c.owner.name]))];
   const pick = key => v => setF(prev => ({ ...prev, [key]: v }));
   const filters = [
@@ -156,6 +158,19 @@ export default function CampaignList({ businessId, canEdit, members }) {
           <span style={lbl}>Outlook mail · computed, not a campaign</span>
           {data.outlook_rows.map(o => <div key={o.key} style={{ fontSize: 13, color: SA.soft, ...numStyle }}><span style={{ color: SA.text, fontWeight: 500 }}>{o.name}</span> · {num(o.companies)} {o.companies === 1 ? 'company' : 'companies'} only Outlook reached · meetings {num(o.meetings)} · opportunities {num(o.opportunities)} · signed {num(o.signed)}</div>)}
           <span style={note}>{data.credit.words}</span>
+        </section>
+      )}
+      {shelved.length > 0 && (
+        <section data-campaign-archived aria-label="Archived in Apollo" style={{ ...card, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button type="button" aria-expanded={shelfOpen} onClick={() => setShelfOpen(v => !v)} style={{ ...nameBtn, ...lbl, alignSelf: 'flex-start', minHeight: 24 }}>{shelfOpen ? '▾' : '▸'} Archived in Apollo · {num(shelved.length)}</button>
+          {shelfOpen && (
+            <>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {shelved.map(a => <li key={a.id} data-campaign-archived-row={a.id} style={{ fontSize: 13, color: SA.soft, lineHeight: 1.5 }}><button type="button" style={nameBtn} onClick={() => setOpen(a.id)}>{a.name}</button> <span style={small}>· {a.status === DRAFT ? 'built, not sent' : a.status}{a.last_sent_on ? ` · last send ${md(a.last_sent_on)}` : ''} · archived {md(a.archived_on)}</span></li>)}
+              </ul>
+              <span style={note}>A sequence archived in Apollo. It keeps its history and stands in no count above; restored in Apollo, it comes back with the next sync.</span>
+            </>
+          )}
         </section>
       )}
       {all.some(c => c.partial) && <div style={note}>{data.partial_note}</div>}

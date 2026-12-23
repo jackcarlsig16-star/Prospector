@@ -1,0 +1,21 @@
+archived-sequences-v1 · declared: Apollo 2 calls, HARD cap 4, 0 credits · 4 page loads, about 80 data requests · cap 300 s · Claude 0 · sends 0
+before: 64 campaign rows · archived_at set on 2 · in the fold 2
+--screens: the step ran in an earlier run of this script - Apollo 0 calls now; the before PNGs are that run's
+[20s] PASS 1440 after: the fold says "Archived in Apollo · 2", closed; the count line is the DB's live rows - 22 campaigns above it
+[22s] PASS 1440 after: axe 0
+[22s] PASS 1440 after: N2 0 px
+[23s] PASS 1440 after: open, the fold names the archived sequences; none of them is a row or a draft above - AB Test Test · ALL-LEAD-LOCAL-v1 | JC | SF Benefits & HR Leaders
+[24s] PASS 1440 after: open, axe 0
+[29s] PASS 1440 after: its drawer says "Archived in Apollo" and offers no Restore
+[40s] PASS 390 after: the fold says "Archived in Apollo · 2", closed; the count line is the DB's live rows - 22 campaigns above it
+[41s] PASS 390 after: axe 0
+[41s] PASS 390 after: N2 0 px
+[42s] PASS 390 after: open, the fold names the archived sequences; none of them is a row or a draft above - AB Test Test · ALL-LEAD-LOCAL-v1 | JC | SF Benefits & HR Leaders
+[42s] PASS 390 after: open, axe 0
+[51s] PASS 390 after: its drawer says "Archived in Apollo" and offers no Restore
+12 of 12 checks passed · 34 data requests (declared 80) · 52 s · the browser refused 0 writes
+axe 0 · N2 0 px @1440 · 0 px @390
+paid: 0/0 · Claude 0
+watched tables: unchanged
+restored: yes (nothing to restore: the kept writes above are the FIX’s own; the sign-in row is kept by rule)
+PNGs: .screenshots/archived-sequences-v1/archived-sequences-v1-after-1440.png · .screenshots/archived-sequences-v1/archived-sequences-v1-after-open-1440.png · .screenshots/archived-sequences-v1/archived-sequences-v1-after-390.png · .screenshots/archived-sequences-v1/archived-sequences-v1-after-open-390.png · .screenshots/archived-sequences-v1/sidebyside-1440.png · .screenshots/archived-sequences-v1/sidebyside-390.png · report: audits/archived-sequences-v1-live.txt

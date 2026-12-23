@@ -340,3 +340,28 @@ test('Stage 2b.3 the suggestions card: R6 says "bonuses not set" until all five 
   await waitFor(() => expect(document.querySelector('[data-campaign-bucket="hospitality"]')).toBeTruthy());
   expect(document.querySelector('[data-campaign-bucket="hospitality"]').textContent).toBe('Hospitality · 32 share + 15 untested = 47 · share of: Meetings with target accounts · Launch a first test: “Hotels 3-Step”');
 });
+
+test('archived-sequences D3: "Archived in Apollo · n" is a closed fold under the list, outside every count; open, each row names its status and dates and opens its drawer, which says where to restore it and offers no Restore', async () => {
+  goalsApi.campaigns.mockResolvedValue(LIST([FINTECH, GYMS, HOTELS], { archived_in_apollo: [{ id: 'a1', name: 'AB Test Test', status: 'draft', last_sent_on: null, archived_on: '2026-12-23' }, { id: 'a2', name: 'Old Hotels', status: 'done', last_sent_on: '2026-10-19', archived_on: '2026-12-23' }] }));
+  view();
+  await waitFor(() => expect(row('c2')).toBeTruthy());
+  const fold = document.querySelector('[data-campaign-archived]'), toggle = within(fold).getByRole('button', { name: /Archived in Apollo · 2/ });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(fold.querySelector('[data-campaign-archived-row]')).toBeNull();
+  expect(document.querySelector('[data-campaigns-count]').textContent).toMatch(/^3 of 3 campaigns/);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(fold.querySelector('[data-campaign-archived-row="a1"]').textContent).toBe('AB Test Test · built, not sent · archived Dec 23');
+  expect(fold.querySelector('[data-campaign-archived-row="a2"]').textContent).toBe('Old Hotels · done · last send Oct 19 · archived Dec 23');
+  goalsApi.campaign.mockResolvedValue(ONE({ ...FINTECH, id: 'a2', name: 'Old Hotels', archived_at: '2026-12-23T14:00:00Z', archived_in_apollo: true }));
+  fireEvent.click(within(fold).getByRole('button', { name: 'Old Hotels' }));
+  await waitFor(() => expect(document.querySelector('[data-campaign-archived-note]')).toBeTruthy());
+  expect(document.querySelector('[data-campaign-archived-note]').textContent).toBe('Archived in Apollo Dec 23. Restored in Apollo, it comes back with the next sync.');
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+});
+
+test('archived-sequences D3: with nothing archived in Apollo there is no fold', async () => {
+  view();
+  await waitFor(() => expect(row('c2')).toBeTruthy());
+  expect(document.querySelector('[data-campaign-archived]')).toBeNull();
+});
